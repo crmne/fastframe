@@ -553,7 +553,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                 );
                 let text_pos = pos2(
                     tag.left() + metrics.padding,
-                    tag.center().y - galley.size().y / 2.0,
+                    crate::paint::text_top(ui.ctx(), tag.center().y, &galley),
                 );
                 painter.with_clip_rect(tag.shrink(1.0)).galley(
                     text_pos.round(),
@@ -636,27 +636,40 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             pos2(left, rect.center().y - line / 2.0),
             pos2(right.max(left), rect.center().y + line / 2.0),
         );
+        // Centred on the capitals, not egui's text box (`paint::cap_offset`).
+        let field_rect = field_rect.translate(vec2(
+            0.0,
+            -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(text_size)),
+        ));
         let before = memory.query.clone();
-        let field = ui.add_enabled_ui(enabled, |ui| {
-            ui.place(
-                field_rect,
-                egui::TextEdit::singleline(&mut memory.query)
-                    .id(field_id)
-                    .frame(egui::Frame::NONE)
-                    .margin(egui::Margin::ZERO)
-                    .font(FontId::proportional(text_size))
-                    .text_color(look.foreground)
-                    .hint_text(egui::RichText::new(hint).color(hint_color))
-                    .desired_width(field_rect.width())
-                    .event_filter(egui::EventFilter {
-                        tab: false,
-                        horizontal_arrows: true,
-                        vertical_arrows: true,
-                        escape: true,
-                    }),
-            )
-        });
-        let field = field.inner;
+        // A child that takes no room in the row it sits in: a scope here
+        // would move the row's cursor and step every later widget down.
+        let mut field_ui = ui.new_child(egui::UiBuilder::new().max_rect(field_rect).layout(
+            egui::Layout::centered_and_justified(egui::Direction::TopDown),
+        ));
+        if !enabled {
+            field_ui.disable();
+        }
+        // One line tall, not egui's 20-point control height, so the field
+        // stays inside the trigger, with the text in the middle of it.
+        field_ui.spacing_mut().interact_size.y = line;
+        let field = field_ui.add(
+            egui::TextEdit::singleline(&mut memory.query)
+                .id(field_id)
+                .frame(egui::Frame::NONE)
+                .margin(egui::Margin::ZERO)
+                .font(FontId::proportional(text_size))
+                .text_color(look.foreground)
+                .hint_text(egui::RichText::new(hint).color(hint_color))
+                .desired_width(field_rect.width())
+                .event_filter(egui::EventFilter {
+                    tab: false,
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    escape: true,
+                })
+                .align(egui::Align2::LEFT_CENTER),
+        );
         if memory.query != before {
             open = true;
             memory.highlighted = None;
@@ -802,6 +815,9 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
 
         ui.data_mut(|data| data.insert_temp(id, memory));
         let mut response = field.union(background);
+        // The trigger is the space it took; the text inside may sit a half
+        // point higher to centre its capitals.
+        response.rect = rect;
         response.widget_info(|| WidgetInfo::labeled(Role::EditableComboBox, enabled, &name));
         if changed {
             response.mark_changed();
@@ -901,5 +917,29 @@ mod tests {
         }
         run(vec![key(Key::Backspace)], &mut values);
         assert_eq!(values, vec!["svelte"]);
+    }
+
+    #[test]
+    fn comboboxes_in_a_row_leave_the_row_where_it_was() {
+        let mut values: [Option<&str>; 4] = [None; 4];
+        let mut tops = Vec::new();
+        crate::test_ui(|ui| {
+            ui.horizontal_wrapped(|ui| {
+                for (index, size) in [Size::XSmall, Size::Small, Size::Medium, Size::Large]
+                    .into_iter()
+                    .enumerate()
+                {
+                    let combobox = Combobox::new(("size", index), &mut values[index])
+                        .placeholder("Fruit")
+                        .items([("apple", "Apple")])
+                        .size(size)
+                        .width(140.0);
+                    tops.push(ui.add(combobox).rect.top());
+                }
+            });
+        });
+        // A combobox that moved the row's cursor would start each next one
+        // lower, like a staircase.
+        assert!(tops.iter().all(|top| *top == tops[0]), "one row: {tops:?}");
     }
 }

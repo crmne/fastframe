@@ -699,7 +699,10 @@ impl egui::Widget for Button<'_> {
             }
         }
         if let Some(galley) = galley {
-            let position = egui::pos2(x, rect.center().y - galley.size().y / 2.0);
+            let position = egui::pos2(
+                x,
+                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+            );
             let text_rect = Rect::from_min_size(position, galley.size());
             painter.galley_with_override_text_color(position, galley, look.foreground);
             if look.underline {

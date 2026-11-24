@@ -854,6 +854,11 @@ fn search_field(
         ),
     );
     let before = query.clone();
+    // Centred on the capitals, not egui's text box (`paint::cap_offset`).
+    let field = field.translate(egui::vec2(
+        0.0,
+        -crate::paint::cap_lift(ui.ctx(), &egui::FontId::proportional(size.text_size())),
+    ));
     let mut child = ui.new_child(UiBuilder::new().max_rect(field));
     child.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
         ui.add(

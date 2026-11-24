@@ -253,7 +253,7 @@ impl<'a> Sheet<'a> {
                     );
                     let position = pos2(
                         row.left() + 16.0,
-                        (row.center().y - galley.size().y / 2.0).round(),
+                        crate::paint::text_top(ui.ctx(), row.center().y, &galley).round(),
                     );
                     ui.painter().galley_with_override_text_color(
                         position,

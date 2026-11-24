@@ -1358,7 +1358,10 @@ impl<'a> Table<'a> {
             Align::Max => text_right - galley.size().x,
         };
         painter.galley(
-            pos2(x, rect.center().y - galley.size().y / 2.0),
+            pos2(
+                x,
+                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+            ),
             galley,
             theme.table_head_foreground,
         );

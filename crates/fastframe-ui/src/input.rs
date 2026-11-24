@@ -901,11 +901,14 @@ impl<'a> Input<'a> {
                 ui.memory_mut(|memory| memory.request_focus(edit_id));
             }
 
+            // Centred on the capitals, as the icons and buttons beside the
+            // text are, not on egui's text box (see `paint::cap_offset`).
+            let lift = crate::paint::cap_lift(ui.ctx(), &font);
             let text_rect = Rect::from_min_max(
-                pos2(text_left, row.center().y - row_height / 2.0),
+                pos2(text_left, row.center().y - row_height / 2.0 - lift),
                 pos2(
                     text_right.max(text_left + 24.0),
-                    row.center().y + row_height / 2.0,
+                    row.center().y + row_height / 2.0 - lift,
                 ),
             )
             .round_to_pixels(ppp);
@@ -1225,20 +1228,24 @@ mod tests {
             whole = Input::new(&mut text).cleanable(true).show(ui).response.rect;
         });
         output.textures_delta.clear();
-        // The painted text, wherever egui put it.
-        let painted = output
+        // The ink of the painted capital R, wherever egui put it.
+        let capital = output
             .shapes
             .iter()
             .find_map(|clipped| match &clipped.shape {
                 egui::Shape::Text(shape) if shape.galley.text() == "Rust" => {
-                    Some(shape.galley.rect.translate(shape.pos.to_vec2()))
+                    let glyph = &shape.galley.rows[0].glyphs[0];
+                    let top = shape.pos.y + glyph.pos.y + glyph.uv_rect.offset.y;
+                    Some(top..=top + glyph.uv_rect.size.y)
                 }
                 _ => None,
             })
             .expect("the text is painted");
+        let centre = (capital.start() + capital.end()) / 2.0;
+        // Within the half pixel egui rounds the text's position to.
         assert!(
-            (painted.center().y - whole.center().y).abs() < 0.75,
-            "text centred in the field: text {painted:?}, field {whole:?}"
+            (centre - whole.center().y).abs() <= 0.5,
+            "the capitals centred in the field: {capital:?} in {whole:?}"
         );
     }
 

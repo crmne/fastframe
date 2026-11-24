@@ -340,7 +340,7 @@ fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
     );
     let position = pos2(
         rect.left() + metrics.padding_x,
-        rect.center().y - galley.size().y / 2.0,
+        crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
     );
     ui.painter()
         .galley(position.round(), galley, theme.muted_foreground);
@@ -484,7 +484,10 @@ fn paint_row(ui: &mut Ui, list: Id, row: &Row<'_>, metrics: Metrics, lit: bool) 
         },
         (right - left).max(0.0),
     );
-    let position = pos2(left, rect.center().y - galley.size().y / 2.0);
+    let position = pos2(
+        left,
+        crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+    );
     painter.galley(position.round(), galley, look.foreground);
     response
 }

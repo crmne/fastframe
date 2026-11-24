@@ -306,7 +306,10 @@ impl AccordionUi<'_> {
                 icon.tint(color).paint_at(ui, icon_rect);
                 x += icon_room;
             }
-            let position = pos2(x, rect.center().y - galley.size().y / 2.0);
+            let position = pos2(
+                x,
+                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+            );
             ui.painter()
                 .galley_with_override_text_color(position, galley, color);
             // A disabled item has no chevron, as in gpui-kit.

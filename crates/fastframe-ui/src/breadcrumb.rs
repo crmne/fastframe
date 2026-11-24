@@ -222,7 +222,10 @@ impl Breadcrumb {
                         } else {
                             theme.muted_foreground
                         };
-                        let position = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+                        let position = pos2(
+                            rect.left(),
+                            crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+                        );
                         ui.painter().galley_with_override_text_color(
                             position.round(),
                             galley,

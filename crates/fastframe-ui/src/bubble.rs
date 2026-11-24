@@ -485,7 +485,10 @@ impl Bubble {
                 ),
             );
             if let (Some(galley), Some(rect)) = (footer, footer_rect) {
-                let text_pos = pos2(rect.left(), rect.center().y - galley.size().y / 2.0);
+                let text_pos = pos2(
+                    rect.left(),
+                    crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+                );
                 ui.painter()
                     .galley_with_override_text_color(text_pos, galley.clone(), look.meta);
                 if let Some(status) = self.status {
@@ -884,7 +887,7 @@ fn paint_reactions(
         }
         let text_pos = pos2(
             item.left() + PADDING.x,
-            item.center().y - galley.size().y / 2.0,
+            crate::paint::text_top(ui.ctx(), item.center().y, &galley),
         );
         ui.painter()
             .galley_with_override_text_color(text_pos, galley, theme.foreground);

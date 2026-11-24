@@ -827,7 +827,7 @@ impl<'a> TabBar<'a> {
                     x += icon_side + 6.0;
                 }
                 if let Some(galley) = &galleys[index] {
-                    let position = pos2(x, center_y - galley.size().y / 2.0);
+                    let position = pos2(x, crate::paint::text_top(ui.ctx(), center_y, galley));
                     strip_painter.galley_with_override_text_color(
                         position.round(),
                         galley.clone(),

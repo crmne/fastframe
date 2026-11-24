@@ -64,6 +64,7 @@ mod shimmer;
 mod sidebar;
 mod skeleton;
 mod slider;
+pub(crate) mod specimens;
 mod speech;
 mod spinner;
 mod status_bar;
@@ -174,6 +175,7 @@ pub(crate) const ALL: &[Story] = &[
 /// What the stories' controls hold between frames.
 #[derive(Default)]
 pub(crate) struct State {
+    pub(crate) specimens: specimens::State,
     pub(crate) accordion: accordion::State,
     pub(crate) alert: alert::State,
     pub(crate) attachment: attachment::State,
@@ -248,6 +250,10 @@ pub(crate) struct State {
 
 /// A titled example: the title, then the content in a bordered box, as
 /// gpui-kit's stories lay out each section.
+/// The tallest a section can be and still be one row of controls: the
+/// largest control is 44 points tall.
+const ONE_ROW: f32 = 50.0;
+
 pub(crate) fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
     let theme = theme(ui.ctx());
     ui.add_space(8.0);
@@ -261,10 +267,39 @@ pub(crate) fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui
         .inner_margin(16.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.horizontal_wrapped(|ui| {
+            // egui centres each item of a wrapping row on the row's height
+            // so far, so a row of growing sizes steps down like a
+            // staircase. A one-row section takes its tallest item's height
+            // from the last frame, so every item shares one centre line.
+            let row = ui.scope_id().with(("section-row", title));
+            let tallest: Option<f32> = ui.data(|data| data.get_temp(row));
+            let content = ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 8.0);
+                if let Some(tallest) = tallest {
+                    ui.set_row_height(tallest);
+                }
                 add(ui);
+            });
+            let height = content.response.rect.height();
+            ui.data_mut(|data| {
+                if height <= ONE_ROW {
+                    data.insert_temp(row, height);
+                } else {
+                    data.remove::<f32>(row);
+                }
             });
         });
     ui.add_space(8.0);
+}
+
+/// Every story the gallery shows: the components, then each app's
+/// specimens.
+pub(crate) fn everything() -> Vec<&'static Story> {
+    ALL.iter()
+        .chain(
+            specimens::APPS
+                .iter()
+                .flat_map(|(_, stories)| stories.iter()),
+        )
+        .collect()
 }

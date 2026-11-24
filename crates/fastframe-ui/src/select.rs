@@ -493,8 +493,18 @@ pub(crate) fn search_field(
         pos2(left, rect.center().y - line / 2.0),
         pos2(rect.right() - padding, rect.center().y + line / 2.0),
     );
-    let response = ui.place(
-        field,
+    // Centred on the capitals, not egui's text box (`paint::cap_offset`).
+    let field = field.translate(vec2(
+        0.0,
+        -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(text_size)),
+    ));
+    // A child that takes no room in the row it sits in, one line tall rather
+    // than egui's 20-point control height, with the text in its middle.
+    let mut field_ui = ui.new_child(egui::UiBuilder::new().max_rect(field).layout(
+        egui::Layout::centered_and_justified(egui::Direction::TopDown),
+    ));
+    field_ui.spacing_mut().interact_size.y = field.height();
+    let response = field_ui.add(
         egui::TextEdit::singleline(query)
             .id(id)
             .frame(egui::Frame::NONE)
@@ -508,7 +518,8 @@ pub(crate) fn search_field(
                 horizontal_arrows: true,
                 vertical_arrows: true,
                 escape: true,
-            }),
+            })
+            .align(egui::Align2::LEFT_CENTER),
     );
     if focus {
         response.request_focus();
@@ -793,7 +804,7 @@ impl<T: PartialEq + Clone> egui::Widget for Select<'_, T> {
             );
             let position = pos2(
                 rect.left() + 1.0 + padding,
-                rect.center().y - galley.size().y / 2.0,
+                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
             );
             ui.painter().galley(position.round(), galley, color);
             if !(show_clear && enabled) {

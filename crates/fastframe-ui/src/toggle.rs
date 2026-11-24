@@ -165,7 +165,10 @@ fn paint_toggle(
         x += ICON_SIZE + ICON_GAP;
     }
     if let Some(galley) = laid.galley {
-        let pos = pos2(x, rect.center().y - galley.size().y / 2.0);
+        let pos = pos2(
+            x,
+            crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+        );
         painter.galley_with_override_text_color(pos, galley, look.foreground);
     }
 }

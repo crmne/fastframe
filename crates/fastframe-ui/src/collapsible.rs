@@ -197,7 +197,7 @@ impl egui::Widget for CollapsibleTrigger<'_> {
             let color = if enabled { theme.foreground } else { muted };
             let position = pos2(
                 chevron_rect.right() + gap,
-                rect.center().y - galley.size().y / 2.0,
+                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
             );
             painter.galley_with_override_text_color(position, galley, color);
         }

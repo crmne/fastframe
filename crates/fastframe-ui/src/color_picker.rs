@@ -405,7 +405,7 @@ impl egui::Widget for ColorPicker<'_> {
             if let Some(galley) = label {
                 let pos = pos2(
                     rect.left() + side + 8.0,
-                    rect.center().y - galley.size().y / 2.0,
+                    crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
                 );
                 ui.painter()
                     .galley_with_override_text_color(pos, galley, theme.foreground);
@@ -1162,7 +1162,11 @@ fn hex_row(
             Stroke::new(1.0, if focused { theme.ring } else { theme.input }),
             StrokeKind::Inside,
         );
-        let mut child = ui.new_child(UiBuilder::new().max_rect(field.shrink2(vec2(10.0, 0.0))));
+        // Centred on the capitals, not egui's text box (`paint::cap_offset`).
+        let lift = crate::paint::cap_lift(ui.ctx(), &FontId::proportional(14.0));
+        let mut child = ui.new_child(
+            UiBuilder::new().max_rect(field.shrink2(vec2(10.0, 0.0)).translate(vec2(0.0, -lift))),
+        );
         child.visuals_mut().override_text_color = Some(theme.foreground);
         let output = egui::TextEdit::singleline(&mut state.hex)
             .id(edit_id)

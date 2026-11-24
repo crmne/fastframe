@@ -684,8 +684,18 @@ fn search_row(
         pos2(icon.right() + 8.0, rect.center().y - 10.0),
         pos2(rect.right() - 12.0, rect.center().y + 10.0),
     );
-    let response = ui.place(
-        field,
+    // Centred on the capitals, not egui's text box (`paint::cap_offset`).
+    let field = field.translate(vec2(
+        0.0,
+        -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(14.0)),
+    ));
+    // A child that takes no room in the row it sits in, one line tall rather
+    // than egui's 20-point control height, with the text in its middle.
+    let mut field_ui = ui.new_child(egui::UiBuilder::new().max_rect(field).layout(
+        egui::Layout::centered_and_justified(egui::Direction::TopDown),
+    ));
+    field_ui.spacing_mut().interact_size.y = field.height();
+    let response = field_ui.add(
         egui::TextEdit::singleline(query)
             .id(id)
             .frame(egui::Frame::NONE)
@@ -699,7 +709,8 @@ fn search_row(
                 horizontal_arrows: true,
                 vertical_arrows: true,
                 escape: true,
-            }),
+            })
+            .align(egui::Align2::LEFT_CENTER),
     );
     if focus {
         response.request_focus();

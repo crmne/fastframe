@@ -489,7 +489,7 @@ impl MenuUi<'_> {
         if self.ui.is_rect_visible(rect) {
             let pos = pos2(
                 rect.left() + INSET + indent,
-                rect.center().y - galley.size().y / 2.0,
+                crate::paint::text_top(self.ui.ctx(), rect.center().y, &galley),
             );
             self.ui
                 .painter()

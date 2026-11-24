@@ -920,7 +920,11 @@ impl<'a> SidebarMenuItem<'a> {
             galley
         };
         ui.painter().galley(
-            pos2(x, rect.center().y - galley.size().y / 2.0).round(),
+            pos2(
+                x,
+                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+            )
+            .round(),
             galley,
             look.foreground,
         );

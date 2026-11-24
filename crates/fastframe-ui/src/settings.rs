@@ -696,6 +696,11 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
         pos2(icon.right() + 8.0, rect.top()),
         pos2(rect.right() - 10.0, rect.bottom()),
     );
+    // Centred on the capitals, not egui's text box (`paint::cap_offset`).
+    let field = field.translate(vec2(
+        0.0,
+        -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(14.0)),
+    ));
     let mut child = ui.new_child(
         UiBuilder::new()
             .max_rect(field)

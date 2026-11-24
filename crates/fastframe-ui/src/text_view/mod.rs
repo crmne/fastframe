@@ -838,7 +838,7 @@ impl View<'_> {
                     painter.layout_no_wrap(label, font_id(ui.ctx(), self.body, &[]), muted);
                 let pos = pos2(
                     marker_right - galley.size().x,
-                    (middle - galley.size().y / 2.0).round(),
+                    crate::paint::text_top(ui.ctx(), middle, &galley).round(),
                 );
                 painter.galley(pos, galley, muted);
             }
