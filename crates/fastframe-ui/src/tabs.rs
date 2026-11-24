@@ -1,0 +1,1218 @@
+//! Tabs: a bar of tabs in gpui-kit's variants and sizes, and the content
+//! of the chosen one, as gpui-kit's `TabBar` and `Tab`.
+
+use egui::{
+    Color32, CornerRadius, FontId, Image, Key, Modifiers, Rect, Response, Role, Sense, Shadow,
+    Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
+};
+
+use crate::color::with_opacity;
+use crate::{Size, Theme, paint, theme};
+
+/// How a tab bar draws its tabs.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum TabVariant {
+    /// Tabs on a tinted bar, the chosen one lifted to the page with lines
+    /// at its sides. The default.
+    #[default]
+    Tab,
+    /// Round outlined tabs, the chosen one in the primary colour.
+    Outline,
+    /// Round tabs, the chosen one filled with the primary colour.
+    Pill,
+    /// A sunken track whose chosen segment is raised, as a segmented
+    /// control.
+    Segmented,
+    /// Plain labels over a line, the chosen one underlined in the primary
+    /// colour.
+    Underline,
+}
+
+impl TabVariant {
+    /// A tab's height.
+    pub(crate) fn height(self, size: Size) -> f32 {
+        let underline = self == Self::Underline;
+        match size {
+            Size::XSmall => {
+                if underline {
+                    26.0
+                } else {
+                    20.0
+                }
+            }
+            Size::Small => {
+                if underline {
+                    30.0
+                } else {
+                    24.0
+                }
+            }
+            Size::Medium => {
+                if underline {
+                    36.0
+                } else {
+                    32.0
+                }
+            }
+            Size::Large => {
+                if underline {
+                    44.0
+                } else {
+                    36.0
+                }
+            }
+        }
+    }
+
+    /// The height of a tab's content box, which a segmented tab fills when
+    /// chosen.
+    pub(crate) fn inner_height(self, size: Size) -> f32 {
+        use TabVariant as V;
+        match (size, self) {
+            (Size::XSmall, V::Tab | V::Outline | V::Pill) => 18.0,
+            (Size::XSmall, V::Segmented) => 16.0,
+            (Size::XSmall, V::Underline) => 20.0,
+            (Size::Small, V::Tab | V::Outline | V::Pill | V::Underline) => 22.0,
+            (Size::Small, V::Segmented) => 18.0,
+            (Size::Medium, V::Tab) => 30.0,
+            (Size::Medium, V::Outline | V::Pill | V::Underline) => 26.0,
+            (Size::Medium, V::Segmented) => 24.0,
+            (Size::Large, V::Tab | V::Outline | V::Pill) => 36.0,
+            (Size::Large, V::Segmented) => 28.0,
+            (Size::Large, V::Underline) => 32.0,
+        }
+    }
+
+    /// The padding either side of a label; an underlined tab has none.
+    pub(crate) fn padding(self, size: Size) -> f32 {
+        if self == Self::Underline {
+            return 0.0;
+        }
+        match size {
+            Size::XSmall => 8.0,
+            Size::Small => 10.0,
+            Size::Medium => 12.0,
+            Size::Large => 16.0,
+        }
+    }
+
+    /// The room between tabs.
+    pub(crate) fn gap(self, size: Size) -> f32 {
+        match self {
+            Self::Tab => 0.0,
+            Self::Outline => match size {
+                Size::XSmall | Size::Small => 8.0,
+                Size::Medium => 12.0,
+                Size::Large => 16.0,
+            },
+            Self::Pill => 4.0,
+            Self::Segmented => 2.0,
+            Self::Underline => match size {
+                Size::XSmall => 10.0,
+                Size::Small => 12.0,
+                Size::Medium => 16.0,
+                Size::Large => 20.0,
+            },
+        }
+    }
+
+    /// The bar's padding at its ends; only the segmented track has one.
+    pub(crate) fn bar_padding(self, size: Size) -> f32 {
+        if self != Self::Segmented {
+            return 0.0;
+        }
+        match size {
+            Size::XSmall => 2.0,
+            Size::Small => 3.0,
+            Size::Medium | Size::Large => 4.0,
+        }
+    }
+
+    /// The bar's corner radius; only the segmented track is rounded.
+    pub(crate) fn bar_radius(self, size: Size, theme: &Theme) -> f32 {
+        if self != Self::Segmented {
+            return 0.0;
+        }
+        match size {
+            Size::XSmall | Size::Small => theme.radius,
+            Size::Medium | Size::Large => theme.radius_lg,
+        }
+    }
+
+    /// The radius of a chosen segment: the track's, less the inset, so the
+    /// two curves stay concentric.
+    pub(crate) fn inner_radius(self, size: Size, theme: &Theme) -> f32 {
+        if self != Self::Segmented {
+            return 0.0;
+        }
+        let inset = if size == Size::Large { 3.0 } else { 2.0 };
+        (self.bar_radius(size, theme) - inset).max(0.0)
+    }
+
+    /// Whether the chosen tab is drawn by an indicator that slides between
+    /// tabs.
+    fn slides(self) -> bool {
+        matches!(self, Self::Segmented | Self::Pill | Self::Underline)
+    }
+}
+
+/// The text size of a tab: 12, 14, 14 and 16 points.
+fn text_size(size: Size) -> f32 {
+    match size {
+        Size::XSmall => 12.0,
+        Size::Small | Size::Medium => 14.0,
+        Size::Large => 16.0,
+    }
+}
+
+/// The side of a tab's icon.
+fn icon_size(size: Size) -> f32 {
+    match size {
+        Size::XSmall => 10.0,
+        Size::Small => 14.0,
+        Size::Medium | Size::Large => 16.0,
+    }
+}
+
+/// A tab's state, as gpui-kit styles it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TabState {
+    pub(crate) selected: bool,
+    pub(crate) hovered: bool,
+    pub(crate) disabled: bool,
+}
+
+/// The colours and border of a tab in a state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct TabLook {
+    pub(crate) background: Color32,
+    pub(crate) foreground: Color32,
+    pub(crate) border: Color32,
+    /// Lines at the left and right only, for the default variant.
+    pub(crate) sides_only: bool,
+}
+
+/// The colours of a tab in `variant` and `state`, following gpui-kit's
+/// `TabVariant` styles. A sliding variant's chosen fill is the indicator's,
+/// not the tab's.
+pub(crate) fn tab_look(theme: &Theme, variant: TabVariant, state: TabState) -> TabLook {
+    use TabVariant as V;
+    let clear = Color32::TRANSPARENT;
+    let look = |background, foreground, border| TabLook {
+        background,
+        foreground,
+        border,
+        sides_only: variant == V::Tab,
+    };
+    if state.disabled {
+        return match variant {
+            V::Tab => look(
+                clear,
+                theme.muted_foreground,
+                if state.selected { theme.border } else { clear },
+            ),
+            V::Outline => look(
+                clear,
+                theme.muted_foreground,
+                if state.selected {
+                    theme.primary.background
+                } else {
+                    theme.border
+                },
+            ),
+            V::Pill if state.selected => look(
+                with_opacity(theme.primary.background, 0.5),
+                with_opacity(theme.primary.foreground, 0.5),
+                clear,
+            ),
+            V::Pill | V::Segmented => look(clear, theme.muted_foreground, clear),
+            V::Underline => look(
+                clear,
+                theme.muted_foreground,
+                if state.selected { theme.border } else { clear },
+            ),
+        };
+    }
+    if state.selected {
+        return match variant {
+            V::Tab => look(theme.tab_active, theme.tab_active_foreground, theme.border),
+            V::Outline => look(clear, theme.primary.background, theme.primary.background),
+            V::Pill => look(clear, theme.primary.foreground, clear),
+            V::Segmented | V::Underline => look(clear, theme.tab_active_foreground, clear),
+        };
+    }
+    if state.hovered {
+        return match variant {
+            V::Tab | V::Segmented | V::Underline => look(clear, theme.tab_active_foreground, clear),
+            V::Outline => look(
+                theme.secondary.hover,
+                theme.secondary.foreground,
+                theme.border,
+            ),
+            V::Pill => look(
+                theme.secondary.background,
+                theme.secondary.foreground,
+                clear,
+            ),
+        };
+    }
+    match variant {
+        V::Tab | V::Segmented | V::Underline => look(clear, theme.tab_foreground, clear),
+        V::Outline => look(clear, theme.tab_foreground, theme.border),
+        V::Pill => look(clear, theme.foreground, clear),
+    }
+}
+
+/// The bar behind the tabs: its fill and whether a line runs under it.
+pub(crate) fn bar_fill(theme: &Theme, variant: TabVariant) -> (Color32, bool) {
+    match variant {
+        TabVariant::Tab => (theme.tab_bar, true),
+        TabVariant::Segmented => (theme.tab_bar_segmented, false),
+        TabVariant::Underline => (Color32::TRANSPARENT, true),
+        TabVariant::Outline | TabVariant::Pill => (Color32::TRANSPARENT, false),
+    }
+}
+
+/// One tab of a [`TabBar`].
+#[must_use = "add it to a tab bar with `.tab(tab)`"]
+pub struct Tab<'a> {
+    label: Option<String>,
+    icon: Option<Image<'a>>,
+    suffix: Option<String>,
+    disabled: bool,
+    closable: bool,
+    icon_only: bool,
+}
+
+impl<'a> Tab<'a> {
+    /// A tab labelled `label`.
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: Some(label.into()),
+            icon: None,
+            suffix: None,
+            disabled: false,
+            closable: false,
+            icon_only: false,
+        }
+    }
+
+    /// A square tab showing only `icon`, named `label` for assistive
+    /// technology.
+    pub fn icon_only(icon: impl Into<Image<'a>>, label: impl Into<String>) -> Self {
+        Self {
+            label: Some(label.into()),
+            icon: Some(icon.into()),
+            suffix: None,
+            disabled: false,
+            closable: false,
+            icon_only: true,
+        }
+    }
+
+    /// An icon before the label.
+    pub fn icon(mut self, icon: impl Into<Image<'a>>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// Muted text after the label, such as a count (TonePush's tabs).
+    pub fn suffix(mut self, suffix: impl Into<String>) -> Self {
+        self.suffix = Some(suffix.into());
+        self
+    }
+
+    /// Shows the tab dimmed and keeps it from being chosen.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Adds a close button after the label. Delete closes the focused tab,
+    /// and so does a middle click. The bar reports which; remove the tab.
+    pub fn closable(mut self) -> Self {
+        self.closable = true;
+        self
+    }
+
+    /// The tab's name, for assistive technology.
+    fn name(&self) -> &str {
+        self.label.as_deref().unwrap_or_default()
+    }
+
+    /// Whether only the icon shows.
+    fn is_icon_only(&self) -> bool {
+        self.icon_only
+    }
+}
+
+impl From<&str> for Tab<'_> {
+    fn from(label: &str) -> Self {
+        Self::new(label)
+    }
+}
+
+impl From<String> for Tab<'_> {
+    fn from(label: String) -> Self {
+        Self::new(label)
+    }
+}
+
+/// What a tab bar did this frame.
+pub struct TabBarResponse {
+    /// The whole bar.
+    pub response: Response,
+    /// Whether another tab was chosen.
+    pub changed: bool,
+    /// The tab whose close button, Delete key or middle click asked to
+    /// close it. Remove it from the tabs you pass.
+    pub closed: Option<usize>,
+    /// The tab right-clicked, for a context menu.
+    pub secondary_clicked: Option<usize>,
+}
+
+/// What a tab bar remembers: how far its tabs are scrolled.
+#[derive(Clone, Copy, Debug, Default)]
+struct Memory {
+    offset: f32,
+}
+
+/// A bar of tabs bound to the chosen tab's index, in gpui-kit's tab,
+/// outline, pill, segmented and underline variants.
+///
+/// Tabs that do not fit scroll sideways with the wheel, and the chosen tab
+/// scrolls into view. The bar is one stop for Tab: the arrows move focus
+/// between its tabs, wrapping, Home and End go to the ends, and Enter or
+/// Space chooses the focused tab (the ARIA tabs pattern with manual
+/// activation, as gpui-kit's `Tabs`).
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui, selected: &mut usize) {
+/// use fastframe_ui::{Tab, TabBar};
+///
+/// TabBar::new("settings-tabs", selected)
+///     .tab("Account")
+///     .tab(Tab::new("Profile").disabled(true))
+///     .tab(Tab::new("Mail").suffix("12"))
+///     .underline()
+///     .show_content(ui, |ui, selected| {
+///         ui.label(format!("Page {selected}"));
+///     });
+/// # }
+/// ```
+#[must_use = "show it with `tab_bar.show(ui)`"]
+pub struct TabBar<'a> {
+    id_salt: egui::IdSalt,
+    selected: &'a mut usize,
+    tabs: Vec<Tab<'a>>,
+    variant: TabVariant,
+    size: Size,
+    fill: bool,
+}
+
+impl<'a> TabBar<'a> {
+    /// A bar bound to the index of the chosen tab, with no tabs yet.
+    /// `id_salt` tells it apart from other bars in the same `Ui`.
+    pub fn new(id_salt: impl egui::AsIdSalt, selected: &'a mut usize) -> Self {
+        Self {
+            id_salt: egui::IdSalt::new(id_salt),
+            selected,
+            tabs: Vec::new(),
+            variant: TabVariant::Tab,
+            size: Size::Medium,
+            fill: false,
+        }
+    }
+
+    /// Adds a tab.
+    pub fn tab(mut self, tab: impl Into<Tab<'a>>) -> Self {
+        self.tabs.push(tab.into());
+        self
+    }
+
+    /// Adds several tabs.
+    pub fn tabs(mut self, tabs: impl IntoIterator<Item = impl Into<Tab<'a>>>) -> Self {
+        self.tabs.extend(tabs.into_iter().map(Into::into));
+        self
+    }
+
+    /// How the tabs draw.
+    pub fn variant(mut self, variant: TabVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// Round outlined tabs.
+    pub fn outline(self) -> Self {
+        self.variant(TabVariant::Outline)
+    }
+
+    /// Round tabs, the chosen one filled.
+    pub fn pill(self) -> Self {
+        self.variant(TabVariant::Pill)
+    }
+
+    /// A segmented control.
+    pub fn segmented(self) -> Self {
+        self.variant(TabVariant::Segmented)
+    }
+
+    /// Underlined labels.
+    pub fn underline(self) -> Self {
+        self.variant(TabVariant::Underline)
+    }
+
+    /// How large the tabs draw. Medium by default.
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// The small size.
+    pub fn small(self) -> Self {
+        self.size(Size::Small)
+    }
+
+    /// Makes the bar as wide as the room it has and shares the width
+    /// equally between the tabs.
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self
+    }
+
+    /// Shows the bar, then the chosen tab's content below it, `add` given
+    /// the chosen index.
+    pub fn show_content(self, ui: &mut Ui, add: impl FnOnce(&mut Ui, usize)) -> TabBarResponse {
+        let response = self.show_inner(ui);
+        ui.add_space(8.0);
+        let selected = response.1;
+        let panel = ui.scope(|ui| add(ui, selected));
+        ui.ctx().accesskit_node_builder(panel.response.id, |node| {
+            node.set_role(Role::TabPanel);
+        });
+        response.0
+    }
+
+    /// Shows the bar.
+    pub fn show(self, ui: &mut Ui) -> TabBarResponse {
+        self.show_inner(ui).0
+    }
+
+    fn show_inner(self, ui: &mut Ui) -> (TabBarResponse, usize) {
+        let theme = theme(ui.ctx());
+        let id = ui.make_persistent_id(self.id_salt);
+        let variant = self.variant;
+        let size = self.size;
+        let height = variant.height(size);
+        let inner_height = variant.inner_height(size);
+        let padding = variant.padding(size);
+        let gap = variant.gap(size);
+        let bar_padding = variant.bar_padding(size);
+        let font = FontId::proportional(text_size(size));
+        let icon_side = icon_size(size);
+        let close_side = 16.0;
+        let enabled = ui.is_enabled();
+        let count = self.tabs.len();
+        let mut memory: Memory = ui.data(|data| data.get_temp(id)).unwrap_or_default();
+
+        // Lay the tabs out at their natural widths.
+        let galleys: Vec<_> = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                (!tab.is_icon_only()).then(|| {
+                    ui.painter()
+                        .layout_no_wrap(tab.name().to_owned(), font.clone(), Color32::WHITE)
+                })
+            })
+            .collect();
+        let suffixes: Vec<_> = self
+            .tabs
+            .iter()
+            .map(|tab| {
+                tab.suffix.as_ref().map(|suffix| {
+                    ui.painter().layout_no_wrap(
+                        suffix.clone(),
+                        FontId::proportional(text_size(size) - 2.0),
+                        Color32::WHITE,
+                    )
+                })
+            })
+            .collect();
+        let mut widths: Vec<f32> = self
+            .tabs
+            .iter()
+            .zip(&galleys)
+            .zip(&suffixes)
+            .map(|((tab, galley), suffix)| {
+                if tab.is_icon_only() {
+                    return (inner_height * 1.25).round();
+                }
+                let mut width = 2.0 * padding + galley.as_ref().map_or(0.0, |g| g.size().x);
+                if tab.icon.is_some() {
+                    width += icon_side + 6.0;
+                }
+                if let Some(suffix) = suffix {
+                    width += 6.0 + suffix.size().x;
+                }
+                if tab.closable {
+                    width += 4.0 + close_side;
+                }
+                width.ceil()
+            })
+            .collect();
+        let content: f32 = widths.iter().sum::<f32>() + gap * count.saturating_sub(1) as f32;
+        let bar_width = if self.fill {
+            ui.available_width()
+        } else {
+            (content + 2.0 * bar_padding).min(ui.available_width())
+        };
+        let (bar, bar_response) = ui.allocate_exact_size(vec2(bar_width, height), Sense::hover());
+        bar_response.widget_info(|| WidgetInfo::labeled(Role::TabList, enabled, ""));
+        let strip = bar.shrink2(vec2(bar_padding, 0.0));
+        if self.fill && count > 0 {
+            let share = (strip.width() - gap * (count - 1) as f32) / count as f32;
+            for width in &mut widths {
+                *width = width.max(share);
+            }
+        }
+        let content: f32 = widths.iter().sum::<f32>() + gap * count.saturating_sub(1) as f32;
+        let lefts: Vec<f32> = widths
+            .iter()
+            .scan(0.0, |x, width| {
+                let left = *x;
+                *x += width + gap;
+                Some(left)
+            })
+            .collect();
+        let max_offset = (content - strip.width()).max(0.0);
+
+        // The keyboard, before the tabs turn Enter and Space into clicks.
+        let tab_id = |index: usize| id.with(("tab", index));
+        let focused = ui
+            .memory(|memory| memory.focused())
+            .and_then(|focused| (0..count).find(|&index| tab_id(index) == focused));
+        let enabled_tabs: Vec<bool> = self
+            .tabs
+            .iter()
+            .map(|tab| !tab.disabled && enabled)
+            .collect();
+        let mut reveal: Option<usize> = None;
+        // The tab the arrows just gave focus to; egui drops focus from a
+        // widget that is not focusable, so it must be one this frame.
+        let mut focus_to: Option<usize> = None;
+        let mut closed = None;
+        if let Some(at) = focused {
+            ui.memory_mut(|memory| {
+                memory.set_focus_lock_filter(
+                    tab_id(at),
+                    egui::EventFilter {
+                        horizontal_arrows: true,
+                        ..Default::default()
+                    },
+                );
+            });
+            let keys = ui.input_mut(take_tab_keys);
+            if keys.left || keys.right || keys.home || keys.end {
+                crate::select::list::hold_focus(ui);
+            }
+            let target = move_focus(&enabled_tabs, at, keys);
+            if let Some(target) = target
+                && target != at
+            {
+                ui.memory_mut(|memory| memory.request_focus(tab_id(target)));
+                reveal = Some(target);
+                focus_to = Some(target);
+            }
+            if keys.delete && self.tabs[at].closable && enabled_tabs[at] {
+                closed = Some(at);
+            }
+        }
+
+        // Scroll with the wheel, either way it turns.
+        if max_offset > 0.0 && bar_response.contains_pointer() {
+            let delta = ui.input(|input| input.smooth_scroll_delta);
+            let delta = if delta.x.abs() > delta.y.abs() {
+                delta.x
+            } else {
+                delta.y
+            };
+            if delta != 0.0 {
+                memory.offset -= delta;
+                ui.input_mut(|input| input.smooth_scroll_delta = Vec2::ZERO);
+            }
+        }
+
+        let selected_before = *self.selected;
+        let mut secondary = None;
+        let mut responses: Vec<Option<Response>> = Vec::with_capacity(count);
+        let offset = memory.offset.clamp(0.0, max_offset);
+        let tab_rect = |index: usize, offset: f32| {
+            Rect::from_min_size(
+                pos2(strip.left() + lefts[index] - offset, strip.top()),
+                vec2(widths[index], height),
+            )
+        };
+        #[allow(
+            clippy::needless_range_loop,
+            reason = "the index names the tab's id, rect and every per-tab list"
+        )]
+        for index in 0..count {
+            let rect = tab_rect(index, offset);
+            let visible = rect.intersect(strip);
+            if visible.width() <= 0.0 {
+                responses.push(None);
+                continue;
+            }
+            let tab = &self.tabs[index];
+            let active = enabled_tabs[index];
+            // One Tab stop for the bar: the chosen tab, or the one the
+            // arrows moved focus to.
+            let sense = if !active {
+                Sense::hover()
+            } else if index == *self.selected || focused == Some(index) || focus_to == Some(index) {
+                Sense::click()
+            } else {
+                Sense::CLICK
+            };
+            let response = ui.interact(visible, tab_id(index), sense);
+            let name = tab.name().to_owned();
+            let chosen = index == *self.selected;
+            response.widget_info(|| {
+                let mut info = WidgetInfo::labeled(Role::Tab, active, &name);
+                info.selected = Some(chosen);
+                info
+            });
+            if active && response.clicked() && index != *self.selected {
+                *self.selected = index;
+                reveal = Some(index);
+            }
+            if active && response.middle_clicked() && tab.closable {
+                closed = Some(index);
+            }
+            if response.secondary_clicked() {
+                secondary = Some(index);
+            }
+            responses.push(Some(response));
+        }
+        if let Some(index) = reveal {
+            memory.offset = reveal_offset(
+                lefts[index],
+                widths[index],
+                strip.width(),
+                offset,
+                max_offset,
+                peek(size),
+            );
+        } else {
+            memory.offset = offset;
+        }
+
+        // Paint: the bar, the line under it, the sliding indicator, then
+        // each tab.
+        let painter = ui.painter_at(bar.expand(3.0));
+        let (bar_color, line) = bar_fill(&theme, variant);
+        let bar_radius = variant.bar_radius(size, &theme);
+        if bar_color != Color32::TRANSPARENT {
+            painter.rect_filled(bar, CornerRadius::from(bar_radius), bar_color);
+        }
+        if line {
+            painter.hline(
+                bar.x_range(),
+                bar.bottom() - 0.5,
+                Stroke::new(1.0, theme.border),
+            );
+        }
+        let strip_painter =
+            painter.with_clip_rect(strip.expand2(vec2(0.0, 3.0)).intersect(painter.clip_rect()));
+        let selected = *self.selected;
+        let animation_time = if ui.style().animation_time > 0.0 {
+            0.2
+        } else {
+            0.0
+        };
+        let indicator_target = (selected < count
+            && variant.slides()
+            && enabled_tabs.get(selected).copied().unwrap_or(false))
+        .then(|| (lefts[selected], widths[selected]));
+        if let Some((left, width)) = indicator_target {
+            let left =
+                ui.ctx()
+                    .animate_value_with_time(id.with("indicator-left"), left, animation_time);
+            let width =
+                ui.ctx()
+                    .animate_value_with_time(id.with("indicator-width"), width, animation_time);
+            let rect = Rect::from_min_size(
+                pos2(strip.left() + left - memory.offset, strip.top()),
+                vec2(width, height),
+            );
+            paint_indicator(&strip_painter, rect, variant, size, &theme);
+        }
+        for (index, response) in responses.iter().enumerate() {
+            let Some(response) = response else {
+                continue;
+            };
+            let tab = &self.tabs[index];
+            let rect = tab_rect(index, memory.offset);
+            let state = TabState {
+                selected: index == selected,
+                hovered: response.hovered(),
+                disabled: !enabled_tabs[index],
+            };
+            let look = tab_look(&theme, variant, state);
+            let radius = match variant {
+                TabVariant::Outline | TabVariant::Pill => height / 2.0,
+                _ => 0.0,
+            };
+            if look.background != Color32::TRANSPARENT {
+                strip_painter.rect_filled(rect, CornerRadius::from(radius), look.background);
+            }
+            if look.border != Color32::TRANSPARENT {
+                let stroke = Stroke::new(1.0, look.border);
+                if look.sides_only {
+                    if index > 0 {
+                        strip_painter.vline(rect.left() + 0.5, rect.y_range(), stroke);
+                    }
+                    strip_painter.vline(rect.right() - 0.5, rect.y_range(), stroke);
+                } else if variant == TabVariant::Underline {
+                    strip_painter.rect_filled(
+                        Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.max),
+                        CornerRadius::ZERO,
+                        look.border,
+                    );
+                } else {
+                    strip_painter.rect_stroke(
+                        rect,
+                        CornerRadius::from(radius),
+                        stroke,
+                        egui::StrokeKind::Inside,
+                    );
+                }
+            }
+            // The content, centred.
+            let mut x = rect.left() + if tab.is_icon_only() { 0.0 } else { padding };
+            let center_y = rect.center().y;
+            if tab.is_icon_only() {
+                if let Some(icon) = &tab.icon {
+                    icon.clone().tint(look.foreground).paint_at(
+                        ui,
+                        Rect::from_center_size(rect.center(), Vec2::splat(icon_side)),
+                    );
+                }
+            } else {
+                let natural = {
+                    let mut width = galleys[index].as_ref().map_or(0.0, |g| g.size().x);
+                    if tab.icon.is_some() {
+                        width += icon_side + 6.0;
+                    }
+                    if let Some(suffix) = &suffixes[index] {
+                        width += 6.0 + suffix.size().x;
+                    }
+                    if tab.closable {
+                        width += 4.0 + close_side;
+                    }
+                    width
+                };
+                x = x.max(rect.center().x - natural / 2.0);
+                if let Some(icon) = &tab.icon {
+                    let icon_rect = Rect::from_min_size(
+                        pos2(x, center_y - icon_side / 2.0),
+                        Vec2::splat(icon_side),
+                    );
+                    if strip.intersects(icon_rect) {
+                        icon.clone()
+                            .tint(look.foreground)
+                            .paint_at(ui, icon_rect.intersect(strip));
+                    }
+                    x += icon_side + 6.0;
+                }
+                if let Some(galley) = &galleys[index] {
+                    let position = pos2(x, center_y - galley.size().y / 2.0);
+                    strip_painter.galley_with_override_text_color(
+                        position.round(),
+                        galley.clone(),
+                        look.foreground,
+                    );
+                    x += galley.size().x;
+                }
+                if let Some(suffix) = &suffixes[index] {
+                    x += 6.0;
+                    let position = pos2(x, center_y - suffix.size().y / 2.0);
+                    let color = if state.disabled {
+                        look.foreground
+                    } else {
+                        with_opacity(look.foreground, 0.6)
+                    };
+                    strip_painter.galley_with_override_text_color(
+                        position.round(),
+                        suffix.clone(),
+                        color,
+                    );
+                    x += suffix.size().x;
+                }
+                if tab.closable {
+                    x += 4.0;
+                    let close = Rect::from_min_size(
+                        pos2(x, center_y - close_side / 2.0),
+                        Vec2::splat(close_side),
+                    );
+                    let close_response = ui.interact(
+                        close.intersect(strip),
+                        id.with(("close", index)),
+                        if enabled_tabs[index] {
+                            Sense::CLICK
+                        } else {
+                            Sense::hover()
+                        },
+                    );
+                    close_response.widget_info(|| {
+                        WidgetInfo::labeled(
+                            Role::Button,
+                            enabled_tabs[index],
+                            format!("Close {}", tab.name()),
+                        )
+                    });
+                    if close_response.hovered() {
+                        strip_painter.rect_filled(
+                            close,
+                            CornerRadius::from(theme.radius / 2.0),
+                            if theme.dark {
+                                with_opacity(theme.accent, 0.5)
+                            } else {
+                                theme.accent
+                            },
+                        );
+                    }
+                    crate::alert::icons::x(&strip_painter, close.shrink(3.0), look.foreground);
+                    if close_response.clicked() {
+                        closed = Some(index);
+                    }
+                }
+            }
+            if response.has_focus() {
+                // Inside the tab, so the bar neither shifts nor clips it.
+                let ring = if variant == TabVariant::Segmented {
+                    Rect::from_center_size(rect.center(), vec2(rect.width(), inner_height))
+                } else {
+                    rect
+                };
+                let radius = match variant {
+                    TabVariant::Segmented => variant.inner_radius(size, &theme),
+                    _ => radius,
+                };
+                paint::focus_ring(&strip_painter, ring.shrink(3.0), radius.max(2.0), &theme);
+            }
+            if enabled_tabs[index] && index != selected {
+                response
+                    .clone()
+                    .on_hover_cursor(egui::CursorIcon::PointingHand);
+            }
+        }
+
+        ui.data_mut(|data| data.insert_temp(id, memory));
+        let changed = *self.selected != selected_before;
+        let mut response = bar_response;
+        if changed {
+            response.mark_changed();
+        }
+        (
+            TabBarResponse {
+                response,
+                changed,
+                closed,
+                secondary_clicked: secondary,
+            },
+            *self.selected,
+        )
+    }
+}
+
+/// How much of the next tab stays in view when a tab scrolls into view.
+fn peek(size: Size) -> f32 {
+    match size {
+        Size::XSmall | Size::Small => 24.0,
+        Size::Medium => 32.0,
+        Size::Large => 40.0,
+    }
+}
+
+/// The scroll offset that shows the tab at `left`, `width` wide, in a
+/// strip `view` wide, with `peek` of its neighbours beside it, moving as
+/// little as it can from `offset`.
+pub(crate) fn reveal_offset(
+    left: f32,
+    width: f32,
+    view: f32,
+    offset: f32,
+    max_offset: f32,
+    peek: f32,
+) -> f32 {
+    let right = left + width;
+    let offset = if left - peek < offset {
+        left - peek
+    } else if right + peek > offset + view {
+        right + peek - view
+    } else {
+        offset
+    };
+    offset.clamp(0.0, max_offset)
+}
+
+/// The tab keys this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct TabKeys {
+    pub(crate) left: bool,
+    pub(crate) right: bool,
+    pub(crate) home: bool,
+    pub(crate) end: bool,
+    pub(crate) delete: bool,
+}
+
+fn take_tab_keys(input: &mut egui::InputState) -> TabKeys {
+    TabKeys {
+        left: input.consume_key(Modifiers::NONE, Key::ArrowLeft),
+        right: input.consume_key(Modifiers::NONE, Key::ArrowRight),
+        home: input.consume_key(Modifiers::NONE, Key::Home),
+        end: input.consume_key(Modifiers::NONE, Key::End),
+        delete: input.consume_key(Modifiers::NONE, Key::Delete),
+    }
+}
+
+/// Where focus goes from the tab at `at`: the previous or next enabled
+/// tab, wrapping, or the first or last enabled one.
+pub(crate) fn move_focus(enabled: &[bool], at: usize, keys: TabKeys) -> Option<usize> {
+    use crate::select::list::{first, last, step};
+    if keys.home {
+        first(enabled)
+    } else if keys.end {
+        last(enabled)
+    } else if keys.right {
+        step(enabled, Some(at), 1)
+    } else if keys.left {
+        step(enabled, Some(at), -1)
+    } else {
+        None
+    }
+}
+
+/// The chosen tab's fill that slides between tabs: a raised segment, a
+/// primary pill or a primary underline.
+fn paint_indicator(
+    painter: &egui::Painter,
+    rect: Rect,
+    variant: TabVariant,
+    size: Size,
+    theme: &Theme,
+) {
+    match variant {
+        TabVariant::Segmented => {
+            let inner = Rect::from_center_size(
+                rect.center(),
+                vec2(rect.width(), variant.inner_height(size)),
+            );
+            let radius = CornerRadius::from(variant.inner_radius(size, theme));
+            if theme.shadow {
+                let shadow = Shadow {
+                    offset: [0, 1],
+                    blur: 3,
+                    spread: 0,
+                    color: Color32::from_black_alpha(26),
+                };
+                painter.add(shadow.as_shape(inner, radius));
+            }
+            painter.rect_filled(inner, radius, theme.background);
+        }
+        TabVariant::Pill => {
+            painter.rect_filled(
+                rect,
+                CornerRadius::from(rect.height() / 2.0),
+                theme.primary.background,
+            );
+        }
+        TabVariant::Underline => {
+            painter.rect_filled(
+                Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.max),
+                CornerRadius::ZERO,
+                theme.primary.background,
+            );
+        }
+        TabVariant::Tab | TabVariant::Outline => {}
+    }
+}
+
+/// The id of a tab, for tests.
+#[cfg(test)]
+fn tab_test_id(ui: &Ui, salt: &str, index: usize) -> egui::Id {
+    ui.make_persistent_id(egui::IdSalt::new(salt))
+        .with(("tab", index))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tabs_are_as_tall_as_gpui_kit_draws_them() {
+        assert_eq!(TabVariant::Tab.height(Size::Medium), 32.0);
+        assert_eq!(TabVariant::Underline.height(Size::Medium), 36.0);
+        assert_eq!(TabVariant::Underline.height(Size::Large), 44.0);
+        assert_eq!(TabVariant::Segmented.inner_height(Size::Medium), 24.0);
+        let theme = Theme::light();
+        assert_eq!(
+            TabVariant::Segmented.inner_radius(Size::Medium, &theme),
+            (theme.radius_lg - 2.0).max(0.0)
+        );
+        assert_eq!(TabVariant::Pill.bar_radius(Size::Medium, &theme), 0.0);
+    }
+
+    #[test]
+    fn a_chosen_tab_takes_its_variant_colours() {
+        let theme = Theme::light();
+        let chosen = TabState {
+            selected: true,
+            ..TabState::default()
+        };
+        let tab = tab_look(&theme, TabVariant::Tab, chosen);
+        assert_eq!(tab.background, theme.tab_active);
+        assert_eq!(tab.border, theme.border);
+        assert!(tab.sides_only);
+        let outline = tab_look(&theme, TabVariant::Outline, chosen);
+        assert_eq!(outline.foreground, theme.primary.background);
+        assert_eq!(outline.border, theme.primary.background);
+        let pill = tab_look(&theme, TabVariant::Pill, chosen);
+        assert_eq!(pill.foreground, theme.primary.foreground);
+        let hovered = tab_look(
+            &theme,
+            TabVariant::Pill,
+            TabState {
+                hovered: true,
+                ..TabState::default()
+            },
+        );
+        assert_eq!(hovered.background, theme.secondary.background);
+        let disabled = tab_look(
+            &theme,
+            TabVariant::Pill,
+            TabState {
+                selected: true,
+                disabled: true,
+                ..TabState::default()
+            },
+        );
+        assert_eq!(
+            disabled.background,
+            with_opacity(theme.primary.background, 0.5)
+        );
+    }
+
+    #[test]
+    fn the_bars_fill_as_their_variant() {
+        let theme = Theme::dark();
+        assert_eq!(bar_fill(&theme, TabVariant::Tab), (theme.tab_bar, true));
+        assert_eq!(
+            bar_fill(&theme, TabVariant::Segmented),
+            (theme.tab_bar_segmented, false)
+        );
+        assert_eq!(
+            bar_fill(&theme, TabVariant::Underline),
+            (Color32::TRANSPARENT, true)
+        );
+    }
+
+    #[test]
+    fn arrows_move_focus_over_disabled_tabs_and_wrap() {
+        let enabled = [true, false, true, true];
+        let keys = |left, right, home, end| TabKeys {
+            left,
+            right,
+            home,
+            end,
+            delete: false,
+        };
+        assert_eq!(
+            move_focus(&enabled, 0, keys(false, true, false, false)),
+            Some(2)
+        );
+        assert_eq!(
+            move_focus(&enabled, 3, keys(false, true, false, false)),
+            Some(0)
+        );
+        assert_eq!(
+            move_focus(&enabled, 0, keys(true, false, false, false)),
+            Some(3)
+        );
+        assert_eq!(
+            move_focus(&enabled, 2, keys(false, false, true, false)),
+            Some(0)
+        );
+        assert_eq!(
+            move_focus(&enabled, 0, keys(false, false, false, true)),
+            Some(3)
+        );
+        assert_eq!(move_focus(&enabled, 0, TabKeys::default()), None);
+    }
+
+    #[test]
+    fn revealing_a_tab_scrolls_as_little_as_it_can() {
+        // A 100-point strip over 300 points of tabs.
+        assert_eq!(reveal_offset(10.0, 40.0, 100.0, 0.0, 200.0, 24.0), 0.0);
+        assert_eq!(reveal_offset(150.0, 40.0, 100.0, 0.0, 200.0, 24.0), 114.0);
+        assert_eq!(reveal_offset(20.0, 40.0, 100.0, 114.0, 200.0, 24.0), 0.0);
+        assert_eq!(reveal_offset(260.0, 40.0, 100.0, 0.0, 200.0, 24.0), 200.0);
+    }
+
+    #[test]
+    fn a_filled_bar_shares_its_width_and_icon_tabs_are_square_ish() {
+        let mut rects = Vec::new();
+        crate::test_ui(|ui| {
+            let mut selected = 0;
+            ui.set_width(300.0);
+            let response = TabBar::new("fill", &mut selected)
+                .tab("About")
+                .tab("Profile")
+                .segmented()
+                .fill()
+                .show(ui);
+            rects.push(response.response.rect);
+        });
+        assert_eq!(rects[0].width(), 300.0);
+        assert_eq!(rects[0].height(), 32.0);
+    }
+
+    #[test]
+    fn right_arrow_moves_focus_and_enter_chooses() {
+        let ctx = egui::Context::default();
+        let mut selected = 0;
+        let key = |key| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let run = |events: Vec<egui::Event>, selected: &mut usize, focus_first: bool| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let _ = TabBar::new("keys", selected)
+                    .tab("One")
+                    .tab(Tab::new("Two").disabled(true))
+                    .tab("Three")
+                    .show(ui);
+                if focus_first {
+                    let first = tab_test_id(ui, "keys", 0);
+                    ui.memory_mut(|memory| memory.request_focus(first));
+                }
+            });
+            output.textures_delta.clear();
+        };
+        run(vec![], &mut selected, true);
+        run(vec![key(Key::ArrowRight)], &mut selected, false);
+        assert_eq!(selected, 0, "moving focus does not choose");
+        run(vec![], &mut selected, false);
+        run(vec![key(Key::Enter)], &mut selected, false);
+        assert_eq!(selected, 2);
+    }
+}

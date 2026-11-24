@@ -291,6 +291,18 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Whether the button has the default variant, not outlined, so a
+    /// toolbar may give it its own quiet treatment.
+    pub(crate) fn has_default_variant(&self) -> bool {
+        self.variant == ButtonVariant::Default && !self.outline
+    }
+
+    /// The colour scheme, size and outline, for a control built from this
+    /// button that matches it.
+    pub(crate) fn style_parts(&self) -> (ButtonVariant, Size, bool) {
+        (self.variant, self.size, self.outline)
+    }
+
     /// The width and height the button takes, before any `min_width` a
     /// group adds.
     pub(crate) fn desired_size(&self, ui: &Ui) -> Vec2 {

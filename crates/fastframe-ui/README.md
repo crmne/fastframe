@@ -66,5 +66,5 @@ theme after loading it.
 
 ## Licence
 
-The crate is MIT. The bundled theme files are gpui-kit's (Apache-2.0); see
-[NOTICE](NOTICE).
+The crate is MIT. The bundled theme files are gpui-kit's (Apache-2.0) and the
+bundled icons are Lucide's (ISC); see [NOTICE](NOTICE).

@@ -31,35 +31,82 @@
 
 mod accordion;
 mod alert;
+mod attachment;
 mod avatar;
 mod badge;
+mod breadcrumb;
+mod bubble;
 mod button;
 mod button_group;
+mod calendar;
+mod carousel;
 mod checkbox;
+mod clipboard;
 mod collapsible;
 mod color;
+mod color_picker;
+mod combobox;
+mod command;
+mod date_picker;
 mod description_list;
+mod dialog;
+mod dropdown_button;
 mod empty;
+mod form;
+mod grid_layout;
 mod group_box;
+mod hover_card;
+mod icon;
+mod image;
+mod input;
 mod kbd;
+mod label;
 mod link;
+mod list;
+mod marker;
+mod menu;
+mod message;
+mod message_scroller;
+mod notification;
+mod number_input;
+mod otp_input;
 mod pagination;
 mod paint;
+mod popover;
 pub mod presets;
 mod progress;
+mod questionnaire;
 mod radio;
 mod rating;
+mod resizable;
+mod scrollable;
+mod select;
 mod separator;
+mod settings;
+mod sheet;
+mod shimmer;
+mod sidebar;
 mod skeleton;
 mod slider;
+mod speech;
 mod spinner;
+mod status_bar;
 mod stepper;
 mod switch;
+mod table;
+mod tabs;
 mod tag;
 mod tailwind;
+mod text_view;
+mod textarea;
 mod theme;
+mod time_field;
+mod title_bar;
 mod toggle;
+mod toolbar;
 mod tooltip;
+mod tree;
+mod virtual_list;
 
 pub use button::{Button, ButtonVariant, Rounded};
 // Form controls:
@@ -89,6 +136,93 @@ pub use group_box::{GroupBox, GroupBoxVariant};
 pub use link::Link;
 pub use pagination::Pagination;
 pub use stepper::{Stepper, StepperItem};
+// Wave 2, menus:
+pub use dropdown_button::{DropdownButton, DropdownButtonResponse};
+pub use hover_card::HoverCard;
+pub use menu::{Menu, MenuItem, MenuUi};
+pub use popover::{Popover, PopoverPlacement};
+// Wave 2, overlays:
+pub use dialog::{
+    AlertDialog, AlertDialogAction, AlertDialogResponse, Dialog, DialogEntrance, DialogResponse,
+};
+pub use notification::{
+    Notification, NotificationEvent, NotificationEventKind, NotificationId, NotificationPlacement,
+    NotificationSettings, NotificationType, Notifications, NotificationsResponse,
+};
+pub use sheet::{Sheet, SheetPlacement, SheetResponse};
+// Wave 2, inputs:
+pub use clipboard::Clipboard;
+pub use form::{Field, Form, FormUi};
+pub use input::{Input, InputGroup, InputResponse};
+pub use label::Label;
+pub use number_input::NumberInput;
+pub use otp_input::OtpInput;
+pub use textarea::Textarea;
+// Wave 2, selection:
+pub use breadcrumb::{Breadcrumb, BreadcrumbItem, BreadcrumbResponse};
+pub use combobox::Combobox;
+pub use command::{
+    Command, CommandDialog, CommandGroup, CommandIndex, CommandItem, CommandResponse,
+};
+pub use select::{Select, SelectItem};
+pub use tabs::{Tab, TabBar, TabBarResponse, TabVariant};
+// Wave 2, data:
+pub use list::{List, ListIndex, ListResponse, ListRow, ListSection, ListState};
+pub use scrollable::{Scrollable, ScrollbarMode, wheel_notches};
+pub use table::{
+    Column, ColumnPreset, ColumnPresets, ColumnSort, PresetNameProblem, Selection, SortKey,
+    StableOrder, Table, TableCell, TableDelegate, TableResponse, TableSort, TableState, sort_rows,
+};
+pub use tree::{Tree, TreeItem, TreeResponse, TreeState};
+pub use virtual_list::{VirtualList, VirtualListResponse};
+// Wave 2, chrome:
+pub use grid_layout::{GridArea, GridAxis, GridLayout, GridLayoutResponse};
+pub use resizable::{
+    ResizableAxis, ResizablePanel, ResizablePanelGroup, ResizableResponse, ResizeHandle,
+};
+pub use settings::{
+    SettingGroupUi, SettingItem, SettingPageUi, Settings, SettingsResponse, SettingsUi,
+};
+pub use sidebar::{
+    Sidebar, SidebarCollapsible, SidebarFold, SidebarHeader, SidebarMenuItem, SidebarResponse,
+    SidebarSide, SidebarSubmenuResponse, SidebarToggleButton, SidebarUi,
+};
+pub use status_bar::{StatusBar, StatusBarUi};
+pub use title_bar::{TITLE_BAR_HEIGHT, TitleBar, TitleBarUi};
+pub use toolbar::{Toolbar, ToolbarUi};
+// Wave 2, media:
+pub use calendar::{
+    Calendar, CalendarLabels, Date, DateRange, Weekday, days_in_month, is_leap_year,
+};
+pub use carousel::{Carousel, CarouselIndicators};
+pub use color_picker::ColorPicker;
+pub use date_picker::{DatePicker, DatePreset};
+pub use icon::{Icon, IconWidget};
+pub use image::{Image, ObjectFit};
+pub use shimmer::{Shimmer, ShimmerSpread};
+pub use time_field::{HourCycle, Time, TimeField, TimePrecision};
+// Wave 2, chat:
+pub use attachment::{
+    Attachment, AttachmentGroup, AttachmentKind, AttachmentResponse, AttachmentStatus,
+};
+pub use bubble::{
+    Bubble, BubblePosition, BubbleReactionSide, BubbleResponse, BubbleTail, BubbleVariant,
+};
+pub use marker::{Marker, MarkerAlignment, MarkerChip, MarkerLoadingStyle, MarkerVariant};
+pub use message::{Message, MessageAlignment, MessageResponse, MessageStatus};
+pub use message_scroller::{MessageScroller, MessageScrollerResponse, MessageScrollerState};
+pub use questionnaire::{
+    Questionnaire, QuestionnaireAnswer, QuestionnaireChoice, QuestionnaireError,
+    QuestionnaireEvent, QuestionnaireInput, QuestionnaireItem, QuestionnaireLabels,
+    QuestionnaireNavigation, QuestionnaireResponse, QuestionnaireSchemaError,
+    QuestionnaireShortcuts, QuestionnaireState, QuestionnaireStatus, QuestionnaireSubmission,
+    QuestionnaireSubmissionItem, QuestionnaireValidation, QuestionnaireValidator,
+};
+pub use speech::{
+    AudioWaveform, SpeechButton, SpeechIndicator, SpeechLevels, SpeechStatus, SpeechWaveform,
+    waveform_peaks,
+};
+pub use text_view::{TextView, TextViewResponse};
 pub use theme::{ButtonFills, Fill, Hues, Theme, apply, set_theme, theme};
 pub use tooltip::{Tooltip, TooltipPlacement};
 

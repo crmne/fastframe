@@ -1,0 +1,351 @@
+//! Table: a data table with sortable, resizable and fixed columns.
+use eframe::egui;
+use fastframe_ui::{
+    Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Size, SortKey, StableOrder, Switch,
+    Table, TableCell, TableDelegate, TableState, sort_rows,
+};
+
+use super::{Story, section};
+
+pub(crate) const STORY: Story = Story {
+    name: "Table",
+    slug: "table",
+    description: "A data table: sticky header, sortable, resizable and fixed columns, row selection, a footer and cell editing over virtualised rows.",
+    show,
+};
+
+/// One row of the demo library.
+struct Track {
+    id: u32,
+    title: String,
+    artist: &'static str,
+    bpm: f32,
+    seconds: u32,
+    plays: u32,
+    note: String,
+}
+
+fn library() -> Vec<Track> {
+    const ARTISTS: [&str; 6] = [
+        "Aurora Lane",
+        "Basso",
+        "Cielo",
+        "Dune Theory",
+        "Echo Park",
+        "Fable",
+    ];
+    const WORDS: [&str; 8] = [
+        "Night", "Drive", "Glass", "River", "Static", "Bloom", "Orbit", "Tide",
+    ];
+    let mut seed = 7u32;
+    let mut next = move || {
+        seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        seed >> 8
+    };
+    (0..10_000)
+        .map(|id| Track {
+            id,
+            title: format!(
+                "{} {}",
+                WORDS[(next() % 8) as usize],
+                WORDS[(next() % 8) as usize]
+            ),
+            artist: ARTISTS[(next() % 6) as usize],
+            bpm: 80.0 + (next() % 900) as f32 / 10.0,
+            seconds: 120 + next() % 300,
+            plays: next() % 500,
+            note: String::new(),
+        })
+        .collect()
+}
+
+fn columns() -> Vec<Column> {
+    vec![
+        Column::new("title", "Title")
+            .width(180.0)
+            .fixed()
+            .sortable(),
+        Column::new("artist", "Artist").width(140.0).sortable(),
+        Column::new("bpm", "BPM")
+            .width(80.0)
+            .text_right()
+            .sortable(),
+        Column::new("time", "Time")
+            .width(80.0)
+            .text_right()
+            .sortable(),
+        Column::new("plays", "Plays")
+            .width(80.0)
+            .text_right()
+            .sortable(),
+        Column::new("note", "Note").width(200.0).editable(),
+    ]
+}
+
+pub(crate) struct State {
+    tracks: Vec<Track>,
+    table: TableState,
+    order: StableOrder<u32>,
+    presets: ColumnPresets,
+    shown: Vec<String>,
+    draft: String,
+    focus_draft: bool,
+    small: TableState,
+    loading: bool,
+    loading_table: TableState,
+    refreshes: u32,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let tracks = library();
+        let order = StableOrder::sorted(tracks.iter().map(|track| track.id).collect());
+        let presets = ColumnPresets::new(vec![
+            ColumnPreset::new(
+                "Everything",
+                ["title", "artist", "bpm", "time", "plays", "note"],
+            ),
+            ColumnPreset::new("Compact", ["title", "artist", "time"]),
+        ]);
+        let shown = presets.builtin[0].columns.clone();
+        Self {
+            tracks,
+            table: TableState::default(),
+            order,
+            presets,
+            shown,
+            draft: String::new(),
+            focus_draft: false,
+            small: TableState::default(),
+            loading: true,
+            loading_table: TableState::default(),
+            refreshes: 0,
+        }
+    }
+}
+
+/// The library as the table's rows, in the order shown.
+struct Library<'a> {
+    tracks: &'a mut [Track],
+    order: &'a [u32],
+    draft: &'a mut String,
+    focus_draft: &'a mut bool,
+    committed: bool,
+}
+
+impl TableDelegate for Library<'_> {
+    fn row_count(&self) -> usize {
+        self.order.len()
+    }
+
+    fn row_key(&self, row: usize) -> u64 {
+        u64::from(self.order[row])
+    }
+
+    fn cell(&mut self, ui: &mut egui::Ui, cell: &TableCell<'_>) {
+        let track = &mut self.tracks[self.order[cell.row] as usize];
+        match cell.key {
+            "title" => cell.label(ui, &track.title),
+            "artist" => cell.label(ui, track.artist),
+            "bpm" => cell.label(ui, format!("{:.1}", track.bpm)),
+            "time" => cell.label(
+                ui,
+                format!("{}:{:02}", track.seconds / 60, track.seconds % 60),
+            ),
+            "plays" => cell.label(ui, track.plays.to_string()),
+            _ if cell.editing => {
+                let response = ui.add(
+                    egui::TextEdit::singleline(self.draft)
+                        .desired_width(ui.available_width())
+                        .margin(egui::vec2(2.0, 0.0)),
+                );
+                if std::mem::take(self.focus_draft) {
+                    response.request_focus();
+                }
+                if response.lost_focus() {
+                    track.note = std::mem::take(self.draft);
+                    self.committed = true;
+                }
+                response
+            }
+            _ if track.note.is_empty() => {
+                cell.label(ui, egui::RichText::new("Double-click to add").weak())
+            }
+            _ => cell.label(ui, &track.note),
+        };
+    }
+
+    fn has_footer(&self) -> bool {
+        true
+    }
+
+    fn footer(&mut self, ui: &mut egui::Ui, _column: usize, key: &str) {
+        match key {
+            "title" => {
+                ui.label(format!("{} tracks", self.order.len()));
+            }
+            "plays" => {
+                let plays: u32 = self.tracks.iter().map(|track| track.plays).sum();
+                ui.label(plays.to_string());
+            }
+            _ => {}
+        }
+    }
+}
+
+/// What a column sorts on: TonePush's separate sort keys, so a time sorts
+/// by its seconds and a title without case.
+fn sort_key(track: &Track, column: &str) -> SortKey {
+    match column {
+        "title" => SortKey::text(&track.title),
+        "artist" => SortKey::text(track.artist),
+        "bpm" => SortKey::number(f64::from(track.bpm)),
+        "time" => SortKey::number(f64::from(track.seconds)),
+        "plays" => SortKey::number(f64::from(track.plays)),
+        _ => SortKey::Missing,
+    }
+}
+
+/// The track ids in the order `state` sorts them.
+fn sorted_ids(tracks: &[Track], table: &TableState) -> Vec<u32> {
+    let mut rows: Vec<usize> = (0..tracks.len()).collect();
+    if let Some(sort) = &table.sort {
+        sort_rows(&mut rows, sort.sort, |row| {
+            sort_key(&tracks[row], &sort.column)
+        });
+    }
+    rows.into_iter().map(|row| tracks[row].id).collect()
+}
+
+fn show(ui: &mut egui::Ui, state: &mut super::State) {
+    let state = &mut state.table;
+
+    section(ui, "Data table", |ui| {
+        // docs:begin data-table
+        ui.vertical(|ui| {
+            ui.horizontal(|ui| {
+                for name in ["Everything", "Compact"] {
+                    let chosen = state
+                        .presets
+                        .matching(&state.shown)
+                        .map(|preset| preset.name.as_str());
+                    if ui
+                        .add(Button::new(name).small().selected(chosen == Some(name)))
+                        .clicked()
+                    {
+                        state.shown = state.presets.choose(name).unwrap_or_default();
+                    }
+                }
+                if ui.add(Button::new("Refresh plays").small()).clicked() {
+                    // New data arrives: the order shown stays, and the
+                    // sorted column offers Sort again.
+                    state.refreshes += 1;
+                    for track in &mut state.tracks {
+                        track.plays = (track.plays * 7 + state.refreshes * 13 + track.id) % 500;
+                    }
+                    state
+                        .order
+                        .refresh(&sorted_ids(&state.tracks, &state.table));
+                }
+            });
+            let all = columns();
+            let shown: Vec<Column> = state
+                .shown
+                .iter()
+                .filter_map(|key| all.iter().find(|column| column.key() == key).cloned())
+                .collect();
+            let mut library = Library {
+                tracks: &mut state.tracks,
+                order: state.order.ids(),
+                draft: &mut state.draft,
+                focus_draft: &mut state.focus_draft,
+                committed: false,
+            };
+            let response = Table::new(&shown)
+                .id_salt("library")
+                .stripe(true)
+                .multi_select(true)
+                .stale_sort(state.order.is_stale())
+                .max_height(360.0)
+                .accessible_label("Library")
+                .show(ui, &mut state.table, &mut library);
+            if library.committed {
+                state.table.editing = None;
+            }
+            if let Some((row, _)) = response.edit_started {
+                let id = state.order.ids()[row] as usize;
+                state.draft = state.tracks[id].note.clone();
+                state.focus_draft = true;
+            }
+            if response.sort_changed || response.sort_again {
+                state.order = StableOrder::sorted(sorted_ids(&state.tracks, &state.table));
+            }
+            let sort = state.table.sort.as_ref().map_or("none".to_owned(), |sort| {
+                let way = if sort.sort == ColumnSort::Ascending {
+                    "up"
+                } else {
+                    "down"
+                };
+                format!("{} {way}", sort.column)
+            });
+            ui.label(format!(
+                "{} selected, sorted by {sort}",
+                state.table.selection.len()
+            ));
+        });
+        // docs:end
+    });
+
+    section(ui, "Small, unbordered", |ui| {
+        // docs:begin small
+        ui.vertical(|ui| {
+            ui.set_width(420.0);
+            let columns = [
+                Column::new("planet", "Planet").width(160.0),
+                Column::new("moons", "Moons").width(100.0).text_right(),
+                Column::new("ring", "Rings").width(100.0).text_center(),
+            ];
+            let planets = [
+                ("Mercury", 0, "No"),
+                ("Venus", 0, "No"),
+                ("Earth", 1, "No"),
+                ("Mars", 2, "No"),
+                ("Jupiter", 95, "Yes"),
+                ("Saturn", 146, "Yes"),
+            ];
+            Table::new(&columns)
+                .id_salt("planets")
+                .size(Size::Small)
+                .bordered(false)
+                .stripe(true)
+                .show_cells(ui, &mut state.small, planets.len(), |ui, cell| {
+                    let (name, moons, rings) = planets[cell.row];
+                    match cell.column {
+                        0 => cell.label(ui, name),
+                        1 => cell.label(ui, moons.to_string()),
+                        _ => cell.label(ui, rings),
+                    };
+                });
+        });
+        // docs:end
+    });
+
+    section(ui, "Loading", |ui| {
+        // docs:begin loading
+        ui.vertical(|ui| {
+            ui.set_width(420.0);
+            ui.add(Switch::new(&mut state.loading).label("Loading"));
+            let columns = [
+                Column::new("name", "Name").width(200.0),
+                Column::new("size", "Size").width(100.0).text_right(),
+            ];
+            Table::new(&columns)
+                .id_salt("loading")
+                .loading(state.loading)
+                .show_cells(ui, &mut state.loading_table, 3, |ui, cell| {
+                    cell.label(ui, format!("Row {} col {}", cell.row + 1, cell.column + 1));
+                });
+        });
+        // docs:end
+    });
+}

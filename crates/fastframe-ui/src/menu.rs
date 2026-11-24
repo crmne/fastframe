@@ -1,0 +1,1920 @@
+//! Menus: dropdown and context menus in gpui-kit's `PopupMenu` style, with
+//! icons, shortcuts, check marks, labels, separators, submenus and the
+//! keyboard.
+//!
+//! The keyboard follows desktop menus: the arrows, Tab, Home and End move
+//! through the rows, Right opens a submenu and Left or Escape closes it,
+//! Enter or Space chooses a row, and typed letters jump to the next row
+//! that starts with them (ZapFast's type-ahead: it reads what was typed,
+//! so it works on any keyboard layout). A menu reads its keys before the
+//! rest of the app does, so a letter typed into a menu never reaches a
+//! shortcut behind it.
+
+use std::sync::Arc;
+
+use egui::emath::GuiRounding as _;
+use egui::text::{LayoutJob, TextWrapping};
+use egui::{
+    Color32, CornerRadius, Event, FocusDirection, FontId, Galley, Id, Image, Key, KeyboardShortcut,
+    Margin, Modifiers, Painter, Pos2, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui,
+    UiBuilder, UiKind, Vec2, WidgetInfo, accesskit, os::OperatingSystem, pos2, vec2,
+};
+
+use crate::alert::icons;
+use crate::color::with_opacity;
+use crate::popover::{
+    area_size, forget_overlay, mark_expanded, note_overlay, place, pressed_outside, show_area,
+    surface_frame,
+};
+use crate::{Kbd, PopoverPlacement, Size, Theme, theme};
+
+/// A row's height at the default size (1.625 rem).
+const ITEM_HEIGHT: f32 = 26.0;
+/// A row's height in a small menu (1.25 rem).
+const SMALL_ITEM_HEIGHT: f32 = 20.0;
+/// A label row's height: one line of 14-point text.
+const LABEL_HEIGHT: f32 = 20.0;
+/// The padding around the rows (`p_1`).
+const EDGE: f32 = 4.0;
+/// The space between rows (`gap_y_0p5`).
+const ROW_GAP: f32 = 2.0;
+/// The padding at either end of a row (0.5 rem).
+const INSET: f32 = 8.0;
+/// The size of a row's icon or check mark.
+const ICON: f32 = 12.0;
+/// The space after the icon slot.
+const ICON_GAP: f32 = 4.0;
+/// The space between a label and the shortcut after it (`gap_3`).
+const HINT_GAP: f32 = 12.0;
+/// The space between a submenu's label and its chevron (`gap_2`).
+const CHEVRON_GAP: f32 = 8.0;
+/// A separator's line and the margin above and below it.
+const SEPARATOR: f32 = 2.0;
+/// The narrowest a menu draws (8 rem).
+const MIN_WIDTH: f32 = 128.0;
+/// The widest a menu draws before labels end in an ellipsis (31.25 rem).
+const MAX_WIDTH: f32 = 500.0;
+/// The gap between a trigger and its dropdown menu (0.25 rem).
+const GAP: f32 = 4.0;
+/// How far a submenu keeps from the window's edges.
+const SUBMENU_MARGIN: f32 = 4.0;
+
+/// A menu: its rows and how it opens. Show it from a trigger with
+/// [`Menu::show`], or as a context menu on any response with
+/// [`Menu::show_context`]; the closure adds the rows through a
+/// [`MenuUi`].
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui, wrap: &mut bool) {
+/// use egui::{Key, KeyboardShortcut, Modifiers};
+/// use fastframe_ui::{Button, Menu, MenuItem};
+///
+/// let trigger = ui.add(Button::new("Edit"));
+/// Menu::new().show(&trigger, |menu| {
+///     let copy = KeyboardShortcut::new(Modifiers::COMMAND, Key::C);
+///     if menu.add(MenuItem::new("Copy").shortcut(copy)).clicked() {
+///         // copy
+///     }
+///     menu.add(MenuItem::new("Paste").disabled(true));
+///     menu.separator();
+///     menu.checkbox("Wrap lines", wrap);
+///     menu.submenu("Share", |menu| {
+///         menu.item("Email");
+///         menu.item("Messages");
+///     });
+/// });
+///
+/// let area = ui.label("Right-click me");
+/// Menu::new().show_context(&area, |menu| {
+///     menu.item("Rename");
+/// });
+/// # }
+/// ```
+#[must_use = "show it with `menu.show(&trigger, |menu| ...)`"]
+#[derive(Clone, Debug)]
+pub struct Menu {
+    placement: PopoverPlacement,
+    min_width: f32,
+    max_width: f32,
+    max_height: Option<f32>,
+    size: Size,
+    checks_right: bool,
+    default_open: bool,
+    id: Option<Id>,
+}
+
+impl Default for Menu {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Menu {
+    /// A menu that opens below its trigger, lined up with its start.
+    pub fn new() -> Self {
+        Self {
+            placement: PopoverPlacement::BottomStart,
+            min_width: MIN_WIDTH,
+            max_width: MAX_WIDTH,
+            max_height: None,
+            size: Size::Medium,
+            checks_right: false,
+            default_open: false,
+            id: None,
+        }
+    }
+
+    /// Which side of the trigger a dropdown menu prefers.
+    pub fn placement(mut self, placement: PopoverPlacement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    /// At least this wide, in points, instead of 128.
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = width;
+        self
+    }
+
+    /// At most this wide, in points, instead of 500: longer labels end in
+    /// an ellipsis.
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.max_width = width;
+        self
+    }
+
+    /// At most this tall, in points, scrolling beyond it. A menu always
+    /// scrolls rather than run past the window.
+    pub fn max_height(mut self, height: f32) -> Self {
+        self.max_height = Some(height);
+        self
+    }
+
+    /// Shorter rows (20 points instead of 26) with tighter corners.
+    pub fn small(mut self) -> Self {
+        self.size = Size::Small;
+        self
+    }
+
+    /// Draws check marks at the end of their rows instead of before the
+    /// label.
+    pub fn checks_on_right(mut self) -> Self {
+        self.checks_right = true;
+        self
+    }
+
+    /// Opens it the first time it is shown.
+    pub fn default_open(mut self, open: bool) -> Self {
+        self.default_open = open;
+        self
+    }
+
+    /// Keeps its state under `id` instead of one made from the trigger's,
+    /// for several menus on one trigger.
+    pub fn id(mut self, id: Id) -> Self {
+        self.id = Some(id);
+        self
+    }
+
+    fn item_height(&self) -> f32 {
+        if self.size == Size::Small {
+            SMALL_ITEM_HEIGHT
+        } else {
+            ITEM_HEIGHT
+        }
+    }
+
+    fn radius(&self, theme: &Theme) -> f32 {
+        let radius = theme.radius.min(8.0);
+        if self.size == Size::Small {
+            radius / 2.0
+        } else {
+            radius
+        }
+    }
+
+    /// Shows the menu below `trigger` while it is open. A click on the
+    /// trigger, or Enter, Space or the down arrow while it has the focus,
+    /// opens it; from the keyboard the first row takes the focus, and the
+    /// focus goes back to the trigger when the menu closes.
+    pub fn show<R>(self, trigger: &Response, add: impl FnOnce(&mut MenuUi<'_>) -> R) -> Option<R> {
+        let rect = trigger.rect;
+        self.show_beside(trigger, rect, add)
+    }
+
+    /// [`Menu::show`], placed beside `anchor` rather than the trigger's
+    /// own rectangle.
+    pub(crate) fn show_beside<R>(
+        self,
+        trigger: &Response,
+        anchor: Rect,
+        add: impl FnOnce(&mut MenuUi<'_>) -> R,
+    ) -> Option<R> {
+        let ctx = trigger.ctx.clone();
+        let id = self.id.unwrap_or_else(|| trigger.id.with("fastframe-menu"));
+        let mut state = load(&ctx, id);
+        let anchor = Anchor::Rect(anchor);
+        if !state.seen {
+            state.seen = true;
+            if self.default_open {
+                open(&ctx, id, &mut state, trigger.id, anchor, OpenedBy::Pointer);
+            }
+        }
+        if trigger.clicked() {
+            if state.open {
+                close(&ctx, id, &mut state);
+            } else {
+                let by = if pointer_clicked(&ctx) {
+                    OpenedBy::Pointer
+                } else {
+                    OpenedBy::Keyboard { last: false }
+                };
+                open(&ctx, id, &mut state, trigger.id, anchor, by);
+            }
+        } else if !state.open && trigger.has_focus() {
+            let (down, up) = ctx.input_mut(|input| {
+                (
+                    input.consume_key(Modifiers::NONE, Key::ArrowDown),
+                    input.consume_key(Modifiers::NONE, Key::ArrowUp),
+                )
+            });
+            if down || up {
+                ctx.memory_mut(|memory| memory.move_focus(FocusDirection::None));
+                let by = OpenedBy::Keyboard { last: up };
+                open(&ctx, id, &mut state, trigger.id, anchor, by);
+            }
+        }
+        if state.open {
+            // Follow the trigger if it moves.
+            state.anchor = Some(anchor);
+        }
+        let inner = run(&self, &ctx, id, state, Some(trigger.rect), add);
+        mark_expanded(trigger, is_open(&ctx, id), accesskit::HasPopup::Menu);
+        inner
+    }
+
+    /// Shows the menu as `response`'s context menu: it opens at the
+    /// pointer on a secondary click or a long touch, and under the control
+    /// on Shift+F10 or the Menu key while it has the focus (TonePush).
+    pub fn show_context<R>(
+        self,
+        response: &Response,
+        add: impl FnOnce(&mut MenuUi<'_>) -> R,
+    ) -> Option<R> {
+        let ctx = response.ctx.clone();
+        let id = self
+            .id
+            .unwrap_or_else(|| response.id.with("fastframe-context-menu"));
+        let mut state = load(&ctx, id);
+        if !state.seen {
+            state.seen = true;
+            if self.default_open {
+                let at = Anchor::Point(response.rect.center());
+                open(&ctx, id, &mut state, response.id, at, OpenedBy::Pointer);
+            }
+        }
+        if response.secondary_clicked() || response.long_touched() {
+            let at = ctx
+                .input(|input| input.pointer.interact_pos())
+                .unwrap_or_else(|| response.rect.left_bottom());
+            open(
+                &ctx,
+                id,
+                &mut state,
+                response.id,
+                Anchor::Point(at),
+                OpenedBy::Pointer,
+            );
+        } else if response.has_focus()
+            && ctx.input_mut(|input| {
+                input.consume_key(Modifiers::SHIFT, Key::F10)
+                    || input.consume_key(Modifiers::NONE, Key::Menu)
+            })
+        {
+            let at = Anchor::Point(response.rect.left_bottom() + vec2(0.0, GAP));
+            let by = OpenedBy::Keyboard { last: false };
+            open(&ctx, id, &mut state, response.id, at, by);
+        } else if state.open && response.clicked() {
+            close(&ctx, id, &mut state);
+        }
+        run(&self, &ctx, id, state, None, add)
+    }
+}
+
+/// Whether the menu `id` is open.
+pub(crate) fn is_open(ctx: &egui::Context, id: Id) -> bool {
+    load(ctx, id).open
+}
+
+/// A row in a [`Menu`]: a label with an optional icon, shortcut, check
+/// mark or reason it is unavailable.
+///
+/// A disabled row still takes the keyboard focus, so a screen reader can
+/// read it and say why it is unavailable (ZapFast), but it ignores clicks.
+#[must_use = "add it with `menu.add(item)`"]
+pub struct MenuItem<'a> {
+    label: String,
+    icon: Option<Image<'a>>,
+    hint: Option<Hint>,
+    checked: Option<bool>,
+    disabled: bool,
+    danger: bool,
+    keep_open: bool,
+    accessible_name: Option<String>,
+    trailing: Trailing,
+}
+
+/// A shortcut beside a row's label.
+#[derive(Clone, Debug)]
+enum Hint {
+    Shortcut(KeyboardShortcut),
+    Text(String),
+}
+
+/// What a row draws at its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Trailing {
+    Nothing,
+    Chevron,
+    Link,
+}
+
+impl<'a> MenuItem<'a> {
+    /// A row saying `label`.
+    pub fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            icon: None,
+            hint: None,
+            checked: None,
+            disabled: false,
+            danger: false,
+            keep_open: false,
+            accessible_name: None,
+            trailing: Trailing::Nothing,
+        }
+    }
+
+    /// An icon before the label, tinted with the text.
+    pub fn icon(mut self, icon: impl Into<Image<'a>>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// A keyboard shortcut after the label, written for the platform as
+    /// [`Kbd::format`] writes it. Showing it does not bind it.
+    pub fn shortcut(mut self, shortcut: KeyboardShortcut) -> Self {
+        self.hint = Some(Hint::Shortcut(shortcut));
+        self
+    }
+
+    /// A shortcut or other hint after the label, as is.
+    pub fn shortcut_text(mut self, text: impl Into<String>) -> Self {
+        self.hint = Some(Hint::Text(text.into()));
+        self
+    }
+
+    /// Makes it a check item, with a check mark while `checked`.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+
+    /// Greys it out and ignores clicks. It still takes the keyboard focus.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Draws it in the danger colour, for a destructive action.
+    pub fn danger(mut self) -> Self {
+        self.danger = true;
+        self
+    }
+
+    /// Keeps the menu open when it is chosen, for a toggle the user may
+    /// flip several times.
+    pub fn keep_open(mut self) -> Self {
+        self.keep_open = true;
+        self
+    }
+
+    /// What a screen reader calls it, instead of its label: say why a
+    /// disabled row is unavailable here.
+    pub fn accessible_name(mut self, name: impl Into<String>) -> Self {
+        self.accessible_name = Some(name.into());
+        self
+    }
+}
+
+impl From<&str> for MenuItem<'_> {
+    fn from(label: &str) -> Self {
+        Self::new(label)
+    }
+}
+
+impl From<String> for MenuItem<'_> {
+    fn from(label: String) -> Self {
+        Self::new(label)
+    }
+}
+
+/// Adds rows to an open [`Menu`].
+pub struct MenuUi<'a> {
+    ui: &'a mut Ui,
+    build: &'a mut Build,
+    depth: usize,
+    level: Id,
+    slot: bool,
+    separator: bool,
+    labels: Vec<String>,
+}
+
+impl MenuUi<'_> {
+    /// A plain row; returns its response, clicked when chosen.
+    pub fn item(&mut self, label: impl Into<String>) -> Response {
+        self.add(MenuItem::new(label))
+    }
+
+    /// A row; returns its response, clicked when chosen. Choosing a row
+    /// closes the menu unless it [keeps it open](MenuItem::keep_open).
+    pub fn add(&mut self, item: MenuItem<'_>) -> Response {
+        let keep_open = item.keep_open;
+        let response = self.row(item);
+        if response.clicked() {
+            self.chosen(keep_open);
+        }
+        response
+    }
+
+    /// A check row that flips `checked` when chosen.
+    pub fn checkbox(&mut self, label: impl Into<String>, checked: &mut bool) -> Response {
+        let mut response = self.add(MenuItem::new(label).checked(*checked));
+        if response.clicked() {
+            *checked = !*checked;
+            response.mark_changed();
+        }
+        response
+    }
+
+    /// A row that opens `url` when chosen, with an external link icon.
+    pub fn link(&mut self, label: impl Into<String>, url: impl ToString) -> Response {
+        let mut item = MenuItem::new(label);
+        item.trailing = Trailing::Link;
+        let response = self.add(item);
+        if response.clicked() {
+            self.ui.ctx().open_url(egui::OpenUrl::new_tab(url));
+        }
+        response
+    }
+
+    /// A muted heading row that cannot be chosen.
+    pub fn label(&mut self, text: impl Into<String>) {
+        self.flush_separator();
+        let text = text.into();
+        let theme = theme(self.ui.ctx());
+        let config = &self.build.config;
+        let indent = if self.slot { ICON + ICON_GAP } else { 0.0 };
+        let max = (config.max_width - 2.0 * EDGE - 2.0 * INSET - indent).max(0.0);
+        let galley = elided(self.ui.painter(), &text, 14.0, theme.muted_foreground, max);
+        let desired = 2.0 * INSET + indent + galley.size().x;
+        let width = self.row_width(desired);
+        let (rect, response) = self
+            .ui
+            .allocate_exact_size(vec2(width, LABEL_HEIGHT), Sense::hover());
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &text));
+        if let Some(level) = self.build.levels.get_mut(self.depth) {
+            level.drawn = true;
+        }
+        if self.ui.is_rect_visible(rect) {
+            let pos = pos2(
+                rect.left() + INSET + indent,
+                rect.center().y - galley.size().y / 2.0,
+            );
+            self.ui
+                .painter()
+                .galley_with_override_text_color(pos, galley, theme.muted_foreground);
+        }
+    }
+
+    /// A line between groups of rows. One at the end of the menu, or right
+    /// after another, is not drawn.
+    pub fn separator(&mut self) {
+        self.separator = true;
+    }
+
+    /// A row that opens a submenu: on hover, on a click, or with the right
+    /// arrow, Enter or Space. Returns what `add` returned while it is open.
+    pub fn submenu<'i, R>(
+        &mut self,
+        item: impl Into<MenuItem<'i>>,
+        add: impl FnOnce(&mut MenuUi<'_>) -> R,
+    ) -> Option<R> {
+        let mut item = item.into();
+        item.trailing = Trailing::Chevron;
+        let response = self.row(item);
+        let id = response.id;
+        let depth = self.depth;
+        if response.clicked() {
+            let state = &mut self.build.state;
+            state.path.truncate(depth);
+            state.path.push(id);
+            if !pointer_clicked(self.ui.ctx()) {
+                state.focus_edge = Some((depth + 1, false));
+                state.keyboard = true;
+            }
+            self.ui.ctx().request_repaint();
+        }
+        if self.build.state.path.get(depth) != Some(&id) {
+            return None;
+        }
+        let ctx = self.ui.ctx().clone();
+        let parent = self
+            .build
+            .state
+            .levels
+            .get(depth)
+            .map(|level| level.rect)
+            .filter(|rect| rect.is_positive())
+            .unwrap_or_else(|| response.rect.expand(EDGE));
+        let row = response.rect;
+        let screen = ctx.content_rect();
+        level(
+            self.build,
+            &ctx,
+            depth + 1,
+            id.with("submenu"),
+            |size| place_submenu(parent, row, size, screen),
+            add,
+        )
+    }
+
+    /// A row drawn by `add`, chosen like any other: its text takes the
+    /// row's colour, so it follows the highlight.
+    pub fn custom<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> Response {
+        self.flush_separator();
+        let id = self.next_id("\u{0}custom");
+        let theme = theme(self.ui.ctx());
+        let enabled = self.ui.is_enabled();
+        let last = self.ui.ctx().read_response(id);
+        let focused = self.ui.ctx().memory(|memory| memory.has_focus(id));
+        let highlighted =
+            focused || (!self.build.state.keyboard && last.as_ref().is_some_and(Response::hovered));
+        let (background, foreground) = row_look(&theme, highlighted, enabled, false);
+        let slot = self.slot;
+        let height = self.build.config.item_height();
+        let radius = self.build.config.radius(&theme);
+        let behind = self.ui.painter().add(Shape::Noop);
+        let width = self.row_width(0.0);
+        let inner = self.ui.allocate_ui_with_layout(
+            vec2(width, height),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_size(vec2(width, height));
+                ui.visuals_mut().override_text_color = Some(foreground);
+                ui.add_space(INSET + if slot { ICON + ICON_GAP } else { 0.0 });
+                let inner = add(ui);
+                ui.add_space(INSET);
+                inner
+            },
+        );
+        let rect = inner.response.rect;
+        let response = self.ui.interact(rect, id, Sense::click());
+        self.note_row(id, None, false);
+        self.track_pointer(&response, enabled, false);
+        self.ui.painter().set(
+            behind,
+            Shape::rect_filled(rect, CornerRadius::from(radius), background),
+        );
+        response.widget_info(|| WidgetInfo::new(Role::MenuItem));
+        if enabled && response.clicked() {
+            self.chosen(false);
+        }
+        response
+    }
+
+    /// Closes the menu.
+    pub fn close(&mut self) {
+        self.build.close = true;
+    }
+
+    /// The `Ui` the rows go into, for anything else.
+    pub fn ui(&mut self) -> &mut Ui {
+        self.ui
+    }
+
+    fn chosen(&mut self, keep_open: bool) {
+        if keep_open {
+            return;
+        }
+        self.build.close = true;
+        if !pointer_clicked(self.ui.ctx()) || self.build.state.keyboard {
+            self.build.focus_opener = true;
+        }
+    }
+
+    fn flush_separator(&mut self) {
+        if !std::mem::take(&mut self.separator) {
+            return;
+        }
+        let Some(level) = self.build.levels.get(self.depth) else {
+            return;
+        };
+        if level.rows.is_empty() && !level.drawn {
+            return;
+        }
+        let theme = theme(self.ui.ctx());
+        let width = self.row_width(0.0);
+        let (rect, _) = self
+            .ui
+            .allocate_exact_size(vec2(width, 3.0 * SEPARATOR), Sense::hover());
+        // Full bleed, out to the menu's edges.
+        let line = rect.expand2(vec2(EDGE, 0.0));
+        let painter = self
+            .ui
+            .painter()
+            .with_clip_rect(self.ui.clip_rect().expand2(vec2(EDGE, 0.0)));
+        painter.rect_filled(
+            Rect::from_center_size(line.center(), vec2(line.width(), SEPARATOR)),
+            0.0,
+            theme.border,
+        );
+    }
+
+    /// How wide a row is: what it needs while the menu is measured, and
+    /// the menu's width after.
+    fn row_width(&self, desired: f32) -> f32 {
+        if self.ui.is_sizing_pass() {
+            desired
+        } else {
+            self.ui.available_width().max(desired)
+        }
+    }
+
+    /// An id for the row `label`, the same each frame however the rows
+    /// around it change.
+    fn next_id(&mut self, label: &str) -> Id {
+        let count = self.labels.iter().filter(|seen| *seen == label).count();
+        self.labels.push(label.to_owned());
+        self.level.with((label, count))
+    }
+
+    fn note_row(&mut self, id: Id, letter: Option<char>, submenu: bool) {
+        if let Some(level) = self.build.levels.get_mut(self.depth) {
+            level.rows.push(Row {
+                id,
+                letter,
+                submenu,
+            });
+            level.drawn = true;
+        }
+    }
+
+    /// Follows the pointer: the row under it takes the focus and opens
+    /// its submenu, and the focused row lets go of it when the pointer
+    /// leaves.
+    fn track_pointer(&mut self, response: &Response, enabled: bool, submenu: bool) {
+        if !self.build.pointer_moved || self.ui.is_sizing_pass() {
+            return;
+        }
+        let state = &mut self.build.state;
+        if response.hovered() {
+            let before = state.path.len();
+            state.path.truncate(self.depth);
+            if submenu && enabled {
+                state.path.push(response.id);
+            }
+            if state.path.len() != before {
+                response.ctx.request_repaint();
+            }
+            if enabled && !response.has_focus() {
+                response.request_focus();
+            }
+        } else if response.has_focus() && state.path.get(self.depth) != Some(&response.id) {
+            response.surrender_focus();
+        }
+    }
+
+    fn row(&mut self, item: MenuItem<'_>) -> Response {
+        self.flush_separator();
+        let theme = theme(self.ui.ctx());
+        let config = self.build.config.clone();
+        let enabled = !item.disabled && self.ui.is_enabled();
+        let left_check = item.checked == Some(true) && !config.checks_right;
+        if item.icon.is_some() || left_check {
+            self.slot = true;
+            if let Some(level) = self.build.levels.get_mut(self.depth) {
+                level.slot = true;
+            }
+        }
+        let slot = self.slot;
+        let submenu = item.trailing == Trailing::Chevron;
+        let id = self.next_id(&item.label);
+        let mac = self.ui.ctx().os() == OperatingSystem::Mac;
+        let painter = self.ui.painter().clone();
+
+        let hint = item.hint.as_ref().map(|hint| match hint {
+            Hint::Shortcut(shortcut) => Kbd::format(shortcut, mac),
+            Hint::Text(text) => text.clone(),
+        });
+        let hint = hint.map(|hint| {
+            painter.layout_no_wrap(hint, FontId::proportional(12.0), theme.muted_foreground)
+        });
+        let right_check = item.checked == Some(true) && config.checks_right;
+        let mut trailing = 0.0;
+        if let Some(hint) = &hint {
+            trailing += HINT_GAP + hint.size().x;
+        }
+        if right_check {
+            trailing += HINT_GAP + ICON;
+        }
+        match item.trailing {
+            Trailing::Chevron => trailing += CHEVRON_GAP + ICON,
+            Trailing::Link => trailing += 6.0 + ICON,
+            Trailing::Nothing => {}
+        }
+        let indent = if slot { ICON + ICON_GAP } else { 0.0 };
+        let fixed = 2.0 * INSET + indent + trailing;
+        let max_label = (config.max_width - 2.0 * EDGE - fixed).max(0.0);
+        let label = elided(&painter, &item.label, 14.0, theme.foreground, max_label);
+        let width = self.row_width(fixed + label.size().x);
+        let height = config.item_height();
+        let sense = if enabled {
+            Sense::click()
+        } else {
+            Sense::focusable_noninteractive()
+        };
+        let (rect, _) = self
+            .ui
+            .allocate_exact_size(vec2(width, height), Sense::hover());
+        let response = self.ui.interact(rect, id, sense);
+        self.note_row(id, first_letter(&item.label), submenu);
+        self.track_pointer(&response, enabled, submenu);
+
+        let state = &self.build.state;
+        let open = submenu && state.path.get(self.depth) == Some(&response.id);
+        let focused = response.has_focus();
+        let highlighted = focused || open || (response.hovered() && enabled && !state.keyboard);
+        if focused && state.keyboard && response.gained_focus() {
+            response.scroll_to_me(None);
+        }
+
+        let name = item
+            .accessible_name
+            .clone()
+            .unwrap_or_else(|| item.label.clone());
+        let checked = item.checked;
+        response.widget_info(|| {
+            let role = if checked.is_some() {
+                Role::MenuItemCheckBox
+            } else {
+                Role::MenuItem
+            };
+            let mut info = WidgetInfo::labeled(role, enabled, &name);
+            info.selected = checked;
+            info
+        });
+        if submenu {
+            mark_expanded(&response, open, accesskit::HasPopup::Menu);
+        }
+
+        if self.ui.is_rect_visible(rect) {
+            let (background, foreground) = row_look(&theme, highlighted, enabled, item.danger);
+            painter.rect_filled(rect, config.radius(&theme), background);
+            let mut x = rect.left() + INSET;
+            if slot {
+                let icon_rect =
+                    Rect::from_min_size(pos2(x, rect.center().y - ICON / 2.0), Vec2::splat(ICON));
+                if let Some(icon) = item.icon {
+                    icon.tint(foreground).paint_at(self.ui, icon_rect);
+                } else if left_check {
+                    icons::check(&painter, icon_rect, foreground);
+                }
+                x += ICON + ICON_GAP;
+            }
+            let label_pos = pos2(x, rect.center().y - label.size().y / 2.0);
+            painter.galley_with_override_text_color(label_pos, label, foreground);
+
+            let mut right = rect.right() - INSET;
+            let muted = if enabled {
+                theme.muted_foreground
+            } else {
+                with_opacity(theme.muted_foreground, 0.5)
+            };
+            let glyph_rect = |right: f32| {
+                Rect::from_min_size(
+                    pos2(right - ICON, rect.center().y - ICON / 2.0),
+                    Vec2::splat(ICON),
+                )
+            };
+            match item.trailing {
+                Trailing::Chevron => {
+                    icons::chevron_right(&painter, glyph_rect(right), muted);
+                    right -= ICON + CHEVRON_GAP;
+                }
+                Trailing::Link => {
+                    external_link(&painter, glyph_rect(right), muted);
+                    right -= ICON + 6.0;
+                }
+                Trailing::Nothing => {}
+            }
+            if let Some(hint) = hint {
+                let pos = pos2(right - hint.size().x, rect.center().y - hint.size().y / 2.0);
+                right -= hint.size().x + HINT_GAP;
+                painter.galley_with_override_text_color(pos.round(), hint, muted);
+            }
+            if right_check {
+                icons::check(&painter, glyph_rect(right), foreground);
+            }
+        }
+        response
+    }
+}
+
+/// A row's background and text colour: the accent while highlighted,
+/// muted when disabled, the danger colour for a destructive row.
+pub(crate) fn row_look(
+    theme: &Theme,
+    highlighted: bool,
+    enabled: bool,
+    danger: bool,
+) -> (Color32, Color32) {
+    let background = match (highlighted, danger && enabled) {
+        (false, _) => Color32::TRANSPARENT,
+        (true, false) => theme.accent,
+        (true, true) => with_opacity(theme.danger.background, 0.1),
+    };
+    let foreground = if !enabled {
+        theme.muted_foreground
+    } else if danger {
+        theme.danger.background
+    } else if highlighted {
+        theme.accent_foreground
+    } else {
+        theme.foreground
+    };
+    (background, foreground)
+}
+
+/// `text` on one line, ending in an ellipsis past `max_width`.
+fn elided(painter: &Painter, text: &str, size: f32, color: Color32, max_width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), color);
+    job.wrap = TextWrapping {
+        max_width,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('\u{2026}'),
+    };
+    painter.layout_job(job)
+}
+
+/// Lucide's `external-link`: a box with an arrow leaving its corner.
+fn external_link(painter: &Painter, rect: Rect, color: Color32) {
+    let at = |x: f32, y: f32| {
+        pos2(
+            rect.left() + x / 24.0 * rect.width(),
+            rect.top() + y / 24.0 * rect.height(),
+        )
+    };
+    let stroke = Stroke::new((rect.width() / 12.0).max(1.0), color);
+    painter.add(Shape::line(
+        vec![at(15.0, 3.0), at(21.0, 3.0), at(21.0, 9.0)],
+        stroke,
+    ));
+    painter.line_segment([at(10.0, 14.0), at(21.0, 3.0)], stroke);
+    painter.add(Shape::line(
+        vec![
+            at(18.0, 13.0),
+            at(18.0, 19.0),
+            at(16.0, 21.0),
+            at(5.0, 21.0),
+            at(3.0, 19.0),
+            at(3.0, 8.0),
+            at(5.0, 6.0),
+            at(11.0, 6.0),
+        ],
+        stroke,
+    ));
+}
+
+/// Where a submenu of `size` opens beside the `row` of the menu at
+/// `menu`: past the menu's end, overlapping it by its padding so its
+/// first row lines up with `row`; before the menu's start when there is
+/// no room after it; and lifted to end at the row's bottom when there is
+/// no room below.
+pub(crate) fn place_submenu(menu: Rect, row: Rect, size: Vec2, screen: Rect) -> Pos2 {
+    let bounds = screen.shrink(SUBMENU_MARGIN);
+    let mut x = menu.right() - EDGE;
+    if x + size.x > bounds.right() {
+        x = menu.left() + EDGE - size.x;
+    }
+    let mut y = row.top() - EDGE;
+    if y + size.y > bounds.bottom() {
+        y = row.bottom() + EDGE - size.y;
+    }
+    crate::popover::clamp_into(Rect::from_min_size(pos2(x, y), size), bounds)
+        .min
+        .round_ui()
+}
+
+/// Whether this frame's click came from the pointer rather than from Enter,
+/// Space or a screen reader.
+fn pointer_clicked(ctx: &egui::Context) -> bool {
+    ctx.input(|input| input.pointer.any_click())
+}
+
+/// What a menu was opened at.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Anchor {
+    /// Below (or beside) a trigger.
+    Rect(Rect),
+    /// At a point, for a context menu.
+    Point(Pos2),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OpenedBy {
+    Pointer,
+    /// From the keyboard, focusing the first row, or the last.
+    Keyboard {
+        last: bool,
+    },
+}
+
+/// A row that takes the focus, as the keyboard knows it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Row {
+    id: Id,
+    /// The letter its label is found by, folded as [`fold_letter`] folds.
+    letter: Option<char>,
+    submenu: bool,
+}
+
+/// One open menu or submenu, as drawn in the last frame.
+#[derive(Clone, Debug)]
+struct Level {
+    id: Id,
+    rows: Vec<Row>,
+    rect: Rect,
+    /// Whether its rows leave room for an icon or check mark.
+    slot: bool,
+    /// Whether anything was drawn in it yet, for leading separators.
+    drawn: bool,
+}
+
+impl Default for Level {
+    fn default() -> Self {
+        Self {
+            id: Id::NULL,
+            rows: Vec::new(),
+            rect: Rect::NOTHING,
+            slot: false,
+            drawn: false,
+        }
+    }
+}
+
+/// A menu's state between frames.
+#[derive(Clone, Debug, Default)]
+struct State {
+    open: bool,
+    seen: bool,
+    anchor: Option<Anchor>,
+    opener: Option<Id>,
+    /// The submenu rows open now, one for each level that has one open.
+    path: Vec<Id>,
+    /// A level whose first row (or last, when `true`) takes the focus when
+    /// it is next drawn.
+    focus_edge: Option<(usize, bool)>,
+    /// Whether the keyboard drives it, until the pointer moves.
+    keyboard: bool,
+    levels: Vec<Level>,
+    pass: u64,
+}
+
+/// What a menu's frame builds as its rows are added.
+struct Build {
+    state: State,
+    levels: Vec<Level>,
+    config: Menu,
+    close: bool,
+    focus_opener: bool,
+    pointer_moved: bool,
+}
+
+fn load(ctx: &egui::Context, id: Id) -> State {
+    ctx.data(|data| data.get_temp::<State>(id))
+        .unwrap_or_default()
+}
+
+fn store(ctx: &egui::Context, id: Id, state: State) {
+    ctx.data_mut(|data| data.insert_temp(id, state));
+}
+
+fn active_id() -> Id {
+    Id::NULL.with("fastframe-ui-active-menu")
+}
+
+fn open(ctx: &egui::Context, id: Id, state: &mut State, opener: Id, anchor: Anchor, by: OpenedBy) {
+    // One menu at a time.
+    if let Some(other) = ctx.data(|data| data.get_temp::<Id>(active_id()))
+        && other != id
+    {
+        let mut other_state = load(ctx, other);
+        close(ctx, other, &mut other_state);
+        store(ctx, other, other_state);
+    }
+    state.open = true;
+    state.anchor = Some(anchor);
+    state.opener = Some(opener);
+    state.path.clear();
+    state.levels.clear();
+    state.focus_edge = match by {
+        OpenedBy::Pointer => None,
+        OpenedBy::Keyboard { last } => Some((0, last)),
+    };
+    state.keyboard = by != OpenedBy::Pointer;
+    ctx.data_mut(|data| data.insert_temp(active_id(), id));
+    ctx.request_repaint();
+}
+
+fn close(ctx: &egui::Context, id: Id, state: &mut State) {
+    for level in &state.levels {
+        forget_overlay(ctx, level.id);
+    }
+    forget_overlay(ctx, id.with("level"));
+    state.open = false;
+    state.path.clear();
+    state.levels.clear();
+    state.focus_edge = None;
+    ctx.data_mut(|data| {
+        if data.get_temp::<Id>(active_id()) == Some(id) {
+            data.remove::<Id>(active_id());
+        }
+    });
+    ctx.request_repaint();
+}
+
+/// Draws an open menu and handles what closes it.
+fn run<R>(
+    config: &Menu,
+    ctx: &egui::Context,
+    id: Id,
+    mut state: State,
+    trigger: Option<Rect>,
+    add: impl FnOnce(&mut MenuUi<'_>) -> R,
+) -> Option<R> {
+    if !state.open {
+        store(ctx, id, state);
+        return None;
+    }
+    if ctx.plugin_opt::<MenuKeys>().is_none() {
+        ctx.add_plugin(MenuKeys);
+    }
+    ctx.data_mut(|data| data.insert_temp(active_id(), id));
+    let pointer_moved = ctx.input(|input| input.pointer.delta() != Vec2::ZERO);
+    if pointer_moved {
+        state.keyboard = false;
+    }
+    let screen = ctx.content_rect();
+    let anchor = state.anchor.unwrap_or(Anchor::Point(screen.center()));
+    let placement = config.placement;
+    let mut build = Build {
+        state,
+        levels: Vec::new(),
+        config: config.clone(),
+        close: false,
+        focus_opener: false,
+        pointer_moved,
+    };
+    let root = id.with("level");
+    let inner = level(
+        &mut build,
+        ctx,
+        0,
+        root,
+        |size| match anchor {
+            Anchor::Rect(rect) => place(rect, size, screen, placement, GAP).0.min,
+            Anchor::Point(point) => {
+                let at = Rect::from_min_size(point, Vec2::ZERO);
+                place(at, size, screen, PopoverPlacement::BottomStart, 0.0)
+                    .0
+                    .min
+            }
+        },
+        add,
+    );
+    let Build {
+        mut state,
+        levels,
+        close: closing,
+        focus_opener,
+        ..
+    } = build;
+    state.levels = levels;
+    let drawn = state.levels.len().saturating_sub(1);
+    state.path.truncate(drawn);
+    state.pass = ctx.cumulative_pass_nr();
+    let outside = pressed_outside(ctx, root, trigger.as_slice());
+    if closing || outside {
+        let opener = state.opener;
+        close(ctx, id, &mut state);
+        if focus_opener && let Some(opener) = opener {
+            ctx.memory_mut(|memory| memory.request_focus(opener));
+        }
+    }
+    store(ctx, id, state);
+    inner
+}
+
+/// Shows one level of a menu, the root or a submenu, at the position
+/// `pos` gives for its size.
+fn level<R>(
+    build: &mut Build,
+    ctx: &egui::Context,
+    depth: usize,
+    id: Id,
+    pos: impl FnOnce(Vec2) -> Pos2,
+    add: impl FnOnce(&mut MenuUi<'_>) -> R,
+) -> Option<R> {
+    note_overlay(ctx, id, None);
+    let theme = theme(ctx);
+    let pos = pos(area_size(ctx, id));
+    let slot = build
+        .state
+        .levels
+        .get(depth)
+        .filter(|level| level.id == id)
+        .is_some_and(|level| level.slot);
+    build.levels.truncate(depth);
+    build.levels.push(Level {
+        id,
+        ..Level::default()
+    });
+    let min_width = build.config.min_width;
+    let max_width = build.config.max_width;
+    let max_height = build
+        .config
+        .max_height
+        .unwrap_or(f32::INFINITY)
+        .min(ctx.content_rect().height() - 2.0 * crate::popover::WINDOW_MARGIN);
+    let shown = show_area(ctx, id, pos, UiKind::Menu, Role::Menu, |ui| {
+        ui.scope_builder(UiBuilder::new().closable(), |ui| {
+            surface_frame(&theme)
+                .inner_margin(Margin::same(EDGE as i8))
+                .show(ui, |ui| {
+                    ui.set_min_width(min_width - 2.0 * EDGE);
+                    ui.set_max_width(max_width - 2.0 * EDGE);
+                    ui.spacing_mut().item_spacing = vec2(0.0, ROW_GAP);
+                    ScrollArea::vertical()
+                        .id_salt(id)
+                        .max_height((max_height - 2.0 * EDGE).max(0.0))
+                        .auto_shrink([true, true])
+                        .show(ui, |ui| {
+                            ui.spacing_mut().item_spacing = vec2(0.0, ROW_GAP);
+                            let mut menu = MenuUi {
+                                ui,
+                                build: &mut *build,
+                                depth,
+                                level: id,
+                                slot,
+                                separator: false,
+                                labels: Vec::new(),
+                            };
+                            add(&mut menu)
+                        })
+                        .inner
+                })
+                .inner
+        })
+    });
+    if shown.inner.response.should_close() {
+        build.close = true;
+    }
+    let rect = shown.response.rect;
+    note_overlay(ctx, id, Some(rect));
+    if let Some(level) = build.levels.get_mut(depth) {
+        level.rect = rect;
+        if level.slot != slot {
+            ctx.request_repaint();
+        }
+    }
+    if let Some((edge_depth, last)) = build.state.focus_edge
+        && edge_depth == depth
+    {
+        let rows = build.levels.get(depth).map(|level| &level.rows);
+        let row = rows.and_then(|rows| if last { rows.last() } else { rows.first() });
+        if let Some(row) = row {
+            ctx.memory_mut(|memory| memory.request_focus(row.id));
+            ctx.request_repaint();
+        }
+        build.state.focus_edge = None;
+    }
+    Some(shown.inner.inner)
+}
+
+/// What a key does in a menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Nav {
+    Next,
+    Previous,
+    First,
+    Last,
+    /// Into the focused row's submenu.
+    Into,
+    /// Out of the submenu the focus is in.
+    Out,
+    /// Closes the deepest menu.
+    Escape,
+    /// Jumps to the next row starting with this letter.
+    Letter(char),
+}
+
+/// What a key leads to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Outcome {
+    /// Nothing changes.
+    Nothing,
+    /// The row `id` at `depth` takes the focus, and submenus open from
+    /// that level close.
+    Focus { depth: usize, id: Id },
+    /// The submenu of the row `id` at `depth` opens, focusing its first
+    /// row.
+    Open { depth: usize, id: Id },
+    /// The submenu at `depth` closes, and its row in the menu before
+    /// takes the focus.
+    CloseLevel { depth: usize, focus: Id },
+    /// The whole menu closes.
+    CloseAll,
+}
+
+/// The menu key `key` stands for with `modifiers` held, if any.
+fn nav_key(key: Key, modifiers: Modifiers) -> Option<Nav> {
+    let plain = !modifiers.any();
+    match key {
+        Key::ArrowDown if plain => Some(Nav::Next),
+        Key::ArrowUp if plain => Some(Nav::Previous),
+        Key::Tab if plain => Some(Nav::Next),
+        Key::Tab if modifiers.shift_only() => Some(Nav::Previous),
+        Key::Home if plain => Some(Nav::First),
+        Key::End if plain => Some(Nav::Last),
+        Key::ArrowRight if plain => Some(Nav::Into),
+        Key::ArrowLeft if plain => Some(Nav::Out),
+        Key::Escape if plain => Some(Nav::Escape),
+        _ => None,
+    }
+}
+
+/// Where `nav` leads in `levels` (the open menu, root first), with the
+/// focus at row `at` (level, row) or on no row.
+fn navigate(levels: &[Level], at: Option<(usize, usize)>, nav: Nav) -> Outcome {
+    let Some(deepest) = levels.len().checked_sub(1) else {
+        return Outcome::Nothing;
+    };
+    let depth = at.map_or(deepest, |(depth, _)| depth.min(deepest));
+    let rows = &levels[depth].rows;
+    let index = at.filter(|(d, _)| *d == depth).map(|(_, index)| index);
+    let focus = |index: usize| {
+        rows.get(index)
+            .map_or(Outcome::Nothing, |row| Outcome::Focus { depth, id: row.id })
+    };
+    // The row before `level` that opened it.
+    let opener = |level: usize| {
+        levels[level - 1]
+            .rows
+            .iter()
+            .find(|row| row.submenu && levels[level].id == row.id.with("submenu"))
+            .map(|row| row.id)
+    };
+    let close_level = |level: usize| match opener(level) {
+        Some(focus) => Outcome::CloseLevel {
+            depth: level,
+            focus,
+        },
+        None => Outcome::Nothing,
+    };
+    if rows.is_empty() && !matches!(nav, Nav::Escape | Nav::Out) {
+        return Outcome::Nothing;
+    }
+    match nav {
+        Nav::Next => focus(index.map_or(0, |index| (index + 1) % rows.len())),
+        Nav::Previous => focus(index.map_or(rows.len() - 1, |index| {
+            (index + rows.len() - 1) % rows.len()
+        })),
+        Nav::First => focus(0),
+        Nav::Last => focus(rows.len() - 1),
+        Nav::Into => match index.and_then(|index| rows.get(index)) {
+            Some(row) if row.submenu => Outcome::Open { depth, id: row.id },
+            _ => Outcome::Nothing,
+        },
+        Nav::Out if depth > 0 => close_level(depth),
+        Nav::Out => Outcome::Nothing,
+        Nav::Escape if deepest > 0 => close_level(deepest),
+        Nav::Escape => Outcome::CloseAll,
+        Nav::Letter(letter) => {
+            let letters: Vec<Option<char>> = rows.iter().map(|row| row.letter).collect();
+            next_with_letter(&letters, index, letter).map_or(Outcome::Nothing, focus)
+        }
+    }
+}
+
+/// Where the row `id` is in `levels`: its level and index.
+fn locate(levels: &[Level], id: Option<Id>) -> Option<(usize, usize)> {
+    let id = id?;
+    levels.iter().enumerate().find_map(|(depth, level)| {
+        level
+            .rows
+            .iter()
+            .position(|row| row.id == id)
+            .map(|index| (depth, index))
+    })
+}
+
+/// The letter a label is found by: its first letter or digit, past any
+/// emoji, quote, symbol or direction mark before it (ZapFast).
+fn first_letter(label: &str) -> Option<char> {
+    label
+        .chars()
+        .find(|letter| letter.is_alphanumeric())
+        .map(fold_letter)
+}
+
+/// A letter as type-ahead compares it: in lower case, and an alef with a
+/// hamza or madda as the plain alef, the key most layouts type it with.
+fn fold_letter(letter: char) -> char {
+    match letter {
+        '\u{623}' | '\u{625}' | '\u{622}' | '\u{671}' => '\u{627}',
+        _ => letter.to_lowercase().next().unwrap_or(letter),
+    }
+}
+
+/// The index of the next of `letters` after `from` (from the start when
+/// none) that is `typed`, wrapping; `from` itself when it is the only one.
+/// None when no row starts with it.
+fn next_with_letter(letters: &[Option<char>], from: Option<usize>, typed: char) -> Option<usize> {
+    if !typed.is_alphanumeric() || letters.is_empty() {
+        return None;
+    }
+    let typed = fold_letter(typed);
+    let start = from.map_or(0, |from| from + 1);
+    (0..letters.len())
+        .map(|step| (start + step) % letters.len())
+        .find(|&index| letters[index] == Some(typed))
+}
+
+/// Whether `key` types a character: a letter, a digit or a sign, not an
+/// arrow, Space, Enter or a function key.
+fn types_a_character(key: Key) -> bool {
+    !matches!(
+        key,
+        Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::ArrowUp | Key::Space
+    ) && key.symbol_or_name().chars().count() == 1
+}
+
+/// Reads the open menu's keys before the frame does, so arrows, Escape and
+/// typed letters move through the menu and reach nothing behind it.
+struct MenuKeys;
+
+impl egui::Plugin for MenuKeys {
+    fn debug_name(&self) -> &'static str {
+        "fastframe-ui menu keys"
+    }
+
+    fn input_hook(&mut self, ctx: &egui::Context, input: &mut egui::RawInput) {
+        handle_keys(ctx, &mut input.events);
+    }
+}
+
+fn handle_keys(ctx: &egui::Context, events: &mut Vec<Event>) {
+    let Some(menu) = ctx.data(|data| data.get_temp::<Id>(active_id())) else {
+        return;
+    };
+    let mut state = load(ctx, menu);
+    // Only a menu drawn in the last frame is on screen.
+    if !state.open || state.pass + 1 < ctx.cumulative_pass_nr() {
+        return;
+    }
+    let focused = ctx.memory(|memory| memory.focused());
+    let mut at = locate(&state.levels, focused);
+    if at.is_none() && focused.is_some() && focused != state.opener {
+        // The focus is somewhere else, such as a field the menu holds.
+        return;
+    }
+
+    let typed: Vec<char> = events
+        .iter()
+        .filter_map(|event| match event {
+            Event::Text(text) => Some(text.chars().filter(|letter| !letter.is_whitespace())),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    let mut navs = Vec::new();
+    events.retain(|event| match event {
+        Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } => {
+            if let Some(nav) = nav_key(*key, *modifiers) {
+                navs.push(nav);
+                false
+            } else {
+                // The press that typed a letter goes with the letter.
+                typed.is_empty()
+                    || !types_a_character(*key)
+                    || modifiers.ctrl
+                    || modifiers.command
+                    || modifiers.mac_cmd
+                    || modifiers.alt
+            }
+        }
+        Event::Text(text) => text.trim().is_empty(),
+        _ => true,
+    });
+    navs.extend(typed.into_iter().map(Nav::Letter));
+    if navs.is_empty() {
+        return;
+    }
+
+    let mut focus = None;
+    let mut closed = false;
+    for nav in navs {
+        match navigate(&state.levels, at, nav) {
+            Outcome::Nothing => {}
+            Outcome::Focus { depth, id } => {
+                state.path.truncate(depth);
+                // The submenus past it close, so the keyboard forgets them.
+                state.levels.truncate(depth + 1);
+                at = locate(&state.levels, Some(id));
+                focus = Some(id);
+            }
+            Outcome::Open { depth, id } => {
+                state.path.truncate(depth);
+                state.path.push(id);
+                state.focus_edge = Some((depth + 1, false));
+            }
+            Outcome::CloseLevel { depth, focus: row } => {
+                state.path.truncate(depth - 1);
+                state.levels.truncate(depth);
+                at = locate(&state.levels, Some(row));
+                focus = Some(row);
+            }
+            Outcome::CloseAll => {
+                let opener = state.opener;
+                close(ctx, menu, &mut state);
+                focus = opener;
+                closed = true;
+                break;
+            }
+        }
+    }
+    if !closed {
+        state.keyboard = true;
+    }
+    if let Some(id) = focus {
+        ctx.memory_mut(|memory| memory.request_focus(id));
+    }
+    store(ctx, menu, state);
+    ctx.request_repaint();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(name: &str, submenu: bool) -> Row {
+        Row {
+            id: Id::NULL.with(name),
+            letter: first_letter(name),
+            submenu,
+        }
+    }
+
+    fn level(id: Id, rows: Vec<Row>) -> Level {
+        Level {
+            id,
+            rows,
+            ..Level::default()
+        }
+    }
+
+    fn rows() -> Vec<Level> {
+        vec![level(
+            Id::NULL.with("root"),
+            vec![
+                row("Copy", false),
+                row("Cut", false),
+                row("Paste", false),
+                row("Share", true),
+            ],
+        )]
+    }
+
+    #[test]
+    fn the_arrows_wrap_around_the_rows() {
+        let levels = rows();
+        let id = |name: &str| Id::NULL.with(name);
+        assert_eq!(
+            navigate(&levels, None, Nav::Next),
+            Outcome::Focus {
+                depth: 0,
+                id: id("Copy")
+            }
+        );
+        assert_eq!(
+            navigate(&levels, None, Nav::Previous),
+            Outcome::Focus {
+                depth: 0,
+                id: id("Share")
+            }
+        );
+        assert_eq!(
+            navigate(&levels, Some((0, 3)), Nav::Next),
+            Outcome::Focus {
+                depth: 0,
+                id: id("Copy")
+            }
+        );
+        assert_eq!(
+            navigate(&levels, Some((0, 0)), Nav::Previous),
+            Outcome::Focus {
+                depth: 0,
+                id: id("Share")
+            }
+        );
+        assert_eq!(
+            navigate(&levels, Some((0, 1)), Nav::Last),
+            Outcome::Focus {
+                depth: 0,
+                id: id("Share")
+            }
+        );
+    }
+
+    #[test]
+    fn letters_jump_to_the_next_row_with_them() {
+        let levels = rows();
+        // "c" goes from Copy to Cut, then back to Copy.
+        assert_eq!(
+            navigate(&levels, Some((0, 0)), Nav::Letter('c')),
+            Outcome::Focus {
+                depth: 0,
+                id: Id::NULL.with("Cut")
+            }
+        );
+        assert_eq!(
+            navigate(&levels, Some((0, 1)), Nav::Letter('C')),
+            Outcome::Focus {
+                depth: 0,
+                id: Id::NULL.with("Copy")
+            }
+        );
+        assert_eq!(
+            navigate(&levels, Some((0, 0)), Nav::Letter('z')),
+            Outcome::Nothing
+        );
+    }
+
+    #[test]
+    fn type_ahead_skips_symbols_and_folds_alef() {
+        assert_eq!(first_letter("\u{1F600} \"Quote\""), Some('q'));
+        assert_eq!(first_letter("\u{623}\u{644}\u{641}"), Some('\u{627}'));
+        let letters = [Some('\u{627}'), Some('b')];
+        assert_eq!(next_with_letter(&letters, None, '\u{625}'), Some(0));
+        assert_eq!(next_with_letter(&letters, Some(0), '\u{627}'), Some(0));
+        assert_eq!(next_with_letter(&letters, None, '-'), None);
+    }
+
+    #[test]
+    fn right_opens_a_submenu_and_left_or_escape_closes_it() {
+        let share = Id::NULL.with("Share");
+        let mut levels = rows();
+        assert_eq!(
+            navigate(&levels, Some((0, 3)), Nav::Into),
+            Outcome::Open {
+                depth: 0,
+                id: share
+            }
+        );
+        assert_eq!(navigate(&levels, Some((0, 0)), Nav::Into), Outcome::Nothing);
+        levels.push(level(share.with("submenu"), vec![row("Email", false)]));
+        let back = Outcome::CloseLevel {
+            depth: 1,
+            focus: share,
+        };
+        assert_eq!(navigate(&levels, Some((1, 0)), Nav::Out), back);
+        assert_eq!(navigate(&levels, Some((1, 0)), Nav::Escape), back);
+        // Escape closes the deepest menu even with the focus in the root.
+        assert_eq!(navigate(&levels, Some((0, 0)), Nav::Escape), back);
+        levels.pop();
+        assert_eq!(
+            navigate(&levels, Some((0, 0)), Nav::Escape),
+            Outcome::CloseAll
+        );
+        assert_eq!(navigate(&levels, Some((0, 0)), Nav::Out), Outcome::Nothing);
+    }
+
+    #[test]
+    fn menu_keys_are_plain_presses() {
+        assert_eq!(nav_key(Key::ArrowDown, Modifiers::NONE), Some(Nav::Next));
+        assert_eq!(nav_key(Key::Tab, Modifiers::SHIFT), Some(Nav::Previous));
+        assert_eq!(nav_key(Key::ArrowDown, Modifiers::COMMAND), None);
+        assert_eq!(nav_key(Key::Enter, Modifiers::NONE), None);
+        assert!(types_a_character(Key::A));
+        assert!(!types_a_character(Key::ArrowLeft));
+        assert!(!types_a_character(Key::Space));
+    }
+
+    #[test]
+    fn a_submenu_opens_past_the_menu_and_flips_without_room() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        let menu = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 300.0));
+        let row = Rect::from_min_size(pos2(104.0, 160.0), vec2(192.0, 26.0));
+        let size = vec2(150.0, 100.0);
+        assert_eq!(place_submenu(menu, row, size, screen), pos2(296.0, 156.0));
+        let right = menu.translate(vec2(500.0, 0.0));
+        assert_eq!(place_submenu(right, row, size, screen).x, 454.0);
+        let low = Rect::from_min_size(pos2(104.0, 560.0), vec2(192.0, 26.0));
+        assert_eq!(place_submenu(menu, low, size, screen).y, 490.0);
+    }
+
+    #[test]
+    fn a_highlighted_row_takes_the_accent() {
+        let theme = Theme::light();
+        assert_eq!(
+            row_look(&theme, false, true, false),
+            (Color32::TRANSPARENT, theme.foreground)
+        );
+        assert_eq!(
+            row_look(&theme, true, true, false),
+            (theme.accent, theme.accent_foreground)
+        );
+        assert_eq!(
+            row_look(&theme, true, false, false).1,
+            theme.muted_foreground
+        );
+        assert_eq!(
+            row_look(&theme, false, true, true).1,
+            theme.danger.background
+        );
+    }
+
+    // Whole-menu behaviour, frame by frame.
+
+    struct Harness {
+        ctx: egui::Context,
+        trigger: Rect,
+        trigger_id: Id,
+        rows: Vec<(String, Rect, Id)>,
+        chosen: Vec<String>,
+        open: bool,
+        escape_seen: bool,
+    }
+
+    impl Harness {
+        fn new() -> Self {
+            Self {
+                ctx: egui::Context::default(),
+                trigger: Rect::NOTHING,
+                trigger_id: Id::NULL,
+                rows: Vec::new(),
+                chosen: Vec::new(),
+                open: false,
+                escape_seen: false,
+            }
+        }
+
+        fn frame(&mut self, events: Vec<Event>) {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let ctx = self.ctx.clone();
+            let mut trigger = Rect::NOTHING;
+            let mut trigger_id = Id::NULL;
+            let mut rows = Vec::new();
+            let mut chosen = Vec::new();
+            let mut open = false;
+            let mut escape_seen = false;
+            let mut output = ctx.run_ui(input, |ui| {
+                escape_seen = ui.input(|input| input.key_pressed(Key::Escape));
+                let response = ui.add(crate::Button::new("Edit"));
+                trigger = response.rect;
+                trigger_id = response.id;
+                open = Menu::new()
+                    .show(&response, |menu| {
+                        for label in ["Copy", "Cut", "Paste"] {
+                            let row = menu.item(label);
+                            rows.push((label.to_owned(), row.rect, row.id));
+                            if row.clicked() {
+                                chosen.push(label.to_owned());
+                            }
+                        }
+                        let row = menu.add(MenuItem::new("Delete").disabled(true));
+                        rows.push(("Delete".to_owned(), row.rect, row.id));
+                        if row.clicked() {
+                            chosen.push("Delete".to_owned());
+                        }
+                    })
+                    .is_some();
+            });
+            output.textures_delta.clear();
+            self.trigger = trigger;
+            self.trigger_id = trigger_id;
+            self.rows = rows;
+            self.chosen.extend(chosen);
+            self.open = open;
+            self.escape_seen = escape_seen;
+        }
+
+        fn key(&mut self, key: Key) {
+            self.frame(vec![key_event(key, true), key_event(key, false)]);
+        }
+
+        fn click(&mut self, pos: Pos2) {
+            self.frame(vec![Event::PointerMoved(pos), pointer(pos, true)]);
+            self.frame(vec![pointer(pos, false)]);
+        }
+
+        fn focused(&self) -> Option<String> {
+            let focused = self.ctx.memory(|memory| memory.focused())?;
+            if focused == self.trigger_id {
+                return Some("trigger".to_owned());
+            }
+            self.rows
+                .iter()
+                .find(|(_, _, id)| *id == focused)
+                .map(|(label, _, _)| label.clone())
+        }
+    }
+
+    fn key_event(key: Key, pressed: bool) -> Event {
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    fn pointer(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn a_click_on_the_trigger_opens_and_closes_the_menu() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+        harness.click(harness.trigger.center());
+        assert!(harness.open);
+        harness.frame(Vec::new());
+        harness.click(harness.trigger.center());
+        assert!(!harness.open);
+    }
+
+    #[test]
+    fn clicking_a_row_chooses_it_and_closes_the_menu() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        harness.click(harness.trigger.center());
+        harness.frame(Vec::new());
+        harness.frame(Vec::new());
+        let cut = harness.rows[1].1.center();
+        harness.click(cut);
+        assert_eq!(harness.chosen, vec!["Cut".to_owned()]);
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+    }
+
+    #[test]
+    fn a_disabled_row_swallows_its_click() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        harness.click(harness.trigger.center());
+        harness.frame(Vec::new());
+        harness.frame(Vec::new());
+        let delete = harness.rows[3].1.center();
+        harness.click(delete);
+        assert!(harness.chosen.is_empty());
+        assert!(harness.open);
+    }
+
+    #[test]
+    fn a_click_outside_closes_the_menu() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        harness.click(harness.trigger.center());
+        harness.frame(Vec::new());
+        harness.click(pos2(700.0, 500.0));
+        assert!(!harness.open);
+    }
+
+    #[test]
+    fn the_keyboard_walks_the_menu_and_returns_focus_to_the_trigger() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        harness
+            .ctx
+            .memory_mut(|memory| memory.request_focus(harness.trigger_id));
+        harness.frame(Vec::new());
+        harness.key(Key::Enter);
+        assert!(harness.open);
+        harness.frame(Vec::new());
+        assert_eq!(harness.focused().as_deref(), Some("Copy"));
+        harness.key(Key::ArrowDown);
+        assert_eq!(harness.focused().as_deref(), Some("Cut"));
+        // Disabled rows take the focus too.
+        harness.key(Key::End);
+        assert_eq!(harness.focused().as_deref(), Some("Delete"));
+        harness.key(Key::ArrowDown);
+        assert_eq!(harness.focused().as_deref(), Some("Copy"));
+        harness.frame(vec![Event::Text("p".to_owned())]);
+        assert_eq!(harness.focused().as_deref(), Some("Paste"));
+        harness.key(Key::Enter);
+        assert_eq!(harness.chosen, vec!["Paste".to_owned()]);
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+        assert_eq!(harness.focused().as_deref(), Some("trigger"));
+    }
+
+    #[test]
+    fn escape_closes_the_menu_and_reaches_nothing_behind_it() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        harness
+            .ctx
+            .memory_mut(|memory| memory.request_focus(harness.trigger_id));
+        harness.frame(Vec::new());
+        harness.key(Key::ArrowDown);
+        assert!(harness.open);
+        harness.frame(Vec::new());
+        assert_eq!(harness.focused().as_deref(), Some("Copy"));
+        harness.key(Key::Escape);
+        assert!(!harness.escape_seen);
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+        assert_eq!(harness.focused().as_deref(), Some("trigger"));
+    }
+
+    #[test]
+    fn a_context_menu_opens_on_a_secondary_click_and_from_the_keyboard() {
+        use std::cell::Cell;
+        let ctx = egui::Context::default();
+        let open = Cell::new(false);
+        let area = Cell::new(Rect::NOTHING);
+        let area_id = Cell::new(Id::NULL);
+        let run = |events: Vec<Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let response = ui.add(crate::Button::new("Row"));
+                area.set(response.rect);
+                area_id.set(response.id);
+                open.set(
+                    Menu::new()
+                        .show_context(&response, |menu| {
+                            menu.item("Rename");
+                        })
+                        .is_some(),
+                );
+            });
+            output.textures_delta.clear();
+        };
+        run(Vec::new());
+        let at = area.get().center();
+        let secondary = |pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        run(vec![Event::PointerMoved(at), secondary(true)]);
+        run(vec![secondary(false)]);
+        assert!(open.get());
+        run(vec![key_event(Key::Escape, true)]);
+        assert!(!open.get());
+
+        ctx.memory_mut(|memory| memory.request_focus(area_id.get()));
+        run(Vec::new());
+        run(vec![Event::Key {
+            key: Key::F10,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::SHIFT,
+        }]);
+        assert!(open.get());
+    }
+}

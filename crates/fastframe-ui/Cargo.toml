@@ -5,8 +5,8 @@ version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 # The crate is MIT; the theme files in themes/ come from gpui-kit and are
-# Apache-2.0 (see NOTICE).
-license = "MIT AND Apache-2.0"
+# Apache-2.0, and the Lucide icons in src/icon/lucide/ are ISC (see NOTICE).
+license = "MIT AND Apache-2.0 AND ISC"
 authors.workspace = true
 repository.workspace = true
 homepage.workspace = true

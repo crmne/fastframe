@@ -171,6 +171,27 @@ pub struct Theme {
     /// Matched text in a filtered list.
     pub list_highlight_foreground: Color32,
 
+    /// Table backgrounds.
+    pub table: Color32,
+    /// The selected table row.
+    pub table_active: Color32,
+    /// The selected table row's border.
+    pub table_active_border: Color32,
+    /// Even table rows, for striping.
+    pub table_even: Color32,
+    /// The table header.
+    pub table_head: Color32,
+    /// Text in the table header.
+    pub table_head_foreground: Color32,
+    /// The table footer.
+    pub table_foot: Color32,
+    /// Text in the table footer.
+    pub table_foot_foreground: Color32,
+    /// A hovered table row.
+    pub table_hover: Color32,
+    /// The lines between table rows.
+    pub table_row_border: Color32,
+
     /// The filled part of a progress bar.
     pub progress_bar: Color32,
     /// Skeleton placeholders.
@@ -812,6 +833,24 @@ fn resolve(name: String, mode: Mode, colors: &Colors, base: &Colors, sizes: Size
         list_even: or("list_even", list),
         list_head: or("list_head", list),
         list_highlight_foreground: or("list_highlight_foreground", blue),
+        // gpui-kit's tables follow the list colours unless a theme sets
+        // its own.
+        table: or("table", list),
+        table_active: cap_alpha(or("table_active", list_active), 0.2),
+        table_active_border: or(
+            "table_active_border",
+            or(
+                "list_active_border",
+                blend(background, with_opacity(primary.background, 0.6)),
+            ),
+        ),
+        table_even: or("table_even", or("list_even", list)),
+        table_head: or("table_head", or("list_head", list)),
+        table_head_foreground: or("table_head_foreground", muted_foreground),
+        table_foot: or("table_foot", or("list_head", list)),
+        table_foot_foreground: or("table_foot_foreground", muted_foreground),
+        table_hover: or("table_hover", or("list_hover", with_opacity(accent, 0.6))),
+        table_row_border: or("table_row_border", border),
         progress_bar: or("progress_bar", primary.background),
         skeleton: or("skeleton", secondary.background),
         slider_bar: or("slider_bar", primary.background),
@@ -961,6 +1000,17 @@ mod tests {
         assert_eq!(visuals.panel_fill, theme.background);
         assert_eq!(visuals.widgets.inactive.bg_stroke.color, theme.input);
         assert_eq!(visuals.hyperlink_color, theme.link);
+    }
+
+    #[test]
+    fn tables_follow_the_list_colours_unless_set() {
+        let light = Theme::light();
+        assert_eq!(light.table_head_foreground, from_rgb(0x737373));
+        assert_eq!(light.table_hover, from_rgb(0xf5f5f5));
+        let dark = Theme::dark();
+        assert_eq!(dark.table_head, dark.list_head);
+        assert_eq!(dark.table_head_foreground, from_rgb(0x525252));
+        assert!(dark.table_active.a() <= 52);
     }
 
     #[test]

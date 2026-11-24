@@ -217,7 +217,7 @@ pub(crate) fn ease_move(x: f32) -> f32 {
 
 /// The CSS `cubic-bezier` timing function with control points `p1` and
 /// `p2`, at `x`.
-fn cubic_bezier(p1: (f32, f32), p2: (f32, f32), x: f32) -> f32 {
+pub(crate) fn cubic_bezier(p1: (f32, f32), p2: (f32, f32), x: f32) -> f32 {
     let x = x.clamp(0.0, 1.0);
     let curve = |a: f32, b: f32, t: f32| {
         let u = 1.0 - t;

@@ -1,0 +1,1252 @@
+//! Selectable lists with sections, search, loading and empty states.
+
+use egui::{
+    Align, Color32, CornerRadius, Event, Id, Key, Modifiers, Rect, Response, Role, Sense, Shape,
+    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, vec2,
+};
+
+use crate::color::with_opacity;
+use crate::{Size, Skeleton, Theme, VirtualList, theme};
+
+/// A row's place in a [`List`]: its section and its row in that section.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct ListIndex {
+    /// The section, counting from 0. Always 0 in a list without sections.
+    pub section: usize,
+    /// The row in its section, counting from 0.
+    pub row: usize,
+}
+
+impl ListIndex {
+    /// Row `row` of section `section`.
+    #[must_use]
+    pub fn new(section: usize, row: usize) -> Self {
+        Self { section, row }
+    }
+}
+
+/// A titled group of rows in a [`List`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListSection {
+    title: String,
+    count: usize,
+    footer: Option<String>,
+}
+
+impl ListSection {
+    /// A section of `count` rows under `title`. An empty title draws no
+    /// header.
+    pub fn new(title: impl Into<String>, count: usize) -> Self {
+        Self {
+            title: title.into(),
+            count,
+            footer: None,
+        }
+    }
+
+    /// A line of muted text after the section's rows.
+    pub fn footer(mut self, footer: impl Into<String>) -> Self {
+        self.footer = Some(footer.into());
+        self
+    }
+}
+
+/// What a [`List`] keeps between frames: the selected row, the search
+/// text and the row right-clicked last. Keep one per list, in your state.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ListState {
+    /// The selected row.
+    pub selected: Option<ListIndex>,
+    /// The text in the search field.
+    pub query: String,
+    /// The row a context menu was opened on, drawn outlined until the
+    /// next click.
+    pub right_clicked: Option<ListIndex>,
+    /// What has been typed for type-ahead, and when.
+    typed: (String, f64),
+    /// Scroll the selected row into view on the next frame.
+    reveal: bool,
+}
+
+/// What happened to a [`List`] this frame.
+#[derive(Clone, Debug)]
+pub struct ListResponse {
+    /// The list as a whole.
+    pub response: Response,
+    /// The row clicked this frame.
+    pub clicked: Option<ListIndex>,
+    /// The row chosen with Enter or a double click.
+    pub confirmed: Option<ListIndex>,
+    /// The row right-clicked this frame, to open a context menu on.
+    pub secondary_clicked: Option<ListIndex>,
+    /// Whether the selection moved this frame.
+    pub selection_changed: bool,
+    /// Whether the search text changed: filter the rows again.
+    pub query_changed: bool,
+    /// Whether Escape was pressed in the list.
+    pub cancelled: bool,
+    /// Whether the list was scrolled near its end while more rows are to
+    /// come: load the next page.
+    pub load_more: bool,
+}
+
+/// What a row's content closure is told about the row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ListRow {
+    /// Which row this is.
+    pub index: ListIndex,
+    /// Whether it is the selected row.
+    pub selected: bool,
+    /// Whether the pointer is over it.
+    pub hovered: bool,
+    /// Whether it is disabled.
+    pub disabled: bool,
+}
+
+type RowFn<'a, T> = Box<dyn Fn(ListIndex) -> T + 'a>;
+
+/// A list of selectable rows, as gpui-kit's `List`: optional sections with
+/// headers and footers, a search field, a loading placeholder, an empty
+/// state and a load-more hook for paging. Only the rows in view are laid
+/// out.
+///
+/// The list owns the selection and the search text (in a [`ListState`]);
+/// you own the rows. When the search text changes, filter your rows and
+/// pass the new counts on the next frame.
+///
+/// One Tab stop: Up and Down move the selection (wrapping at the ends),
+/// Home, End, Page Up and Page Down jump, Enter confirms, Escape cancels,
+/// and typing jumps to the next row whose [`label`](List::label) starts
+/// with the letters typed.
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui, state: &mut fastframe_ui::ListState) {
+/// use fastframe_ui::List;
+///
+/// let fruits = ["Apple", "Banana", "Cherry"];
+/// let response = List::new(state, fruits.len())
+///     .label(|index| fruits[index.row].to_owned())
+///     .show(ui, |ui, row| {
+///         ui.label(fruits[row.index.row]);
+///     });
+/// if let Some(index) = response.confirmed {
+///     println!("Chose {}", fruits[index.row]);
+/// }
+/// # }
+/// ```
+#[must_use = "show it with `.show(ui, |ui, row| ...)`"]
+pub struct List<'a> {
+    state: &'a mut ListState,
+    sections: Vec<ListSection>,
+    searchable: bool,
+    placeholder: String,
+    loading: bool,
+    has_more: bool,
+    threshold: usize,
+    size: Size,
+    selectable: bool,
+    reset_on_cancel: bool,
+    max_height: Option<f32>,
+    label: Option<RowFn<'a, String>>,
+    disabled: Option<RowFn<'a, bool>>,
+    accessible_label: String,
+    salt: egui::IdSalt,
+}
+
+impl<'a> List<'a> {
+    /// A list of `count` rows without sections.
+    pub fn new(state: &'a mut ListState, count: usize) -> Self {
+        Self::sectioned(state, vec![ListSection::new("", count)])
+    }
+
+    /// A list of rows in titled sections.
+    pub fn sectioned(state: &'a mut ListState, sections: Vec<ListSection>) -> Self {
+        Self {
+            state,
+            sections,
+            searchable: false,
+            placeholder: "Search...".to_owned(),
+            loading: false,
+            has_more: false,
+            threshold: 20,
+            size: Size::Medium,
+            selectable: true,
+            reset_on_cancel: true,
+            max_height: None,
+            label: None,
+            disabled: None,
+            accessible_label: String::new(),
+            salt: egui::IdSalt::new("fastframe_list"),
+        }
+    }
+
+    /// Shows a search field above the rows. Its text is in
+    /// [`ListState::query`]; filter your rows when
+    /// [`ListResponse::query_changed`] says it changed.
+    pub fn searchable(mut self, searchable: bool) -> Self {
+        self.searchable = searchable;
+        self
+    }
+
+    /// The search field's placeholder.
+    pub fn search_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Shows a placeholder of pulsing rows instead of the rows.
+    pub fn loading(mut self, loading: bool) -> Self {
+        self.loading = loading;
+        self
+    }
+
+    /// Whether more rows are to come. While they are, the list asks for
+    /// them ([`ListResponse::load_more`]) when scrolled within
+    /// [`load_more_threshold`](Self::load_more_threshold) rows of its end.
+    pub fn has_more(mut self, has_more: bool) -> Self {
+        self.has_more = has_more;
+        self
+    }
+
+    /// How close to the end, in rows, the list asks for more (20).
+    pub fn load_more_threshold(mut self, rows: usize) -> Self {
+        self.threshold = rows;
+        self
+    }
+
+    /// The search field's size.
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = size;
+        self
+    }
+
+    /// Whether rows can be selected (`true`). An unselectable list still
+    /// reports clicks.
+    pub fn selectable(mut self, selectable: bool) -> Self {
+        self.selectable = selectable;
+        self
+    }
+
+    /// Whether Escape clears the selection (`true`, as gpui-kit's).
+    pub fn reset_on_cancel(mut self, reset: bool) -> Self {
+        self.reset_on_cancel = reset;
+        self
+    }
+
+    /// At most this tall, in points; the rows scroll beyond it.
+    pub fn max_height(mut self, height: f32) -> Self {
+        self.max_height = Some(height);
+        self
+    }
+
+    /// Each row's text, for type-ahead and screen readers.
+    pub fn label(mut self, label: impl Fn(ListIndex) -> String + 'a) -> Self {
+        self.label = Some(Box::new(label));
+        self
+    }
+
+    /// Which rows are disabled: drawn muted, never selected or confirmed.
+    pub fn disabled(mut self, disabled: impl Fn(ListIndex) -> bool + 'a) -> Self {
+        self.disabled = Some(Box::new(disabled));
+        self
+    }
+
+    /// What a screen reader calls the list.
+    pub fn accessible_label(mut self, label: impl Into<String>) -> Self {
+        self.accessible_label = label.into();
+        self
+    }
+
+    /// A salt for the list's id, when several share a parent.
+    pub fn id_salt(mut self, salt: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        self.salt = egui::IdSalt::new(salt);
+        self
+    }
+
+    /// Shows the list, calling `row` to fill each visible row.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one pass over the list's parts, in drawing order"
+    )]
+    pub fn show(self, ui: &mut Ui, row: impl FnMut(&mut Ui, ListRow)) -> ListResponse {
+        // Top to bottom whatever the caller's layout: the list measures
+        // itself by how far it moved the cursor down.
+        ui.vertical(|ui| self.show_top_down(ui, row)).inner
+    }
+
+    fn show_top_down(self, ui: &mut Ui, mut row: impl FnMut(&mut Ui, ListRow)) -> ListResponse {
+        let theme = theme(ui.ctx());
+        let id = ui.make_persistent_id(self.salt);
+        let search_id = id.with("search");
+        let enabled = ui.is_enabled();
+        let counts: Vec<usize> = self.sections.iter().map(|s| s.count).collect();
+        let entries = Entries::new(&self.sections);
+        let total = entries.items();
+        let mut out = Events {
+            clicked: None,
+            confirmed: None,
+            secondary_clicked: None,
+            selection_changed: false,
+            query_changed: false,
+            cancelled: false,
+            load_more: false,
+        };
+        let state = self.state;
+        // A selection left past the end by a new search counts from the end.
+        if let Some(selected) = state.selected
+            && ordinal(&counts, selected).is_none()
+        {
+            state.selected = None;
+        }
+
+        // Keys, read before the search field so it does not see the arrows.
+        let focused = ui.memory(|memory| memory.has_focus(id) || memory.has_focus(search_id));
+        let in_search = ui.memory(|memory| memory.has_focus(search_id));
+        if focused && enabled && !self.loading {
+            let page = ui
+                .data(|data| data.get_temp::<usize>(id.with("page")))
+                .unwrap_or(10);
+            let key = ui.input_mut(|input| {
+                [
+                    (Key::ArrowUp, Step::Previous),
+                    (Key::ArrowDown, Step::Next),
+                    (Key::PageUp, Step::PageUp(page)),
+                    (Key::PageDown, Step::PageDown(page)),
+                    (Key::Home, Step::First),
+                    (Key::End, Step::Last),
+                ]
+                .into_iter()
+                .find(|(key, step)| {
+                    // Home and End stay with the search field's text.
+                    let in_field = matches!(step, Step::First | Step::Last) && in_search;
+                    !in_field && input.consume_key(Modifiers::NONE, *key)
+                })
+                .map(|(_, step)| step)
+            });
+            if let Some(step) = key {
+                let current = state.selected.and_then(|index| ordinal(&counts, index));
+                if let Some(next) = step_ordinal(current, total, step)
+                    && self.selectable
+                {
+                    let index = from_ordinal(&counts, next);
+                    out.selection_changed = state.selected != Some(index);
+                    state.selected = Some(index);
+                    state.reveal = true;
+                }
+            }
+            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
+                && let Some(selected) = state.selected
+                && !self
+                    .disabled
+                    .as_ref()
+                    .is_some_and(|disabled| disabled(selected))
+            {
+                out.confirmed = Some(selected);
+            }
+            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+                out.cancelled = true;
+                if self.reset_on_cancel {
+                    out.selection_changed = state.selected.is_some();
+                    state.selected = None;
+                }
+            }
+            let list_focused = ui.memory(|memory| memory.has_focus(id));
+            if list_focused && let Some(label) = &self.label {
+                let typed = ui.input(|input| {
+                    input
+                        .events
+                        .iter()
+                        .filter_map(|event| match event {
+                            Event::Text(text) => Some(text.clone()),
+                            _ => None,
+                        })
+                        .collect::<String>()
+                });
+                if !typed.is_empty() {
+                    let now = ui.input(|input| input.time);
+                    if now - state.typed.1 > 1.0 {
+                        state.typed.0.clear();
+                    }
+                    state.typed.0.push_str(&typed);
+                    state.typed.1 = now;
+                    let current = state.selected.and_then(|index| ordinal(&counts, index));
+                    let found = type_ahead(total, current, &state.typed.0, |ordinal| {
+                        label(from_ordinal(&counts, ordinal))
+                    });
+                    if let Some(found) = found
+                        && self.selectable
+                    {
+                        let index = from_ordinal(&counts, found);
+                        out.selection_changed = state.selected != Some(index);
+                        state.selected = Some(index);
+                        state.reveal = true;
+                    }
+                }
+            }
+        }
+
+        let top = ui.cursor().min;
+        if self.searchable {
+            let changed = search_field(
+                ui,
+                &theme,
+                search_id,
+                &mut state.query,
+                &self.placeholder,
+                self.size,
+            );
+            out.query_changed = changed;
+        }
+
+        if self.loading {
+            loading_rows(ui);
+        } else if total == 0 {
+            empty_state(ui, &theme);
+        } else {
+            let reveal = state.reveal.then_some(()).and(state.selected);
+            state.reveal = false;
+            let mut list = VirtualList::new(entries.len())
+                .measured(28.0)
+                .id_salt(id.with("rows"));
+            if let Some(height) = self.max_height {
+                list = list.max_height(height);
+            }
+            if let Some(selected) = reveal
+                && let Some(position) = entries.position(selected)
+            {
+                list = list.scroll_to(position, None);
+            }
+            let selectable = self.selectable;
+            let disabled_of = self.disabled.as_ref();
+            let label_of = self.label.as_ref();
+            let pointer_pressed = ui.input(|input| input.pointer.primary_pressed());
+            let shown = list.show(ui, |ui, position| match entries.at(position) {
+                Entry::Header(section) => {
+                    section_text(ui, &theme, &self.sections[section].title, true);
+                }
+                Entry::Footer(section) => {
+                    if let Some(footer) = &self.sections[section].footer {
+                        section_text(ui, &theme, footer, false);
+                    }
+                }
+                Entry::Item(index) => {
+                    let disabled = !enabled || disabled_of.is_some_and(|disabled| disabled(index));
+                    let selected = state.selected == Some(index);
+                    let outlined = state.right_clicked == Some(index);
+                    let response = list_item(
+                        ui,
+                        &theme,
+                        ListItemLook {
+                            selected,
+                            outlined,
+                            disabled,
+                        },
+                        |ui, hovered| {
+                            row(
+                                ui,
+                                ListRow {
+                                    index,
+                                    selected,
+                                    hovered,
+                                    disabled,
+                                },
+                            );
+                        },
+                    );
+                    let label = label_of.map(|label| label(index)).unwrap_or_default();
+                    response.widget_info(|| {
+                        let mut info = WidgetInfo::labeled(Role::ListBoxOption, !disabled, &label);
+                        info.selected = Some(selected);
+                        info
+                    });
+                    if disabled {
+                        return;
+                    }
+                    if response.clicked() {
+                        out.clicked = Some(index);
+                        if selectable {
+                            out.selection_changed |= state.selected != Some(index);
+                            state.selected = Some(index);
+                        }
+                        state.right_clicked = None;
+                        ui.memory_mut(|memory| memory.request_focus(id));
+                    }
+                    if response.double_clicked() {
+                        out.confirmed = Some(index);
+                    }
+                    if response.secondary_clicked() {
+                        out.secondary_clicked = Some(index);
+                        state.right_clicked = Some(index);
+                    } else if pointer_pressed && !response.contains_pointer() && outlined {
+                        state.right_clicked = None;
+                    }
+                }
+            });
+            ui.data_mut(|data| data.insert_temp(id.with("page"), shown.page_rows));
+            out.load_more =
+                self.has_more && wants_more(shown.drawn.end, entries.len(), self.threshold);
+        }
+
+        let rect = Rect::from_min_max(top, egui::pos2(ui.max_rect().right(), ui.cursor().top()));
+        let sense = if enabled {
+            Sense::focusable_noninteractive()
+        } else {
+            Sense::hover()
+        };
+        // Under the rows, so their clicks still reach them.
+        let response = ui.interact(rect, id, sense);
+        if response.has_focus() {
+            ui.memory_mut(|memory| {
+                memory.set_focus_lock_filter(
+                    id,
+                    egui::EventFilter {
+                        tab: false,
+                        horizontal_arrows: false,
+                        vertical_arrows: true,
+                        escape: true,
+                    },
+                );
+            });
+        }
+        let accessible_label = self.accessible_label.clone();
+        response.widget_info(|| WidgetInfo::labeled(Role::ListBox, enabled, &accessible_label));
+        ListResponse {
+            response,
+            clicked: out.clicked,
+            confirmed: out.confirmed,
+            secondary_clicked: out.secondary_clicked,
+            selection_changed: out.selection_changed,
+            query_changed: out.query_changed,
+            cancelled: out.cancelled,
+            load_more: out.load_more,
+        }
+    }
+}
+
+/// What a list gathers while it is drawn, before it has its response.
+struct Events {
+    clicked: Option<ListIndex>,
+    confirmed: Option<ListIndex>,
+    secondary_clicked: Option<ListIndex>,
+    selection_changed: bool,
+    query_changed: bool,
+    cancelled: bool,
+    load_more: bool,
+}
+
+/// A move of the selection in a list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Step {
+    Previous,
+    Next,
+    First,
+    Last,
+    PageUp(usize),
+    PageDown(usize),
+}
+
+/// Where `step` takes the selection at `current` in a list of `len`
+/// rows: Up and Down wrap at the ends, as gpui-kit's, and from no
+/// selection Down starts at the first row and Up at the last.
+pub(crate) fn step_ordinal(current: Option<usize>, len: usize, step: Step) -> Option<usize> {
+    if len == 0 {
+        return None;
+    }
+    let last = len - 1;
+    let Some(current) = current.map(|current| current.min(last)) else {
+        return Some(match step {
+            Step::Previous | Step::Last => last,
+            _ => 0,
+        });
+    };
+    Some(match step {
+        Step::Previous => current.checked_sub(1).unwrap_or(last),
+        Step::Next => {
+            if current < last {
+                current + 1
+            } else {
+                0
+            }
+        }
+        Step::First => 0,
+        Step::Last => last,
+        Step::PageUp(rows) => current.saturating_sub(rows.max(1)),
+        Step::PageDown(rows) => (current + rows.max(1)).min(last),
+    })
+}
+
+/// The next row after `current` (wrapping) whose label starts with
+/// `typed`, ignoring case. A repeated single letter cycles through the
+/// rows starting with it.
+pub(crate) fn type_ahead(
+    len: usize,
+    current: Option<usize>,
+    typed: &str,
+    label: impl Fn(usize) -> String,
+) -> Option<usize> {
+    if len == 0 || typed.is_empty() {
+        return None;
+    }
+    let lower = typed.to_lowercase();
+    let mut chars = lower.chars();
+    let first = chars.next()?;
+    let repeated = chars.all(|c| c == first);
+    let needle = if repeated && lower.chars().count() > 1 {
+        first.to_string()
+    } else {
+        lower.clone()
+    };
+    // A longer word keeps matching the current row; a single letter moves on.
+    let start = match current {
+        Some(current) if needle.chars().count() > 1 => current,
+        Some(current) => current + 1,
+        None => 0,
+    };
+    (0..len)
+        .map(|offset| (start + offset) % len)
+        .find(|&ordinal| label(ordinal).to_lowercase().starts_with(&needle))
+}
+
+/// Whether a list that has laid out up to `drawn_end` of `len` rows is
+/// close enough to its end to load more.
+pub(crate) fn wants_more(drawn_end: usize, len: usize, threshold: usize) -> bool {
+    drawn_end >= len.saturating_sub(threshold)
+}
+
+/// The row's place counting across sections, or `None` if it is not in
+/// the list.
+pub(crate) fn ordinal(counts: &[usize], index: ListIndex) -> Option<usize> {
+    let count = *counts.get(index.section)?;
+    (index.row < count).then(|| counts[..index.section].iter().sum::<usize>() + index.row)
+}
+
+/// The row at place `ordinal` counting across sections.
+pub(crate) fn from_ordinal(counts: &[usize], mut ordinal: usize) -> ListIndex {
+    for (section, &count) in counts.iter().enumerate() {
+        if ordinal < count {
+            return ListIndex::new(section, ordinal);
+        }
+        ordinal -= count;
+    }
+    ListIndex::new(counts.len().saturating_sub(1), 0)
+}
+
+/// One line of a sectioned list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Entry {
+    Header(usize),
+    Item(ListIndex),
+    Footer(usize),
+}
+
+/// Where each section's lines start, so a line is found without listing
+/// every row.
+pub(crate) struct Entries {
+    /// For each section: its first line, whether it has a header, its row
+    /// count and whether it has a footer.
+    sections: Vec<(usize, bool, usize, bool)>,
+    len: usize,
+    items: usize,
+}
+
+impl Entries {
+    pub(crate) fn new(sections: &[ListSection]) -> Self {
+        let mut start = 0;
+        let mut items = 0;
+        let sections = sections
+            .iter()
+            .map(|section| {
+                // An empty section shows nothing, not even its header.
+                let header = !section.title.is_empty() && section.count > 0;
+                let footer = section.footer.is_some() && section.count > 0;
+                let entry = (start, header, section.count, footer);
+                start += usize::from(header) + section.count + usize::from(footer);
+                items += section.count;
+                entry
+            })
+            .collect();
+        Self {
+            sections,
+            len: start,
+            items,
+        }
+    }
+
+    pub(crate) fn len(&self) -> usize {
+        self.len
+    }
+
+    pub(crate) fn items(&self) -> usize {
+        self.items
+    }
+
+    pub(crate) fn at(&self, position: usize) -> Entry {
+        let section = self
+            .sections
+            .partition_point(|(start, ..)| *start <= position)
+            .saturating_sub(1);
+        let (start, header, count, _) = self.sections[section];
+        let mut offset = position - start;
+        if header {
+            if offset == 0 {
+                return Entry::Header(section);
+            }
+            offset -= 1;
+        }
+        if offset < count {
+            Entry::Item(ListIndex::new(section, offset))
+        } else {
+            Entry::Footer(section)
+        }
+    }
+
+    pub(crate) fn position(&self, index: ListIndex) -> Option<usize> {
+        let (start, header, count, _) = *self.sections.get(index.section)?;
+        (index.row < count).then_some(start + usize::from(header) + index.row)
+    }
+}
+
+/// How a list row draws.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct ListItemLook {
+    pub(crate) selected: bool,
+    pub(crate) outlined: bool,
+    pub(crate) disabled: bool,
+}
+
+/// A list row's background: the active colour when selected, the hover
+/// colour under the pointer, else none.
+pub(crate) fn row_background(theme: &Theme, look: ListItemLook, hovered: bool) -> Color32 {
+    if look.disabled {
+        Color32::TRANSPARENT
+    } else if look.selected {
+        theme.list_active
+    } else if hovered {
+        theme.list_hover
+    } else {
+        Color32::TRANSPARENT
+    }
+}
+
+/// gpui-kit's `ListItem`: a clickable row, 12 points of padding at the
+/// sides and 4 above and below, its content laid out by `add` (told
+/// whether the row is hovered). The row's background goes behind it.
+pub(crate) fn list_item(
+    ui: &mut Ui,
+    theme: &Theme,
+    look: ListItemLook,
+    add: impl FnOnce(&mut Ui, bool),
+) -> Response {
+    list_item_with(ui, theme, look, 0.0, 12.0, add)
+}
+
+/// [`list_item`] with corner `radius` and left padding `left`.
+pub(crate) fn list_item_with(
+    ui: &mut Ui,
+    theme: &Theme,
+    look: ListItemLook,
+    radius: f32,
+    left: f32,
+    add: impl FnOnce(&mut Ui, bool),
+) -> Response {
+    let sense = if look.disabled {
+        Sense::hover()
+    } else {
+        Sense::click()
+    };
+    let background = ui.painter().add(Shape::Noop);
+    let inner = ui.scope_builder(UiBuilder::new().sense(sense), |ui| {
+        let hovered = ui.response().contains_pointer();
+        egui::Frame::new()
+            .inner_margin(egui::Margin {
+                left: left.round() as i8,
+                right: 12,
+                top: 4,
+                bottom: 4,
+            })
+            .show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.set_min_height(20.0);
+                ui.spacing_mut().item_spacing.x = 4.0;
+                if look.disabled {
+                    ui.visuals_mut().override_text_color = Some(theme.muted_foreground);
+                } else {
+                    ui.visuals_mut().override_text_color = Some(theme.foreground);
+                }
+                // A row's height, not all the height on offer: a virtual
+                // list measures rows in a `Ui` of unbounded height.
+                ui.horizontal(|ui| {
+                    add(ui, hovered);
+                });
+            });
+    });
+    let response = inner.response;
+    let rect = response.rect;
+    let fill = row_background(theme, look, response.contains_pointer());
+    ui.painter().set(
+        background,
+        Shape::rect_filled(rect, CornerRadius::from(radius), fill),
+    );
+    if look.outlined {
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::from(radius),
+            Stroke::new(1.0, theme.selection),
+            StrokeKind::Inside,
+        );
+    }
+    response
+}
+
+/// A section's header or footer: muted text with 8 points of padding.
+fn section_text(ui: &mut Ui, theme: &Theme, text: &str, header: bool) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(8, if header { 6 } else { 4 }))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            let font = egui::FontId::proportional(if header { 13.0 } else { 12.0 });
+            ui.label(
+                egui::RichText::new(text)
+                    .font(font)
+                    .color(theme.muted_foreground),
+            );
+        });
+}
+
+/// The search field at the top of a searchable list: a magnifier, the
+/// text and a clear button, over a line. Returns whether the text changed.
+fn search_field(
+    ui: &mut Ui,
+    theme: &Theme,
+    id: Id,
+    query: &mut String,
+    placeholder: &str,
+    size: Size,
+) -> bool {
+    let height = size.height();
+    let padding = if size == Size::Small { 6.0 } else { 8.0 };
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, theme.border),
+    );
+    let icon_size = size.icon_size();
+    let icon = Rect::from_center_size(
+        egui::pos2(rect.left() + padding + icon_size / 2.0, rect.center().y),
+        Vec2::splat(icon_size),
+    );
+    glyphs::search(ui.painter(), icon, theme.muted_foreground);
+    let clear = Rect::from_center_size(
+        egui::pos2(rect.right() - padding - icon_size / 2.0, rect.center().y),
+        Vec2::splat(icon_size),
+    );
+    let field = Rect::from_min_max(
+        egui::pos2(icon.right() + 6.0, rect.top()),
+        egui::pos2(
+            if query.is_empty() {
+                rect.right() - padding
+            } else {
+                clear.left() - 4.0
+            },
+            rect.bottom(),
+        ),
+    );
+    let before = query.clone();
+    let mut child = ui.new_child(UiBuilder::new().max_rect(field));
+    child.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
+        ui.add(
+            egui::TextEdit::singleline(query)
+                .id(id)
+                .frame(egui::Frame::NONE)
+                .font(egui::FontId::proportional(size.text_size()))
+                .hint_text(placeholder.to_owned())
+                .desired_width(field.width()),
+        );
+    });
+    if !query.is_empty() {
+        let response = ui.interact(clear, id.with("clear"), Sense::click());
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Clear search"));
+        let color = if response.hovered() {
+            theme.foreground
+        } else {
+            theme.muted_foreground
+        };
+        crate::alert::icons::circle_x(ui.painter(), clear, color);
+        if response.clicked() {
+            query.clear();
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
+    }
+    *query != before
+}
+
+/// Three pulsing placeholder rows, as gpui-kit's list shows while loading.
+fn loading_rows(ui: &mut Ui) {
+    egui::Frame::new()
+        .inner_margin(egui::Margin::symmetric(12, 10))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 12.0;
+            for _ in 0..3 {
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    let width = ui.available_width();
+                    ui.add(Skeleton::new().size([width.min(192.0), 20.0]));
+                    ui.add(Skeleton::new().secondary().size([width.min(256.0), 12.0]));
+                });
+            }
+        });
+}
+
+/// An empty list: gpui-kit's faint inbox, centred.
+fn empty_state(ui: &mut Ui, theme: &Theme) {
+    let width = ui.available_width();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 120.0), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, "Empty"));
+    let icon = Rect::from_center_size(rect.center(), Vec2::splat(48.0));
+    glyphs::inbox(
+        ui.painter(),
+        icon,
+        with_opacity(theme.muted_foreground, 0.6),
+    );
+}
+
+/// Lucide glyphs the lists, trees and tables draw, painted on their
+/// 24-unit grid with a 2-unit stroke, scaled to the square they are given.
+pub(crate) mod glyphs {
+    use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, pos2};
+
+    fn at(rect: Rect, x: f32, y: f32) -> Pos2 {
+        pos2(
+            rect.left() + x / 24.0 * rect.width(),
+            rect.top() + y / 24.0 * rect.height(),
+        )
+    }
+
+    fn stroke(rect: Rect, color: Color32) -> Stroke {
+        Stroke::new((rect.width() / 12.0).max(1.0), color)
+    }
+
+    fn line(painter: &Painter, rect: Rect, color: Color32, points: &[(f32, f32)]) {
+        let points = points.iter().map(|&(x, y)| at(rect, x, y)).collect();
+        painter.add(Shape::line(points, stroke(rect, color)));
+    }
+
+    fn closed(painter: &Painter, rect: Rect, color: Color32, points: &[(f32, f32)]) {
+        let points = points.iter().map(|&(x, y)| at(rect, x, y)).collect();
+        painter.add(Shape::closed_line(points, stroke(rect, color)));
+    }
+
+    /// A magnifying glass.
+    pub(crate) fn search(painter: &Painter, rect: Rect, color: Color32) {
+        painter.circle_stroke(
+            at(rect, 11.0, 11.0),
+            rect.width() * 7.0 / 24.0,
+            stroke(rect, color),
+        );
+        line(painter, rect, color, &[(20.0, 20.0), (16.0, 16.0)]);
+    }
+
+    /// An inbox tray.
+    pub(crate) fn inbox(painter: &Painter, rect: Rect, color: Color32) {
+        line(
+            painter,
+            rect,
+            color,
+            &[
+                (22.0, 12.0),
+                (16.0, 12.0),
+                (14.0, 15.0),
+                (10.0, 15.0),
+                (8.0, 12.0),
+                (2.0, 12.0),
+            ],
+        );
+        closed(
+            painter,
+            rect,
+            color,
+            &[
+                (7.24, 4.0),
+                (5.45, 5.11),
+                (2.0, 12.0),
+                (2.0, 18.0),
+                (2.6, 19.4),
+                (4.0, 20.0),
+                (20.0, 20.0),
+                (21.4, 19.4),
+                (22.0, 18.0),
+                (22.0, 12.0),
+                (18.55, 5.11),
+                (16.76, 4.0),
+            ],
+        );
+    }
+
+    /// A closed folder.
+    pub(crate) fn folder(painter: &Painter, rect: Rect, color: Color32) {
+        closed(
+            painter,
+            rect,
+            color,
+            &[
+                (2.0, 5.0),
+                (2.6, 3.6),
+                (4.0, 3.0),
+                (7.93, 3.0),
+                (9.6, 3.9),
+                (10.4, 5.1),
+                (12.1, 6.0),
+                (20.0, 6.0),
+                (21.4, 6.6),
+                (22.0, 8.0),
+                (22.0, 18.0),
+                (21.4, 19.4),
+                (20.0, 20.0),
+                (4.0, 20.0),
+                (2.6, 19.4),
+                (2.0, 18.0),
+            ],
+        );
+    }
+
+    /// An open folder.
+    pub(crate) fn folder_open(painter: &Painter, rect: Rect, color: Color32) {
+        line(
+            painter,
+            rect,
+            color,
+            &[
+                (6.0, 14.0),
+                (7.5, 11.1),
+                (9.24, 10.0),
+                (20.0, 10.0),
+                (21.94, 12.5),
+                (20.4, 18.5),
+                (18.45, 20.0),
+                (4.0, 20.0),
+                (2.6, 19.4),
+                (2.0, 18.0),
+                (2.0, 5.0),
+                (2.6, 3.6),
+                (4.0, 3.0),
+                (7.9, 3.0),
+                (9.59, 3.9),
+                (10.4, 5.1),
+                (12.07, 6.0),
+                (18.0, 6.0),
+                (19.4, 6.6),
+                (20.0, 8.0),
+                (20.0, 10.0),
+            ],
+        );
+    }
+
+    /// A page with a folded corner.
+    pub(crate) fn file(painter: &Painter, rect: Rect, color: Color32) {
+        closed(
+            painter,
+            rect,
+            color,
+            &[
+                (15.0, 2.0),
+                (6.0, 2.0),
+                (4.6, 2.6),
+                (4.0, 4.0),
+                (4.0, 20.0),
+                (4.6, 21.4),
+                (6.0, 22.0),
+                (18.0, 22.0),
+                (19.4, 21.4),
+                (20.0, 20.0),
+                (20.0, 7.0),
+            ],
+        );
+        line(
+            painter,
+            rect,
+            color,
+            &[
+                (14.0, 2.0),
+                (14.0, 6.0),
+                (14.6, 7.4),
+                (16.0, 8.0),
+                (20.0, 8.0),
+            ],
+        );
+    }
+
+    /// Two chevrons, up and down: a column that can be sorted.
+    pub(crate) fn chevrons_up_down(painter: &Painter, rect: Rect, color: Color32) {
+        line(
+            painter,
+            rect,
+            color,
+            &[(7.0, 15.0), (12.0, 20.0), (17.0, 15.0)],
+        );
+        line(
+            painter,
+            rect,
+            color,
+            &[(7.0, 9.0), (12.0, 4.0), (17.0, 9.0)],
+        );
+    }
+
+    /// A clockwise arrow round a circle: do it again.
+    pub(crate) fn refresh(painter: &Painter, rect: Rect, color: Color32) {
+        let center = at(rect, 12.0, 12.0);
+        let radius = rect.width() * 9.0 / 24.0;
+        // From three o'clock round to just past twelve, clockwise.
+        let steps = 24;
+        let points = (0..=steps)
+            .map(|step| {
+                let angle = -std::f32::consts::FRAC_PI_4
+                    + step as f32 / steps as f32 * std::f32::consts::PI * 1.75;
+                let angle = -angle;
+                crate::paint::on_circle(center, radius, angle)
+            })
+            .collect();
+        painter.add(Shape::line(points, stroke(rect, color)));
+        line(
+            painter,
+            rect,
+            color,
+            &[(21.0, 3.0), (21.0, 8.0), (16.0, 8.0)],
+        );
+    }
+
+    /// A filled triangle pointing up (`up`) or down, as Spotifast draws its
+    /// sort arrow: drawn, since an arrow glyph depends on the fonts loaded.
+    pub(crate) fn sort_arrow(painter: &Painter, center: Pos2, up: bool, color: Color32) {
+        let (wing, tip) = if up { (2.8, -3.2) } else { (-2.8, 3.2) };
+        painter.add(Shape::convex_polygon(
+            vec![
+                center + egui::vec2(-4.0, wing),
+                center + egui::vec2(4.0, wing),
+                center + egui::vec2(0.0, tip),
+            ],
+            color,
+            Stroke::NONE,
+        ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn up_and_down_wrap_at_the_ends() {
+        assert_eq!(step_ordinal(None, 3, Step::Next), Some(0));
+        assert_eq!(step_ordinal(None, 3, Step::Previous), Some(2));
+        assert_eq!(step_ordinal(Some(2), 3, Step::Next), Some(0));
+        assert_eq!(step_ordinal(Some(0), 3, Step::Previous), Some(2));
+        assert_eq!(step_ordinal(Some(1), 3, Step::PageDown(10)), Some(2));
+        assert_eq!(step_ordinal(Some(1), 3, Step::PageUp(10)), Some(0));
+        assert_eq!(step_ordinal(Some(1), 0, Step::Next), None);
+        // A selection past a shrunken list's end counts from its end.
+        assert_eq!(step_ordinal(Some(9), 3, Step::Previous), Some(1));
+    }
+
+    #[test]
+    fn rows_count_across_sections() {
+        let counts = [2, 0, 3];
+        assert_eq!(ordinal(&counts, ListIndex::new(2, 1)), Some(3));
+        assert_eq!(ordinal(&counts, ListIndex::new(1, 0)), None);
+        assert_eq!(from_ordinal(&counts, 3), ListIndex::new(2, 1));
+        assert_eq!(from_ordinal(&counts, 1), ListIndex::new(0, 1));
+    }
+
+    #[test]
+    fn sections_lay_out_headers_rows_and_footers() {
+        let sections = [
+            ListSection::new("Fruit", 2).footer("2 items"),
+            ListSection::new("Empty", 0),
+            ListSection::new("", 1),
+        ];
+        let entries = Entries::new(&sections);
+        assert_eq!(entries.len(), 5);
+        assert_eq!(entries.items(), 3);
+        assert_eq!(entries.at(0), Entry::Header(0));
+        assert_eq!(entries.at(1), Entry::Item(ListIndex::new(0, 0)));
+        assert_eq!(entries.at(3), Entry::Footer(0));
+        assert_eq!(entries.at(4), Entry::Item(ListIndex::new(2, 0)));
+        assert_eq!(entries.position(ListIndex::new(2, 0)), Some(4));
+        assert_eq!(entries.position(ListIndex::new(1, 0)), None);
+    }
+
+    #[test]
+    fn typing_jumps_to_the_next_match() {
+        let names = ["Apple", "Banana", "Blueberry", "Cherry"];
+        let label = |index: usize| names[index].to_owned();
+        assert_eq!(type_ahead(4, None, "b", label), Some(1));
+        assert_eq!(type_ahead(4, Some(1), "b", label), Some(2));
+        assert_eq!(type_ahead(4, Some(2), "b", label), Some(1));
+        assert_eq!(type_ahead(4, Some(1), "bl", label), Some(2));
+        assert_eq!(type_ahead(4, Some(1), "bb", label), Some(2));
+        assert_eq!(type_ahead(4, None, "z", label), None);
+    }
+
+    #[test]
+    fn more_loads_near_the_end() {
+        assert!(!wants_more(10, 100, 20));
+        assert!(wants_more(80, 100, 20));
+        assert!(wants_more(5, 10, 20));
+    }
+
+    #[test]
+    fn a_selected_row_uses_the_active_colour() {
+        let theme = Theme::light();
+        let selected = ListItemLook {
+            selected: true,
+            ..ListItemLook::default()
+        };
+        assert_eq!(row_background(&theme, selected, true), theme.list_active);
+        assert_eq!(
+            row_background(&theme, ListItemLook::default(), true),
+            theme.list_hover
+        );
+        assert_eq!(
+            row_background(&theme, ListItemLook::default(), false),
+            Color32::TRANSPARENT
+        );
+    }
+
+    #[test]
+    fn a_list_lays_out_its_rows() {
+        let mut state = ListState::default();
+        let mut shown = Vec::new();
+        crate::test_ui(|ui| {
+            shown.clear();
+            List::new(&mut state, 3).show(ui, |ui, row| {
+                shown.push(row.index.row);
+                ui.label("Row");
+            });
+        });
+        assert_eq!(shown, vec![0, 1, 2]);
+    }
+
+    #[test]
+    fn a_sectioned_list_keeps_drawing_every_row_after_measuring_them() {
+        let ctx = egui::Context::default();
+        let mut state = ListState::default();
+        let mut drawn = 0;
+        // Rows are measured on the first frame and laid out from those
+        // heights after it.
+        for _ in 0..3 {
+            drawn = 0;
+            crate::input::test_frame(&ctx, egui::RawInput::default(), |ui| {
+                let sections = vec![ListSection::new("A", 3), ListSection::new("B", 2)];
+                List::sectioned(&mut state, sections)
+                    .max_height(300.0)
+                    .show(ui, |ui, _row| {
+                        drawn += 1;
+                        ui.label("row");
+                    });
+            });
+        }
+        assert_eq!(drawn, 5);
+    }
+}

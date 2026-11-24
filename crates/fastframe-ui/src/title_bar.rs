@@ -1,0 +1,291 @@
+//! A themed title bar, as gpui-kit's `TitleBar` looks: 34 points tall, a
+//! gradient from the title bar colour mixed with the background down to the
+//! title bar colour, a bottom border, the title on the left and actions on
+//! the right.
+//!
+//! It draws; it does not move the window. Apps pair it with
+//! `fastframe-titlebar`, which drags the window, draws the caption buttons
+//! on Windows and Linux and lines the traffic lights up on macOS:
+//!
+//! ```ignore
+//! let room = fastframe_titlebar::footprint(ui.ctx(), TITLE_BAR_HEIGHT);
+//! TitleBar::new()
+//!     .title("Solco")
+//!     .leading(room.left)
+//!     .trailing(room.right)
+//!     .under_content(|ui, rect| fastframe_titlebar::drag(ui, rect))
+//!     .show(ui, |bar| {
+//!         bar.right(|ui| ui.add(Button::ghost("Share").small()));
+//!     });
+//! fastframe_titlebar::controls(ui, &style, &labels);
+//! ```
+
+use egui::emath::GuiRounding as _;
+use egui::{
+    Color32, FontId, InnerResponse, Mesh, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
+    WidgetText, pos2,
+};
+
+use crate::alert::weighted_font;
+use crate::status_bar::{Slot, SlotBar};
+use crate::theme;
+
+/// gpui-kit's title bar height, in points.
+pub const TITLE_BAR_HEIGHT: f32 = 34.0;
+
+/// The room gpui-kit leaves before the title: the traffic lights' on
+/// macOS, 12 points elsewhere.
+const DEFAULT_LEADING: f32 = if cfg!(target_os = "macos") {
+    80.0
+} else {
+    12.0
+};
+
+/// The gap between items, and the padding gpui-kit's story gives the
+/// actions on the right.
+const GAP: f32 = 8.0;
+
+type UnderContent<'a> = Box<dyn FnOnce(&mut Ui, Rect) + 'a>;
+
+/// A window's title bar: a title and items on the left, items on the
+/// right, on gpui-kit's title bar gradient.
+///
+/// See the module docs for pairing it with `fastframe-titlebar`, which
+/// moves the window and draws its buttons.
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui) {
+/// use fastframe_ui::{Button, TitleBar};
+///
+/// TitleBar::new().title("Untitled").show(ui, |bar| {
+///     bar.right(|ui| {
+///         ui.add(Button::ghost("Share").small());
+///     });
+/// });
+/// # }
+/// ```
+#[must_use = "show it with `title_bar.show(ui, |bar| ...)`"]
+pub struct TitleBar<'a> {
+    title: Option<WidgetText>,
+    height: f32,
+    leading: f32,
+    trailing: f32,
+    border: bool,
+    under_content: Option<UnderContent<'a>>,
+}
+
+impl Default for TitleBar<'_> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// The slots of a [`TitleBar`] being shown.
+pub struct TitleBarUi<'u> {
+    ui: &'u mut Ui,
+    slots: SlotBar,
+    rect: Rect,
+}
+
+impl TitleBarUi<'_> {
+    /// Adds to the left, after the title.
+    pub fn left<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
+        add(self.slots.slot(self.ui, Slot::Left))
+    }
+
+    /// Adds to the centre, between the left and right items.
+    pub fn center<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
+        add(self.slots.slot(self.ui, Slot::Center))
+    }
+
+    /// Adds to the right, ending at the bar's trailing room.
+    pub fn right<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
+        add(self.slots.slot(self.ui, Slot::Right))
+    }
+
+    /// The whole bar, in screen points.
+    pub fn rect(&self) -> Rect {
+        self.rect
+    }
+}
+
+/// gpui-kit's title bar background: the title bar colour mixed 55 to 45
+/// with the background at the top, the title bar colour at the bottom.
+pub(crate) fn gradient(title_bar: Color32, background: Color32) -> (Color32, Color32) {
+    let mix = |a: u8, b: u8| (f32::from(a) * 0.55 + f32::from(b) * 0.45).round() as u8;
+    let [tr, tg, tb, ta] = title_bar.to_srgba_unmultiplied();
+    let [br, bg, bb, ba] = background.to_srgba_unmultiplied();
+    let top = Color32::from_rgba_unmultiplied(mix(tr, br), mix(tg, bg), mix(tb, bb), mix(ta, ba));
+    (top, title_bar)
+}
+
+impl<'a> TitleBar<'a> {
+    /// A title bar with no title.
+    pub fn new() -> Self {
+        Self {
+            title: None,
+            height: TITLE_BAR_HEIGHT,
+            leading: DEFAULT_LEADING,
+            trailing: 0.0,
+            border: true,
+            under_content: None,
+        }
+    }
+
+    /// The window's name, in medium 14-point text on the left.
+    pub fn title(mut self, title: impl Into<WidgetText>) -> Self {
+        self.title = Some(title.into());
+        self
+    }
+
+    /// The height, instead of 34 points.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
+    }
+
+    /// Room before the first item, such as the traffic lights' or the
+    /// left-hand caption buttons' (`fastframe_titlebar::footprint(..).left`).
+    /// 80 points on macOS and 12 elsewhere by default.
+    pub fn leading(mut self, points: f32) -> Self {
+        self.leading = points;
+        self
+    }
+
+    /// Room after the last item, such as the caption buttons'
+    /// (`fastframe_titlebar::footprint(..).right`).
+    pub fn trailing(mut self, points: f32) -> Self {
+        self.trailing = points;
+        self
+    }
+
+    /// Leaves out the bottom border.
+    pub fn borderless(mut self) -> Self {
+        self.border = false;
+        self
+    }
+
+    /// Runs `add` with the bar's rect after the background is painted and
+    /// before the items, which is where `fastframe_titlebar::drag` goes so
+    /// the items keep their clicks.
+    pub fn under_content(mut self, add: impl FnOnce(&mut Ui, Rect) + 'a) -> Self {
+        self.under_content = Some(Box::new(add));
+        self
+    }
+
+    /// Shows the bar across the available width.
+    pub fn show<R>(
+        self,
+        ui: &mut Ui,
+        add: impl FnOnce(&mut TitleBarUi<'_>) -> R,
+    ) -> InnerResponse<R> {
+        let theme = theme(ui.ctx());
+        let id = ui.next_auto_id().with("fastframe-title-bar");
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), self.height), Sense::hover());
+        let rect = rect.round_to_pixels(ui.pixels_per_point());
+        let title = self.title.as_ref().map(|title| title.text().to_owned());
+        response.widget_info(|| {
+            WidgetInfo::labeled(
+                Role::TitleBar,
+                ui.is_enabled(),
+                title.as_deref().unwrap_or(""),
+            )
+        });
+
+        let (top, bottom) = gradient(theme.title_bar, theme.background);
+        let mut mesh = Mesh::default();
+        mesh.colored_vertex(rect.left_top(), top);
+        mesh.colored_vertex(rect.right_top(), top);
+        mesh.colored_vertex(rect.right_bottom(), bottom);
+        mesh.colored_vertex(rect.left_bottom(), bottom);
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        ui.painter().add(mesh);
+        if self.border {
+            ui.painter().hline(
+                rect.x_range(),
+                rect.bottom() - 0.5,
+                Stroke::new(1.0, theme.title_bar_border),
+            );
+        }
+        if let Some(under) = self.under_content {
+            under(ui, rect);
+        }
+
+        let content = Rect::from_min_max(
+            pos2(rect.left() + self.leading, rect.top()),
+            pos2(
+                (rect.right() - self.trailing - GAP).max(rect.left() + self.leading),
+                rect.bottom(),
+            ),
+        );
+        let slots = SlotBar::new(ui, id, content, GAP)
+            .text_style(FontId::proportional(14.0), theme.foreground);
+        let mut bar = TitleBarUi { ui, slots, rect };
+        if let Some(title) = self.title {
+            let font = weighted_font(bar.ui.ctx(), 14.0, "inter-medium");
+            bar.left(|ui| {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(title.text())
+                            .font(font)
+                            .color(theme.foreground),
+                    )
+                    .selectable(false)
+                    .truncate(),
+                )
+            });
+        }
+        let inner = add(&mut bar);
+        let TitleBarUi { ui, slots, .. } = bar;
+        slots.finish(ui);
+        InnerResponse::new(inner, response)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Theme;
+
+    #[test]
+    fn the_gradient_starts_mixed_with_the_background() {
+        let (top, bottom) = gradient(
+            Color32::from_rgb(200, 100, 0),
+            Color32::from_rgb(0, 100, 200),
+        );
+        assert_eq!(top, Color32::from_rgb(110, 100, 90));
+        assert_eq!(bottom, Color32::from_rgb(200, 100, 0));
+        let theme = Theme::dark();
+        assert_eq!(
+            gradient(theme.title_bar, theme.background).1,
+            theme.title_bar
+        );
+    }
+
+    #[test]
+    fn the_bar_is_34_points_tall() {
+        let mut height = 0.0;
+        crate::test_ui(|ui| {
+            height = TitleBar::new()
+                .title("Untitled")
+                .show(ui, |_| {})
+                .response
+                .rect
+                .height();
+        });
+        assert_eq!(height, TITLE_BAR_HEIGHT);
+    }
+
+    #[test]
+    fn under_content_gets_the_bar() {
+        let mut seen = None;
+        crate::test_ui(|ui| {
+            TitleBar::new()
+                .under_content(|_, rect| seen = Some(rect))
+                .show(ui, |_| {});
+        });
+        assert_eq!(seen.map(|rect| rect.height()), Some(TITLE_BAR_HEIGHT));
+    }
+}

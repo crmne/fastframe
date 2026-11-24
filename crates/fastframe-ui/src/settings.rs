@@ -1,0 +1,805 @@
+//! A settings window, as gpui-kit's `Settings`: pages in a searchable
+//! sidebar, each page a column of titled groups, and each group a column
+//! of rows with a title, a description and a control on the right.
+//!
+//! A row puts its control under its text when the page is narrow (gpui-kit
+//! stacks below 480 points) or when the text would get narrower than 140
+//! points beside it (Spotifast and Solco wrap their setting rows the same
+//! way).
+
+use egui::{
+    Align, Color32, CornerRadius, FontId, Image, Key, Layout, Rect, Response, Sense, Stroke,
+    StrokeKind, TextEdit, Ui, UiBuilder, Vec2, pos2, vec2,
+};
+
+use crate::alert::weighted_font;
+use crate::{
+    Empty, GroupBox, GroupBoxVariant, ResizablePanel, ResizablePanelGroup, Sidebar,
+    SidebarCollapsible, SidebarMenuItem, theme,
+};
+
+/// A page narrower than this stacks every row's control under its text.
+const STACKED_MAX_WIDTH: f32 = 480.0;
+/// The narrowest a row's text may get beside its control.
+const TEXT_MIN_WIDTH: f32 = 140.0;
+/// The space between a row's text and its control.
+const ROW_GAP: f32 = 12.0;
+
+/// One row of a settings group: a title, a description under it, words a
+/// search also finds it by, and whether it is disabled.
+///
+/// ```
+/// use fastframe_ui::SettingItem;
+///
+/// let item = SettingItem::new("Dark mode")
+///     .description("Switch between light and dark themes.")
+///     .keywords(["theme", "appearance"]);
+/// assert!(item.matches("THEME"));
+/// assert!(!item.matches("font"));
+/// ```
+#[derive(Clone, Debug, PartialEq)]
+#[must_use = "add it with `group.item(item, |ui| ...)`"]
+pub struct SettingItem {
+    title: String,
+    description: Option<String>,
+    keywords: Vec<String>,
+    disabled: bool,
+    stacked: bool,
+}
+
+impl SettingItem {
+    /// A row titled `title`.
+    pub fn new(title: impl Into<String>) -> Self {
+        Self {
+            title: title.into(),
+            description: None,
+            keywords: Vec::new(),
+            disabled: false,
+            stacked: false,
+        }
+    }
+
+    /// Muted text under the title.
+    pub fn description(mut self, description: impl Into<String>) -> Self {
+        self.description = Some(description.into());
+        self
+    }
+
+    /// Words a search finds the row by, besides its title and description.
+    pub fn keywords<S: Into<String>>(mut self, keywords: impl IntoIterator<Item = S>) -> Self {
+        self.keywords = keywords.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// Dims the row and its control and ignores input.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Puts the control under the text even when there is room beside it,
+    /// for a wide control such as a text field.
+    pub fn stacked(mut self) -> Self {
+        self.stacked = true;
+        self
+    }
+
+    /// Whether a search for `query` finds the row: case-insensitively in
+    /// its title, description or keywords. An empty query finds every row.
+    pub fn matches(&self, query: &str) -> bool {
+        let query = query.trim().to_lowercase();
+        if query.is_empty() {
+            return true;
+        }
+        std::iter::once(&self.title)
+            .chain(self.description.as_ref())
+            .chain(&self.keywords)
+            .any(|text| text.to_lowercase().contains(&query))
+    }
+}
+
+/// A page, as the first pass over the closure saw it.
+#[derive(Clone, Default)]
+struct PageInfo {
+    title: String,
+    description: Option<String>,
+    icon: Option<Image<'static>>,
+    groups: Vec<GroupInfo>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct GroupInfo {
+    title: String,
+    /// Whether any of its rows matches the search.
+    visible: bool,
+}
+
+impl PageInfo {
+    fn visible(&self) -> bool {
+        self.groups.iter().any(|group| group.visible)
+    }
+}
+
+/// Which page and group are selected, and the search.
+#[derive(Clone, Debug, Default)]
+struct Memory {
+    page: usize,
+    group: Option<usize>,
+    scroll_to: Option<usize>,
+    query: String,
+}
+
+/// The page to show: the selected one while it has rows the search finds,
+/// the first that has otherwise, and the selected one (to come back to)
+/// when none has.
+fn shown_page(pages: &[PageInfo], selected: usize) -> usize {
+    if pages.get(selected).is_some_and(PageInfo::visible) {
+        return selected;
+    }
+    pages.iter().position(PageInfo::visible).unwrap_or(selected)
+}
+
+enum Pass {
+    /// Listing pages, groups and rows for the sidebar and the search.
+    Collect,
+    /// Drawing one page.
+    Draw { page: usize, stacked: bool },
+}
+
+/// The pages of a [`Settings`] being shown.
+pub struct SettingsUi<'u> {
+    pass: Pass,
+    ui: Option<&'u mut Ui>,
+    query: String,
+    pages: Vec<PageInfo>,
+    page_index: usize,
+    scroll_to: Option<usize>,
+    variant: GroupBoxVariant,
+}
+
+/// One page being listed or drawn.
+pub struct SettingPageUi<'u, 'p> {
+    settings: &'p mut SettingsUi<'u>,
+    group_index: usize,
+}
+
+/// One group being listed or drawn.
+pub struct SettingGroupUi<'g> {
+    ui: Option<&'g mut Ui>,
+    query: &'g str,
+    stacked: bool,
+    any: &'g mut bool,
+}
+
+impl<'u> SettingsUi<'u> {
+    /// Adds a page titled `title` to the sidebar, with `add` listing its
+    /// groups.
+    pub fn page(&mut self, title: impl Into<String>, add: impl FnOnce(&mut SettingPageUi<'u, '_>)) {
+        let index = self.page_index;
+        self.page_index += 1;
+        match self.pass {
+            Pass::Collect => {
+                self.pages.push(PageInfo {
+                    title: title.into(),
+                    ..PageInfo::default()
+                });
+                add(&mut SettingPageUi {
+                    settings: self,
+                    group_index: 0,
+                });
+            }
+            Pass::Draw { page, .. } if page == index => {
+                let info = self.pages[index].clone();
+                if let Some(ui) = self.ui.as_deref_mut() {
+                    page_header(ui, &info);
+                }
+                add(&mut SettingPageUi {
+                    settings: self,
+                    group_index: 0,
+                });
+            }
+            Pass::Draw { .. } => {}
+        }
+    }
+}
+
+impl SettingPageUi<'_, '_> {
+    /// Muted text under the page's title.
+    pub fn description(&mut self, description: impl Into<String>) {
+        if let Pass::Collect = self.settings.pass
+            && let Some(page) = self.settings.pages.last_mut()
+        {
+            page.description = Some(description.into());
+        }
+    }
+
+    /// An icon before the page's name in the sidebar.
+    pub fn icon(&mut self, icon: impl Into<Image<'static>>) {
+        if let Pass::Collect = self.settings.pass
+            && let Some(page) = self.settings.pages.last_mut()
+        {
+            page.icon = Some(icon.into());
+        }
+    }
+
+    /// A group titled `title` (or untitled, when empty), with `add` adding
+    /// its rows. With more than one titled group, the sidebar lists the
+    /// groups under the page and jumps to each.
+    pub fn group(&mut self, title: impl Into<String>, add: impl FnOnce(&mut SettingGroupUi<'_>)) {
+        let index = self.group_index;
+        self.group_index += 1;
+        let settings = &mut *self.settings;
+        let query = settings.query.clone();
+        match settings.pass {
+            Pass::Collect => {
+                let mut any = false;
+                add(&mut SettingGroupUi {
+                    ui: None,
+                    query: &query,
+                    stacked: false,
+                    any: &mut any,
+                });
+                if let Some(page) = settings.pages.last_mut() {
+                    page.groups.push(GroupInfo {
+                        title: title.into(),
+                        visible: any,
+                    });
+                }
+            }
+            Pass::Draw { page, stacked } => {
+                let visible = settings.pages[page]
+                    .groups
+                    .get(index)
+                    .is_some_and(|group| group.visible);
+                let Some(ui) = settings.ui.as_deref_mut() else {
+                    return;
+                };
+                if !visible {
+                    return;
+                }
+                let title: String = title.into();
+                let variant = settings.variant;
+                let shown = egui::Frame::new()
+                    .inner_margin(egui::Margin::same(16))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        let mut group = GroupBox::new().variant(variant);
+                        if !title.is_empty() {
+                            group = group.title(title);
+                        }
+                        group.show(ui, |ui| {
+                            let mut any = false;
+                            add(&mut SettingGroupUi {
+                                ui: Some(ui),
+                                query: &query,
+                                stacked,
+                                any: &mut any,
+                            });
+                        });
+                    });
+                if settings.scroll_to == Some(index) {
+                    ui.scroll_to_rect(shown.response.rect, Some(Align::TOP));
+                    settings.scroll_to = None;
+                }
+            }
+        }
+    }
+}
+
+impl SettingGroupUi<'_> {
+    /// A row with `item`'s text on the left and `control` on the right, or
+    /// under the text when there is no room beside it. Rows the search
+    /// does not find are left out, and `control` is not called for them.
+    pub fn item(&mut self, item: SettingItem, control: impl FnOnce(&mut Ui)) {
+        if !item.matches(self.query) {
+            return;
+        }
+        *self.any = true;
+        if let Some(ui) = self.ui.as_deref_mut() {
+            setting_row(ui, &item, self.stacked, Some(Box::new(control)));
+        }
+    }
+
+    /// A row with only text, such as a note on what the group does.
+    pub fn note(&mut self, item: SettingItem) {
+        if !item.matches(self.query) {
+            return;
+        }
+        *self.any = true;
+        if let Some(ui) = self.ui.as_deref_mut() {
+            setting_row(ui, &item, self.stacked, None);
+        }
+    }
+}
+
+/// Whether a row's control fits beside its text: `width` for both, the
+/// control `control` wide, gpui-kit's 60 % cap on the text.
+pub(crate) fn side_by_side(width: f32, control: f32, stacked: bool) -> Option<f32> {
+    if stacked {
+        return None;
+    }
+    let text = (width - control - ROW_GAP).min(width * 0.6);
+    (text >= TEXT_MIN_WIDTH).then_some(text)
+}
+
+type Control<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
+
+fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<Control<'_>>) {
+    let theme = theme(ui.ctx());
+    let id = ui.scope_id().with(("setting-row", &item.title));
+    let measured = ui
+        .ctx()
+        .data(|data| data.get_temp::<f32>(id))
+        .unwrap_or(0.0);
+    let width = ui.available_width();
+    let texts = |ui: &mut Ui| {
+        ui.spacing_mut().item_spacing.y = 2.0;
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(&item.title)
+                    .font(FontId::proportional(14.0))
+                    .color(theme.foreground),
+            )
+            .wrap(),
+        );
+        if let Some(description) = &item.description {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(description)
+                        .font(FontId::proportional(14.0))
+                        .color(theme.muted_foreground),
+                )
+                .wrap(),
+            );
+        }
+    };
+    ui.scope(|ui| {
+        if item.disabled {
+            ui.disable();
+            ui.multiply_opacity(0.5);
+        }
+        let Some(control) = control else {
+            ui.vertical(|ui| {
+                ui.set_width(width);
+                texts(ui);
+            });
+            return;
+        };
+        let drawn = match side_by_side(width, measured, stacked || item.stacked) {
+            Some(text_width) => {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = ROW_GAP;
+                    ui.vertical(|ui| {
+                        ui.set_width(text_width);
+                        texts(ui);
+                    });
+                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                        control(ui);
+                    })
+                    .response
+                    .rect
+                })
+                .inner
+            }
+            None => {
+                ui.vertical(|ui| {
+                    ui.set_width(width);
+                    texts(ui);
+                    ui.add_space(ROW_GAP - 2.0);
+                    ui.horizontal(|ui| {
+                        control(ui);
+                    })
+                    .response
+                    .rect
+                })
+                .inner
+            }
+        };
+        // The control's width, as drawn: its row hugs it.
+        let used = drawn.width();
+        if (used - measured).abs() > 0.5 {
+            ui.ctx().data_mut(|data| data.insert_temp(id, used));
+            ui.ctx()
+                .request_discard("fastframe-ui setting row control moved");
+        }
+    });
+}
+
+fn page_header(ui: &mut Ui, page: &PageInfo) {
+    let theme = theme(ui.ctx());
+    let shown = egui::Frame::new()
+        .inner_margin(egui::Margin::same(16))
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 12.0;
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(&page.title)
+                        .font(weighted_font(ui.ctx(), 16.0, "inter-medium"))
+                        .color(theme.foreground),
+                )
+                .wrap(),
+            );
+            if let Some(description) = &page.description {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(description)
+                            .font(FontId::proportional(14.0))
+                            .color(theme.muted_foreground),
+                    )
+                    .wrap(),
+                );
+            }
+        });
+    let rect = shown.response.rect;
+    ui.painter().hline(
+        rect.x_range(),
+        rect.bottom() - 0.5,
+        Stroke::new(1.0, theme.border),
+    );
+}
+
+/// What a [`Settings`] did this frame.
+#[derive(Debug)]
+pub struct SettingsResponse {
+    /// The whole settings view.
+    pub response: Response,
+    /// The page on display.
+    pub page: usize,
+    /// The search, as typed.
+    pub query: String,
+}
+
+/// A settings view: a searchable list of pages beside the page on display.
+///
+/// The closure lists the pages, their groups and their rows. It runs twice
+/// a frame, once to list them for the sidebar and the search and once to
+/// draw the page on display; the controls run only in the second, and
+/// only for rows on display, so a click is seen once.
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui, dark: &mut bool) {
+/// use fastframe_ui::{SettingItem, Settings, Switch};
+///
+/// Settings::new("settings").show(ui, |settings| {
+///     settings.page("General", |page| {
+///         page.group("Appearance", |group| {
+///             group.item(
+///                 SettingItem::new("Dark mode").description("Use the dark theme."),
+///                 |ui| {
+///                     ui.add(Switch::new(dark));
+///                 },
+///             );
+///         });
+///     });
+/// });
+/// # }
+/// ```
+#[must_use = "show it with `settings.show(ui, |settings| ...)`"]
+pub struct Settings {
+    id_salt: egui::IdSalt,
+    sidebar_width: f32,
+    sidebar_range: std::ops::RangeInclusive<f32>,
+    variant: GroupBoxVariant,
+    placeholder: String,
+}
+
+impl Settings {
+    /// A settings view with a 250-point sidebar the person can resize
+    /// between 160 and 360 points.
+    pub fn new(id_salt: impl egui::AsIdSalt) -> Self {
+        Self {
+            id_salt: egui::IdSalt::new(id_salt),
+            sidebar_width: 250.0,
+            sidebar_range: 160.0..=360.0,
+            variant: GroupBoxVariant::Normal,
+            placeholder: "Search".to_owned(),
+        }
+    }
+
+    /// The sidebar's width at first.
+    pub fn sidebar_width(mut self, width: f32) -> Self {
+        self.sidebar_width = width;
+        self
+    }
+
+    /// How narrow and wide the person may drag the sidebar.
+    pub fn sidebar_size_range(mut self, range: std::ops::RangeInclusive<f32>) -> Self {
+        self.sidebar_range = range;
+        self
+    }
+
+    /// How the groups draw their surface.
+    pub fn group_variant(mut self, variant: GroupBoxVariant) -> Self {
+        self.variant = variant;
+        self
+    }
+
+    /// The search field's placeholder, instead of "Search", for a
+    /// translated interface.
+    pub fn search_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+        self.placeholder = placeholder.into();
+        self
+    }
+
+    /// Shows the settings in the available space.
+    pub fn show(self, ui: &mut Ui, mut add: impl FnMut(&mut SettingsUi<'_>)) -> SettingsResponse {
+        let id = ui
+            .make_persistent_id(self.id_salt)
+            .with("fastframe-settings");
+        let mut memory = ui
+            .ctx()
+            .data(|data| data.get_temp::<Memory>(id))
+            .unwrap_or_default();
+
+        // The first pass: what pages, groups and rows there are.
+        let mut collect = SettingsUi {
+            pass: Pass::Collect,
+            ui: None,
+            query: memory.query.clone(),
+            pages: Vec::new(),
+            page_index: 0,
+            scroll_to: None,
+            variant: self.variant,
+        };
+        add(&mut collect);
+        let pages = collect.pages;
+        let page = shown_page(&pages, memory.page);
+        if page != memory.page {
+            memory.page = page;
+            memory.group = None;
+        }
+        let any_visible = pages.iter().any(PageInfo::visible);
+
+        let rect = ui.available_rect_before_wrap();
+        let response = ui.allocate_rect(rect, Sense::hover());
+        let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
+        let placeholder = self.placeholder;
+        let variant = self.variant;
+        ResizablePanelGroup::horizontal(id.with("split"))
+            .panel(
+                ResizablePanel::new()
+                    .size(self.sidebar_width)
+                    .size_range(self.sidebar_range.clone()),
+            )
+            .panel(ResizablePanel::new())
+            .show(&mut child, |ui, index| {
+                if index == 0 {
+                    settings_sidebar(ui, &pages, &mut memory, &placeholder);
+                    return;
+                }
+                if !any_visible {
+                    ui.add(
+                        Empty::new()
+                            .title("No results")
+                            .description("Try another search.")
+                            .min_height(ui.available_height()),
+                    );
+                    return;
+                }
+                let stacked = ui.available_width() <= STACKED_MAX_WIDTH;
+                let page = memory.page;
+                egui::ScrollArea::vertical()
+                    .id_salt(("settings-page", page))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        let mut draw = SettingsUi {
+                            pass: Pass::Draw { page, stacked },
+                            ui: Some(ui),
+                            query: memory.query.clone(),
+                            pages: pages.clone(),
+                            page_index: 0,
+                            scroll_to: memory.scroll_to.take(),
+                            variant,
+                        };
+                        add(&mut draw);
+                    });
+            });
+        let result = SettingsResponse {
+            response,
+            page: memory.page,
+            query: memory.query.clone(),
+        };
+        ui.ctx().data_mut(|data| data.insert_temp(id, memory));
+        result
+    }
+}
+
+fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeholder: &str) {
+    let width = ui.available_width();
+    Sidebar::new("settings-sidebar")
+        .width(width)
+        .collapsible(SidebarCollapsible::None)
+        .borderless()
+        .show(ui, |nav| {
+            nav.header(|nav| {
+                search_field(nav.ui(), &mut memory.query, placeholder);
+            });
+            nav.content(|nav| {
+                for (page_ix, page) in pages.iter().enumerate() {
+                    if !page.visible() {
+                        continue;
+                    }
+                    let titled: Vec<(usize, &GroupInfo)> = page
+                        .groups
+                        .iter()
+                        .enumerate()
+                        .filter(|(_, group)| group.visible && !group.title.is_empty())
+                        .collect();
+                    let visible_groups = page.groups.iter().filter(|group| group.visible).count();
+                    let shown = memory.page == page_ix;
+                    let mut item = SidebarMenuItem::new(page.title.as_str())
+                        .active(shown && (memory.group.is_none() || visible_groups == 1));
+                    if let Some(icon) = page.icon.clone() {
+                        item = item.icon(icon);
+                    }
+                    if titled.len() > 1 {
+                        let item = item
+                            .default_open(shown)
+                            .click_to_open(!shown)
+                            .click_to_toggle(shown);
+                        let mut picked = None;
+                        let submenu = nav.submenu(item, |nav| {
+                            for &(group_ix, group) in &titled {
+                                let active = shown && memory.group == Some(group_ix);
+                                let item =
+                                    SidebarMenuItem::new(group.title.as_str()).active(active);
+                                if nav.item(item).clicked() {
+                                    picked = Some(group_ix);
+                                }
+                            }
+                        });
+                        if submenu.response.clicked() {
+                            memory.page = page_ix;
+                            memory.group = None;
+                        }
+                        if let Some(group_ix) = picked {
+                            memory.page = page_ix;
+                            memory.group = Some(group_ix);
+                            memory.scroll_to = Some(group_ix);
+                        }
+                    } else if nav.item(item).clicked() {
+                        memory.page = page_ix;
+                        memory.group = None;
+                    }
+                }
+            });
+        });
+}
+
+/// gpui-kit's search input: a bordered 32-point field with a search icon.
+/// Escape clears a query; on an empty one it lets go of the field.
+fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
+    let theme = theme(ui.ctx());
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
+    let id = ui.scope_id().with("settings-search");
+    let focused = ui.memory(|memory| memory.has_focus(id));
+    ui.painter().rect(
+        rect,
+        CornerRadius::from(theme.radius),
+        theme.background,
+        Stroke::new(1.0, theme.input),
+        StrokeKind::Inside,
+    );
+    let icon = Rect::from_min_size(
+        pos2(rect.left() + 10.0, rect.center().y - 7.0),
+        Vec2::splat(14.0),
+    );
+    search_glyph(ui.painter(), icon, theme.muted_foreground);
+    if focused && !query.is_empty() && ui.input(|input| input.key_pressed(Key::Escape)) {
+        query.clear();
+        ui.memory_mut(|memory| memory.request_focus(id));
+    }
+    let field = Rect::from_min_max(
+        pos2(icon.right() + 8.0, rect.top()),
+        pos2(rect.right() - 10.0, rect.bottom()),
+    );
+    let mut child = ui.new_child(
+        UiBuilder::new()
+            .max_rect(field)
+            .layout(Layout::left_to_right(Align::Center)),
+    );
+    let response = child.add(
+        TextEdit::singleline(query)
+            .id(id)
+            .frame(egui::Frame::NONE)
+            .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground))
+            .text_color(theme.foreground)
+            .font(FontId::proportional(14.0))
+            .desired_width(field.width()),
+    );
+    if response.has_focus() {
+        crate::paint::focus_ring(ui.painter(), rect, theme.radius, &theme);
+    }
+}
+
+/// Lucide's `search`.
+fn search_glyph(painter: &egui::Painter, rect: Rect, color: Color32) {
+    let at = |x: f32, y: f32| {
+        pos2(
+            rect.left() + x / 24.0 * rect.width(),
+            rect.top() + y / 24.0 * rect.height(),
+        )
+    };
+    let stroke = Stroke::new((rect.width() / 12.0).max(1.0), color);
+    painter.circle_stroke(at(11.0, 11.0), rect.width() * 8.0 / 24.0, stroke);
+    painter.line_segment([at(21.0, 21.0), at(16.65, 16.65)], stroke);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn page(title: &str, groups: &[bool]) -> PageInfo {
+        PageInfo {
+            title: title.to_owned(),
+            groups: groups
+                .iter()
+                .map(|&visible| GroupInfo {
+                    title: String::new(),
+                    visible,
+                })
+                .collect(),
+            ..PageInfo::default()
+        }
+    }
+
+    #[test]
+    fn a_search_finds_titles_descriptions_and_keywords() {
+        let item = SettingItem::new("Font size")
+            .description("The size of text in the editor.")
+            .keywords(["zoom"]);
+        assert!(item.matches(""));
+        assert!(item.matches("font"));
+        assert!(item.matches("EDITOR"));
+        assert!(item.matches(" zoom "));
+        assert!(!item.matches("colour"));
+    }
+
+    #[test]
+    fn the_shown_page_moves_to_one_the_search_finds() {
+        let pages = [page("General", &[false]), page("Fonts", &[true, false])];
+        assert_eq!(shown_page(&pages, 0), 1);
+        assert_eq!(shown_page(&pages, 1), 1);
+        // Nothing found: keep the selection to come back to.
+        let none = [page("General", &[false]), page("Fonts", &[false])];
+        assert_eq!(shown_page(&none, 1), 1);
+    }
+
+    #[test]
+    fn rows_stack_when_the_text_would_get_too_narrow() {
+        assert_eq!(side_by_side(600.0, 44.0, false), Some(360.0));
+        assert_eq!(side_by_side(300.0, 200.0, false), None);
+        assert_eq!(side_by_side(600.0, 44.0, true), None);
+    }
+
+    #[test]
+    fn the_closure_lists_pages_and_draws_one() {
+        let mut controls = 0;
+        let mut pages_seen = 0;
+        crate::test_ui(|ui| {
+            ui.set_width(800.0);
+            ui.set_height(500.0);
+            let shown = Settings::new("settings").show(ui, |settings| {
+                pages_seen += 1;
+                settings.page("General", |page| {
+                    page.group("Appearance", |group| {
+                        group.item(SettingItem::new("Dark mode"), |_| controls += 1);
+                        group.item(SettingItem::new("Compact"), |_| controls += 1);
+                    });
+                });
+                settings.page("About", |page| {
+                    page.group("", |group| {
+                        group.note(SettingItem::new("Version 1.0"));
+                    });
+                });
+            });
+            assert_eq!(shown.page, 0);
+        });
+        // Listed once, drawn once; only the shown page's controls ran.
+        assert_eq!(pages_seen, 2);
+        assert_eq!(controls, 2);
+    }
+}

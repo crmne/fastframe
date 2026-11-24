@@ -1,0 +1,373 @@
+//! A row of commands, as gpui-kit's `Toolbar`: quiet compact buttons in
+//! the toolbar's size, groups with an accessible name, separators, and the
+//! arrow keys moving focus along it.
+
+use egui::emath::GuiRounding as _;
+use egui::{
+    CornerRadius, FontId, Id, InnerResponse, Key, Rect, Response, Role, Sense, Stroke, StrokeKind,
+    Ui, Vec2, Widget, WidgetInfo,
+};
+
+use crate::status_bar::{Slot, SlotBar};
+use crate::{Button, ButtonVariant, Separator, Size, theme};
+
+/// A toolbar: commands left, centre and right, each slot a row.
+///
+/// Buttons added with [`ToolbarUi::button`] take the toolbar's size and
+/// gpui-kit's toolbar treatment (ghost, compact). With focus on one of
+/// them, Left and Right move it along the toolbar.
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui) {
+/// use fastframe_ui::{Button, Toolbar};
+///
+/// Toolbar::new().bordered().show(ui, |bar| {
+///     bar.group("History", |bar| {
+///         bar.button(Button::new("Undo"));
+///         bar.button(Button::new("Redo"));
+///     });
+///     bar.separator();
+///     bar.right(|bar| {
+///         if bar.button(Button::new("Share")).clicked() {}
+///     });
+/// });
+/// # }
+/// ```
+#[must_use = "show it with `toolbar.show(ui, |bar| ...)`"]
+pub struct Toolbar {
+    id_salt: Option<egui::IdSalt>,
+    size: Size,
+    disabled: bool,
+    bordered: bool,
+    label: Option<String>,
+}
+
+impl Default for Toolbar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// What a toolbar of one size measures: its least height, padding, the
+/// gap between items, the height of each item and its text size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Metrics {
+    pub(crate) min_height: f32,
+    pub(crate) padding: f32,
+    pub(crate) gap: f32,
+    pub(crate) item_height: f32,
+    pub(crate) text_size: f32,
+}
+
+/// gpui-kit's toolbar sizes: 28 points tall with 4 of padding when extra
+/// small, 32 when small (the default), 48 with 8 of padding otherwise.
+pub(crate) fn metrics(size: Size) -> Metrics {
+    match size {
+        Size::XSmall => Metrics {
+            min_height: 28.0,
+            padding: 4.0,
+            gap: 4.0,
+            item_height: 20.0,
+            text_size: 12.0,
+        },
+        Size::Small => Metrics {
+            min_height: 32.0,
+            padding: 4.0,
+            gap: 4.0,
+            item_height: 24.0,
+            text_size: 14.0,
+        },
+        Size::Medium | Size::Large => Metrics {
+            min_height: 48.0,
+            padding: 8.0,
+            gap: 8.0,
+            item_height: 32.0,
+            text_size: 14.0,
+        },
+    }
+}
+
+/// The item focus should move to when an arrow key is pressed with focus
+/// on `current` of `count` focusable items: the next one, or the previous
+/// when not `forward`, stopping at the ends as gpui-kit's toolbar does.
+pub(crate) fn step_focus(count: usize, current: usize, forward: bool) -> Option<usize> {
+    if forward {
+        (current + 1 < count).then_some(current + 1)
+    } else {
+        current.checked_sub(1)
+    }
+}
+
+impl Toolbar {
+    /// A small toolbar with no border.
+    pub fn new() -> Self {
+        Self {
+            id_salt: None,
+            size: Size::Small,
+            disabled: false,
+            bordered: false,
+            label: None,
+        }
+    }
+
+    /// Tells this toolbar apart from others in the same `Ui`.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(egui::IdSalt::new(id_salt));
+        self
+    }
+
+    /// The size of the toolbar and of the buttons added to it. `Large`
+    /// draws as `Medium`, as in gpui-kit.
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = if size == Size::Large {
+            Size::Medium
+        } else {
+            size
+        };
+        self
+    }
+
+    /// Disables everything in the toolbar.
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// A one-point border in the theme's border colour with the theme's
+    /// radius, as gpui-kit's stories draw a toolbar.
+    pub fn bordered(mut self) -> Self {
+        self.bordered = true;
+        self
+    }
+
+    /// The toolbar's name for screen readers, such as "Formatting".
+    pub fn label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Shows the toolbar across the available width.
+    pub fn show<R>(
+        self,
+        ui: &mut Ui,
+        add: impl FnOnce(&mut ToolbarUi<'_>) -> R,
+    ) -> InnerResponse<R> {
+        let theme = theme(ui.ctx());
+        let metrics = metrics(self.size);
+        let id = self
+            .id_salt
+            .map_or_else(|| ui.next_auto_id(), |salt| ui.make_persistent_id(salt))
+            .with("fastframe-toolbar");
+        let content_height = SlotBar::remembered_height(ui, id, metrics.item_height);
+        let height = (content_height + 2.0 * metrics.padding).max(metrics.min_height);
+        let (rect, response) =
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
+        let rect = rect.round_to_pixels(ui.pixels_per_point());
+        let enabled = ui.is_enabled() && !self.disabled;
+        let label = self.label.unwrap_or_default();
+        response.widget_info(|| WidgetInfo::labeled(Role::Toolbar, enabled, &label));
+        if self.bordered {
+            ui.painter().rect_stroke(
+                rect,
+                CornerRadius::from(theme.radius),
+                Stroke::new(1.0, theme.border),
+                StrokeKind::Inside,
+            );
+        }
+        let content = rect.shrink(metrics.padding);
+        let slots = SlotBar::new(ui, id, content, metrics.gap)
+            .text_style(FontId::proportional(metrics.text_size), theme.foreground);
+        let mut bar = ToolbarUi {
+            ui,
+            slots,
+            slot: Slot::Left,
+            size: self.size,
+            enabled,
+            focusable: Vec::new(),
+        };
+        let inner = add(&mut bar);
+        let ToolbarUi {
+            ui,
+            slots,
+            focusable,
+            ..
+        } = bar;
+        slots.finish(ui);
+        if enabled {
+            arrow_keys(ui, &focusable);
+        }
+        InnerResponse::new(inner, response)
+    }
+}
+
+/// Moves focus along `focusable` with Left and Right, while one of them
+/// has it and no text field wants the keys.
+fn arrow_keys(ui: &Ui, focusable: &[Id]) {
+    let Some(focused) = ui.memory(|memory| memory.focused()) else {
+        return;
+    };
+    let Some(current) = focusable.iter().position(|&id| id == focused) else {
+        return;
+    };
+    if ui.ctx().text_edit_focused() {
+        return;
+    }
+    // egui moves focus with the arrows too, to the nearest widget that way;
+    // the toolbar keeps Left and Right for its own items.
+    ui.memory_mut(|memory| {
+        memory.set_focus_lock_filter(
+            focused,
+            egui::EventFilter {
+                horizontal_arrows: true,
+                ..Default::default()
+            },
+        );
+    });
+    let pressed = ui.input_mut(|input| {
+        if input.consume_key(egui::Modifiers::NONE, Key::ArrowRight) {
+            Some(true)
+        } else if input.consume_key(egui::Modifiers::NONE, Key::ArrowLeft) {
+            Some(false)
+        } else {
+            None
+        }
+    });
+    if let Some(forward) = pressed
+        && let Some(next) = step_focus(focusable.len(), current, forward)
+    {
+        ui.memory_mut(|memory| memory.request_focus(focusable[next]));
+    }
+}
+
+/// The slots of a [`Toolbar`] being shown.
+pub struct ToolbarUi<'u> {
+    ui: &'u mut Ui,
+    slots: SlotBar,
+    slot: Slot,
+    size: Size,
+    enabled: bool,
+    focusable: Vec<Id>,
+}
+
+impl ToolbarUi<'_> {
+    /// The toolbar's size, for controls that take one.
+    pub fn size(&self) -> Size {
+        self.size
+    }
+
+    /// The row items are being added to: the left slot, or the one a
+    /// [`ToolbarUi::center`] or [`ToolbarUi::right`] call chose.
+    pub fn ui(&mut self) -> &mut Ui {
+        let enabled = self.enabled;
+        let row = self.slots.slot(self.ui, self.slot);
+        if !enabled {
+            row.disable();
+        }
+        row
+    }
+
+    /// Adds a widget, centred in the height of the toolbar's items. Left
+    /// and Right reach it when it takes focus.
+    pub fn add(&mut self, widget: impl Widget) -> Response {
+        let response = self.ui().add(widget);
+        if response.sense.is_focusable() {
+            self.focusable.push(response.id);
+        }
+        response
+    }
+
+    /// Adds a button in the toolbar's size, ghost and compact unless it is
+    /// selected or has another variant than the default.
+    pub fn button(&mut self, button: Button<'_>) -> Response {
+        let button = button.size(self.size).compact();
+        let button = if button.has_default_variant() {
+            button.variant(ButtonVariant::Ghost)
+        } else {
+            button
+        };
+        self.add(button)
+    }
+
+    /// A vertical separator 20 points tall.
+    pub fn separator(&mut self) {
+        self.add(Separator::vertical().length(20.0));
+    }
+
+    /// Adds related items as a named group, which screen readers announce.
+    pub fn group<R>(&mut self, label: &str, add: impl FnOnce(&mut Self) -> R) -> R {
+        let start = self.ui().cursor().left();
+        let inner = add(self);
+        let enabled = self.enabled;
+        let row = self.ui();
+        let end = row.min_rect().right();
+        let height = row.max_rect().height();
+        let top = row.max_rect().top();
+        let rect = Rect::from_min_max(
+            egui::pos2(start, top),
+            egui::pos2(end.max(start), top + height),
+        );
+        let id = row.scope_id().with(("group", label));
+        let response = row.interact(rect, id, Sense::hover());
+        response.widget_info(|| WidgetInfo::labeled(Role::Group, enabled, label));
+        inner
+    }
+
+    /// Adds to the centre slot.
+    pub fn center<R>(&mut self, add: impl FnOnce(&mut Self) -> R) -> R {
+        self.in_slot(Slot::Center, add)
+    }
+
+    /// Adds to the right slot, so the last item ends at the toolbar's
+    /// right edge.
+    pub fn right<R>(&mut self, add: impl FnOnce(&mut Self) -> R) -> R {
+        self.in_slot(Slot::Right, add)
+    }
+
+    fn in_slot<R>(&mut self, slot: Slot, add: impl FnOnce(&mut Self) -> R) -> R {
+        let previous = std::mem::replace(&mut self.slot, slot);
+        let inner = add(self);
+        self.slot = previous;
+        inner
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_follow_gpui_kit() {
+        assert_eq!(metrics(Size::XSmall).min_height, 28.0);
+        assert_eq!(metrics(Size::Small).min_height, 32.0);
+        assert_eq!(metrics(Size::Medium).min_height, 48.0);
+        assert_eq!(metrics(Size::Medium).padding, 8.0);
+        assert_eq!(Toolbar::new().size(Size::Large).size, Size::Medium);
+    }
+
+    #[test]
+    fn arrows_stop_at_the_ends() {
+        assert_eq!(step_focus(3, 0, true), Some(1));
+        assert_eq!(step_focus(3, 2, true), None);
+        assert_eq!(step_focus(3, 0, false), None);
+        assert_eq!(step_focus(3, 2, false), Some(1));
+    }
+
+    #[test]
+    fn a_small_toolbar_is_32_points_tall_with_small_buttons() {
+        let ctx = egui::Context::default();
+        let mut sizes = (0.0, 0.0);
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let shown = Toolbar::new().show(ui, |bar| {
+                    let button = bar.button(Button::new("Undo"));
+                    bar.separator();
+                    bar.right(|bar| bar.button(Button::new("Share")));
+                    button.rect.height()
+                });
+                sizes = (shown.response.rect.height(), shown.inner);
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(sizes, (32.0, 24.0));
+    }
+}

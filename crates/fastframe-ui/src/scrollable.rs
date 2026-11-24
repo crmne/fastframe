@@ -1,0 +1,722 @@
+//! Scroll areas with gpui-kit's thin overlay scrollbars.
+
+use egui::scroll_area::{ScrollAreaOutput, ScrollBarVisibility, ScrollSource};
+use egui::{
+    Color32, CornerRadius, Id, IdSalt, Rect, Response, Role, ScrollArea, Sense, Ui, Vec2, Vec2b,
+    WidgetInfo, pos2, vec2,
+};
+
+use crate::{Theme, theme};
+
+/// How wide a scrollbar's track is: the thumb at its widest plus its inset
+/// on both sides.
+pub(crate) const TRACK_WIDTH: f32 = 16.0;
+/// The thumb's width at rest.
+const THUMB_WIDTH: f32 = 6.0;
+/// The thumb's width under the pointer or while dragged.
+const THUMB_ACTIVE_WIDTH: f32 = 8.0;
+/// How far the thumb sits from the track's edges.
+const THUMB_INSET: f32 = 4.0;
+/// The shortest a thumb gets, however long the content.
+const MIN_THUMB_LENGTH: f32 = 48.0;
+/// How long a scrollbar stays after the last scroll, in seconds.
+const IDLE: f64 = 2.0;
+/// How long a scrollbar takes to appear, in seconds.
+const ENTER: f32 = 0.3;
+/// How long a scrollbar takes to fade away, in seconds.
+const EXIT: f32 = 0.5;
+/// How long the thumb takes to widen or narrow, in seconds.
+const EXPAND: f32 = 0.3;
+/// How far an edge fade reaches, in points.
+const FADE_SIZE: f32 = 24.0;
+
+/// When a [`Scrollable`]'s scrollbars show.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum ScrollbarMode {
+    /// While scrolling and for two seconds after, or while the pointer is on
+    /// the bar. The default, as in gpui-kit.
+    #[default]
+    Scrolling,
+    /// While the pointer is over the scroll area.
+    Hover,
+    /// Always, whenever the content overflows.
+    Always,
+    /// Never. The content still scrolls with the wheel, keys and touch.
+    Hidden,
+}
+
+/// An [`egui::ScrollArea`] drawn with gpui-kit's scrollbars: thin thumbs in
+/// the theme's scrollbar colours, floating over the content, that fade in
+/// while scrolling and widen under the pointer.
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui) {
+/// use fastframe_ui::{Scrollable, ScrollbarMode};
+///
+/// Scrollable::vertical()
+///     .max_height(200.0)
+///     .show(ui, |ui| {
+///         for index in 0..50 {
+///             ui.label(format!("Row {index}"));
+///         }
+///     });
+///
+/// // A chip row that scrolls with the plain wheel and fades its clipped edge.
+/// Scrollable::horizontal()
+///     .mode(ScrollbarMode::Hidden)
+///     .edge_fade(true)
+///     .show(ui, |ui| ui.horizontal(|ui| ui.label("Chips")));
+/// # }
+/// ```
+#[must_use = "show it with `.show(ui, |ui| ...)`"]
+pub struct Scrollable {
+    area: ScrollArea,
+    axes: Vec2b,
+    mode: ScrollbarMode,
+    edge_fade: Option<bool>,
+    wheel_step: Option<f32>,
+    only_direction: bool,
+    insets: Insets,
+    offset: Option<Vec2>,
+    salt: IdSalt,
+}
+
+/// Room kept clear at the ends of the scrollbars, for a sticky header or
+/// footer over the content.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Insets {
+    pub(crate) top: f32,
+    pub(crate) bottom: f32,
+    pub(crate) left: f32,
+}
+
+impl Scrollable {
+    /// Scrolls up and down.
+    pub fn vertical() -> Self {
+        Self::with_axes(ScrollArea::vertical(), Vec2b::new(false, true))
+    }
+
+    /// Scrolls sideways.
+    pub fn horizontal() -> Self {
+        Self::with_axes(ScrollArea::horizontal(), Vec2b::new(true, false))
+    }
+
+    /// Scrolls both ways.
+    pub fn both() -> Self {
+        Self::with_axes(ScrollArea::both(), Vec2b::TRUE)
+    }
+
+    fn with_axes(area: ScrollArea, axes: Vec2b) -> Self {
+        Self {
+            area,
+            axes,
+            mode: ScrollbarMode::default(),
+            edge_fade: None,
+            wheel_step: None,
+            only_direction: false,
+            insets: Insets::default(),
+            offset: None,
+            salt: IdSalt::new("scroll_area"),
+        }
+    }
+
+    /// When the scrollbars show.
+    pub fn mode(mut self, mode: ScrollbarMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// Fades the content into the background at an edge while more of it
+    /// lies beyond that edge, as ZapFast's and TonePush's lists do. Off
+    /// leaves no fade; not calling this keeps egui's style.
+    pub fn edge_fade(mut self, fade: bool) -> Self {
+        self.edge_fade = Some(fade);
+        self
+    }
+
+    /// Moves exactly `points` per wheel notch, as Spotifast's lists do, so
+    /// a mouse wheel steps whole rows. A trackpad's smooth deltas add up to
+    /// the same steps, fifty points to a notch. Only for vertical scrolling.
+    pub fn wheel_step(mut self, points: f32) -> Self {
+        self.wheel_step = Some(points.max(1.0));
+        self
+    }
+
+    /// Scrolls a one-way area with the plain wheel too, for a horizontal
+    /// chip row on a mouse with no sideways wheel.
+    pub fn wheel_scrolls_only_direction(mut self) -> Self {
+        self.only_direction = true;
+        self
+    }
+
+    /// A salt for the area's id, when several share a parent.
+    pub fn id_salt(mut self, salt: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        self.salt = IdSalt::new(salt);
+        self
+    }
+
+    /// At most this tall, in points. Content taller than this scrolls at
+    /// this height, even where the surrounding layout offers less room (a
+    /// row of other widgets); shorter content takes only its own height.
+    pub fn max_height(mut self, height: f32) -> Self {
+        self.area = self.area.max_height(height).min_scrolled_height(height);
+        self
+    }
+
+    /// At most this wide, in points.
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.area = self.area.max_width(width);
+        self
+    }
+
+    /// Whether the area shrinks to its content on each axis (`true` by
+    /// default, as egui's).
+    pub fn auto_shrink(mut self, shrink: impl Into<Vec2b>) -> Self {
+        self.area = self.area.auto_shrink(shrink);
+        self
+    }
+
+    /// Keeps the view at the bottom as content grows, while it is there.
+    pub fn stick_to_bottom(mut self, stick: bool) -> Self {
+        self.area = self.area.stick_to_bottom(stick);
+        self
+    }
+
+    /// Scrolls to this offset this frame.
+    pub fn scroll_offset(mut self, offset: Vec2) -> Self {
+        self.offset = Some(offset);
+        self
+    }
+
+    /// Scrolls vertically to this offset this frame.
+    pub fn vertical_scroll_offset(mut self, offset: f32) -> Self {
+        let x = self.offset.map_or(0.0, |offset| offset.x);
+        self.offset = Some(vec2(x, offset));
+        self
+    }
+
+    /// Any other [`egui::ScrollArea`] option.
+    pub fn area(mut self, configure: impl FnOnce(ScrollArea) -> ScrollArea) -> Self {
+        self.area = configure(self.area);
+        self
+    }
+
+    /// Keeps the scrollbars clear of a sticky header or footer.
+    pub(crate) fn insets(mut self, insets: Insets) -> Self {
+        self.insets = insets;
+        self
+    }
+
+    /// Shows the content.
+    pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> ScrollAreaOutput<R> {
+        self.show_viewport(ui, |ui, _| add(ui))
+    }
+
+    /// Shows the content, telling it which part of it is visible so it can
+    /// lay out only that part.
+    pub fn show_viewport<R>(
+        self,
+        ui: &mut Ui,
+        add: impl FnOnce(&mut Ui, Rect) -> R,
+    ) -> ScrollAreaOutput<R> {
+        let Self {
+            area,
+            axes,
+            mode,
+            edge_fade,
+            wheel_step,
+            only_direction,
+            insets,
+            offset,
+            salt,
+        } = self;
+        // Last frame's thumb drag, so this frame shows where the thumb was
+        // dragged to.
+        let id = area_id(ui, salt);
+        let pending_id = id.with("fastframe_pending_offset");
+        let pending: Option<Vec2> = ui.data_mut(|data| data.remove_temp(pending_id));
+        let mut area = area
+            .id_salt(salt)
+            .scroll_bar_visibility(ScrollBarVisibility::AlwaysHidden);
+        if let Some(offset) = offset.or(pending) {
+            area = area.scroll_offset(offset);
+        }
+        if wheel_step.is_some() {
+            area = area.scroll_source(ScrollSource {
+                mouse_wheel: false,
+                ..ScrollSource::ALL
+            });
+        }
+
+        // Change the style for this area only, without a child `Ui` whose
+        // id would move with whatever is laid out before it.
+        let outer_scroll = ui.spacing().scroll;
+        let outer_only_direction = ui.style().always_scroll_the_only_direction;
+        if let Some(fade) = edge_fade {
+            ui.spacing_mut().scroll.fade = egui::style::ScrollFadeStyle {
+                strength: if fade { 1.0 } else { 0.0 },
+                size: FADE_SIZE,
+            };
+        }
+        if only_direction {
+            ui.style_mut().always_scroll_the_only_direction = true;
+        }
+        let output = area.show_viewport(ui, |ui, viewport| {
+            // Nested areas get the app's own style back.
+            ui.spacing_mut().scroll = outer_scroll;
+            ui.style_mut().always_scroll_the_only_direction = outer_only_direction;
+            if let Some(step) = wheel_step {
+                step_wheel(ui, step);
+            }
+            add(ui, viewport)
+        });
+        ui.spacing_mut().scroll = outer_scroll;
+        ui.style_mut().always_scroll_the_only_direction = outer_only_direction;
+
+        let dragged = paint_bars(ui, &output, axes, mode, insets);
+        if let Some(offset) = dragged {
+            ui.data_mut(|data| data.insert_temp(pending_id, offset));
+            ui.ctx().request_repaint();
+        }
+        output
+    }
+}
+
+/// Scrolls the area being built by whole steps of `step` points for the
+/// wheel notches turned over it, and keeps the wheel from scrolling an outer
+/// area too.
+fn step_wheel(ui: &mut Ui, step: f32) {
+    let clip = ui.clip_rect();
+    let hovered = ui.rect_contains_pointer(clip);
+    if !hovered {
+        return;
+    }
+    let (lines, points) = wheel_input(ui);
+    let id = ui.scope_id().with("fastframe_wheel_carry");
+    let carry = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(0.0);
+    let (turned, carry) = notches(carry, lines, points);
+    ui.data_mut(|data| data.insert_temp(id, carry));
+    ui.input_mut(|input| input.smooth_scroll_delta = Vec2::ZERO);
+    if turned != 0 {
+        ui.scroll_with_delta_animation(
+            vec2(0.0, turned as f32 * step),
+            egui::style::ScrollAnimation::none(),
+        );
+    }
+}
+
+/// This frame's wheel turns: whole lines (a notch each, however many lines
+/// the system multiplies it into) and smooth points.
+fn wheel_input(ui: &Ui) -> (f32, f32) {
+    ui.input(|input| {
+        let mut lines = 0.0f32;
+        let mut points = 0.0f32;
+        for event in &input.events {
+            if let egui::Event::MouseWheel { unit, delta, .. } = event {
+                match unit {
+                    egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => {
+                        lines += if delta.y.abs() >= 1.0 {
+                            delta.y.signum()
+                        } else {
+                            delta.y
+                        };
+                    }
+                    egui::MouseWheelUnit::Point => points += delta.y,
+                }
+            }
+        }
+        (lines, points)
+    })
+}
+
+/// Points of smooth scrolling that make one notch.
+const NOTCH: f32 = 50.0;
+
+/// Whole notches turned, up being positive, given what was carried over
+/// from earlier frames, and what to carry on. A mouse's detent is one
+/// notch however many lines the system says it is (Windows says three);
+/// a free-spinning wheel's fractional lines and a trackpad's points add up
+/// to the same steps, fifty points to a notch.
+pub(crate) fn notches(carry: f32, lines: f32, points: f32) -> (i32, f32) {
+    let total = carry + points + lines * NOTCH;
+    let notches = (total / NOTCH).trunc();
+    (notches as i32, total - notches * NOTCH)
+}
+
+/// Whole wheel notches turned over `response` since last asked, up being
+/// positive, for a control that steps by notches (a slider, a stepper, a
+/// list that moves one row per notch), as Spotifast's do.
+pub fn wheel_notches(ui: &Ui, response: &Response) -> i32 {
+    if !response.hovered() {
+        return 0;
+    }
+    let (lines, points) = wheel_input(ui);
+    let id = response.id.with("fastframe_wheel_notches");
+    let carry = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(0.0);
+    let (turned, carry) = notches(carry, lines, points);
+    ui.data_mut(|data| data.insert_temp(id, carry));
+    turned
+}
+
+/// Where a scrollbar's thumb sits along its track, following gpui-kit's
+/// `ThumbGeometry`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Thumb {
+    /// Where the track starts.
+    origin: f32,
+    /// The gap kept at each end of the thumb.
+    inset: f32,
+    /// The drawn thumb's length.
+    pub(crate) length: f32,
+    /// How far the thumb travels.
+    travel: f32,
+    /// How far the content scrolls.
+    extent: f32,
+}
+
+impl Thumb {
+    /// The thumb of a track `track` long starting at `origin`, over a
+    /// viewport `viewport` long showing content `content` long.
+    pub(crate) fn new(origin: f32, track: f32, viewport: f32, content: f32) -> Self {
+        let track = track.max(0.0);
+        let logical = (viewport / content.max(1.0) * track)
+            .max(MIN_THUMB_LENGTH)
+            .min(track);
+        let inset = THUMB_INSET.clamp(0.0, logical / 2.0);
+        Self {
+            origin,
+            inset,
+            length: logical - inset * 2.0,
+            travel: track - logical,
+            extent: (content - viewport).max(0.0),
+        }
+    }
+
+    /// Where the drawn thumb starts at scroll `offset`.
+    pub(crate) fn start(self, offset: f32) -> f32 {
+        let fraction = if self.extent > 0.0 {
+            (offset / self.extent).clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
+        self.origin + self.inset + fraction * self.travel
+    }
+
+    /// The scroll offset that puts the thumb's start at `position`, less
+    /// where on the thumb it was grabbed.
+    pub(crate) fn offset(self, position: f32, grab: f32) -> f32 {
+        if self.travel <= 0.0 {
+            return 0.0;
+        }
+        self.extent * ((position - self.origin - self.inset - grab) / self.travel).clamp(0.0, 1.0)
+    }
+}
+
+/// What a scrollbar remembers between frames.
+#[derive(Clone, Copy, Debug, Default)]
+struct BarMemory {
+    last_offset: Vec2,
+    last_scroll: f64,
+    /// Where on the thumb it was grabbed, while dragged.
+    grab: Option<f32>,
+}
+
+/// Whether a scrollbar should show now, in `mode`.
+pub(crate) fn wants_bar(
+    mode: ScrollbarMode,
+    since_scroll: f64,
+    over_area: bool,
+    over_bar: bool,
+    dragging: bool,
+) -> bool {
+    match mode {
+        ScrollbarMode::Always => true,
+        ScrollbarMode::Hidden => false,
+        ScrollbarMode::Hover => over_area || dragging,
+        ScrollbarMode::Scrolling => since_scroll < IDLE || over_bar || dragging,
+    }
+}
+
+/// The thumb's colour: the theme's thumb, brighter under the pointer or
+/// while dragged.
+pub(crate) fn thumb_color(theme: &Theme, active: bool) -> Color32 {
+    if active {
+        theme.scrollbar_thumb_hover
+    } else {
+        theme.scrollbar_thumb
+    }
+}
+
+/// Paints the overlay scrollbars of `output` and handles dragging them.
+/// Returns the offset a drag or a track click asks for.
+fn paint_bars<R>(
+    ui: &mut Ui,
+    output: &ScrollAreaOutput<R>,
+    axes: Vec2b,
+    mode: ScrollbarMode,
+    insets: Insets,
+) -> Option<Vec2> {
+    let theme = theme(ui.ctx());
+    let inner = output.inner_rect;
+    let content = output.content_size;
+    let offset = output.state.clamped_offset();
+    let memory_id = output.id.with("fastframe_scrollbar");
+    let mut memory: BarMemory = ui.data(|data| data.get_temp(memory_id)).unwrap_or_default();
+    let now = ui.input(|input| input.time);
+    if (offset - memory.last_offset).length() > 0.5 {
+        memory.last_scroll = now;
+        memory.last_offset = offset;
+    } else if memory.last_scroll == 0.0 {
+        // Nothing scrolled yet: stay hidden until something does.
+        memory.last_scroll = -IDLE;
+    }
+    let overflows = [
+        axes.x && content.x > inner.width() + 0.5,
+        axes.y && content.y > inner.height() + 0.5,
+    ];
+    let reduced = crate::spinner::reduced_motion(ui);
+    let over_area = ui.rect_contains_pointer(inner);
+    let mut wanted = None;
+
+    for axis in [1usize, 0] {
+        if !overflows[axis] {
+            continue;
+        }
+        let vertical = axis == 1;
+        let both = overflows[0] && overflows[1];
+        let bar = if vertical {
+            Rect::from_min_max(
+                pos2(inner.right() - TRACK_WIDTH, inner.top() + insets.top),
+                pos2(inner.right(), inner.bottom() - insets.bottom),
+            )
+        } else {
+            Rect::from_min_max(
+                pos2(inner.left() + insets.left, inner.bottom() - TRACK_WIDTH),
+                pos2(
+                    inner.right() - if both { TRACK_WIDTH } else { 0.0 },
+                    inner.bottom() - insets.bottom,
+                ),
+            )
+        };
+        if bar.width() <= 0.0 || bar.height() <= 0.0 {
+            continue;
+        }
+        let id = output.id.with(("fastframe_scrollbar", axis));
+        let sense = if mode == ScrollbarMode::Hidden {
+            Sense::hover()
+        } else {
+            Sense::click_and_drag()
+        };
+        let response = ui.interact(bar, id, sense);
+        response.widget_info(|| {
+            let mut info = WidgetInfo::labeled(Role::ScrollBar, ui.is_enabled(), "");
+            let extent = (content[axis] - inner.size()[axis]).max(1.0);
+            info.value = Some(f64::from(offset[axis] / extent * 100.0));
+            info
+        });
+        let (origin, track, viewport) = if vertical {
+            (
+                bar.top(),
+                bar.height(),
+                inner.height() - insets.top - insets.bottom,
+            )
+        } else {
+            (bar.left(), bar.width(), inner.width() - insets.left)
+        };
+        let thumb = Thumb::new(origin, track, viewport, content[axis]);
+        let start = thumb.start(offset[axis]);
+        let thumb_span = start..=start + thumb.length;
+        let pointer = response.interact_pointer_pos().or(response.hover_pos());
+        let along = |pos: egui::Pos2| if vertical { pos.y } else { pos.x };
+        let on_thumb = pointer.is_some_and(|pos| thumb_span.contains(&along(pos)));
+
+        if response.drag_started() {
+            memory.grab = Some(pointer.map_or(thumb.length / 2.0, |pos| {
+                if on_thumb {
+                    along(pos) - start
+                } else {
+                    thumb.length / 2.0
+                }
+            }));
+        }
+        let dragging = response.dragged() && memory.grab.is_some();
+        if dragging && let (Some(pos), Some(grab)) = (pointer, memory.grab) {
+            let mut target = offset;
+            target[axis] = thumb.offset(along(pos), grab);
+            wanted = Some(target);
+        } else if response.clicked()
+            && !on_thumb
+            && let Some(pos) = pointer
+        {
+            // A click on the track pages toward it.
+            let mut target = offset;
+            let page = viewport * 0.9;
+            target[axis] = if along(pos) < start {
+                offset[axis] - page
+            } else {
+                offset[axis] + page
+            }
+            .clamp(0.0, (content[axis] - inner.size()[axis]).max(0.0));
+            wanted = Some(target);
+        }
+        if response.drag_stopped() {
+            memory.grab = None;
+        }
+        if dragging {
+            memory.last_scroll = now;
+        }
+
+        let show = wants_bar(
+            mode,
+            now - memory.last_scroll,
+            over_area,
+            response.hovered(),
+            dragging,
+        );
+        let opacity = ui.ctx().animate_value_with_time(
+            id.with("opacity"),
+            if show { 1.0 } else { 0.0 },
+            if reduced {
+                0.0
+            } else if show {
+                ENTER
+            } else {
+                EXIT
+            },
+        );
+        let active = dragging || (response.hovered() && on_thumb);
+        let width = ui.ctx().animate_value_with_time(
+            id.with("width"),
+            if active || response.hovered() {
+                if active {
+                    THUMB_ACTIVE_WIDTH
+                } else {
+                    THUMB_WIDTH
+                }
+            } else {
+                THUMB_WIDTH
+            },
+            if reduced { 0.0 } else { EXPAND },
+        );
+        if mode == ScrollbarMode::Scrolling && show && !dragging && !response.hovered() {
+            let left = IDLE - (now - memory.last_scroll);
+            if left > 0.0 {
+                ui.ctx()
+                    .request_repaint_after(std::time::Duration::from_secs_f64(left));
+            }
+        }
+        if opacity <= 0.0 {
+            continue;
+        }
+        let painter = ui.painter_at(inner);
+        let track_color = crate::color::with_opacity(theme.scrollbar, opacity);
+        if track_color.a() > 0 {
+            painter.rect_filled(bar, CornerRadius::ZERO, track_color);
+        }
+        let fill = if vertical {
+            Rect::from_min_max(
+                pos2(bar.right() - THUMB_INSET - width, start),
+                pos2(bar.right() - THUMB_INSET, start + thumb.length),
+            )
+        } else {
+            Rect::from_min_max(
+                pos2(start, bar.bottom() - THUMB_INSET - width),
+                pos2(start + thumb.length, bar.bottom() - THUMB_INSET),
+            )
+        };
+        let radius = theme.radius.min(width / 2.0);
+        painter.rect_filled(
+            fill,
+            CornerRadius::from(radius),
+            crate::color::with_opacity(thumb_color(&theme, active || dragging), opacity),
+        );
+    }
+    ui.data_mut(|data| data.insert_temp(memory_id, memory));
+    wanted
+}
+
+/// The id of the scroll area a [`Scrollable`] with `salt` makes in `ui`,
+/// to read its [`egui::scroll_area::State`].
+pub(crate) fn area_id(ui: &Ui, salt: IdSalt) -> Id {
+    // As `ScrollArea` makes it from the salt it was given.
+    ui.make_persistent_id(egui::IdSalt::new(salt))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_thumb_is_as_long_as_the_view_is_of_the_content() {
+        let thumb = Thumb::new(0.0, 400.0, 200.0, 800.0);
+        // A quarter of the track, less the inset at both ends.
+        assert_eq!(thumb.length, 100.0 - 8.0);
+        assert_eq!(thumb.start(0.0), 4.0);
+        assert_eq!(thumb.start(600.0), 4.0 + 300.0);
+    }
+
+    #[test]
+    fn a_thumb_never_gets_shorter_than_its_minimum() {
+        let thumb = Thumb::new(0.0, 400.0, 100.0, 1_000_000.0);
+        assert_eq!(thumb.length, MIN_THUMB_LENGTH - 2.0 * THUMB_INSET);
+    }
+
+    #[test]
+    fn dragging_a_thumb_maps_back_to_an_offset() {
+        let thumb = Thumb::new(10.0, 400.0, 200.0, 800.0);
+        let grab = 20.0;
+        for offset in [0.0, 150.0, 600.0] {
+            let start = thumb.start(offset);
+            assert!((thumb.offset(start + grab, grab) - offset).abs() < 0.01);
+        }
+        // Beyond the ends it stops at them.
+        assert_eq!(thumb.offset(-500.0, 0.0), 0.0);
+        assert_eq!(thumb.offset(5000.0, 0.0), 600.0);
+    }
+
+    #[test]
+    fn scrolling_mode_shows_the_bar_for_two_seconds() {
+        let mode = ScrollbarMode::Scrolling;
+        assert!(wants_bar(mode, 0.5, false, false, false));
+        assert!(!wants_bar(mode, 2.5, true, false, false));
+        assert!(wants_bar(mode, 2.5, true, true, false));
+        assert!(wants_bar(ScrollbarMode::Hover, 9.0, true, false, false));
+        assert!(!wants_bar(ScrollbarMode::Hover, 0.0, false, false, false));
+        assert!(wants_bar(ScrollbarMode::Always, 9.0, false, false, false));
+        assert!(!wants_bar(ScrollbarMode::Hidden, 0.0, true, true, true));
+    }
+
+    #[test]
+    fn a_notch_is_one_however_many_lines_it_is() {
+        assert_eq!(notches(0.0, 1.0, 0.0), (1, 0.0));
+        assert_eq!(notches(0.0, -1.0, 0.0), (-1, 0.0));
+        // A trackpad adds up to notches and carries the rest.
+        assert_eq!(notches(0.0, 0.0, 30.0), (0, 30.0));
+        assert_eq!(notches(30.0, 0.0, 30.0), (1, 10.0));
+    }
+
+    #[test]
+    fn the_thumb_brightens_when_active() {
+        let theme = Theme::light();
+        assert_eq!(thumb_color(&theme, false), theme.scrollbar_thumb);
+        assert_eq!(thumb_color(&theme, true), theme.scrollbar_thumb_hover);
+    }
+
+    #[test]
+    fn a_scrollable_shows_its_content() {
+        let mut shown = 0;
+        crate::test_ui(|ui| {
+            let output = Scrollable::vertical().max_height(100.0).show(ui, |ui| {
+                for index in 0..20 {
+                    ui.label(format!("Row {index}"));
+                }
+                20
+            });
+            shown = output.inner;
+            assert_eq!(output.id, area_id(ui, IdSalt::new("scroll_area")));
+            assert!(output.inner_rect.height() <= 100.0);
+            assert!(output.content_size.y > 100.0);
+        });
+        assert_eq!(shown, 20);
+    }
+}
