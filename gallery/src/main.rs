@@ -64,3 +64,65 @@ fn main() {
         }
     });
 }
+
+/// Frame costs of every story, for keeping components fast:
+/// `cargo test --release -p fastframe-gallery -- --ignored --nocapture frame_costs`.
+#[cfg(test)]
+mod frame_costs {
+    use std::time::{Duration, Instant};
+
+    use crate::stories::{self, State};
+
+    #[test]
+    #[ignore = "a measurement to read, not a check; run it in release"]
+    #[allow(clippy::print_stdout, reason = "the measurement is its printed table")]
+    fn frame_costs() {
+        let mut rows = Vec::new();
+        for story in stories::ALL {
+            let ctx = egui::Context::default();
+            ctx.set_fonts(
+                fastframe_fonts::FontSetup::default()
+                    .system_fallbacks(false)
+                    .definitions(),
+            );
+            let mut state = State::default();
+            let frame = |ctx: &egui::Context, state: &mut State| {
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            egui::Pos2::ZERO,
+                            egui::vec2(1000.0, 900.0),
+                        )),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        egui::ScrollArea::vertical().show(ui, |ui| (story.show)(ui, state));
+                    },
+                );
+                let shapes = std::mem::take(&mut output.shapes);
+                let _ = ctx.tessellate(shapes, output.pixels_per_point);
+                output.textures_delta.clear();
+            };
+            for _ in 0..20 {
+                frame(&ctx, &mut state);
+            }
+            let runs = 200;
+            let start = Instant::now();
+            for _ in 0..runs {
+                frame(&ctx, &mut state);
+            }
+            rows.push((story.name, start.elapsed() / runs));
+        }
+        rows.sort_by_key(|(_, cost)| std::cmp::Reverse(*cost));
+        let total: Duration = rows.iter().map(|(_, cost)| *cost).sum();
+        for (name, cost) in &rows {
+            println!("{:>8.1} µs  {name}", cost.as_secs_f64() * 1e6);
+        }
+        println!(
+            "median {:.1} µs, mean {:.1} µs over {} stories",
+            rows[rows.len() / 2].1.as_secs_f64() * 1e6,
+            total.as_secs_f64() * 1e6 / rows.len() as f64,
+            rows.len()
+        );
+    }
+}
