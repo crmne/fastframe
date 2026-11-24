@@ -1167,6 +1167,7 @@ fn hex_row(
         let output = egui::TextEdit::singleline(&mut state.hex)
             .id(edit_id)
             .frame(egui::Frame::NONE)
+            .margin(egui::Margin::ZERO)
             .font(FontId::proportional(14.0))
             .align(egui::Align2::LEFT_CENTER)
             .min_size(vec2(field.width() - 20.0, height))

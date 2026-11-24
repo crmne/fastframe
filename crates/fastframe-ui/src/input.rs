@@ -797,6 +797,7 @@ impl<'a> Input<'a> {
                     let mut edit = TextEdit::multiline(buffer)
                         .id(edit_id)
                         .frame(egui::Frame::NONE)
+                        .margin(egui::Margin::ZERO)
                         .font(font.clone())
                         .text_color(foreground)
                         .hint_text(hint)
@@ -918,6 +919,10 @@ impl<'a> Input<'a> {
                 child.disable();
             }
             style_text(&mut child, &theme);
+            // egui grows a text field to its control height (20 points) from
+            // the top, which would drop the text below the icons and
+            // buttons beside it; the field is one line of text tall instead.
+            child.spacing_mut().interact_size.y = row_height;
             let mut shown: &str = self.text.as_str();
             let buffer: &mut dyn egui::TextBuffer = if self.readonly {
                 &mut shown
@@ -927,6 +932,7 @@ impl<'a> Input<'a> {
             let mut edit = TextEdit::singleline(buffer)
                 .id(edit_id)
                 .frame(egui::Frame::NONE)
+                .margin(egui::Margin::ZERO)
                 .font(font.clone())
                 .text_color(foreground)
                 .hint_text(hint)
@@ -1209,6 +1215,32 @@ impl<'a> InputGroup<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_text_sits_in_the_middle_of_its_field() {
+        let ctx = egui::Context::default();
+        let mut text = "Rust".to_owned();
+        let mut whole = egui::Rect::NOTHING;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            whole = Input::new(&mut text).cleanable(true).show(ui).response.rect;
+        });
+        output.textures_delta.clear();
+        // The painted text, wherever egui put it.
+        let painted = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(shape) if shape.galley.text() == "Rust" => {
+                    Some(shape.galley.rect.translate(shape.pos.to_vec2()))
+                }
+                _ => None,
+            })
+            .expect("the text is painted");
+        assert!(
+            (painted.center().y - whole.center().y).abs() < 0.75,
+            "text centred in the field: text {painted:?}, field {whole:?}"
+        );
+    }
 
     #[test]
     fn a_field_uses_the_input_colours() {

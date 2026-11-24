@@ -860,6 +860,7 @@ fn search_field(
             egui::TextEdit::singleline(query)
                 .id(id)
                 .frame(egui::Frame::NONE)
+                .margin(egui::Margin::ZERO)
                 .font(egui::FontId::proportional(size.text_size()))
                 .hint_text(placeholder.to_owned())
                 .desired_width(field.width()),

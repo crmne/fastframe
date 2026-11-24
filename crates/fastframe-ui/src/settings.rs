@@ -705,6 +705,7 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
         TextEdit::singleline(query)
             .id(id)
             .frame(egui::Frame::NONE)
+            .margin(egui::Margin::ZERO)
             .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground))
             .text_color(theme.foreground)
             .font(FontId::proportional(14.0))
