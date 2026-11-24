@@ -8,7 +8,7 @@ use fastframe_ui::presets::Family;
 use crate::stories::{self, State, Story};
 
 pub(crate) struct Gallery {
-    /// The story shown, by index into [`stories::ALL`].
+    /// The story shown, by index into [`stories::everything`].
     selected: usize,
     /// Showing one story alone, as the documentation embeds it.
     alone: bool,
@@ -34,7 +34,11 @@ impl Gallery {
             .system_fallbacks(cfg!(not(target_arch = "wasm32")));
         let fonts = setup.definitions();
         cc.egui_ctx.set_fonts(fonts);
-        let found = story.and_then(|slug| stories::ALL.iter().position(|story| story.slug == slug));
+        let found = story.and_then(|slug| {
+            stories::everything()
+                .iter()
+                .position(|story| story.slug == slug)
+        });
         let dark = dark.unwrap_or_else(|| cc.egui_ctx.global_style().visuals.dark_mode);
         let gallery = Self {
             selected: found.unwrap_or(0),
@@ -96,16 +100,33 @@ impl Gallery {
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
+        let all = stories::everything();
         egui::ScrollArea::vertical().show(ui, |ui| {
-            for (index, story) in stories::ALL.iter().enumerate() {
-                let selected = index == self.selected;
-                let button = fastframe_ui::Button::ghost(story.name)
-                    .selected(selected)
+            let mut index = 0;
+            let entry = |ui: &mut egui::Ui, index: usize, name: &str, selected: &mut usize| {
+                let button = fastframe_ui::Button::ghost(name)
+                    .selected(index == *selected)
                     .min_width(ui.available_width());
                 if ui.add(button).clicked() {
-                    self.selected = index;
+                    *selected = index;
+                }
+            };
+            for story in stories::ALL {
+                entry(ui, index, story.name, &mut self.selected);
+                index += 1;
+            }
+            for (app, specimens) in stories::specimens::APPS {
+                if specimens.is_empty() {
+                    continue;
+                }
+                ui.add_space(12.0);
+                ui.label(egui::RichText::new(format!("From {app}")).small().weak());
+                for story in *specimens {
+                    entry(ui, index, story.name, &mut self.selected);
+                    index += 1;
                 }
             }
+            debug_assert_eq!(index, all.len());
         });
     }
 }
@@ -154,7 +175,7 @@ fn post_height(last: &mut f32, height: f32) {
 
 impl eframe::App for Gallery {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let story = &stories::ALL[self.selected];
+        let story = stories::everything()[self.selected];
         if self.alone {
             let frame =
                 egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin::symmetric(16, 8));
@@ -180,7 +201,7 @@ impl eframe::App for Gallery {
                 ui.add_space(8.0);
                 self.sidebar(ui);
             });
-        let story = &stories::ALL[self.selected];
+        let story = stories::everything()[self.selected];
         egui::CentralPanel::default().show(ui, |ui| show_story(ui, story, &mut self.state, false));
     }
 }
