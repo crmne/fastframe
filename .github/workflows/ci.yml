@@ -46,6 +46,11 @@ jobs:
         run: mbx clippy --locked --all-targets --all-features -- -D warnings
       - name: Clippy (fastframe-log without the logger)
         run: mbx clippy --locked -p fastframe-log --all-targets --no-default-features -- -D warnings
+      # The component gallery also runs in the browser, for the docs.
+      - name: Clippy (gallery for the browser)
+        run: |
+          rustup target add wasm32-unknown-unknown
+          mbx clippy --locked -p fastframe-gallery --target wasm32-unknown-unknown -- -D warnings
       - name: Rustdoc
         env:
           RUSTDOCFLAGS: -D warnings

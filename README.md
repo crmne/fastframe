@@ -73,6 +73,7 @@ apps replaced.
 | [`fastframe-emoji`](crates/fastframe-emoji) | Platform colour emoji, drawn off the UI thread, with a bundled fallback and spelled-out flags. |
 | [`fastframe-icons`](crates/fastframe-icons) | Embedded SVG icon sets, persistent image loading, and shared Lucide icons. |
 | [`fastframe-theme`](crates/fastframe-theme) | Editable JSON palettes, system appearance, live Omarchy themes, and colour transitions. |
+| [`fastframe-ui`](crates/fastframe-ui) | Themed components modelled on gpui-kit, with its variants, sizes and theme files, running in the browser in the docs. |
 | [`fastframe-i18n`](crates/fastframe-i18n) | Bundled gettext catalogs, plural forms, language detection, and translation tooling. |
 | [`fastframe-log`](crates/fastframe-log) | Per-run, size-capped logs for bug reports, private-target rewriting, and safe panic logging. |
 | [`fastframe-tray`](crates/fastframe-tray) | Native tray icons and menus on Linux, macOS, and Windows, and Dock clicks on macOS without one. |
@@ -106,6 +107,8 @@ pairs with fastframe 0.17 and earlier.
 Code comes from working apps. A piece moves here after it has proved useful
 and is general enough to share. Small crates, good defaults, and few knobs
 keep the API manageable. Branding, layout, and product behavior stay in the app.
+`fastframe-ui` is the one deliberate exception: it ports gpui-kit's
+components, then takes in the widgets the apps already share.
 Bugs in egui, winit, and other dependencies are fixed upstream.
 
 The project is young and APIs can change. Read the

@@ -1,0 +1,262 @@
+//! Keyboard shortcuts drawn as keycaps, as gpui-kit's `Kbd` shows them.
+
+use egui::{
+    CornerRadius, FontId, Key, KeyboardShortcut, Modifiers, Response, Role, Sense, Stroke,
+    StrokeKind, Ui, Vec2, WidgetInfo, os::OperatingSystem,
+};
+
+use crate::theme;
+
+/// What a keycap shows.
+enum Keys {
+    Text(String),
+    Shortcut(KeyboardShortcut),
+}
+
+/// A keycap showing a key or a shortcut, such as "Ctrl+K" or "⌘K".
+///
+/// A [`KeyboardShortcut`] is written the way the platform writes it:
+/// modifier symbols in the order ⌃⌥⇧⌘ on macOS, and names joined by "+"
+/// elsewhere.
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui) {
+/// use egui::{Key, KeyboardShortcut, Modifiers};
+/// use fastframe_ui::Kbd;
+///
+/// ui.add(Kbd::shortcut(KeyboardShortcut::new(Modifiers::COMMAND, Key::K)));
+/// ui.add(Kbd::new("Esc").outline());
+/// # }
+/// ```
+#[must_use = "add it with `ui.add(kbd)`"]
+pub struct Kbd {
+    keys: Keys,
+    outline: bool,
+    plain: bool,
+}
+
+impl Kbd {
+    /// A keycap with this text as is.
+    pub fn new(text: impl Into<String>) -> Self {
+        Self {
+            keys: Keys::Text(text.into()),
+            outline: false,
+            plain: false,
+        }
+    }
+
+    /// A keycap for a shortcut, written for the platform the app runs on.
+    pub fn shortcut(shortcut: KeyboardShortcut) -> Self {
+        Self {
+            keys: Keys::Shortcut(shortcut),
+            outline: false,
+            plain: false,
+        }
+    }
+
+    /// A bordered keycap on the background, for dense surfaces.
+    pub fn outline(mut self) -> Self {
+        self.outline = true;
+        self
+    }
+
+    /// Only the text, in muted colour, without the keycap: for a shortcut
+    /// hint in a menu row.
+    pub fn plain(mut self) -> Self {
+        self.plain = true;
+        self
+    }
+
+    /// `shortcut` written as gpui-kit writes it: `⌃⌥⇧⌘K` on macOS,
+    /// `Ctrl+Alt+Shift+K` elsewhere.
+    #[must_use]
+    pub fn format(shortcut: &KeyboardShortcut, mac: bool) -> String {
+        let Modifiers {
+            alt,
+            ctrl,
+            shift,
+            mac_cmd,
+            command,
+        } = shortcut.modifiers;
+        // `command` is Cmd on macOS and Ctrl elsewhere.
+        let ctrl = ctrl || (command && !mac);
+        let cmd = mac_cmd || (command && mac);
+        let mut parts: Vec<&str> = Vec::new();
+        if ctrl {
+            parts.push(if mac { "⌃" } else { "Ctrl" });
+        }
+        if alt {
+            parts.push(if mac { "⌥" } else { "Alt" });
+        }
+        if shift {
+            parts.push(if mac { "⇧" } else { "Shift" });
+        }
+        if cmd {
+            parts.push(if mac { "⌘" } else { "Win" });
+        }
+        let key = key_name(shortcut.logical_key, mac);
+        parts.push(&key);
+        parts.join(if mac { "" } else { "+" })
+    }
+}
+
+/// A key as gpui-kit writes it.
+fn key_name(key: Key, mac: bool) -> String {
+    let symbol = |mac_symbol: &str, name: &str| {
+        if mac {
+            mac_symbol.to_owned()
+        } else {
+            name.to_owned()
+        }
+    };
+    match key {
+        Key::Backspace => symbol("⌫", "Backspace"),
+        Key::Delete => symbol("⌫", "Delete"),
+        Key::Escape => symbol("⎋", "Esc"),
+        Key::Enter => symbol("⏎", "Enter"),
+        Key::ArrowLeft => symbol("←", "Left"),
+        Key::ArrowRight => symbol("→", "Right"),
+        Key::ArrowUp => symbol("↑", "Up"),
+        Key::ArrowDown => symbol("↓", "Down"),
+        Key::PageUp => "Page Up".to_owned(),
+        Key::PageDown => "Page Down".to_owned(),
+        // Punctuation as its character ("/", "-"), the rest by name.
+        Key::Minus => "-".to_owned(),
+        key => {
+            let symbol = key.symbol_or_name();
+            if symbol.chars().count() == 1 {
+                symbol.to_uppercase()
+            } else {
+                key.name().to_owned()
+            }
+        }
+    }
+}
+
+impl egui::Widget for Kbd {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let theme = theme(ui.ctx());
+        let text = match &self.keys {
+            Keys::Text(text) => text.clone(),
+            Keys::Shortcut(shortcut) => {
+                Kbd::format(shortcut, ui.ctx().os() == OperatingSystem::Mac)
+            }
+        };
+        let galley = ui.painter().layout_no_wrap(
+            text.clone(),
+            FontId::proportional(12.0),
+            theme.muted_foreground,
+        );
+        let border = if self.outline && !self.plain {
+            1.0
+        } else {
+            0.0
+        };
+        let size = if self.plain {
+            galley.size()
+        } else {
+            // 12-point text with a line height of 1, 2 and 4 points of
+            // padding, and at least 20 points wide.
+            Vec2::new(
+                (galley.size().x + 8.0).max(20.0).ceil() + 2.0 * border,
+                16.0 + 2.0 * border,
+            )
+        };
+        let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &text));
+        if !ui.is_rect_visible(rect) {
+            return response;
+        }
+        let painter = ui.painter();
+        if !self.plain {
+            let (fill, stroke) = if self.outline {
+                (theme.background, Stroke::new(1.0, theme.border))
+            } else {
+                (theme.muted, Stroke::NONE)
+            };
+            painter.rect(
+                rect,
+                CornerRadius::from(theme.radius / 2.0),
+                fill,
+                stroke,
+                StrokeKind::Inside,
+            );
+        }
+        let position = (rect.center() - galley.size() / 2.0).round();
+        painter.galley_with_override_text_color(position, galley, theme.muted_foreground);
+        response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn shortcut(modifiers: Modifiers, key: Key) -> KeyboardShortcut {
+        KeyboardShortcut::new(modifiers, key)
+    }
+
+    #[test]
+    fn mac_shortcuts_use_symbols_in_apple_order() {
+        let all = Modifiers {
+            alt: true,
+            ctrl: true,
+            shift: true,
+            mac_cmd: true,
+            command: false,
+        };
+        assert_eq!(Kbd::format(&shortcut(all, Key::A), true), "⌃⌥⇧⌘A");
+        assert_eq!(
+            Kbd::format(&shortcut(Modifiers::COMMAND, Key::Enter), true),
+            "⌘⏎"
+        );
+        assert_eq!(
+            Kbd::format(&shortcut(Modifiers::COMMAND, Key::Minus), true),
+            "⌘-"
+        );
+        assert_eq!(
+            Kbd::format(&shortcut(Modifiers::SHIFT, Key::PageDown), true),
+            "⇧Page Down"
+        );
+        assert_eq!(
+            Kbd::format(&shortcut(Modifiers::NONE, Key::Escape), true),
+            "⎋"
+        );
+    }
+
+    #[test]
+    fn other_platforms_join_names_with_plus() {
+        let command_shift = Modifiers::COMMAND | Modifiers::SHIFT;
+        assert_eq!(
+            Kbd::format(&shortcut(command_shift, Key::P), false),
+            "Ctrl+Shift+P"
+        );
+        assert_eq!(
+            Kbd::format(&shortcut(Modifiers::ALT, Key::Tab), false),
+            "Alt+Tab"
+        );
+        assert_eq!(
+            Kbd::format(&shortcut(Modifiers::NONE, Key::Slash), false),
+            "/"
+        );
+        assert_eq!(
+            Kbd::format(&shortcut(Modifiers::CTRL, Key::F12), false),
+            "Ctrl+F12"
+        );
+        assert_eq!(
+            Kbd::format(&shortcut(Modifiers::NONE, Key::Escape), false),
+            "Esc"
+        );
+    }
+
+    #[test]
+    fn a_keycap_is_sixteen_points_tall_and_at_least_twenty_wide() {
+        let mut sizes = Vec::new();
+        crate::test_ui(|ui| {
+            sizes.push(ui.add(Kbd::new("/")).rect.size());
+            sizes.push(ui.add(Kbd::new("/").outline()).rect.size());
+        });
+        assert_eq!(sizes[0], Vec2::new(20.0, 16.0));
+        assert_eq!(sizes[1], Vec2::new(22.0, 18.0));
+    }
+}

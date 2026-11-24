@@ -1330,6 +1330,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "fastframe-gallery"
+version = "0.17.1"
+dependencies = [
+ "eframe",
+ "egui",
+ "env_logger",
+ "fastframe-fonts",
+ "fastframe-ui",
+ "log",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
 name = "fastframe-graphics"
 version = "0.18.0"
 dependencies = [
@@ -1505,6 +1519,16 @@ dependencies = [
  "objc2-foundation 0.3.2",
  "tray-icon",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "fastframe-ui"
+version = "0.17.1"
+dependencies = [
+ "egui",
+ "log",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

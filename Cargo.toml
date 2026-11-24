@@ -1,8 +1,9 @@
 [workspace]
 resolver = "3"
 # `tests/*` are unpublished app-shaped fixtures that exercise build-time
-# helpers the way an app does.
-members = ["crates/*", "tests/*"]
+# helpers the way an app does. `gallery` is the unpublished fastframe-ui
+# component gallery, native and in the browser.
+members = ["crates/*", "tests/*", "gallery"]
 
 [workspace.package]
 version = "0.18.0"
@@ -66,3 +67,12 @@ todo = "warn"
 unwrap_used = "warn"
 print_stdout = "warn"
 print_stderr = "warn"
+
+# The browser build of the gallery (gallery/build-web.sh): smaller over
+# faster, since the documentation site downloads it on every component page.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

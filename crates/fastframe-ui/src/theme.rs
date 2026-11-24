@@ -1,0 +1,972 @@
+//! The colours, radii and sizes every component reads.
+//!
+//! A [`Theme`] uses gpui-kit's colour names and resolves a theme file the
+//! way gpui-kit does: a colour the file sets is used as is, and a colour it
+//! leaves out is derived from the ones it sets (a hover from its base, a
+//! button tint from its status colour), so gpui-kit's theme files load
+//! unchanged and look the same.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, OnceLock};
+
+use egui::{Color32, Context, Id};
+
+use crate::color::{self, blend, darken, lighten, with_opacity};
+
+/// A filled surface's colours at rest, under the pointer and pressed, and
+/// the colour drawn on it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Fill {
+    /// The resting background.
+    pub background: Color32,
+    /// The background under the pointer.
+    pub hover: Color32,
+    /// The background while pressed, or when selected.
+    pub active: Color32,
+    /// Text and icons drawn on the background.
+    pub foreground: Color32,
+}
+
+/// The fills of each button variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ButtonFills {
+    /// The default (outlined) button.
+    pub default: Fill,
+    /// The primary button.
+    pub primary: Fill,
+    /// The secondary button.
+    pub secondary: Fill,
+    /// The danger button: a tint of [`Theme::danger`].
+    pub danger: Fill,
+    /// The success button: a tint of [`Theme::success`].
+    pub success: Fill,
+    /// The warning button: a tint of [`Theme::warning`].
+    pub warning: Fill,
+    /// The info button: a tint of [`Theme::info`].
+    pub info: Fill,
+}
+
+/// The eight base hues, at full strength and their light variant.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Hues {
+    /// Red.
+    pub red: Color32,
+    /// Light red.
+    pub red_light: Color32,
+    /// Green.
+    pub green: Color32,
+    /// Light green.
+    pub green_light: Color32,
+    /// Blue.
+    pub blue: Color32,
+    /// Light blue.
+    pub blue_light: Color32,
+    /// Yellow.
+    pub yellow: Color32,
+    /// Light yellow.
+    pub yellow_light: Color32,
+    /// Magenta.
+    pub magenta: Color32,
+    /// Light magenta.
+    pub magenta_light: Color32,
+    /// Cyan.
+    pub cyan: Color32,
+    /// Light cyan.
+    pub cyan_light: Color32,
+}
+
+/// Everything components read to draw themselves: colours by gpui-kit's
+/// names, corner radii, shadows and the base font size.
+///
+/// Fields are public so an app can adjust a theme after loading it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Theme {
+    /// The theme's name, such as `Default Dark` or `Catppuccin Mocha`.
+    pub name: String,
+    /// Whether this is a dark theme.
+    pub dark: bool,
+    /// Corner radius of buttons, inputs and other small elements (6).
+    pub radius: f32,
+    /// Corner radius of dialogs, notifications and other large elements (8).
+    pub radius_lg: f32,
+    /// Whether buttons, inputs and popovers cast a shadow.
+    pub shadow: bool,
+    /// The base font size, in points (14).
+    pub font_size: f32,
+
+    /// The window background.
+    pub background: Color32,
+    /// Text on the background.
+    pub foreground: Color32,
+    /// Borders and separators.
+    pub border: Color32,
+    /// Borders of inputs and outlined buttons.
+    pub input: Color32,
+    /// The focus ring.
+    pub ring: Color32,
+    /// The text caret.
+    pub caret: Color32,
+    /// The scrim behind dialogs and sheets.
+    pub overlay: Color32,
+    /// Selected text.
+    pub selection: Color32,
+    /// Quiet surfaces, such as a disabled field or a code span.
+    pub muted: Color32,
+    /// Secondary text: hints, captions and placeholders.
+    pub muted_foreground: Color32,
+    /// A hovered or highlighted row or item.
+    pub accent: Color32,
+    /// Text on [`Theme::accent`].
+    pub accent_foreground: Color32,
+    /// Popovers, menus and tooltips.
+    pub popover: Color32,
+    /// Text in popovers.
+    pub popover_foreground: Color32,
+
+    /// The primary colour: emphasised buttons, the checked state.
+    pub primary: Fill,
+    /// The secondary colour: quiet buttons and badges.
+    pub secondary: Fill,
+    /// Destructive and error states.
+    pub danger: Fill,
+    /// Success states.
+    pub success: Fill,
+    /// Warning states.
+    pub warning: Fill,
+    /// Informational states.
+    pub info: Fill,
+    /// Button fills by variant.
+    pub button: ButtonFills,
+
+    /// Links.
+    pub link: Color32,
+    /// Links under the pointer.
+    pub link_hover: Color32,
+    /// Links while pressed.
+    pub link_active: Color32,
+
+    /// Accordion panels.
+    pub accordion: Color32,
+    /// Group box backgrounds.
+    pub group_box: Color32,
+    /// Text in group boxes.
+    pub group_box_foreground: Color32,
+    /// Description list label cells.
+    pub description_list_label: Color32,
+    /// Description list label text.
+    pub description_list_label_foreground: Color32,
+
+    /// List backgrounds.
+    pub list: Color32,
+    /// A hovered list row.
+    pub list_hover: Color32,
+    /// The selected list row.
+    pub list_active: Color32,
+    /// The selected list row's border.
+    pub list_active_border: Color32,
+    /// Even list rows, for striping.
+    pub list_even: Color32,
+    /// List headers.
+    pub list_head: Color32,
+    /// Matched text in a filtered list.
+    pub list_highlight_foreground: Color32,
+
+    /// The filled part of a progress bar.
+    pub progress_bar: Color32,
+    /// Skeleton placeholders.
+    pub skeleton: Color32,
+    /// The filled part of a slider.
+    pub slider_bar: Color32,
+    /// A slider's thumb.
+    pub slider_thumb: Color32,
+    /// A switch's track when off.
+    pub switch: Color32,
+    /// A switch's thumb.
+    pub switch_thumb: Color32,
+
+    /// Tab backgrounds.
+    pub tab: Color32,
+    /// The selected tab.
+    pub tab_active: Color32,
+    /// Tab labels.
+    pub tab_foreground: Color32,
+    /// The selected tab's label.
+    pub tab_active_foreground: Color32,
+    /// The bar behind tabs.
+    pub tab_bar: Color32,
+    /// The bar behind segmented tabs.
+    pub tab_bar_segmented: Color32,
+
+    /// Sidebar background.
+    pub sidebar: Color32,
+    /// Sidebar text.
+    pub sidebar_foreground: Color32,
+    /// Sidebar border.
+    pub sidebar_border: Color32,
+    /// A hovered or selected sidebar item.
+    pub sidebar_accent: Color32,
+    /// Text on [`Theme::sidebar_accent`].
+    pub sidebar_accent_foreground: Color32,
+    /// Sidebar primary items.
+    pub sidebar_primary: Color32,
+    /// Text on [`Theme::sidebar_primary`].
+    pub sidebar_primary_foreground: Color32,
+
+    /// Title bar background.
+    pub title_bar: Color32,
+    /// Title bar bottom border.
+    pub title_bar_border: Color32,
+    /// Status bar background.
+    pub status_bar: Color32,
+    /// Status bar top border.
+    pub status_bar_border: Color32,
+    /// Scrollbar track.
+    pub scrollbar: Color32,
+    /// Scrollbar thumb.
+    pub scrollbar_thumb: Color32,
+    /// Scrollbar thumb under the pointer.
+    pub scrollbar_thumb_hover: Color32,
+    /// The window's own border, where the app draws one.
+    pub window_border: Color32,
+
+    /// Chart series colours, in order.
+    pub chart: [Color32; 5],
+    /// Rising values in a chart.
+    pub chart_bullish: Color32,
+    /// Falling values in a chart.
+    pub chart_bearish: Color32,
+    /// Chart grid lines.
+    pub chart_grid: Color32,
+
+    /// The base hues the status colours and charts derive from.
+    pub hues: Hues,
+}
+
+/// The default themes, as gpui-kit ships them.
+const DEFAULT_THEMES: &str = include_str!("../themes/default.json");
+
+#[derive(serde::Deserialize)]
+struct ThemeFile {
+    themes: Vec<ThemeEntry>,
+}
+
+#[derive(serde::Deserialize)]
+struct ThemeEntry {
+    name: String,
+    #[serde(default)]
+    mode: Mode,
+    #[serde(default)]
+    colors: BTreeMap<String, String>,
+    radius: Option<f32>,
+    #[serde(rename = "radius.lg")]
+    radius_lg: Option<f32>,
+    shadow: Option<bool>,
+    #[serde(rename = "font.size")]
+    font_size: Option<f32>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum Mode {
+    #[default]
+    Light,
+    Dark,
+}
+
+/// A theme file's colours by gpui-kit field name (`primary_hover`), with
+/// the values that did not parse left out.
+type Colors = BTreeMap<String, Color32>;
+
+impl Theme {
+    /// gpui-kit's Default Light theme (shadcn/ui's neutral palette).
+    #[must_use]
+    pub fn light() -> Self {
+        defaults().1.clone()
+    }
+
+    /// gpui-kit's Default Dark theme (shadcn/ui's neutral palette).
+    #[must_use]
+    pub fn dark() -> Self {
+        defaults().0.clone()
+    }
+
+    /// The default theme for a dark (`true`) or light appearance.
+    #[must_use]
+    pub fn for_dark(dark: bool) -> Self {
+        if dark { Self::dark() } else { Self::light() }
+    }
+
+    /// Reads every theme in a gpui-kit theme file, in the file's order.
+    ///
+    /// A theme file holds a `themes` list, each with a `name`, a `mode`
+    /// (`light` or `dark`) and a `colors` map using gpui-kit's names, such as
+    /// `primary.background` or `button.primary.hover.background`. Colours are
+    /// `#RRGGBB`, `#RRGGBBAA`, a named colour such as `neutral-200` or
+    /// `blue-500/60`, or a gradient (drawn as its first colour). Colours a
+    /// theme leaves out come from those it sets, then from the default theme
+    /// of its mode. A colour that does not parse is treated as left out, as
+    /// gpui-kit does.
+    ///
+    /// # Errors
+    ///
+    /// Returns the JSON error when the file is not a theme file.
+    pub fn parse_file(json: &str) -> Result<Vec<Self>, String> {
+        let file: ThemeFile = serde_json::from_str(json).map_err(|error| error.to_string())?;
+        Ok(file.themes.into_iter().map(Self::from_entry).collect())
+    }
+
+    /// A theme built from the sixteen colour names every fastframe app's
+    /// palette understands ([`fastframe-theme`'s `BASE_COLORS`]), so an
+    /// app's own palette drives the components.
+    ///
+    /// `lookup` returns the app's colour for a name (`window`, `surface`,
+    /// `accent` and so on) or `None` when the app has none; everything else
+    /// derives from those, then from the default theme of that appearance.
+    ///
+    /// [`fastframe-theme`'s `BASE_COLORS`]: https://fastframe.dev/fastframe-theme/
+    #[must_use]
+    pub fn from_base_colors(
+        name: impl Into<String>,
+        dark: bool,
+        lookup: impl Fn(&str) -> Option<Color32>,
+    ) -> Self {
+        let mut colors = Colors::new();
+        let mut map = |base: &str, fields: &[&str]| {
+            if let Some(color) = lookup(base) {
+                for field in fields {
+                    colors.insert((*field).to_owned(), color);
+                }
+            }
+        };
+        map("window", &["background", "list", "popover", "title_bar"]);
+        map("panel", &["sidebar", "group_box", "tab_bar", "status_bar"]);
+        map(
+            "surface",
+            &["secondary", "muted", "skeleton", "tab_bar_segmented"],
+        );
+        map(
+            "surface_hover",
+            &["secondary_hover", "accent", "list_hover", "sidebar_accent"],
+        );
+        map("surface_active", &["secondary_active", "switch"]);
+        map("outline", &["border", "input"]);
+        map(
+            "text",
+            &["foreground", "secondary_foreground", "accent_foreground"],
+        );
+        map("secondary", &["muted_foreground"]);
+        map(
+            "accent",
+            &[
+                "primary",
+                "ring",
+                "link",
+                "selection",
+                "list_highlight_foreground",
+            ],
+        );
+        map("accent_hover", &["primary_hover"]);
+        map("on_accent", &["primary_foreground"]);
+        map("danger", &["danger"]);
+        map("warning", &["warning"]);
+        map("overlay", &["overlay"]);
+        let mode = if dark { Mode::Dark } else { Mode::Light };
+        resolve(
+            name.into(),
+            mode,
+            &colors,
+            base_colors(mode),
+            Sizes::default(),
+        )
+    }
+
+    fn from_entry(entry: ThemeEntry) -> Self {
+        let colors = parse_colors(&entry.colors);
+        let sizes = Sizes {
+            radius: entry.radius,
+            radius_lg: entry.radius_lg,
+            shadow: entry.shadow,
+            font_size: entry.font_size,
+        };
+        resolve(
+            entry.name,
+            entry.mode,
+            &colors,
+            base_colors(entry.mode),
+            sizes,
+        )
+    }
+}
+
+impl Theme {
+    /// egui's own visuals in this theme's colours, so stock egui widgets
+    /// (labels, text fields, combo boxes, scroll bars) sit well beside the
+    /// components: `ctx.set_visuals(theme.visuals())`.
+    #[must_use]
+    pub fn visuals(&self) -> egui::Visuals {
+        let mut visuals = if self.dark {
+            egui::Visuals::dark()
+        } else {
+            egui::Visuals::light()
+        };
+        let radius = egui::CornerRadius::from(self.radius);
+        let stroke = |color| egui::Stroke::new(1.0, color);
+        visuals.panel_fill = self.background;
+        visuals.window_fill = self.popover;
+        visuals.window_stroke = stroke(self.border);
+        visuals.window_corner_radius = egui::CornerRadius::from(self.radius_lg);
+        visuals.menu_corner_radius = radius;
+        visuals.faint_bg_color = self.list_even;
+        visuals.extreme_bg_color = self.background;
+        visuals.code_bg_color = self.muted;
+        visuals.hyperlink_color = self.link;
+        visuals.warn_fg_color = self.warning.background;
+        visuals.error_fg_color = self.danger.background;
+        visuals.selection.bg_fill = self.selection;
+        visuals.selection.stroke = stroke(self.foreground);
+        visuals.text_cursor.stroke = egui::Stroke::new(2.0, self.caret);
+
+        let widgets = &mut visuals.widgets;
+        widgets.noninteractive.bg_fill = self.background;
+        widgets.noninteractive.weak_bg_fill = self.background;
+        widgets.noninteractive.bg_stroke = stroke(self.border);
+        widgets.noninteractive.fg_stroke = stroke(self.foreground);
+        for (state, background, foreground) in [
+            (
+                &mut widgets.inactive,
+                self.button.default.background,
+                self.foreground,
+            ),
+            (
+                &mut widgets.hovered,
+                self.button.default.hover,
+                self.foreground,
+            ),
+            (
+                &mut widgets.active,
+                self.button.default.active,
+                self.foreground,
+            ),
+            (
+                &mut widgets.open,
+                self.button.default.active,
+                self.foreground,
+            ),
+        ] {
+            state.bg_fill = background;
+            state.weak_bg_fill = background;
+            state.bg_stroke = stroke(self.input);
+            state.fg_stroke = stroke(foreground);
+            state.corner_radius = radius;
+            state.expansion = 0.0;
+        }
+        widgets.noninteractive.corner_radius = radius;
+        visuals
+    }
+}
+
+impl Default for Theme {
+    fn default() -> Self {
+        Self::light()
+    }
+}
+
+/// The theme the components in `ctx` draw with: the one given to
+/// [`set_theme`], or the default theme matching egui's current appearance.
+#[must_use]
+pub fn theme(ctx: &Context) -> Arc<Theme> {
+    if let Some(theme) = ctx.data(|data| data.get_temp::<Arc<Theme>>(theme_id())) {
+        return theme;
+    }
+    let dark = ctx.global_style().visuals.dark_mode;
+    let theme = if dark { &defaults().0 } else { &defaults().1 };
+    Arc::new(theme.clone())
+}
+
+/// Sets the theme the components in `ctx` draw with, from the next frame
+/// on (or this one, for components not yet drawn).
+pub fn set_theme(ctx: &Context, theme: Theme) {
+    ctx.data_mut(|data| data.insert_temp(theme_id(), Arc::new(theme)));
+}
+
+/// Draws the whole interface in `theme`: sets it for the components
+/// ([`set_theme`]), gives stock egui widgets matching colours
+/// ([`Theme::visuals`]) and switches egui to the theme's appearance, so the
+/// system appearance does not override it.
+pub fn apply(ctx: &Context, theme: Theme) {
+    let appearance = if theme.dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    };
+    ctx.set_visuals_of(appearance, theme.visuals());
+    ctx.set_theme(appearance);
+    set_theme(ctx, theme);
+}
+
+fn theme_id() -> Id {
+    Id::unique("fastframe_ui::theme")
+}
+
+/// The default dark and light themes, parsed once.
+fn defaults() -> &'static (Theme, Theme) {
+    static DEFAULTS: OnceLock<(Theme, Theme)> = OnceLock::new();
+    DEFAULTS.get_or_init(|| {
+        let file: ThemeFile = serde_json::from_str(DEFAULT_THEMES)
+            .unwrap_or_else(|error| panic!("the bundled default theme parses: {error}"));
+        let mut dark = None;
+        let mut light = None;
+        for entry in file.themes {
+            let colors = parse_colors(&entry.colors);
+            let sizes = Sizes {
+                radius: entry.radius,
+                radius_lg: entry.radius_lg,
+                shadow: entry.shadow,
+                font_size: entry.font_size,
+            };
+            let theme = resolve(entry.name, entry.mode, &colors, &colors, sizes);
+            match entry.mode {
+                Mode::Dark => dark = Some(theme),
+                Mode::Light => light = Some(theme),
+            }
+        }
+        match (dark, light) {
+            (Some(dark), Some(light)) => (dark, light),
+            _ => panic!("the bundled default theme has a dark and a light theme"),
+        }
+    })
+}
+
+/// The default theme's colours for a mode, which fill what a theme file
+/// leaves out and has no rule to derive.
+fn base_colors(mode: Mode) -> &'static Colors {
+    static BASE: OnceLock<(Colors, Colors)> = OnceLock::new();
+    let (dark, light) = BASE.get_or_init(|| {
+        let file: ThemeFile = serde_json::from_str(DEFAULT_THEMES)
+            .unwrap_or_else(|error| panic!("the bundled default theme parses: {error}"));
+        let mut dark = Colors::new();
+        let mut light = Colors::new();
+        for entry in &file.themes {
+            let colors = parse_colors(&entry.colors);
+            match entry.mode {
+                Mode::Dark => dark = colors,
+                Mode::Light => light = colors,
+            }
+        }
+        (dark, light)
+    });
+    match mode {
+        Mode::Dark => dark,
+        Mode::Light => light,
+    }
+}
+
+/// A theme file's colours, keyed by gpui-kit's field names.
+fn parse_colors(raw: &BTreeMap<String, String>) -> Colors {
+    raw.iter()
+        .filter_map(|(key, value)| Some((field_name(key), color::parse(value)?)))
+        .collect()
+}
+
+/// gpui-kit's field name for a theme file key: `primary.hover.background`
+/// is `primary_hover`, `link.hover.foreground` is `link_hover`, `base.red`
+/// is `red`, `input.border` is `input`.
+fn field_name(key: &str) -> String {
+    let key = key.trim().replace('.', "_");
+    let key = key.strip_prefix("base_").unwrap_or(&key);
+    let key = key.strip_suffix("_background").unwrap_or(key);
+    match key {
+        "input_border" => "input".to_owned(),
+        "link_foreground" => "link".to_owned(),
+        "link_hover_foreground" => "link_hover".to_owned(),
+        "link_active_foreground" => "link_active".to_owned(),
+        "slider" => "slider_bar".to_owned(),
+        "progress" => "progress_bar".to_owned(),
+        "drag" => "drag_border".to_owned(),
+        other => other.to_owned(),
+    }
+}
+
+#[derive(Default)]
+struct Sizes {
+    radius: Option<f32>,
+    radius_lg: Option<f32>,
+    shadow: Option<bool>,
+    font_size: Option<f32>,
+}
+
+/// Resolves every colour the way gpui-kit's `ThemeColor::apply_config`
+/// does: the file's colour, else the rule deriving it from others, else
+/// (for colours with no rule) the default theme's.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one line per theme colour, in gpui-kit's order"
+)]
+fn resolve(name: String, mode: Mode, colors: &Colors, base: &Colors, sizes: Sizes) -> Theme {
+    let dark = mode == Mode::Dark;
+    let set = |key: &str| colors.get(key).copied();
+    let or_base = |key: &str| {
+        set(key)
+            .or_else(|| base.get(key).copied())
+            .unwrap_or(if dark { Color32::BLACK } else { Color32::WHITE })
+    };
+    let or = |key: &str, fallback: Color32| set(key).unwrap_or(fallback);
+    let active_darken = if dark { 0.2 } else { 0.1 };
+    let hover_opacity = 0.9;
+
+    let red = or_base("red");
+    let green = or_base("green");
+    let blue = or_base("blue");
+    let yellow = or_base("yellow");
+    let magenta = or_base("magenta");
+    let cyan = or_base("cyan");
+    let background = or_base("background");
+    let light_of = |key: &str, hue: Color32| or(key, blend(background, with_opacity(hue, 0.8)));
+    let hues = Hues {
+        red,
+        red_light: light_of("red_light", red),
+        green,
+        green_light: light_of("green_light", green),
+        blue,
+        blue_light: light_of("blue_light", blue),
+        yellow,
+        yellow_light: light_of("yellow_light", yellow),
+        magenta,
+        magenta_light: light_of("magenta_light", magenta),
+        cyan,
+        cyan_light: light_of("cyan_light", cyan),
+    };
+
+    let border = or_base("border");
+    let foreground = or_base("foreground");
+    let input = or("input", border);
+    let muted = or_base("muted");
+    let muted_foreground = or(
+        "muted_foreground",
+        blend(muted, with_opacity(foreground, 0.7)),
+    );
+
+    let status = |key: &str, base_color: Color32, on: Color32, warning_like: bool| {
+        let background_color = or(key, base_color);
+        let hover = or(
+            &format!("{key}_hover"),
+            blend(background, with_opacity(background_color, hover_opacity)),
+        );
+        let active_rule = darken(background_color, active_darken);
+        let active = or(
+            &format!("{key}_active"),
+            if warning_like {
+                blend(background, active_rule)
+            } else {
+                active_rule
+            },
+        );
+        Fill {
+            background: background_color,
+            hover,
+            active,
+            foreground: or(&format!("{key}_foreground"), on),
+        }
+    };
+    let primary_background = or_base("primary");
+    let primary = Fill {
+        background: primary_background,
+        hover: or(
+            "primary_hover",
+            blend(background, with_opacity(primary_background, hover_opacity)),
+        ),
+        active: or("primary_active", darken(primary_background, active_darken)),
+        foreground: or("primary_foreground", foreground),
+    };
+    let secondary_background = or_base("secondary");
+    let secondary = Fill {
+        background: secondary_background,
+        hover: or(
+            "secondary_hover",
+            blend(
+                background,
+                with_opacity(secondary_background, hover_opacity),
+            ),
+        ),
+        active: or(
+            "secondary_active",
+            darken(secondary_background, active_darken),
+        ),
+        foreground: or("secondary_foreground", foreground),
+    };
+    let success = status("success", green, primary.foreground, false);
+    let info = status("info", cyan, primary.foreground, false);
+    let warning = status("warning", yellow, primary.foreground, true);
+    let danger = status("danger", red, primary.foreground, true);
+
+    let tint = |key: &str, of: Color32| Fill {
+        background: or(&format!("button_{key}"), with_opacity(of, 0.2)),
+        hover: or(&format!("button_{key}_hover"), with_opacity(of, 0.3)),
+        active: or(&format!("button_{key}_active"), with_opacity(of, 0.4)),
+        foreground: or(&format!("button_{key}_foreground"), of),
+    };
+    let solid = |key: &str, fill: Fill| Fill {
+        background: or(&format!("button_{key}"), fill.background),
+        hover: or(&format!("button_{key}_hover"), fill.hover),
+        active: or(&format!("button_{key}_active"), fill.active),
+        foreground: or(&format!("button_{key}_foreground"), fill.foreground),
+    };
+    let button = ButtonFills {
+        default: Fill {
+            background: or(
+                "button",
+                if dark {
+                    with_opacity(input, 0.3)
+                } else {
+                    background
+                },
+            ),
+            hover: or("button_hover", with_opacity(input, 0.5)),
+            active: or("button_active", with_opacity(input, 0.7)),
+            foreground: or("button_foreground", foreground),
+        },
+        primary: solid("primary", primary),
+        secondary: solid("secondary", secondary),
+        danger: tint("danger", danger.background),
+        success: tint("success", success.background),
+        warning: tint("warning", warning.background),
+        info: tint("info", info.background),
+    };
+
+    let accent = or("accent", secondary.background);
+    let link = or("link", primary.background);
+    let list = or("list", background);
+    let list_active = or(
+        "list_active",
+        blend(background, with_opacity(primary.background, 0.1)),
+    );
+    let title_bar = or("title_bar", background);
+    let title_bar_border = or("title_bar_border", border);
+    let scrollbar_thumb = or("scrollbar_thumb", accent);
+    // gpui-kit keeps selections see-through: at most 20% for the selected
+    // row and 30% for selected text.
+    let cap_alpha = |color: Color32, max: f32| {
+        let alpha = f32::from(color.a()) / 255.0;
+        if alpha > max {
+            with_opacity(color, max / alpha)
+        } else {
+            color
+        }
+    };
+
+    Theme {
+        name,
+        dark,
+        radius: sizes.radius.unwrap_or(6.0),
+        radius_lg: sizes.radius_lg.unwrap_or(8.0),
+        shadow: sizes.shadow.unwrap_or(true),
+        font_size: sizes.font_size.unwrap_or(14.0),
+        background,
+        foreground,
+        border,
+        input,
+        ring: or("ring", blue),
+        caret: or("caret", primary.background),
+        overlay: or_base("overlay"),
+        selection: cap_alpha(or("selection", primary.background), 0.3),
+        muted,
+        muted_foreground,
+        accent,
+        accent_foreground: or("accent_foreground", foreground),
+        popover: or("popover", background),
+        popover_foreground: or("popover_foreground", foreground),
+        primary,
+        secondary,
+        danger,
+        success,
+        warning,
+        info,
+        button,
+        link,
+        link_hover: or("link_hover", link),
+        link_active: or("link_active", link),
+        accordion: or("accordion", background),
+        group_box: or(
+            "group_box",
+            blend(
+                background,
+                with_opacity(secondary.background, if dark { 0.3 } else { 0.4 }),
+            ),
+        ),
+        group_box_foreground: or("group_box_foreground", foreground),
+        description_list_label: or(
+            "description_list_label",
+            blend(background, with_opacity(border, 0.2)),
+        ),
+        description_list_label_foreground: or(
+            "description_list_label_foreground",
+            muted_foreground,
+        ),
+        list,
+        list_hover: or("list_hover", with_opacity(accent, 0.6)),
+        list_active: cap_alpha(list_active, 0.2),
+        list_active_border: or(
+            "list_active_border",
+            blend(background, with_opacity(primary.background, 0.6)),
+        ),
+        list_even: or("list_even", list),
+        list_head: or("list_head", list),
+        list_highlight_foreground: or("list_highlight_foreground", blue),
+        progress_bar: or("progress_bar", primary.background),
+        skeleton: or("skeleton", secondary.background),
+        slider_bar: or("slider_bar", primary.background),
+        slider_thumb: or("slider_thumb", primary.foreground),
+        switch: or("switch", secondary.active),
+        switch_thumb: or("switch_thumb", background),
+        tab: or("tab", background),
+        tab_active: or("tab_active", background),
+        tab_foreground: or("tab_foreground", foreground),
+        tab_active_foreground: or("tab_active_foreground", foreground),
+        tab_bar: or("tab_bar", background),
+        tab_bar_segmented: or("tab_bar_segmented", secondary.background),
+        sidebar: or("sidebar", blend(background, with_opacity(border, 0.15))),
+        sidebar_foreground: or("sidebar_foreground", foreground),
+        sidebar_border: or("sidebar_border", border),
+        sidebar_accent: or("sidebar_accent", accent),
+        sidebar_accent_foreground: or("sidebar_accent_foreground", foreground),
+        sidebar_primary: or("sidebar_primary", primary.background),
+        sidebar_primary_foreground: or("sidebar_primary_foreground", primary.foreground),
+        title_bar,
+        title_bar_border,
+        status_bar: or("status_bar", title_bar),
+        status_bar_border: or("status_bar_border", title_bar_border),
+        scrollbar: or("scrollbar", background),
+        scrollbar_thumb,
+        scrollbar_thumb_hover: or("scrollbar_thumb_hover", scrollbar_thumb),
+        window_border: or("window_border", border),
+        chart: [
+            or("chart_1", lighten(blue, 0.4)),
+            or("chart_2", lighten(blue, 0.2)),
+            or("chart_3", blue),
+            or("chart_4", darken(blue, 0.2)),
+            or("chart_5", darken(blue, 0.4)),
+        ],
+        chart_bullish: or("chart_bullish", green),
+        chart_bearish: or("chart_bearish", red),
+        chart_grid: or("chart_grid", with_opacity(border, 0.6)),
+        hues,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::color::from_rgb;
+
+    #[test]
+    fn the_defaults_match_gpui_kits_default_theme() {
+        let light = Theme::light();
+        assert_eq!(light.name, "Default Light");
+        assert!(!light.dark);
+        assert_eq!(light.background, Color32::WHITE);
+        assert_eq!(light.border, from_rgb(0xe5e5e5));
+        assert_eq!(light.primary.background, from_rgb(0x171717));
+        assert_eq!(light.primary.hover, from_rgb(0x262626));
+        assert_eq!(light.primary.foreground, from_rgb(0xfafafa));
+        assert_eq!(light.radius, 6.0);
+
+        let dark = Theme::dark();
+        assert_eq!(dark.name, "Default Dark");
+        assert!(dark.dark);
+        assert_eq!(dark.background, from_rgb(0x0a0a0a));
+        assert_eq!(dark.primary.background, from_rgb(0xfafafa));
+        assert_eq!(dark.input, from_rgb(0x2f2f2f));
+    }
+
+    #[test]
+    fn button_tints_derive_from_status_colours() {
+        let light = Theme::light();
+        assert_eq!(
+            light.button.danger.background,
+            with_opacity(light.danger.background, 0.2)
+        );
+        assert_eq!(light.button.danger.foreground, light.danger.background);
+        assert_eq!(light.button.primary, light.primary);
+    }
+
+    #[test]
+    fn a_theme_file_fills_what_it_leaves_out() {
+        let themes = Theme::parse_file(
+            r##"{"themes":[{"name":"Plum","mode":"dark","radius":2,
+                "colors":{"primary.background":"#7c3aed","background":"#000000","link.foreground":"nonsense"}}]}"##,
+        )
+        .expect("parses");
+        let plum = &themes[0];
+        assert_eq!(plum.name, "Plum");
+        assert!(plum.dark);
+        assert_eq!(plum.radius, 2.0);
+        assert_eq!(plum.primary.background, from_rgb(0x7c3aed));
+        // Not set: derived from the colours that were.
+        assert_eq!(
+            plum.primary.hover,
+            blend(Color32::BLACK, with_opacity(from_rgb(0x7c3aed), 0.9))
+        );
+        assert_eq!(plum.primary.active, darken(from_rgb(0x7c3aed), 0.2));
+        // A colour that does not parse is left out, so the link follows
+        // the primary colour.
+        assert_eq!(plum.link, plum.primary.background);
+        // No rule: from the default dark theme.
+        assert_eq!(plum.border, Theme::dark().border);
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_theme_file_fails() {
+        assert!(Theme::parse_file("{}").is_err());
+        assert!(Theme::parse_file("not json").is_err());
+    }
+
+    #[test]
+    fn keys_map_to_gpui_kit_field_names() {
+        assert_eq!(field_name("primary.hover.background"), "primary_hover");
+        assert_eq!(
+            field_name("button.danger.foreground"),
+            "button_danger_foreground"
+        );
+        assert_eq!(field_name("base.red.light"), "red_light");
+        assert_eq!(field_name("input.border"), "input");
+        assert_eq!(field_name("link.hover.foreground"), "link_hover");
+        assert_eq!(field_name("progress_bar.background"), "progress_bar");
+        assert_eq!(field_name("progress.bar.background"), "progress_bar");
+        assert_eq!(field_name("list.active.border"), "list_active_border");
+    }
+
+    #[test]
+    fn base_colours_drive_the_theme() {
+        let accent = from_rgb(0x1db954);
+        let theme = Theme::from_base_colors("Spotifast", true, |name| match name {
+            "window" => Some(from_rgb(0x121212)),
+            "accent" => Some(accent),
+            "on_accent" => Some(Color32::BLACK),
+            _ => None,
+        });
+        assert!(theme.dark);
+        assert_eq!(theme.background, from_rgb(0x121212));
+        assert_eq!(theme.primary.background, accent);
+        assert_eq!(theme.primary.foreground, Color32::BLACK);
+        assert_eq!(theme.button.primary.background, accent);
+        assert_eq!(theme.ring, accent);
+        assert_eq!(theme.border, Theme::dark().border);
+    }
+
+    #[test]
+    fn egui_visuals_take_the_theme_colours() {
+        let theme = Theme::dark();
+        let visuals = theme.visuals();
+        assert!(visuals.dark_mode);
+        assert_eq!(visuals.panel_fill, theme.background);
+        assert_eq!(visuals.widgets.inactive.bg_stroke.color, theme.input);
+        assert_eq!(visuals.hyperlink_color, theme.link);
+    }
+
+    #[test]
+    fn selections_stay_see_through() {
+        let theme = Theme::light();
+        assert!(theme.list_active.a() <= 52);
+        assert!(theme.selection.a() <= 77);
+    }
+}

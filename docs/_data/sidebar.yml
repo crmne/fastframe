@@ -2,5 +2,7 @@
   collection: guide
 - title: Crates
   collection: crates
+- title: Components
+  collection: components
 - title: Reference
   collection: reference

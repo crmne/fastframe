@@ -1,0 +1,30 @@
+[package]
+name = "fastframe-gallery"
+description = "The fastframe-ui component gallery, native and in the browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+fastframe-ui = { path = "../crates/fastframe-ui" }
+# Inter and egui's own fonts, as the apps draw with. Builds for the web too.
+fastframe-fonts = { path = "../crates/fastframe-fonts" }
+egui = { workspace = true, features = ["default_fonts"] }
+eframe.workspace = true
+log.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+env_logger.workspace = true
+
+# The browser build: eframe's web runner needs the canvas element and an
+# executor for its start future. Both are already in eframe's own web tree.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "HtmlCanvasElement", "Location", "Window"] }
+
+[lints]
+workspace = true

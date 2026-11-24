@@ -1,0 +1,70 @@
+# fastframe-ui
+
+Themed egui components modelled on [gpui-kit](https://gpui-kit.com/): the
+same variants, sizes and theme colours, drawn with egui. Every gpui-kit theme
+file loads unchanged, and the 21 themes gpui-kit bundles come with the crate.
+
+Each component has a page on [fastframe.dev](https://fastframe.dev/components/)
+that runs it in the browser beside its code. To see them all locally, run the
+gallery: `cargo run -p fastframe-gallery`.
+
+```toml
+[dependencies]
+fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1" }
+```
+
+## Use
+
+Components are ordinary egui widgets:
+
+```rust
+use fastframe_ui::{Button, ButtonVariant};
+
+fn toolbar(ui: &mut egui::Ui) {
+    if ui.add(Button::primary("Save")).clicked() {
+        // save
+    }
+    ui.add(Button::new("Delete").variant(ButtonVariant::Danger).small());
+}
+```
+
+With no theme set they draw in gpui-kit's default light or dark theme,
+following egui's appearance. To choose one, apply it once at startup or when
+the user picks another:
+
+```rust
+fn use_catppuccin(ctx: &egui::Context, dark: bool) {
+    let families = fastframe_ui::presets::families();
+    let theme = families
+        .iter()
+        .find(|family| family.name == "Catppuccin")
+        .and_then(|family| family.for_dark(dark))
+        .cloned()
+        .unwrap_or_else(|| fastframe_ui::Theme::for_dark(dark));
+    fastframe_ui::apply(ctx, theme);
+}
+```
+
+`apply` also gives egui's own widgets the theme's colours. Use `set_theme`
+instead to theme only the components and keep your own egui visuals.
+
+## Themes
+
+- `Theme::light()` and `Theme::dark()`: gpui-kit's defaults (shadcn/ui's
+  neutral palette).
+- `presets::families()`: the bundled themes, one family per file, each with
+  its light and dark forms.
+- `Theme::parse_file(json)`: any gpui-kit theme file. Colours a theme leaves
+  out derive from the ones it sets, as gpui-kit derives them.
+- `Theme::from_base_colors(name, dark, lookup)`: a theme from the sixteen
+  colour names every fastframe app's palette understands (see
+  [fastframe-theme](../fastframe-theme)), so an app's own palette drives the
+  components.
+
+Every colour is a public field, named as in gpui-kit, so an app can adjust a
+theme after loading it.
+
+## Licence
+
+The crate is MIT. The bundled theme files are gpui-kit's (Apache-2.0); see
+[NOTICE](NOTICE).

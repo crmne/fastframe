@@ -6,6 +6,10 @@
   url: /fastframe-text/
   collections:
     - crates
+- title: Components
+  url: /components/
+  collections:
+    - components
 - title: Reference
   url: /moving-apps/
   collections:

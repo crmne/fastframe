@@ -12,6 +12,9 @@ on:
       - MIGRATION.md
       - Cargo.toml
       - crates/*/README.md
+      # The component pages and the browser gallery they run.
+      - crates/fastframe-ui/**
+      - gallery/**
       - .github/workflows/docs.yml
   release:
     types: [published]

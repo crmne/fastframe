@@ -27,6 +27,10 @@ collections:
   reference:
     output: true
     permalink: "/:name/"
+  # Built from the gallery's stories by _plugins/fastframe_components.rb.
+  components:
+    output: true
+    permalink: "/components/:name/"
 
 defaults:
   - scope:
