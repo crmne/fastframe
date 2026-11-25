@@ -156,12 +156,20 @@ impl ToggleConfiguration<'_> {
     /// Paints the icon and label in `color`, and the description under the
     /// label in the muted colour.
     pub fn paint_label(&self, ui: &Ui, color: Color32) {
+        self.paint_label_offset(ui, color, Vec2::ZERO);
+    }
+
+    /// [`paint_label`](Self::paint_label) moved by `offset`, for a style
+    /// whose face moves, such as a key that sinks while on.
+    pub fn paint_label_offset(&self, ui: &Ui, color: Color32, offset: Vec2) {
         if let Some((rect, icon)) = &self.icon {
-            icon.clone().tint(color).paint_at(ui, *rect);
+            icon.clone()
+                .tint(color)
+                .paint_at(ui, rect.translate(offset));
         }
         if let Some((pos, galley)) = &self.label {
             self.painter
-                .galley_with_override_text_color(*pos, galley.clone(), color);
+                .galley_with_override_text_color(*pos + offset, galley.clone(), color);
         }
         if let Some((pos, galley)) = &self.description {
             let muted = theme(ui.ctx()).muted_foreground;

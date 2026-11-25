@@ -116,6 +116,15 @@ pub mod dock_styles {
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Fastframe;
 
+    /// The Signal look's dock (`Look::signal`): the tab bar a sunken
+    /// tray at the look's control height, the chosen tab standing in it
+    /// on the page's colour with its name in the ink, the rest in the
+    /// secondary colour, the keyboard's tab ringed in the signal. An app
+    /// sets it for its look with
+    /// `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Signal;
+
     /// The parts both styles share: the lines between panels, the drop
     /// targets, the close and add buttons and the panels' bodies.
     fn base(theme: &Theme, size: Size) -> Style {
@@ -245,6 +254,43 @@ pub mod dock_styles {
             let mut style = base(theme, size);
             style.tab_bar.height = theme.controls.height(size) + 6.0;
             style.tab_bar.bg_fill = theme.sidebar;
+            style.tab_bar.hline_color = theme.border;
+            let round = CornerRadius {
+                nw: radius(theme.radius),
+                ne: radius(theme.radius),
+                sw: 0,
+                se: 0,
+            };
+            let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
+                outline_color,
+                corner_radius: round,
+                bg_fill,
+                text_color,
+            };
+            let clear = egui::Color32::TRANSPARENT;
+            let chosen = tab(theme.background, theme.foreground, theme.border);
+            style.tab = TabStyle {
+                active: chosen.clone(),
+                focused: chosen,
+                active_with_kb_focus: tab(theme.background, theme.foreground, theme.ring),
+                focused_with_kb_focus: tab(theme.background, theme.foreground, theme.ring),
+                inactive: tab(clear, theme.muted_foreground, clear),
+                hovered: tab(clear, theme.foreground, clear),
+                inactive_with_kb_focus: tab(clear, theme.foreground, theme.ring),
+                tab_body: body(theme),
+                hline_below_active_tab_name: false,
+                spacing: 2.0,
+                minimum_width: None,
+            };
+            style
+        }
+    }
+
+    impl DockStyle for Signal {
+        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+            let mut style = base(theme, size);
+            style.tab_bar.height = theme.controls.height(size) + 6.0;
+            style.tab_bar.bg_fill = theme.tab_bar_segmented;
             style.tab_bar.hline_color = theme.border;
             let round = CornerRadius {
                 nw: radius(theme.radius),

@@ -103,11 +103,16 @@ mod frame_costs {
                     .system_fallbacks(false)
                     .definitions(),
             );
-            // `FASTFRAME_LOOK=fastframe` measures the stories in that look.
-            if std::env::var("FASTFRAME_LOOK")
-                .is_ok_and(|look| look.eq_ignore_ascii_case("fastframe"))
+            // `FASTFRAME_LOOK=fastframe` (or `signal`) measures the stories
+            // in that look.
+            match std::env::var("FASTFRAME_LOOK")
+                .unwrap_or_default()
+                .to_ascii_lowercase()
+                .as_str()
             {
-                fastframe_ui::set_look(&ctx, stories::fastframe_look());
+                "fastframe" => fastframe_ui::set_look(&ctx, stories::fastframe_look()),
+                "signal" => fastframe_ui::set_look(&ctx, stories::signal_look()),
+                _ => {}
             }
             let mut state = State::default();
             let frame = |ctx: &egui::Context, state: &mut State| {

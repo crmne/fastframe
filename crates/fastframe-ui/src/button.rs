@@ -279,7 +279,13 @@ impl ButtonConfiguration<'_> {
     /// Paints the icon (or spinner) and label where they go, in `color`,
     /// the label underlined when `underline`.
     pub fn paint_content(&self, ui: &Ui, color: Color32, underline: bool) {
-        let rect = self.rect;
+        self.paint_content_offset(ui, color, underline, Vec2::ZERO);
+    }
+
+    /// [`paint_content`](Self::paint_content) moved by `offset`, for a
+    /// style whose face moves, such as a key that sinks while pressed.
+    pub fn paint_content_offset(&self, ui: &Ui, color: Color32, underline: bool, offset: Vec2) {
+        let rect = self.rect.translate(offset);
         let painter = &self.painter;
         let icon_size = Vec2::splat(self.size.icon_size());
         let mut x = rect.center().x - self.content_width / 2.0;

@@ -98,6 +98,16 @@ pub(crate) fn fastframe_look() -> fastframe_ui::Look {
         .replace::<DockStyleKey, dock_styles::Standard>(Arc::new(dock_styles::Fastframe))
 }
 
+/// The Signal look with the styles of the crates beside fastframe-ui.
+pub(crate) fn signal_look() -> fastframe_ui::Look {
+    use std::sync::Arc;
+
+    use fastframe_ui_dock::{DockStyleKey, dock_styles};
+
+    fastframe_ui::Look::signal()
+        .replace::<DockStyleKey, dock_styles::Standard>(Arc::new(dock_styles::Signal))
+}
+
 /// A component's page in the gallery.
 pub(crate) struct Story {
     /// The component's name, as a heading.

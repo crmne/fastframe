@@ -97,6 +97,7 @@ mod settings;
 mod sheet;
 mod shimmer;
 mod sidebar;
+pub mod signal_styles;
 mod skeleton;
 mod slider;
 mod speech;
