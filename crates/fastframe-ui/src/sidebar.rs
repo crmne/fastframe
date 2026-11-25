@@ -403,7 +403,11 @@ impl SidebarUi<'_> {
     }
 
     fn padding(&self) -> f32 {
-        if self.shared.collapsed { 8.0 } else { 12.0 }
+        if self.shared.collapsed {
+            8.0
+        } else {
+            self.shared.theme.metrics.sidebar_row.inset
+        }
     }
 
     fn region<R>(&mut self, rect: Rect, add: impl FnOnce(&mut SidebarUi<'_>) -> R) -> (R, Rect) {
@@ -531,7 +535,7 @@ impl SidebarUi<'_> {
                         row.add(
                             egui::Label::new(
                                 egui::RichText::new(label.text())
-                                    .font(FontId::proportional(12.0))
+                                    .font(theme.text_styles.caption.font_id(row.ctx()))
                                     .color(color),
                             )
                             .selectable(false)
@@ -777,7 +781,8 @@ impl<'a> SidebarMenuItem<'a> {
     ) -> (Response, bool) {
         let enabled = ui.is_enabled() && !self.disabled;
         let width = ui.available_width();
-        let height = if collapsed { 32.0 } else { 28.0 };
+        let row = theme.metrics.sidebar_row;
+        let height = if collapsed { 32.0 } else { row.height };
         let size = if collapsed {
             vec2(height, height)
         } else {
@@ -800,7 +805,7 @@ impl<'a> SidebarMenuItem<'a> {
 
         // The caret of a submenu, which toggles without a click on the row.
         let caret_rect = Rect::from_center_size(
-            pos2(rect.right() - 8.0 - 10.0, rect.center().y),
+            pos2(rect.right() - row.padding.x - 10.0, rect.center().y),
             Vec2::splat(20.0),
         );
         let caret = (open.is_some() && !collapsed).then(|| {
@@ -819,14 +824,15 @@ impl<'a> SidebarMenuItem<'a> {
 
         let look = item_look(theme, active, enabled, response.hovered() && !caret_clicked);
         let painter = ui.painter();
+        let radius = row.radius.resolve(theme, rect.height());
         if look.background != Color32::TRANSPARENT {
-            painter.rect_filled(rect, CornerRadius::from(theme.radius), look.background);
+            painter.rect_filled(rect, CornerRadius::from(radius), look.background);
         }
         if response.has_focus() {
-            paint::focus_ring(painter, rect, theme.radius, theme);
+            paint::focus_ring(painter, rect, radius, theme);
         }
         let icon_size = Vec2::splat(16.0);
-        let mut x = rect.left() + 8.0;
+        let mut x = rect.left() + row.padding.x;
         let icon_rect = if collapsed {
             Rect::from_center_size(rect.center(), icon_size)
         } else {
@@ -860,7 +866,7 @@ impl<'a> SidebarMenuItem<'a> {
             return (response, false);
         }
 
-        let mut right = rect.right() - 8.0;
+        let mut right = rect.right() - row.padding.x;
         if let Some(caret) = &caret {
             let open = open.unwrap_or(false);
             if caret.hovered() {

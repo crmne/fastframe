@@ -119,6 +119,8 @@ mod toolbar;
 mod tooltip;
 mod tree;
 mod virtual_list;
+
+pub mod metrics;
 // Foundations:
 pub mod motion;
 mod typography;
@@ -250,6 +252,7 @@ pub use look::{Look, look, set_look};
 pub use marker::{Marker, MarkerAlignment, MarkerChip, MarkerLoadingStyle, MarkerVariant};
 pub use message::{Message, MessageAlignment, MessageResponse, MessageStatus};
 pub use message_scroller::{MessageScroller, MessageScrollerResponse, MessageScrollerState};
+pub use metrics::Metrics;
 pub use questionnaire::{
     Questionnaire, QuestionnaireAnswer, QuestionnaireChoice, QuestionnaireError,
     QuestionnaireEvent, QuestionnaireInput, QuestionnaireItem, QuestionnaireLabels,

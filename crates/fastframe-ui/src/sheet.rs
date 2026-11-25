@@ -211,8 +211,34 @@ impl<'a> Sheet<'a> {
             pass.eased,
         );
         let painter = ui.painter().clone();
-        painter.add(surface_shadow(theme).as_shape(rect, CornerRadius::ZERO));
-        painter.rect_filled(rect, 0.0, theme.background);
+        let metrics = theme.metrics.sheet;
+        let pad = metrics.padding;
+        // Round only the corners away from the edge the sheet comes from.
+        let radius = metrics.radius.resolve(theme, 0.0).clamp(0.0, 255.0) as u8;
+        let corners = match self.placement {
+            SheetPlacement::Left => CornerRadius {
+                ne: radius,
+                se: radius,
+                ..CornerRadius::ZERO
+            },
+            SheetPlacement::Right => CornerRadius {
+                nw: radius,
+                sw: radius,
+                ..CornerRadius::ZERO
+            },
+            SheetPlacement::Top => CornerRadius {
+                sw: radius,
+                se: radius,
+                ..CornerRadius::ZERO
+            },
+            SheetPlacement::Bottom => CornerRadius {
+                nw: radius,
+                ne: radius,
+                ..CornerRadius::ZERO
+            },
+        };
+        painter.add(surface_shadow(theme).as_shape(rect, corners));
+        painter.rect_filled(rect, corners, theme.background);
         let stroke = Stroke::new(1.0, theme.border);
         match self.placement {
             SheetPlacement::Left => painter.vline(rect.right() - 0.5, rect.y_range(), stroke),
@@ -246,11 +272,11 @@ impl<'a> Sheet<'a> {
                     let galley = title.into_galley(
                         ui,
                         Some(egui::TextWrapMode::Truncate),
-                        (row.width() - 16.0 - 12.0 - 24.0 - 8.0).max(0.0),
+                        (row.width() - pad.x - 12.0 - 24.0 - 8.0).max(0.0),
                         font,
                     );
                     let position = pos2(
-                        row.left() + 16.0,
+                        row.left() + pad.x,
                         crate::paint::text_top(ui.ctx(), row.center().y, &galley).round(),
                     );
                     ui.painter().galley_with_override_text_color(
@@ -282,9 +308,12 @@ impl<'a> Sheet<'a> {
                                 .auto_shrink([false, false])
                                 .show(ui, |ui| {
                                     egui::Frame::new()
-                                        .inner_margin(egui::Margin::symmetric(16, 0))
+                                        .inner_margin(egui::Margin::symmetric(
+                                            pad.x.round() as i8,
+                                            0,
+                                        ))
                                         .show(ui, |ui| {
-                                            ui.set_width((rect.width() - 32.0).max(0.0));
+                                            ui.set_width((rect.width() - 2.0 * pad.x).max(0.0));
                                             ui.spacing_mut().item_spacing = vec2(8.0, 12.0);
                                             add_body(ui)
                                         })
@@ -305,9 +334,9 @@ impl<'a> Sheet<'a> {
                             .layout(Layout::left_to_right(Align::Center)),
                         |ui| {
                             egui::Frame::new()
-                                .inner_margin(egui::Margin::symmetric(16, 12))
+                                .inner_margin(metrics.margin())
                                 .show(ui, |ui| {
-                                    ui.set_width((rect.width() - 32.0).max(0.0));
+                                    ui.set_width((rect.width() - 2.0 * pad.x).max(0.0));
                                     ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
                                         footer(ui);

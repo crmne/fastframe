@@ -127,7 +127,7 @@ pub struct Dialog<'a> {
     overlay_closable: bool,
     keyboard: bool,
     entrance: DialogEntrance,
-    padding: f32,
+    padding: Option<f32>,
     role: Role,
     footer_takes_focus: bool,
 }
@@ -172,7 +172,7 @@ impl<'a> Dialog<'a> {
             overlay_closable: true,
             keyboard: true,
             entrance: DialogEntrance::SlideDown,
-            padding: 16.0,
+            padding: None,
             role: Role::Dialog,
             footer_takes_focus: false,
         }
@@ -250,9 +250,10 @@ impl<'a> Dialog<'a> {
         self
     }
 
-    /// The padding around the content, in points, 16 by default.
+    /// The padding around the content, in points, instead of the theme's
+    /// [`dialog`](crate::Metrics::dialog) padding (16 in gpui-kit's).
     pub fn padding(mut self, padding: f32) -> Self {
-        self.padding = padding;
+        self.padding = Some(padding);
         self
     }
 
@@ -353,7 +354,7 @@ impl<'a> Dialog<'a> {
             pos2(place.min.x, top.round()),
             vec2(place.width(), place.height()),
         );
-        let padding = self.padding;
+        let padding = self.padding.unwrap_or(theme.metrics.dialog.padding.x);
         let title = self.title;
         let description = self.description;
         let icon = self.icon;
@@ -509,14 +510,17 @@ fn header(
     });
 }
 
-/// The dialog's surface: the background, a hairline border, the large
-/// radius and gpui-kit's extra-large shadow.
+/// The dialog's surface: the background, a hairline border, the theme's
+/// [`dialog`](crate::Metrics::dialog) corners (the large radius in
+/// gpui-kit's) and gpui-kit's extra-large shadow.
 fn frame(theme: &Theme, padding: f32) -> Frame {
     let padding = padding.round().clamp(0.0, 127.0) as i8;
     Frame::new()
         .fill(theme.background)
         .stroke(Stroke::new(1.0, theme.border))
-        .corner_radius(CornerRadius::from(theme.radius_lg))
+        .corner_radius(CornerRadius::from(
+            theme.metrics.dialog.radius.resolve(theme, 0.0),
+        ))
         .inner_margin(Margin::same(padding))
         .shadow(surface_shadow(theme))
 }

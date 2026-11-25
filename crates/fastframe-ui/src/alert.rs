@@ -105,8 +105,8 @@ impl AlertLayout {
             gap: metrics.gap,
             icon_size: 16.0,
             line_gap: 4.0,
-            title_font: weighted_font(ui.ctx(), 14.0, "inter-semibold"),
-            message_font: FontId::proportional(14.0),
+            title_font: theme.text_styles.headline.font_id(ui.ctx()),
+            message_font: theme.text_styles.body.font_id(ui.ctx()),
             title_color: look.foreground,
             message_color: look.foreground,
             shows_title: true,
@@ -215,7 +215,7 @@ impl AlertConfiguration<'_> {
 pub mod alert_styles {
     use egui::{Shape, Stroke, StrokeKind, Ui};
 
-    use super::{AlertConfiguration, AlertLayout, AlertStyle, look, metrics, weighted_font};
+    use super::{AlertConfiguration, AlertLayout, AlertStyle, look, metrics};
     use crate::button::Tint;
     use crate::color::with_opacity;
     use crate::{Size, theme};
@@ -293,8 +293,12 @@ pub mod alert_styles {
                 gap: 8.0,
                 icon_size: 14.0,
                 line_gap: 2.0,
-                title_font: weighted_font(ui.ctx(), 12.0, "inter-semibold"),
-                message_font: egui::FontId::proportional(12.0),
+                title_font: crate::TextStyle {
+                    weight: crate::Weight::SemiBold,
+                    ..theme.text_styles.caption
+                }
+                .font_id(ui.ctx()),
+                message_font: theme.text_styles.caption.font_id(ui.ctx()),
                 title_color: theme.foreground,
                 message_color: soft,
                 shows_title: true,

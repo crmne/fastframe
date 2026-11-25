@@ -416,8 +416,10 @@ impl<'a> SpeechIndicator<'a> {
 
 impl egui::Widget for SpeechIndicator<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let (rect, response) =
-            ui.allocate_exact_size(Vec2::splat(self.size.height()), Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(
+            Vec2::splat(crate::theme(ui.ctx()).controls.height(self.size)),
+            Sense::hover(),
+        );
         let level = self.levels.level();
         response.widget_info(|| {
             let mut info = WidgetInfo::labeled(Role::Meter, ui.is_enabled(), "Voice level");

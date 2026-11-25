@@ -22,11 +22,9 @@
 
 use egui::emath::GuiRounding as _;
 use egui::{
-    Color32, FontId, InnerResponse, Mesh, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo,
-    WidgetText, pos2,
+    Color32, InnerResponse, Mesh, Rect, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetText, pos2,
 };
 
-use crate::alert::weighted_font;
 use crate::status_bar::{Slot, SlotBar};
 use crate::theme;
 
@@ -221,10 +219,14 @@ impl<'a> TitleBar<'a> {
             ),
         );
         let slots = SlotBar::new(ui, id, content, GAP)
-            .text_style(FontId::proportional(14.0), theme.foreground);
+            .text_style(theme.text_styles.body.font_id(ui.ctx()), theme.foreground);
         let mut bar = TitleBarUi { ui, slots, rect };
         if let Some(title) = self.title {
-            let font = weighted_font(bar.ui.ctx(), 14.0, "inter-medium");
+            let font = crate::TextStyle {
+                weight: crate::Weight::Medium,
+                ..theme.text_styles.body
+            }
+            .font_id(bar.ui.ctx());
             bar.left(|ui| {
                 ui.add(
                     egui::Label::new(

@@ -4,7 +4,7 @@
 
 use egui::emath::GuiRounding as _;
 use egui::{
-    Area, Color32, CornerRadius, Frame, Id, InnerResponse, Key, LayerId, Margin, Order, Pos2, Rect,
+    Area, Color32, CornerRadius, Frame, Id, InnerResponse, Key, LayerId, Order, Pos2, Rect,
     Response, Shadow, Shape, Stroke, Ui, UiBuilder, UiKind, Vec2, accesskit, pos2, vec2,
 };
 
@@ -20,9 +20,6 @@ const GAP: f32 = 4.0;
 
 /// How far the arrow reaches out of the surface, in points (0.375 rem).
 const ARROW_DEPTH: f32 = 6.0;
-
-/// The padding inside a popover, in points (gpui-kit's `p_3`).
-const PADDING: i8 = 12;
 
 /// Where a popover sits around its trigger. It moves to the opposite side
 /// when it does not fit, and slides along its side to stay in the window.
@@ -178,18 +175,24 @@ pub(crate) fn ring_color(theme: &Theme) -> Color32 {
 }
 
 /// gpui-kit's popup surface: the popover fill, a hairline ring, the
-/// theme's radius and a medium shadow, with no padding.
+/// theme's [`popover`](crate::Metrics::popover) corners (its radius in
+/// gpui-kit's) and a medium shadow, with no padding.
 pub(crate) fn surface_frame(theme: &Theme) -> Frame {
     Frame::new()
         .fill(theme.popover)
         .stroke(Stroke::new(1.0, ring_color(theme)))
-        .corner_radius(CornerRadius::from(theme.radius))
+        .corner_radius(CornerRadius::from(surface_radius(theme)))
         .shadow(theme.popover_shadow(Shadow {
             offset: [0, 3],
             blur: 6,
             spread: 0,
             color: Color32::from_black_alpha(26),
         }))
+}
+
+/// The corner radius of a popover's surface in `theme`.
+pub(crate) fn surface_radius(theme: &Theme) -> f32 {
+    theme.metrics.popover.radius.resolve(theme, 0.0)
 }
 
 /// The last known size of the area `id`, zero before it was first shown.
@@ -521,7 +524,7 @@ impl<'o> Popover<'o> {
                             add(ui)
                         } else {
                             surface_frame(&theme)
-                                .inner_margin(Margin::same(PADDING))
+                                .inner_margin(theme.metrics.popover.margin())
                                 .show(ui, |ui| {
                                     ui.visuals_mut().override_text_color =
                                         Some(theme.popover_foreground);
@@ -621,7 +624,13 @@ fn paint_arrow(
     placement: PopoverPlacement,
     theme: &Theme,
 ) {
-    let points = arrow_points(surface, trigger, placement, ARROW_DEPTH, theme.radius);
+    let points = arrow_points(
+        surface,
+        trigger,
+        placement,
+        ARROW_DEPTH,
+        surface_radius(theme),
+    );
     let painter = ctx.layer_painter(layer);
     painter.add(Shape::convex_polygon(
         points.to_vec(),

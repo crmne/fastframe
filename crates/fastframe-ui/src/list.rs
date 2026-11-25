@@ -513,7 +513,7 @@ impl<'a> List<'a> {
             let reveal = state.reveal.then_some(()).and(state.selected);
             state.reveal = false;
             let mut list = VirtualList::new(entries.len())
-                .measured(28.0)
+                .measured(theme.metrics.list_row.height)
                 .id_salt(id.with("rows"));
             if let Some(height) = self.max_height {
                 list = list.max_height(height);
@@ -1063,27 +1063,32 @@ pub(crate) fn row_background(theme: &Theme, look: ListItemLook, hovered: bool) -
     }
 }
 
-/// gpui-kit's `ListItem`: a clickable row, 12 points of padding at the
-/// sides and 4 above and below, its content laid out by `add` (told
-/// whether the row is hovered). The row's background goes behind it.
+/// gpui-kit's `ListItem`: a clickable row laid out by the theme's
+/// [`list_row`](crate::Metrics::list_row) (12 points of padding at the
+/// sides and 4 above and below in gpui-kit), its content laid out by `add`
+/// (told whether the row is hovered). The row's background goes behind it.
 pub(crate) fn list_item(
     ui: &mut Ui,
     theme: &Theme,
     look: ListItemLook,
     add: impl FnOnce(&mut Ui, bool),
 ) -> Response {
-    list_item_with(ui, theme, look, 0.0, 12.0, add)
+    list_item_with(ui, theme, look, &theme.metrics.list_row, 0.0, add)
 }
 
-/// [`list_item`] with corner `radius` and left padding `left`.
+/// [`list_item`] laid out by `metrics`, its content `indent` points
+/// further in.
 pub(crate) fn list_item_with(
     ui: &mut Ui,
     theme: &Theme,
     look: ListItemLook,
-    radius: f32,
-    left: f32,
+    metrics: &crate::metrics::RowMetrics,
+    indent: f32,
     add: impl FnOnce(&mut Ui, bool),
 ) -> Response {
+    let left = metrics.inset + metrics.padding.x + indent;
+    let right = metrics.inset + metrics.padding.x;
+    let vertical = metrics.padding.y.round();
     let sense = if look.disabled {
         Sense::hover()
     } else if look.draggable {
@@ -1097,13 +1102,13 @@ pub(crate) fn list_item_with(
         egui::Frame::new()
             .inner_margin(egui::Margin {
                 left: left.round() as i8,
-                right: 12,
-                top: 4,
-                bottom: 4,
+                right: right.round() as i8,
+                top: vertical as i8,
+                bottom: vertical as i8,
             })
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.set_min_height(20.0);
+                ui.set_min_height((metrics.height - 2.0 * vertical).max(0.0));
                 ui.spacing_mut().item_spacing.x = 4.0;
                 if look.draggable {
                     // A drag on the row moves it rather than selecting
@@ -1123,7 +1128,8 @@ pub(crate) fn list_item_with(
             });
     });
     let response = inner.response;
-    let rect = response.rect;
+    let rect = response.rect.shrink2(vec2(metrics.inset, 0.0));
+    let radius = metrics.radius.resolve(theme, rect.height());
     let fill = row_background(theme, look, response.contains_pointer());
     ui.painter().set(
         background,
@@ -1140,13 +1146,30 @@ pub(crate) fn list_item_with(
     response
 }
 
-/// A section's header or footer: muted text with 8 points of padding.
+/// A section's header or footer: muted text with 8 points of padding, the
+/// header in the callout size (or the look's section caption, when it sets
+/// those in capitals) and the footer in the caption size.
 fn section_text(ui: &mut Ui, theme: &Theme, text: &str, header: bool) {
+    let inset = theme.metrics.list_row.inset;
     egui::Frame::new()
-        .inner_margin(egui::Margin::symmetric(8, if header { 6 } else { 4 }))
+        .inner_margin(egui::Margin::symmetric(
+            (8.0 + inset).round() as i8,
+            if header { 6 } else { 4 },
+        ))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let font = egui::FontId::proportional(if header { 13.0 } else { 12.0 });
+            let section = theme.text_styles.section;
+            if header && section.uppercase {
+                let galley = section.layout(ui.ctx(), text, theme.muted_foreground);
+                ui.add(egui::Label::new(galley).selectable(false));
+                return;
+            }
+            let role = if header {
+                theme.text_styles.callout
+            } else {
+                theme.text_styles.caption
+            };
+            let font = role.font_id(ui.ctx());
             ui.label(
                 egui::RichText::new(text)
                     .font(font)
@@ -1165,7 +1188,7 @@ fn search_field(
     placeholder: &str,
     size: Size,
 ) -> bool {
-    let height = size.height();
+    let height = theme.controls.height(size);
     let padding = if size == Size::Small { 6.0 } else { 8.0 };
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
@@ -1174,7 +1197,7 @@ fn search_field(
         rect.bottom() - 0.5,
         Stroke::new(1.0, theme.border),
     );
-    let icon_size = size.icon_size();
+    let icon_size = theme.controls.icon_size(size);
     let icon = Rect::from_center_size(
         egui::pos2(rect.left() + padding + icon_size / 2.0, rect.center().y),
         Vec2::splat(icon_size),
@@ -1199,7 +1222,10 @@ fn search_field(
     // Centred on the capitals, not egui's text box (`paint::cap_offset`).
     let field = field.translate(egui::vec2(
         0.0,
-        -crate::paint::cap_lift(ui.ctx(), &egui::FontId::proportional(size.text_size())),
+        -crate::paint::cap_lift(
+            ui.ctx(),
+            &egui::FontId::proportional(theme.controls.text_size(size)),
+        ),
     ));
     let mut child = ui.new_child(UiBuilder::new().max_rect(field));
     child.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
@@ -1208,7 +1234,7 @@ fn search_field(
                 .id(id)
                 .frame(egui::Frame::NONE)
                 .margin(egui::Margin::ZERO)
-                .font(egui::FontId::proportional(size.text_size()))
+                .font(egui::FontId::proportional(theme.controls.text_size(size)))
                 .hint_text(placeholder.to_owned())
                 .desired_width(field.width()),
         );

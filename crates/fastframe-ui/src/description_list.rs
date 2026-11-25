@@ -7,7 +7,7 @@ use egui::{
     CornerRadius, Galley, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetText, pos2, vec2,
 };
 
-use crate::{Size, theme};
+use crate::{Size, Theme, theme};
 
 /// Labels and values in a grid of rows and columns: each item takes one
 /// or more of the row's columns, and starts a new row when it does not
@@ -178,18 +178,16 @@ pub(crate) fn item_widths(width: f32, spans: &[usize], columns: usize) -> Vec<f3
     basis.iter().map(|basis| basis + share).collect()
 }
 
-/// Padding inside each cell, and the gap between rows without borders.
-fn metrics(size: Size, bordered: bool) -> (egui::Vec2, f32) {
+/// Padding inside each cell (the theme's
+/// [`description_cell_paddings`](crate::Metrics::description_cell_paddings)),
+/// and the gap between rows without borders.
+fn metrics(theme: &Theme, size: Size, bordered: bool) -> (egui::Vec2, f32) {
     let gap = match size {
         Size::XSmall | Size::Small => 2.0,
         Size::Medium => 4.0,
         Size::Large => 8.0,
     };
-    let padding = match size {
-        Size::XSmall | Size::Small => vec2(4.0, 2.0),
-        Size::Medium => vec2(8.0, 4.0),
-        Size::Large => vec2(12.0, 6.0),
-    };
+    let padding = theme.metrics.description_cell_paddings[size as usize];
     if bordered {
         (padding, 0.0)
     } else {
@@ -208,7 +206,7 @@ struct Cell {
 impl egui::Widget for DescriptionList {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
-        let (padding, gap) = metrics(self.size, self.bordered);
+        let (padding, gap) = metrics(&theme, self.size, self.bordered);
         let border = if self.bordered { 1.0 } else { 0.0 };
         let width = ui.available_width();
         let inner_width = width - 2.0 * border;
@@ -435,8 +433,14 @@ mod tests {
 
     #[test]
     fn only_bordered_cells_are_padded() {
-        assert_eq!(metrics(Size::Medium, true), (vec2(8.0, 4.0), 0.0));
-        assert_eq!(metrics(Size::Large, false), (egui::Vec2::ZERO, 8.0));
+        assert_eq!(
+            metrics(&Theme::light(), Size::Medium, true),
+            (vec2(8.0, 4.0), 0.0)
+        );
+        assert_eq!(
+            metrics(&Theme::light(), Size::Large, false),
+            (egui::Vec2::ZERO, 8.0)
+        );
     }
 
     #[test]

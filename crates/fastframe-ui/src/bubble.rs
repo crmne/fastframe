@@ -559,9 +559,9 @@ const STATUS_SIZE: f32 = 14.0;
 const STATUS_GAP: f32 = 3.0;
 /// The tightened corner on the sender's side inside a run.
 const GROUPED_RADIUS: f32 = 4.0;
-/// gpui-kit's `text_sm` with its 1.625 line height.
+/// gpui-kit's `text_sm`, which the balloon's shape is scaled for; a
+/// bubble's text is in the body size, with a 1.625 line height.
 const TEXT_SIZE: f32 = 14.0;
-const LINE_HEIGHT: f32 = TEXT_SIZE * 1.625;
 /// The timestamp's text size.
 const FOOTER_SIZE: f32 = 11.0;
 
@@ -750,9 +750,10 @@ fn surface(
 }
 
 fn text_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32, rtl: bool) -> Arc<Galley> {
+    let size = crate::theme(ui.ctx()).text_styles.body.size;
     let mut job = text.clone().into_layout_job(
         ui.style(),
-        egui::FontSelection::FontId(FontId::proportional(TEXT_SIZE)),
+        egui::FontSelection::FontId(FontId::proportional(size)),
         Align::Min,
     );
     let job_mut = Arc::make_mut(&mut job);
@@ -761,7 +762,7 @@ fn text_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32, rtl: bool
         job_mut.halign = Align::RIGHT;
     }
     for section in &mut job_mut.sections {
-        section.format.line_height = Some(LINE_HEIGHT);
+        section.format.line_height = Some(size * 1.625);
         if section.format.color == Color32::PLACEHOLDER {
             section.format.color = color;
         }
@@ -831,7 +832,7 @@ fn paint_reactions(
         .map(|text| {
             ui.painter().layout_no_wrap(
                 text.clone(),
-                FontId::proportional(TEXT_SIZE),
+                theme.text_styles.body.font_id(ui.ctx()),
                 theme.foreground,
             )
         })

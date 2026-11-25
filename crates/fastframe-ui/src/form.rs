@@ -265,7 +265,9 @@ impl FormUi<'_> {
         let inner_gap = field_gap(size, horizontal);
         let label_font = alert::weighted_font(
             self.ui.ctx(),
-            self.form.label_text_size.unwrap_or(14.0),
+            self.form
+                .label_text_size
+                .unwrap_or(theme.text_styles.body.size),
             "inter-medium",
         );
         let small = theme.text_styles.caption.font_id(self.ui.ctx());

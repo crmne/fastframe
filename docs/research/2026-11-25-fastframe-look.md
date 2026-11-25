@@ -31,6 +31,7 @@ What else the theme carries for a look, beyond colours:
 | `Theme::elevation` (`Elevation`) | shadows: raised, popover, dialog | `None`: each surface keeps its own gpui-kit shadow | see below |
 | `TextStyles::section` with `TextStyle::tracking` and `uppercase` | the caption over a group | 12 semibold, unused | 11 semibold capitals, +0.8 |
 | `radius`, `radius_lg`, `font_size`, `text_styles`, `motion` | as before | 6, 8, 14 | 7, 10, 13 |
+| `Theme::metrics` (`Metrics`) | the geometry of the components without a style: row heights, padding and corners of lists, trees, sidebars, the command palette and tables; padding and corners of tooltips, popovers, dialogs, sheets, notifications, settings and empty states; calendar cells, slider sizes, field and description-list padding | gpui-kit's | see "Components without styles" |
 
 Hooks added to styles so a look can change what the component measures: `ButtonStyle::font`, `GroupBoxStyle::title_style`, `MenuStyle::row_height`. `Look::themed(palette)` puts a look's sizes, type, motion and depth on another theme's colours (the gallery uses it for the bundled presets).
 
@@ -120,7 +121,36 @@ All in `crates/fastframe-ui/src/fastframe_styles/`, public as `fastframe_ui::fas
 | Editable text | `EditableText::{Field, Underline}` | A soft fill on hover and the input well while renaming; TonePush's underline. |
 | Dock (fastframe-ui-dock) | `dock_styles::Fastframe` | The tab bar on the panel colour at the look's control height, the chosen tab on the page colour. |
 
-Components without styles (lists, tables, sidebars, settings, dialogs, popovers, tooltips) take the look through its theme: colours, radii, the body text size, the popover and dialog shadows, and the sidebar's group captions.
+### Components without styles
+
+Lists, tables, trees, sidebars, the command palette, dialogs, sheets, popovers, hover cards, tooltips, notifications, calendars, breadcrumbs, pagination, settings, description lists, empty states, keycaps, avatars and sliders have no style of their own. Every one of them draws a fill, an edge and a shadow in shapes a few numbers decide, so a look defines them completely through its theme, and a style trait would add a second way to say the same thing. They read:
+
+- colours from the theme's palette, shadows from `Elevation` (popover for tooltips, popovers, hover cards and notifications, dialog for dialogs, sheets and the palette, raised for a slider's thumb);
+- text from the type scale, never a number: running text and labels in `body`, a heading in `headline`, a title in `title3`, hints, counts, shortcuts, footers and weekday names in `caption`, a list's section header in `callout` (or the look's `section` caption when it sets those in capitals, as the sidebar's group labels do);
+- control heights, text, padding and icon sizes from `ControlSizes`, wherever a component has a `Size`;
+- everything else from `Theme::metrics` (`fastframe_ui::metrics`): a `RowMetrics` (height, padding, corners, inset) for list, tree, sidebar and palette rows, a `SurfaceMetrics` (padding, corners) for each surface, `TableMetrics` for table rows and cells by size, `CalendarMetrics` for day cells, `SliderMetrics`, and field and description-list padding by size. Corners are a `Corner`: a multiple of the theme's radius or large radius (so they follow a theme file that changes them), points, or a pill.
+
+The defaults reproduce gpui-kit exactly. Fastframe's:
+
+| Component | Fastframe |
+|---|---|
+| List rows | 28 points at least, 8 by 4 of padding, the fill 4 in from the sides with 6-point corners (a menu row's), the accent wash when selected; section headers as tracked capital captions |
+| Tree rows | 28, the same inset fill, 16 a level |
+| Sidebar rows | 28, 8 across, 6-point corners, 10 in from the sidebar's sides |
+| Command palette | 28-point rows, 10 across; the palette at the large radius (10), so its rows, 4 inside, take 6; the search field at the control height |
+| Tables | rows as tall as controls (20, 24, 28 and 32 by size), cells 10 by 4 at the default size, the large radius when bordered |
+| Tooltips | 8 by 4 of padding, 6-point corners, the popover shadow |
+| Popovers and hover cards | 12 of padding, the large radius, the popover shadow |
+| Dialogs | 20 of padding, 12-point corners, the dialog shadow |
+| Sheets | 16 by 12, square, the dialog shadow |
+| Notifications | 14 by 12, the large radius, the popover shadow |
+| Settings | 16 of padding, the field radius on its search field, groups as cards |
+| Dropdown group headings (menu picker, combobox, palette, breadcrumb) | the section caption, as the sidebar's group labels |
+| Empty states | 24 of padding, the dashed edge at the large radius |
+| Calendars | round days (pills) in 24, 28 and 32-point cells, a chosen range joined into one band round at its ends, weekdays in the caption size |
+| Sliders | a 4-point bar (a progress bar's), a 16-point thumb on the raised shadow |
+| Combobox and menu-picker fields | 6, 8, 10 and 12 of padding by size, as the input well |
+| Description lists | cells 10 by 5 at the default size |
 
 ## Where it comes from
 

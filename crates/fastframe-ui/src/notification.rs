@@ -33,9 +33,6 @@ const SCALE_STEP: f32 = 0.05;
 /// How many toasts show while the stack is collapsed.
 const COLLAPSED_VISIBLE: usize = 3;
 
-/// A toast's padding: 16 points across, 14 down.
-const PADDING: Vec2 = vec2(16.0, 14.0);
-
 /// A notification's kind, which picks its icon and colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum NotificationType {
@@ -755,10 +752,15 @@ pub(crate) fn transition(
 
 /// How wide a toast's text may run: its width less the padding, the icon
 /// and the action button with its margins.
-pub(crate) fn text_width(width: f32, has_icon: bool, action_width: Option<f32>) -> f32 {
+pub(crate) fn text_width(
+    padding: Vec2,
+    width: f32,
+    has_icon: bool,
+    action_width: Option<f32>,
+) -> f32 {
     let icon = if has_icon { 24.0 } else { 0.0 };
     let action = action_width.map_or(0.0, |action| action + 14.0 + 12.0);
-    (width - 2.0 * PADDING.x - icon - action).max(0.0)
+    (width - 2.0 * padding.x - icon - action).max(0.0)
 }
 
 /// The animation times a stack uses.
@@ -778,7 +780,9 @@ struct Laid {
 }
 
 fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
-    let styles = crate::theme(ctx).text_styles;
+    let theme = crate::theme(ctx);
+    let padding = theme.metrics.notification.padding;
+    let styles = theme.text_styles;
     let title_font = styles.headline.font_id(ctx);
     let font = styles.body.font_id(ctx);
     let action = notification.action.as_ref().map(|label| {
@@ -790,10 +794,11 @@ fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
         });
         (
             label.clone(),
-            (text + 2.0 * crate::Size::Small.padding()).ceil(),
+            (text + 2.0 * theme.controls.padding(crate::Size::Small)).ceil(),
         )
     });
     let wrap = text_width(
+        padding,
         width,
         notification.kind.is_some(),
         action.as_ref().map(|(_, width)| *width),
@@ -816,7 +821,7 @@ fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
         title,
         message,
         action,
-        height: (content + 2.0 * PADDING.y).ceil(),
+        height: (content + 2.0 * padding.y).ceil(),
     }
 }
 
@@ -1009,17 +1014,21 @@ fn toast(
         |ui| {
             ui.set_opacity(opacity);
             let painter = ui.painter().clone();
-            let radius = CornerRadius::from(theme.radius_lg);
+            let metrics = theme.metrics.notification;
+            let padding = metrics.padding;
+            let radius = CornerRadius::from(metrics.radius.resolve(theme, rect.height()));
             if theme.shadow {
-                painter.add(
-                    Shadow {
-                        offset: [0, 6],
-                        blur: 12,
-                        spread: 0,
-                        color: Color32::from_black_alpha((26.0 * opacity * opacity) as u8),
-                    }
-                    .as_shape(rect, radius),
+                let mut shadow = theme.popover_shadow(Shadow {
+                    offset: [0, 6],
+                    blur: 12,
+                    spread: 0,
+                    color: Color32::from_black_alpha(26),
+                });
+                // Fading with the toast, faster than it.
+                shadow.color = Color32::from_black_alpha(
+                    (f32::from(shadow.color.a()) * opacity * opacity) as u8,
                 );
+                painter.add(shadow.as_shape(rect, radius));
             }
             painter.rect(
                 rect,
@@ -1028,10 +1037,10 @@ fn toast(
                 Stroke::new(1.0, theme.border),
                 egui::StrokeKind::Inside,
             );
-            let mut text_left = rect.left() + PADDING.x;
+            let mut text_left = rect.left() + padding.x;
             if let Some(kind) = notification.kind {
                 let icon_rect = Rect::from_min_size(
-                    pos2(rect.left() + PADDING.x, rect.top() + 18.0),
+                    pos2(rect.left() + padding.x, rect.top() + 18.0),
                     Vec2::splat(16.0),
                 );
                 let (paint, color): (GlyphFn, Color32) = match kind {
@@ -1045,8 +1054,8 @@ fn toast(
             }
             let text_height = laid.title.as_ref().map_or(0.0, |galley| galley.size().y)
                 + laid.message.as_ref().map_or(0.0, |galley| galley.size().y);
-            let content_top = rect.top() + PADDING.y;
-            let content_height = rect.height() - 2.0 * PADDING.y;
+            let content_top = rect.top() + padding.y;
+            let content_height = rect.height() - 2.0 * padding.y;
             let mut y = (content_top + (content_height - text_height).max(0.0) / 2.0).round();
             for galley in [&laid.title, &laid.message].into_iter().flatten() {
                 let height = galley.size().y;
@@ -1060,7 +1069,7 @@ fn toast(
             if let Some((label, width)) = &laid.action {
                 let action_rect = Rect::from_min_size(
                     pos2(
-                        rect.right() - PADDING.x - 14.0 - width,
+                        rect.right() - padding.x - 14.0 - width,
                         (rect.center().y - 12.0).round(),
                     ),
                     vec2(*width, 24.0),
@@ -1262,9 +1271,12 @@ mod tests {
 
     #[test]
     fn the_text_leaves_room_for_the_icon_and_the_action() {
-        assert_eq!(text_width(382.0, false, None), 350.0);
-        assert_eq!(text_width(382.0, true, None), 326.0);
-        assert_eq!(text_width(382.0, true, Some(50.0)), 326.0 - 76.0);
+        assert_eq!(text_width(vec2(16.0, 14.0), 382.0, false, None), 350.0);
+        assert_eq!(text_width(vec2(16.0, 14.0), 382.0, true, None), 326.0);
+        assert_eq!(
+            text_width(vec2(16.0, 14.0), 382.0, true, Some(50.0)),
+            326.0 - 76.0
+        );
     }
 
     #[test]

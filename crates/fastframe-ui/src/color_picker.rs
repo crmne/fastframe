@@ -388,7 +388,10 @@ impl egui::Widget for ColorPicker<'_> {
             } else {
                 240.0
             };
-            ui.allocate_exact_size(vec2(width, self.size.height()), sense(enabled))
+            ui.allocate_exact_size(
+                vec2(width, theme.controls.height(self.size)),
+                sense(enabled),
+            )
         } else {
             let side = trigger_side(self.size);
             let label = self.label.as_ref().map(|label| {
@@ -396,7 +399,7 @@ impl egui::Widget for ColorPicker<'_> {
                     ui,
                     Some(egui::TextWrapMode::Extend),
                     f32::INFINITY,
-                    FontId::proportional(self.size.text_size()),
+                    FontId::proportional(theme.controls.text_size(self.size)),
                 )
             });
             let width = side + label.as_ref().map_or(0.0, |g| 8.0 + g.size().x);
@@ -538,7 +541,7 @@ fn paint_field(
     if response.has_focus() {
         paint::focus_ring(painter, rect, theme.radius, theme);
     }
-    let pad = size.padding();
+    let pad = theme.controls.padding(size);
     let side = match size {
         Size::XSmall => 12.0,
         Size::Small => 14.0,
@@ -582,7 +585,11 @@ fn paint_field(
         pos2(text_rect.left(), rect.center().y),
         Align2::LEFT_CENTER,
         text,
-        FontId::proportional(if size == Size::XSmall { 12.0 } else { 14.0 }),
+        if size == Size::XSmall {
+            theme.text_styles.caption.font_id(ui.ctx())
+        } else {
+            theme.text_styles.body.font_id(ui.ctx())
+        },
         color,
     );
     Icon::ChevronDown.paint(painter, caret, theme.muted_foreground);
@@ -813,7 +820,7 @@ fn panel_tabs(ui: &mut Ui, theme: &Theme, panel: &mut Panel, width: f32) {
             rect.center(),
             Align2::CENTER_CENTER,
             label,
-            FontId::proportional(14.0),
+            theme.text_styles.body.font_id(ui.ctx()),
             color,
         );
         if response.has_focus() {
@@ -948,7 +955,7 @@ fn slider_row(
     let width = ui.available_width();
     let (row, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
     let painter = ui.painter();
-    let font = FontId::proportional(12.0);
+    let font = theme.text_styles.caption.font_id(ui.ctx());
     painter.text(
         pos2(row.left(), row.center().y),
         Align2::LEFT_CENTER,
@@ -1147,7 +1154,7 @@ fn hex_row(
             Stroke::new(1.0, darken(shown, 0.2)),
             StrokeKind::Inside,
         );
-        let height = Size::Small.height();
+        let height = theme.controls.height(Size::Small);
         let (field, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         let edit_id = id.with("hex");
         let focused = ui.memory(|memory| memory.has_focus(edit_id));
@@ -1159,7 +1166,8 @@ fn hex_row(
             StrokeKind::Inside,
         );
         // Centred on the capitals, not egui's text box (`paint::cap_offset`).
-        let lift = crate::paint::cap_lift(ui.ctx(), &FontId::proportional(14.0));
+        let font = theme.text_styles.body.font_id(ui.ctx());
+        let lift = crate::paint::cap_lift(ui.ctx(), &font);
         let mut child = ui.new_child(
             UiBuilder::new().max_rect(field.shrink2(vec2(10.0, 0.0)).translate(vec2(0.0, -lift))),
         );
@@ -1168,7 +1176,7 @@ fn hex_row(
             .id(edit_id)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
-            .font(FontId::proportional(14.0))
+            .font(font)
             .align(egui::Align2::LEFT_CENTER)
             .min_size(vec2(field.width() - 20.0, height))
             .desired_width(field.width() - 20.0)

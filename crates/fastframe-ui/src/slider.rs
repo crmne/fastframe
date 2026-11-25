@@ -59,12 +59,6 @@ pub struct Slider<'a> {
     disabled: bool,
 }
 
-/// The track's thickness across the bar, in points (gpui-kit's `h_6`).
-const TRACK: f32 = 24.0;
-/// The bar's thickness, in points.
-const BAR: f32 = 6.0;
-/// The thumb's diameter, in points.
-const THUMB: f32 = 16.0;
 /// The width of the ring round a hovered, pressed or focused thumb.
 const RING: f32 = 3.0;
 /// The length of a vertical slider unless set, in points.
@@ -360,6 +354,13 @@ pub(crate) fn grabs_start(fraction: f32, start: f32, end: f32) -> bool {
 impl egui::Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
+        // The track's thickness across the bar (gpui-kit's `h_6`), the bar's
+        // and the thumb's diameter, from the theme's slider metrics.
+        let crate::metrics::SliderMetrics {
+            track,
+            bar: thickness,
+            thumb,
+        } = theme.metrics.slider;
         let scale = Scale::new(&self.bounds, self.logarithmic);
         let enabled = ui.is_enabled() && !self.disabled;
         let is_range = matches!(self.value, Value::Range(_));
@@ -373,9 +374,9 @@ impl egui::Widget for Slider<'_> {
             }
         });
         let size = if self.vertical {
-            vec2(TRACK, length)
+            vec2(track, length)
         } else {
-            vec2(length, TRACK)
+            vec2(length, track)
         };
         let sense = if enabled {
             Sense::click_and_drag()
@@ -386,9 +387,9 @@ impl egui::Widget for Slider<'_> {
         let id = response.id;
         let ppp = ui.pixels_per_point();
         let bar = if self.vertical {
-            Rect::from_center_size(rect.center(), vec2(BAR, rect.height()))
+            Rect::from_center_size(rect.center(), vec2(thickness, rect.height()))
         } else {
-            Rect::from_center_size(rect.center(), vec2(rect.width(), BAR))
+            Rect::from_center_size(rect.center(), vec2(rect.width(), thickness))
         }
         .round_to_pixels(ppp);
         let fraction_at = |pos: Pos2| {
@@ -517,13 +518,17 @@ impl egui::Widget for Slider<'_> {
             }
         });
 
-        if !ui.is_rect_visible(rect.expand(THUMB)) {
+        if !ui.is_rect_visible(rect.expand(thumb)) {
             return response;
         }
         let pressed = response.is_pointer_button_down_on();
         let look = look(&theme, self.bar_color, self.thumb_color, pressed);
         let painter = ui.painter();
-        let radius = if theme.radius > 0.0 { BAR / 2.0 } else { 0.0 };
+        let radius = if theme.radius > 0.0 {
+            thickness / 2.0
+        } else {
+            0.0
+        };
         painter.rect_filled(bar, CornerRadius::from(radius), look.track);
         let (from, to) = fill_span(
             scale.fraction(start),
@@ -532,9 +537,9 @@ impl egui::Widget for Slider<'_> {
             self.reverse,
         );
         let fill = Rect::from_two_pos(point_at(from), point_at(to)).expand2(if self.vertical {
-            vec2(BAR / 2.0, 0.0)
+            vec2(thickness / 2.0, 0.0)
         } else {
-            vec2(0.0, BAR / 2.0)
+            vec2(0.0, thickness / 2.0)
         });
         if to > from {
             painter.rect_filled(
@@ -554,7 +559,7 @@ impl egui::Widget for Slider<'_> {
             };
             for &(is_start, value) in thumbs {
                 let center = point_at(scale.fraction(value)).round_to_pixels(ppp);
-                let hovered = hover.is_some_and(|pos| pos.distance(center) <= THUMB / 2.0);
+                let hovered = hover.is_some_and(|pos| pos.distance(center) <= thumb / 2.0);
                 let held = pressed && grabbing_start.unwrap_or(false) == is_start;
                 // The keys move the end thumb, so it carries the focus ring.
                 let focused = response.has_focus() && !is_start;
@@ -562,26 +567,44 @@ impl egui::Widget for Slider<'_> {
                     id.with(("ring", is_start)),
                     hovered || held || focused,
                 );
-                paint_thumb(painter, center, &look, ring);
+                paint_thumb(painter, center, thumb, &look, ring, &theme);
             }
         }
         response
     }
 }
 
-/// Paints a thumb: a ring growing out from it by `ring` of [`RING`], a
+/// Paints a thumb `thumb` points across: a ring growing out from it by
+/// `ring` of [`RING`], the look's raised shadow when it has one, a
 /// half-strength edge, and the thumb's colour inside.
-fn paint_thumb(painter: &egui::Painter, center: Pos2, look: &Look, ring: f32) {
+fn paint_thumb(
+    painter: &egui::Painter,
+    center: Pos2,
+    thumb: f32,
+    look: &Look,
+    ring: f32,
+    theme: &crate::Theme,
+) {
     if ring > 0.0 {
         let width = RING * ring;
         painter.circle_stroke(
             center,
-            THUMB / 2.0 + width / 2.0,
+            thumb / 2.0 + width / 2.0,
             Stroke::new(width, with_opacity(look.ring, ring)),
         );
     }
-    painter.circle_filled(center, THUMB / 2.0, look.thumb_edge);
-    painter.circle_filled(center, THUMB / 2.0 - 1.0, look.thumb);
+    if theme.shadow
+        && let Some(elevation) = theme.elevation
+    {
+        let rect = Rect::from_center_size(center, egui::Vec2::splat(thumb));
+        painter.add(
+            elevation
+                .raised
+                .as_shape(rect, egui::CornerRadius::from(thumb / 2.0)),
+        );
+    }
+    painter.circle_filled(center, thumb / 2.0, look.thumb_edge);
+    painter.circle_filled(center, thumb / 2.0 - 1.0, look.thumb);
 }
 
 /// The id the range thumb being dragged is kept under, for tests.

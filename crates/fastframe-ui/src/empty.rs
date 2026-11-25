@@ -4,18 +4,12 @@
 use std::sync::Arc;
 
 use egui::{
-    Align, Color32, CornerRadius, FontFamily, FontId, FontSelection, Galley, Id, Image,
-    InnerResponse, Layout, Pos2, Rect, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo,
-    WidgetText, pos2, vec2,
+    Align, Color32, CornerRadius, FontId, FontSelection, Galley, Id, Image, InnerResponse, Layout,
+    Pos2, Rect, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::theme;
 
-/// The family fastframe-fonts registers for Inter Medium. The title uses
-/// it when the app has it, and the regular face otherwise.
-const MEDIUM: &str = "inter-medium";
-/// The padding around the whole state.
-const PADDING: f32 = 24.0;
 /// The widest the header and the actions grow (gpui-kit's 24 rem).
 const MAX_WIDTH: f32 = 384.0;
 /// The space between the header and the actions.
@@ -140,7 +134,8 @@ impl<'a> Empty<'a> {
         let theme = theme(ui.ctx());
         let id = ui.next_auto_id().with("fastframe_empty");
         let width = ui.available_width();
-        let inner_width = (width - 2.0 * PADDING).max(0.0);
+        let padding = theme.metrics.empty.padding;
+        let inner_width = (width - 2.0 * padding.x).max(0.0);
         let text_width = inner_width.min(MAX_WIDTH);
         let measured: Option<f32> = ui.data(|data| data.get_temp(id.with("height")));
         let background = ui.painter().add(Shape::Noop);
@@ -150,8 +145,10 @@ impl<'a> Empty<'a> {
                 ui.set_width(width);
                 ui.set_min_height(self.min_height);
                 ui.spacing_mut().item_spacing = Vec2::ZERO;
-                let spare = measured.map_or(0.0, |height| centring_space(self.min_height, height));
-                ui.add_space(PADDING + spare);
+                let spare = measured.map_or(0.0, |height| {
+                    centring_space(self.min_height, padding.y, height)
+                });
+                ui.add_space(padding.y + spare);
                 let top = ui.cursor().top();
 
                 let mut header = false;
@@ -180,7 +177,11 @@ impl<'a> Empty<'a> {
                     if header {
                         ui.add_space(HEADER_GAP);
                     }
-                    let font = FontId::new(14.0, medium_family(ui));
+                    let font = crate::TextStyle {
+                        weight: crate::Weight::Medium,
+                        ..theme.text_styles.body
+                    }
+                    .font_id(ui.ctx());
                     let galley = centred_text(ui, title, font, text_width, None);
                     paint_text(ui, galley, theme.foreground);
                     header = true;
@@ -192,9 +193,10 @@ impl<'a> Empty<'a> {
                     let galley = centred_text(
                         ui,
                         description,
-                        FontId::proportional(14.0),
+                        theme.text_styles.body.font_id(ui.ctx()),
                         text_width,
-                        Some(22.75),
+                        // Tailwind's relaxed leading.
+                        Some(theme.text_styles.body.size * 1.625),
                     );
                     paint_text(ui, galley, theme.muted_foreground);
                     header = true;
@@ -215,12 +217,12 @@ impl<'a> Empty<'a> {
                             .request_discard("Empty measured its content to centre it");
                     }
                 }
-                ui.add_space(PADDING);
+                ui.add_space(padding.y);
                 actions
             });
 
         let rect = inner.response.rect;
-        let radius = theme.radius * 2.0;
+        let radius = theme.metrics.empty.radius.resolve(&theme, rect.height());
         if let Some(fill) = self.fill {
             ui.painter().set(
                 background,
@@ -247,21 +249,11 @@ impl egui::Widget for Empty<'_> {
 }
 
 /// The space above content `content` points tall to centre it in a state
-/// at least `min_height` points tall, padding included.
-pub(crate) fn centring_space(min_height: f32, content: f32) -> f32 {
-    ((min_height - 2.0 * PADDING - content) / 2.0)
+/// at least `min_height` points tall, `padding` above and below included.
+pub(crate) fn centring_space(min_height: f32, padding: f32, content: f32) -> f32 {
+    ((min_height - 2.0 * padding - content) / 2.0)
         .max(0.0)
         .floor()
-}
-
-/// The medium weight's family if the app registered it, else the regular.
-fn medium_family(ui: &Ui) -> FontFamily {
-    let medium = FontFamily::Name(MEDIUM.into());
-    if ui.ctx().fonts(|fonts| fonts.families().contains(&medium)) {
-        medium
-    } else {
-        FontFamily::Proportional
-    }
 }
 
 /// `text` wrapped to `width` with each line centred.
@@ -347,9 +339,9 @@ mod tests {
 
     #[test]
     fn content_is_centred_in_a_taller_state() {
-        assert_eq!(centring_space(256.0, 100.0), 54.0);
-        assert_eq!(centring_space(0.0, 100.0), 0.0);
-        assert_eq!(centring_space(120.0, 100.0), 0.0);
+        assert_eq!(centring_space(256.0, 24.0, 100.0), 54.0);
+        assert_eq!(centring_space(0.0, 24.0, 100.0), 0.0);
+        assert_eq!(centring_space(120.0, 24.0, 100.0), 0.0);
     }
 
     #[test]

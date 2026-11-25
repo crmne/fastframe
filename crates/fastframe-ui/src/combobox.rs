@@ -381,9 +381,9 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             memory.open = false;
         }
         let height = list::input_height(ui.ctx(), size);
-        let padding = list::input_padding(size);
+        let padding = list::input_padding(ui.ctx(), size);
         let caret = crate::picker::menu::caret_size(size);
-        let text_size = list::text_size(size);
+        let text_size = list::text_size(ui.ctx(), size);
         let rect = ui
             .allocate_exact_size(vec2(self.width, height), Sense::hover())
             .0;
@@ -602,7 +602,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             if shown < values.len() {
                 let more = ui.painter().layout_no_wrap(
                     format!("+{}", values.len() - shown),
-                    FontId::proportional(12.0),
+                    theme.text_styles.caption.font_id(ui.ctx()),
                     theme.muted_foreground,
                 );
                 let position = pos2(left, rect.center().y - more.size().y / 2.0);

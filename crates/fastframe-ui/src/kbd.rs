@@ -1,8 +1,8 @@
 //! Keyboard shortcuts drawn as keycaps, as gpui-kit's `Kbd` shows them.
 
 use egui::{
-    CornerRadius, FontId, Key, KeyboardShortcut, Modifiers, Response, Role, Sense, Stroke,
-    StrokeKind, Ui, Vec2, WidgetInfo, os::OperatingSystem,
+    CornerRadius, Key, KeyboardShortcut, Modifiers, Response, Role, Sense, Stroke, StrokeKind, Ui,
+    Vec2, WidgetInfo, os::OperatingSystem,
 };
 
 use crate::theme;
@@ -142,11 +142,11 @@ impl egui::Widget for Kbd {
                 Kbd::format(shortcut, ui.ctx().os() == OperatingSystem::Mac)
             }
         };
-        let galley = ui.painter().layout_no_wrap(
-            text.clone(),
-            FontId::proportional(12.0),
-            theme.muted_foreground,
-        );
+        let font = theme.text_styles.caption.font_id(ui.ctx());
+        let line = font.size + 4.0;
+        let galley = ui
+            .painter()
+            .layout_no_wrap(text.clone(), font, theme.muted_foreground);
         let border = if self.outline && !self.plain {
             1.0
         } else {
@@ -155,11 +155,11 @@ impl egui::Widget for Kbd {
         let size = if self.plain {
             galley.size()
         } else {
-            // 12-point text with a line height of 1, 2 and 4 points of
-            // padding, and at least 20 points wide.
+            // Caption text (12 points in gpui-kit's) with a line height
+            // of 1, 2 and 4 points of padding, and at least 20 points wide.
             Vec2::new(
                 (galley.size().x + 8.0).max(20.0).ceil() + 2.0 * border,
-                16.0 + 2.0 * border,
+                line.ceil() + 2.0 * border,
             )
         };
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());

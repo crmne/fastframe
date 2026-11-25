@@ -109,6 +109,7 @@ impl Look {
             motion: own.motion,
             controls: own.controls,
             elevation: own.elevation,
+            metrics: own.metrics,
             ..palette
         }
     }

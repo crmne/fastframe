@@ -178,7 +178,7 @@ impl egui::Widget for Pagination<'_> {
                                     .style(style)
                                     .size(size)
                                     .compact()
-                                    .min_width(size.height())
+                                    .min_width(crate::theme(ui.ctx()).controls.height(size))
                                     .disabled(disabled);
                                 if ui.add(button).clicked() && !selected {
                                     target = Some(page);

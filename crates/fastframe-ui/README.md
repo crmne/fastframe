@@ -92,6 +92,12 @@ fn setup(ctx: &egui::Context) {
   your own, giving a default style for a component or replacing one of its
   built-in styles wherever it is drawn.
 
+Components without a style of their own (lists, tables, trees, sidebars,
+dialogs, sheets, popovers, tooltips, notifications, calendars, settings and
+the rest) take the look through its theme: colours, the type scale,
+`ControlSizes`, `Elevation`, and `Theme::metrics` (`fastframe_ui::metrics`)
+for their row heights, padding and corners.
+
 ## Themes
 
 - `Theme::light()` and `Theme::dark()`: gpui-kit's defaults (shadcn/ui's

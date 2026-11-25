@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use egui::emath::TSTransform;
 use egui::{
-    Align, Color32, CornerRadius, Frame, LayerId, Layout, Margin, Order, RectAlign, Response,
-    Shadow, Stroke, WidgetText, vec2,
+    Align, Color32, CornerRadius, Frame, LayerId, Layout, Order, RectAlign, Response, Shadow,
+    Stroke, WidgetText, vec2,
 };
 
 use crate::{Theme, theme};
@@ -163,12 +163,12 @@ impl Tooltip {
         tooltip.show(|ui| {
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
-                ui.style_mut().override_font_id = Some(egui::FontId::proportional(14.0));
+                ui.style_mut().override_font_id = Some(theme.text_styles.body.font_id(ui.ctx()));
                 ui.add(egui::Label::new(text.color(theme.popover_foreground)));
                 if let Some(shortcut) = shortcut {
                     ui.label(
                         egui::RichText::new(shortcut)
-                            .size(12.0)
+                            .font(theme.text_styles.caption.font_id(ui.ctx()))
                             .color(theme.muted_foreground),
                     );
                 }
@@ -184,14 +184,16 @@ impl Tooltip {
     }
 }
 
-/// The popover frame: popover fill, a hairline border, the theme's radius
-/// and a medium shadow, 2 by 8 points of padding.
+/// The popover frame: popover fill, a hairline border, the theme's
+/// [`tooltip`](crate::Metrics::tooltip) corners and padding (the radius,
+/// 8 by 2 points, in gpui-kit's) and a medium shadow.
 fn frame(theme: &Theme) -> Frame {
+    let metrics = theme.metrics.tooltip;
     Frame::new()
         .fill(theme.popover)
         .stroke(Stroke::new(1.0, theme.border))
-        .corner_radius(CornerRadius::from(theme.radius))
-        .inner_margin(Margin::symmetric(8, 2))
+        .corner_radius(CornerRadius::from(metrics.radius.resolve(theme, 0.0)))
+        .inner_margin(metrics.margin())
         .shadow(theme.popover_shadow(Shadow {
             offset: [0, 4],
             blur: 6,

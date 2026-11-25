@@ -174,7 +174,7 @@ pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let rect = trigger.rect;
     let size = trigger.size;
     let state = trigger.state;
-    let padding = list::input_padding(size);
+    let padding = list::input_padding(ui.ctx(), size);
     let caret = caret_size(size);
     let look = trigger_look(&theme, state.open || state.focused, !state.enabled);
     paint_trigger_box(ui, rect, &look, state.focused, &theme);
@@ -187,7 +187,7 @@ pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let galley = list::label_galley(
         ui,
         trigger.label,
-        list::text_size(size),
+        list::text_size(ui.ctx(), size),
         color,
         &[],
         color,
@@ -199,7 +199,8 @@ pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     );
     ui.painter().galley(position.round(), galley, color);
     if !trigger.clear {
-        let icon_rect = Rect::from_center_size(trailing_center(rect, size), Vec2::splat(caret));
+        let icon_rect =
+            Rect::from_center_size(trailing_center(ui.ctx(), rect, size), Vec2::splat(caret));
         match trigger.icon {
             Some(icon) => {
                 icon.clone()
@@ -212,9 +213,9 @@ pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
 }
 
 /// The middle of a trigger's chevron or clear button.
-fn trailing_center(rect: Rect, size: Size) -> egui::Pos2 {
+fn trailing_center(ctx: &egui::Context, rect: Rect, size: Size) -> egui::Pos2 {
     pos2(
-        rect.right() - list::input_padding(size) - caret_size(size) / 2.0,
+        rect.right() - list::input_padding(ctx, size) - caret_size(size) / 2.0,
         rect.center().y,
     )
 }
@@ -248,7 +249,7 @@ pub(crate) fn search_field(
     let theme = theme(ui.ctx());
     let height = list::input_height(ui.ctx(), size);
     let padding = if size == Size::Small { 6.0 } else { 8.0 };
-    let text_size = list::text_size(size);
+    let text_size = list::text_size(ui.ctx(), size);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let icon_side = caret_size(size);
     let icon = Rect::from_center_size(
@@ -342,8 +343,8 @@ pub(super) fn show<T: PartialEq + Clone>(
             .placeholder
             .clone()
             .unwrap_or_else(|| "Please select".to_owned());
-        let font = FontId::proportional(list::text_size(size));
-        let padding = list::input_padding(size);
+        let font = FontId::proportional(list::text_size(ui.ctx(), size));
+        let padding = list::input_padding(ui.ctx(), size);
         let caret = caret_size(size);
         let height = list::input_height(ui.ctx(), size);
         let width = picker.menu.width.unwrap_or_else(|| {
@@ -490,7 +491,7 @@ pub(super) fn show<T: PartialEq + Clone>(
             }
         }
         let show_clear = picker.menu.clear_to.is_some() && chosen.is_some();
-        let trailing = trailing_center(rect, size);
+        let trailing = trailing_center(ui.ctx(), rect, size);
         let clear = (show_clear && enabled).then(|| clear_hit(ui, id.with("clear"), trailing));
         if let Some(clear) = &clear
             && clear.clicked()

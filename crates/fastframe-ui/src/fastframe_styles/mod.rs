@@ -33,7 +33,7 @@ mod toggle;
 
 use std::sync::{Arc, OnceLock};
 
-use egui::{Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind};
+use egui::{Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, Vec2, vec2};
 
 pub use alert::Alert;
 pub use badge::Badge;
@@ -57,10 +57,13 @@ use crate::environment::{
     DragStyleKey, EditableTextStyleKey, GroupBoxStyleKey, InputStyleKey, MenuStyleKey,
     PickerStyleKey, ProgressStyleKey, TabBarStyleKey, TagStyleKey, ToggleStyleKey,
 };
+use crate::metrics::{
+    CalendarMetrics, Corner, RowMetrics, SliderMetrics, SurfaceMetrics, TableMetrics,
+};
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
 use crate::{
-    ControlSizes, Elevation, Look, Theme, alert_styles, badge_styles, button_styles,
+    ControlSizes, Elevation, Look, Metrics, Theme, alert_styles, badge_styles, button_styles,
     date_picker_styles, disclosure_styles, drag_styles, editable_text_styles, group_box_styles,
     input_styles, menu_styles, picker_styles, progress_styles, tab_bar_styles, tag_styles,
     toggle_styles,
@@ -99,6 +102,7 @@ fn dress(mut theme: Theme) -> Theme {
         field_heights: HEIGHTS,
     };
     theme.text_styles = text_styles();
+    theme.metrics = metrics();
     theme.motion = Motion {
         quick: 0.12,
         standard: 0.2,
@@ -132,6 +136,86 @@ fn dress(mut theme: Theme) -> Theme {
         },
     });
     theme
+}
+
+/// The geometry of the components without a style of their own, on the
+/// same 4-point grid as the controls: 28-point rows whose fill sits 4
+/// points in from the list's sides with 6-point corners (a menu row's),
+/// popovers and cards at the large radius, round calendar days and a
+/// slider whose bar is as thick as a progress bar.
+fn metrics() -> Metrics {
+    let row = |padding: Vec2, inset: f32| RowMetrics {
+        height: HEIGHTS[2],
+        padding,
+        radius: Corner::Points(6.0),
+        inset,
+    };
+    Metrics {
+        field_paddings: [6.0, 8.0, 10.0, 12.0],
+        description_cell_paddings: [
+            vec2(6.0, 2.0),
+            vec2(6.0, 3.0),
+            vec2(10.0, 5.0),
+            vec2(12.0, 6.0),
+        ],
+        list_row: row(vec2(8.0, 4.0), 4.0),
+        tree_row: row(vec2(6.0, 4.0), 4.0),
+        tree_indent: 16.0,
+        sidebar_row: row(vec2(8.0, 0.0), 10.0),
+        // The palette's corners are a card's; its rows, 4 points in, take
+        // 6, a menu row's.
+        command_row: RowMetrics {
+            radius: Corner::LargeRadius(1.0),
+            ..row(vec2(10.0, 0.0), 0.0)
+        },
+        table: TableMetrics {
+            row_heights: HEIGHTS,
+            cell_paddings: [
+                vec2(6.0, 2.0),
+                vec2(8.0, 3.0),
+                vec2(10.0, 4.0),
+                vec2(12.0, 6.0),
+            ],
+            radius: Corner::LargeRadius(1.0),
+        },
+        tooltip: SurfaceMetrics {
+            padding: vec2(8.0, 4.0),
+            radius: Corner::Points(6.0),
+        },
+        popover: SurfaceMetrics {
+            padding: vec2(12.0, 12.0),
+            radius: Corner::LargeRadius(1.0),
+        },
+        dialog: SurfaceMetrics {
+            padding: vec2(20.0, 20.0),
+            radius: Corner::Points(12.0),
+        },
+        sheet: SurfaceMetrics {
+            padding: vec2(16.0, 12.0),
+            radius: Corner::NONE,
+        },
+        notification: SurfaceMetrics {
+            padding: vec2(14.0, 12.0),
+            radius: Corner::LargeRadius(1.0),
+        },
+        settings: SurfaceMetrics {
+            padding: vec2(16.0, 16.0),
+            radius: Corner::Radius(1.0),
+        },
+        empty: SurfaceMetrics {
+            padding: vec2(24.0, 24.0),
+            radius: Corner::LargeRadius(1.0),
+        },
+        calendar: CalendarMetrics {
+            cells: [24.0, 24.0, 28.0, 32.0],
+            radii: [Corner::Pill; 4],
+        },
+        slider: SliderMetrics {
+            bar: 4.0,
+            thumb: 16.0,
+            track: 24.0,
+        },
+    }
 }
 
 /// The type scale: Inter at 13 points for body text, titles a step apart,
@@ -327,6 +411,13 @@ mod tests {
         assert_eq!(look.dark.text_styles.body.size, 13.0);
         assert!(look.light.text_styles.section.uppercase);
         assert!(look.dark.elevation.is_some());
+        // Rows, tables and calendars on the same grid as the controls.
+        assert_eq!(look.light.metrics.list_row.height, 28.0);
+        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 28.0);
+        assert_eq!(
+            look.dark.metrics.calendar.cells[Size::Medium as usize],
+            28.0
+        );
     }
 
     #[test]

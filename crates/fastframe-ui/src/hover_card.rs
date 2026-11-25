@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use egui::{InnerResponse, Key, Margin, Modifiers, Response, Ui, UiKind, accesskit};
+use egui::{InnerResponse, Key, Modifiers, Response, Ui, UiKind, accesskit};
 
 use crate::popover::{
     area_size, forget_overlay, is_topmost, mark_expanded, note_overlay, place, show_area,
@@ -161,7 +161,7 @@ impl HoverCard {
                 egui::Role::Tooltip,
                 |ui| {
                     surface_frame(&theme)
-                        .inner_margin(Margin::same(12))
+                        .inner_margin(theme.metrics.popover.margin())
                         .show(ui, |ui| {
                             ui.visuals_mut().override_text_color = Some(theme.popover_foreground);
                             add(ui)

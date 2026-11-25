@@ -4,8 +4,8 @@
 use std::ops::Range;
 
 use egui::{
-    Color32, CornerRadius, FontId, Frame, Id, Image, KeyboardShortcut, Order, Rect, Response, Role,
-    Sense, Shadow, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, Frame, Id, Image, KeyboardShortcut, Order, Rect, Response, Role, Sense,
+    Shadow, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
@@ -444,7 +444,8 @@ impl<'a> Command<'a> {
     fn show_top_down(self, ui: &mut Ui) -> CommandResponse {
         let theme = theme(ui.ctx());
         let width = self.width.unwrap_or_else(|| ui.available_width());
-        let radius = if self.bordered { theme.radius_lg } else { 0.0 };
+        let corner = theme.metrics.command_row.radius.resolve(&theme, 0.0);
+        let radius = if self.bordered { corner } else { 0.0 };
         let frame = Frame::new()
             .fill(theme.popover)
             .corner_radius(CornerRadius::from(radius))
@@ -536,20 +537,22 @@ impl<'a> Command<'a> {
         }
         memory.highlighted = memory.highlighted.filter(|at| *at < matched.len());
 
+        let row = theme.metrics.command_row;
+        let corner = row.radius.resolve(&theme, row.height);
         let item_radius = if self.bordered {
-            theme.radius_lg - list::PADDING - 1.0
+            corner - list::PADDING - 1.0
         } else {
-            theme.radius_lg - list::PADDING
+            corner - list::PADDING
         }
         .max(0.0);
         let metrics = Metrics {
-            height: 32.0,
-            padding_x: 8.0,
+            height: row.height,
+            padding_x: row.padding.x,
             gap: 8.0,
-            text_size: 14.0,
+            text_size: theme.text_styles.body.size,
             radius: item_radius,
             hover_fill: false,
-            heading_text: 12.0,
+            heading_text: theme.text_styles.caption.size,
             heading_height: 28.0,
             heading_medium: true,
         };
@@ -644,7 +647,12 @@ impl<'a> Command<'a> {
             }
         });
         if !self.searchable && response.has_focus() {
-            crate::paint::focus_ring(ui.painter(), rect.shrink(1.0), theme.radius_lg, &theme);
+            crate::paint::focus_ring(
+                ui.painter(),
+                rect.shrink(1.0),
+                theme.metrics.command_row.radius.resolve(&theme, 0.0),
+                &theme,
+            );
         }
 
         let confirmed = clicked
@@ -674,7 +682,9 @@ fn search_row(
     focus: bool,
     theme: &Theme,
 ) {
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
+    let height = theme.controls.field_height(crate::Size::Medium);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let font = theme.text_styles.body.font_id(ui.ctx());
     let icon = Rect::from_center_size(
         pos2(rect.left() + 12.0 + 8.0, rect.center().y),
         Vec2::splat(16.0),
@@ -685,10 +695,7 @@ fn search_row(
         pos2(rect.right() - 12.0, rect.center().y + 10.0),
     );
     // Centred on the capitals, not egui's text box (`paint::cap_offset`).
-    let field = field.translate(vec2(
-        0.0,
-        -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(14.0)),
-    ));
+    let field = field.translate(vec2(0.0, -crate::paint::cap_lift(ui.ctx(), &font)));
     // A child that takes no room in the row it sits in, one line tall rather
     // than egui's 20-point control height, with the text in its middle.
     let mut field_ui = ui.new_child(egui::UiBuilder::new().max_rect(field).layout(
@@ -700,7 +707,7 @@ fn search_row(
             .id(id)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
-            .font(FontId::proportional(14.0))
+            .font(font)
             .text_color(theme.popover_foreground)
             .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground))
             .desired_width(field.width())
@@ -839,7 +846,9 @@ impl<'a> CommandDialog<'a> {
                 let frame = Frame::new()
                     .fill(theme.background)
                     .stroke(Stroke::new(1.0, theme.border))
-                    .corner_radius(CornerRadius::from(theme.radius_lg))
+                    .corner_radius(CornerRadius::from(
+                        theme.metrics.command_row.radius.resolve(&theme, 0.0),
+                    ))
                     .shadow(theme.dialog_shadow(Shadow {
                         offset: [0, 12],
                         blur: 28,

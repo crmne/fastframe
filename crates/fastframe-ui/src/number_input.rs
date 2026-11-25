@@ -397,7 +397,10 @@ impl egui::Widget for NumberInput<'_> {
                 } else {
                     with_opacity(theme.muted_foreground, 0.5)
                 };
-                let icon = Rect::from_center_size(button.center(), Vec2::splat(size.icon_size()));
+                let icon = Rect::from_center_size(
+                    button.center(),
+                    Vec2::splat(theme.controls.icon_size(size)),
+                );
                 glyph(ui.painter(), icon, color);
                 if response.clicked() {
                     step(&mut self, &mut buffer, action);

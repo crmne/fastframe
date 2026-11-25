@@ -298,7 +298,10 @@ impl egui::Widget for OtpInput<'_> {
             );
             match c {
                 Some(_) if self.masked => {
-                    let icon = Rect::from_center_size(cell.center(), Vec2::splat(size.icon_size()));
+                    let icon = Rect::from_center_size(
+                        cell.center(),
+                        Vec2::splat(theme.controls.icon_size(size)),
+                    );
                     let color = if enabled {
                         theme.secondary.foreground
                     } else {

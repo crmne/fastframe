@@ -65,10 +65,10 @@ pub trait DisclosureStyle: Send + Sync + std::any::Any {
     fn paint(&self, ui: &Ui, disclosure: &DisclosureConfiguration<'_>);
 
     /// How the header is laid out: its font, padding and the room it keeps
-    /// beside the title. A plain 14 point title by default.
+    /// beside the title. A plain title in the body size by default.
     fn header(&self, ctx: &Context, size: Size) -> DisclosureHeader {
-        let _ = (ctx, size);
-        DisclosureHeader::new(FontId::proportional(14.0))
+        let _ = size;
+        DisclosureHeader::new(crate::theme(ctx).text_styles.body.font_id(ctx))
     }
 
     /// How the content is inset under the header. Not at all by default.
@@ -193,7 +193,7 @@ impl DisclosureConfiguration<'_> {
 pub mod disclosure_styles {
     use std::f32::consts::PI;
 
-    use egui::{Context, CornerRadius, FontId, Margin, Rect, TextWrapMode, Vec2, pos2, vec2};
+    use egui::{Context, CornerRadius, Margin, Rect, TextWrapMode, Vec2, pos2, vec2};
 
     use super::{DisclosureBody, DisclosureConfiguration, DisclosureHeader, DisclosureStyle};
     use crate::alert::{icons, weighted_font};
@@ -242,13 +242,13 @@ pub mod disclosure_styles {
             disclosure.paint_title(ui, if enabled { theme.foreground } else { muted });
         }
 
-        fn header(&self, _: &Context, _: Size) -> DisclosureHeader {
+        fn header(&self, ctx: &Context, _: Size) -> DisclosureHeader {
             DisclosureHeader {
                 padding: vec2(ROW_PADDING, 0.0),
                 min_height: 28.0,
                 wrap: TextWrapMode::Truncate,
                 leading: CHEVRON + ROW_GAP,
-                ..DisclosureHeader::new(FontId::proportional(14.0))
+                ..DisclosureHeader::new(crate::theme(ctx).text_styles.body.font_id(ctx))
             }
         }
     }

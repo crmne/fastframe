@@ -12,7 +12,6 @@ use egui::{
     StrokeKind, TextEdit, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 
-use crate::alert::weighted_font;
 use crate::{
     Empty, GroupBox, ResizablePanel, ResizablePanelGroup, Sidebar, SidebarCollapsible,
     SidebarMenuItem, theme,
@@ -257,24 +256,23 @@ impl SettingPageUi<'_, '_> {
                     return;
                 }
                 let title: String = title.into();
-                let shown = egui::Frame::new()
-                    .inner_margin(egui::Margin::same(16))
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        let mut group = GroupBox::new();
-                        if !title.is_empty() {
-                            group = group.title(title);
-                        }
-                        group.show(ui, |ui| {
-                            let mut any = false;
-                            add(&mut SettingGroupUi {
-                                ui: Some(ui),
-                                query: &query,
-                                stacked,
-                                any: &mut any,
-                            });
+                let margin = theme(ui.ctx()).metrics.settings.margin();
+                let shown = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    let mut group = GroupBox::new();
+                    if !title.is_empty() {
+                        group = group.title(title);
+                    }
+                    group.show(ui, |ui| {
+                        let mut any = false;
+                        add(&mut SettingGroupUi {
+                            ui: Some(ui),
+                            query: &query,
+                            stacked,
+                            any: &mut any,
                         });
                     });
+                });
                 if settings.scroll_to == Some(index) {
                     ui.scroll_to_rect(shown.response.rect, Some(Align::TOP));
                     settings.scroll_to = None;
@@ -406,14 +404,20 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
 fn page_header(ui: &mut Ui, page: &PageInfo) {
     let theme = theme(ui.ctx());
     let shown = egui::Frame::new()
-        .inner_margin(egui::Margin::same(16))
+        .inner_margin(theme.metrics.settings.margin())
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 12.0;
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(&page.title)
-                        .font(weighted_font(ui.ctx(), 16.0, "inter-medium"))
+                        .font(
+                            crate::TextStyle {
+                                weight: crate::Weight::Medium,
+                                ..theme.text_styles.title3
+                            }
+                            .font_id(ui.ctx()),
+                        )
                         .color(theme.foreground),
                 )
                 .wrap(),
@@ -552,37 +556,20 @@ impl Settings {
             )
             .panel(ResizablePanel::new())
             .show(&mut child, |ui, index| {
-                if index == 0 {
-                    settings_sidebar(ui, &pages, &mut memory, &placeholder);
-                    return;
-                }
-                if !any_visible {
-                    ui.add(
-                        Empty::new()
-                            .title("No results")
-                            .description("Try another search.")
-                            .min_height(ui.available_height()),
+                // The panels stack their content whatever the layout the
+                // view sits in (a wrapping row would lay the page's header
+                // and groups side by side, past the panel's edge).
+                ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                    settings_panel(
+                        ui,
+                        index,
+                        &pages,
+                        &mut memory,
+                        &placeholder,
+                        any_visible,
+                        &mut add,
                     );
-                    return;
-                }
-                let stacked = ui.available_width() <= STACKED_MAX_WIDTH;
-                let page = memory.page;
-                egui::ScrollArea::vertical()
-                    .id_salt(("settings-page", page))
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        let mut draw = SettingsUi {
-                            pass: Pass::Draw { page, stacked },
-                            ui: Some(ui),
-                            query: memory.query.clone(),
-                            pages: pages.clone(),
-                            page_index: 0,
-                            scroll_to: memory.scroll_to.take(),
-                        };
-                        add(&mut draw);
-                    });
+                });
             });
         let result = SettingsResponse {
             response,
@@ -592,6 +579,49 @@ impl Settings {
         ui.ctx().data_mut(|data| data.insert_temp(id, memory));
         result
     }
+}
+
+/// One of the view's two panels: the sidebar (`index` 0) or the page.
+fn settings_panel(
+    ui: &mut Ui,
+    index: usize,
+    pages: &[PageInfo],
+    memory: &mut Memory,
+    placeholder: &str,
+    any_visible: bool,
+    add: &mut impl FnMut(&mut SettingsUi<'_>),
+) {
+    if index == 0 {
+        settings_sidebar(ui, pages, memory, placeholder);
+        return;
+    }
+    if !any_visible {
+        ui.add(
+            Empty::new()
+                .title("No results")
+                .description("Try another search.")
+                .min_height(ui.available_height()),
+        );
+        return;
+    }
+    let stacked = ui.available_width() <= STACKED_MAX_WIDTH;
+    let page = memory.page;
+    egui::ScrollArea::vertical()
+        .id_salt(("settings-page", page))
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let mut draw = SettingsUi {
+                pass: Pass::Draw { page, stacked },
+                ui: Some(ui),
+                query: memory.query.clone(),
+                pages: pages.to_vec(),
+                page_index: 0,
+                scroll_to: memory.scroll_to.take(),
+            };
+            add(&mut draw);
+        });
 }
 
 fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeholder: &str) {
@@ -660,12 +690,14 @@ fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeh
 /// Escape clears a query; on an empty one it lets go of the field.
 fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
     let theme = theme(ui.ctx());
-    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
+    let height = theme.controls.field_height(crate::Size::Medium);
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let id = ui.scope_id().with("settings-search");
     let focused = ui.memory(|memory| memory.has_focus(id));
+    let radius = theme.metrics.settings.radius.resolve(&theme, height);
     ui.painter().rect(
         rect,
-        CornerRadius::from(theme.radius),
+        CornerRadius::from(radius),
         theme.background,
         Stroke::new(1.0, theme.input),
         StrokeKind::Inside,
@@ -704,7 +736,7 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
             .desired_width(field.width()),
     );
     if response.has_focus() {
-        crate::paint::focus_ring(ui.painter(), rect, theme.radius, &theme);
+        crate::paint::focus_ring(ui.painter(), rect, radius, &theme);
     }
 }
 

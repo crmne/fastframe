@@ -195,8 +195,8 @@ fn avatar_size(size: Size) -> f32 {
     }
 }
 
-/// The initials' font: gpui-kit's 30-point semibold when large, 14, 12
-/// and 10.4 points below that, and in proportion for a set diameter.
+/// The initials' font: gpui-kit's 30-point semibold when large, the body
+/// and caption sizes below that, and in proportion for a set diameter.
 fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontId {
     if diameter.is_some() {
         return FontId::proportional((side * 0.3).round());
@@ -214,9 +214,13 @@ fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontI
                 },
             )
         }
-        Size::Medium => FontId::proportional(14.0),
-        Size::Small => FontId::proportional(12.0),
-        Size::XSmall => FontId::proportional(10.4),
+        // The body and caption sizes, 14 and 12 points in gpui-kit's, and
+        // gpui-kit's 10.4 in the caption's proportion when extra small.
+        Size::Medium => FontId::proportional(crate::theme(ui.ctx()).text_styles.body.size),
+        Size::Small => FontId::proportional(crate::theme(ui.ctx()).text_styles.caption.size),
+        Size::XSmall => {
+            FontId::proportional(crate::theme(ui.ctx()).text_styles.caption.size * (10.4 / 12.0))
+        }
     }
 }
 

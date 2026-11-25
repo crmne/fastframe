@@ -712,7 +712,7 @@ impl<'a> DatePicker<'a> {
         // Opened by default: it was not open before this frame.
         let was_open = open && stored.is_some();
         let show_clean = self.cleanable && self.is_some() && enabled;
-        let padding = size.padding();
+        let padding = theme.controls.padding(size);
         let icon_side = 12.0;
         let icon_rect = Rect::from_center_size(
             pos2(rect.right() - padding - icon_side / 2.0, rect.center().y),

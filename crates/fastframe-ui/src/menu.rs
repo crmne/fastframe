@@ -1008,14 +1008,14 @@ impl MenuUi<'_> {
         let id = self.next_id(&item.label);
         let mac = self.ui.ctx().os() == OperatingSystem::Mac;
         let painter = self.ui.painter().clone();
+        let hint_font = theme.text_styles.caption.font_id(self.ui.ctx());
 
         let hint = item.hint.as_ref().map(|hint| match hint {
             Hint::Shortcut(shortcut) => Kbd::format(shortcut, mac),
             Hint::Text(text) => text.clone(),
         });
-        let hint = hint.map(|hint| {
-            painter.layout_no_wrap(hint, FontId::proportional(12.0), theme.muted_foreground)
-        });
+        let hint = hint
+            .map(|hint| painter.layout_no_wrap(hint, hint_font.clone(), theme.muted_foreground));
         let right_check = item.checked == Some(true) && config.checks_right;
         let mut trailing = 0.0;
         if let Some(hint) = &hint {

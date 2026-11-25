@@ -291,7 +291,8 @@ impl<'a> GroupBox<'a> {
             if let Some(footer) = self.footer {
                 ui.add_space(8.0);
                 ui.scope(|ui| {
-                    ui.style_mut().override_font_id = Some(egui::FontId::proportional(14.0));
+                    ui.style_mut().override_font_id =
+                        Some(theme.text_styles.body.font_id(ui.ctx()));
                     ui.add(egui::Label::new(footer.color(theme.muted_foreground)).wrap());
                 });
             }

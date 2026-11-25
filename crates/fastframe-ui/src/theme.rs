@@ -108,6 +108,9 @@ pub struct Theme {
     /// How tall each control [`Size`](crate::Size) is, how wide its
     /// padding and how large its text and icons: the look's density.
     pub controls: ControlSizes,
+    /// The geometry of the components without a style of their own: row
+    /// heights, surface padding, corners ([`Metrics`](crate::Metrics)).
+    pub metrics: crate::Metrics,
 
     /// The window background.
     pub background: Color32,
@@ -903,6 +906,7 @@ fn resolve(name: String, mode: Mode, colors: &Colors, base: &Colors, sizes: Size
         text_styles: TextStyles::for_base_size(sizes.font_size.unwrap_or(14.0)),
         motion: Motion::default(),
         controls: ControlSizes::default(),
+        metrics: crate::Metrics::default(),
         elevation: None,
         background,
         foreground,

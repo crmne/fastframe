@@ -504,7 +504,7 @@ impl Slot<'_> {
     fn show(self, ui: &mut Ui, size: Size, theme: &Theme) -> Option<Action> {
         match self {
             Slot::Spinner => {
-                let side = size.icon_size();
+                let side = theme.controls.icon_size(size);
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
                 paint::spinner(ui, ui.painter(), rect, theme.muted_foreground);
             }
@@ -525,7 +525,7 @@ impl Slot<'_> {
                 );
             }
             Slot::Glyph(glyph) => {
-                let side = size.icon_size();
+                let side = theme.controls.icon_size(size);
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
                 glyph(ui.painter(), rect, theme.muted_foreground);
             }
@@ -1090,7 +1090,7 @@ impl<'a> Input<'a> {
                 let label = counter_text(count, self.char_limit);
                 let galley = ui.painter().layout_no_wrap(
                     label,
-                    FontId::proportional(12.0),
+                    theme.text_styles.caption.font_id(ui.ctx()),
                     theme.muted_foreground,
                 );
                 let pos = pos2(inner.right() - galley.size().x, bottom + 4.0).round_to_pixels(ppp);

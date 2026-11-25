@@ -287,7 +287,7 @@ impl ButtonConfiguration<'_> {
     pub fn paint_content_offset(&self, ui: &Ui, color: Color32, underline: bool, offset: Vec2) {
         let rect = self.rect.translate(offset);
         let painter = &self.painter;
-        let icon_size = Vec2::splat(self.size.icon_size());
+        let icon_size = Vec2::splat(crate::theme(ui.ctx()).controls.icon_size(self.size));
         let mut x = rect.center().x - self.content_width / 2.0;
         if self.has_icon() {
             let icon_rect = Rect::from_min_size(

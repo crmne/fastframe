@@ -17,7 +17,6 @@ use egui::{
 pub use date::{Date, Weekday, days_in_month, is_leap_year};
 pub(crate) use date::{add_months, month_weeks};
 
-use crate::alert::weighted_font;
 use crate::color::with_opacity;
 use crate::{Icon, Size, Theme, paint, theme};
 
@@ -157,6 +156,14 @@ impl Selection {
         }
     }
 
+    /// A range's first and last days, when it has them.
+    fn bounds(self) -> (Option<Date>, Option<Date>) {
+        match self {
+            Self::Single(_) => (None, None),
+            Self::Range(start, end) => (start, end),
+        }
+    }
+
     fn in_range(self, date: Date) -> bool {
         matches!(self, Self::Range(Some(start), Some(end)) if start <= date && date <= end)
     }
@@ -281,23 +288,20 @@ pub(crate) struct Metrics {
     pub(crate) radius: f32,
 }
 
+/// A calendar's sizes in `theme`: its day cells and their corners from the
+/// theme's [`calendar`](crate::Metrics::calendar) metrics, the days in the
+/// caption size when small and the body size otherwise.
 pub(crate) fn metrics(theme: &Theme, size: Size) -> Metrics {
-    match size {
-        Size::Small | Size::XSmall => Metrics {
-            cell: 28.0,
-            text: 12.0,
-            radius: theme.radius / 2.0,
-        },
-        Size::Medium => Metrics {
-            cell: 32.0,
-            text: 14.0,
-            radius: theme.radius,
-        },
-        Size::Large => Metrics {
-            cell: 40.0,
-            text: 14.0,
-            radius: theme.radius * 2.0,
-        },
+    let calendar = theme.metrics.calendar;
+    let cell = calendar.cells[size as usize];
+    let text = match size {
+        Size::Small | Size::XSmall => theme.text_styles.caption.size,
+        Size::Medium | Size::Large => theme.text_styles.body.size,
+    };
+    Metrics {
+        cell,
+        text,
+        radius: calendar.radii[size as usize].resolve(theme, cell),
     }
 }
 
@@ -742,7 +746,11 @@ impl Calendar<'_> {
             }
         }
 
-        let font = weighted_font(ui.ctx(), 14.0, "inter-medium");
+        let font = crate::TextStyle {
+            weight: crate::Weight::Medium,
+            ..theme.text_styles.body
+        }
+        .font_id(ui.ctx());
         if self.months > 1 && state.view == View::Day {
             // One label per month, centred over its grid.
             for offset in 0..self.months {
@@ -894,7 +902,9 @@ impl Calendar<'_> {
         }
 
         let day_font = FontId::proportional(m.text);
-        let weekday_font = FontId::proportional(12.0);
+        // Days drawn round (a look's pill corners) join a range into a band.
+        let joined = m.radius * 2.0 >= m.cell - 0.5;
+        let weekday_font = theme.text_styles.caption.font_id(ui.ctx());
         for offset in 0..self.months {
             let (year, month) = add_months(state.year, state.month, offset as i32);
             let left = layout.body.left() + offset as f32 * (layout.month_width + MONTH_GAP);
@@ -947,7 +957,35 @@ impl Calendar<'_> {
                         today: self.today == Some(date),
                         hovered: response.hovered(),
                     };
-                    let (background, foreground) = item_look(theme, look);
+                    let (mut background, foreground) = item_look(theme, look);
+                    if look.in_range && joined {
+                        // Round days join a range into one band, round at
+                        // its ends and at the ends of each week.
+                        let (start, end) = selection.bounds();
+                        let band = Rect::from_x_y_ranges(
+                            if start == Some(date) {
+                                cell.center().x
+                            } else {
+                                cell.left()
+                            }..=if end == Some(date) {
+                                cell.center().x
+                            } else {
+                                cell.right()
+                            },
+                            cell.y_range(),
+                        );
+                        let round = (m.cell / 2.0) as u8;
+                        let corners = CornerRadius {
+                            nw: if column == 0 { round } else { 0 },
+                            sw: if column == 0 { round } else { 0 },
+                            ne: if column == 6 { round } else { 0 },
+                            se: if column == 6 { round } else { 0 },
+                        };
+                        painter.rect_filled(band, corners, theme.accent);
+                        if background == theme.accent {
+                            background = Color32::TRANSPARENT;
+                        }
+                    }
                     painter.rect_filled(cell, CornerRadius::from(m.radius), background);
                     painter.text(
                         cell.center(),
@@ -1121,7 +1159,7 @@ fn picker_grid(
 ) -> Option<i32> {
     let enabled = ui.is_enabled();
     let width = (body.width() - PICKER_GAP * (columns as f32 - 1.0)) / columns as f32;
-    let font = FontId::proportional(12.0);
+    let font = theme.text_styles.caption.font_id(ui.ctx());
     let mut clicked = None;
     for (index, (value, text)) in items.iter().enumerate() {
         let (row, column) = (index / columns, index % columns);

@@ -32,23 +32,17 @@ pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
     crate::theme(ctx).controls.field_height(size)
 }
 
-/// The horizontal padding inside an input-like trigger.
-pub(crate) fn input_padding(size: Size) -> f32 {
-    match size {
-        Size::XSmall => 4.0,
-        Size::Small => 8.0,
-        Size::Medium => 10.0,
-        Size::Large => 12.0,
-    }
+/// The horizontal padding inside an input-like trigger: the theme's
+/// [`field_paddings`](crate::Metrics::field_paddings) (4, 8, 10 and 12
+/// points in gpui-kit's).
+pub(crate) fn input_padding(ctx: &egui::Context, size: Size) -> f32 {
+    crate::theme(ctx).metrics.field_paddings[size as usize]
 }
 
-/// The text size of an input and its rows: 12, 14, 14 and 16 points.
-pub(crate) fn text_size(size: Size) -> f32 {
-    match size {
-        Size::XSmall => 12.0,
-        Size::Small | Size::Medium => 14.0,
-        Size::Large => 16.0,
-    }
+/// The text size of an input and its rows: the theme's control text size
+/// (12, 14, 14 and 16 points in gpui-kit's).
+pub(crate) fn text_size(ctx: &egui::Context, size: Size) -> f32 {
+    crate::theme(ctx).controls.text_size(size)
 }
 
 /// Tailwind's line height for a text size: 16 for 12, 20 for 14, 24 for 16.
@@ -91,7 +85,7 @@ impl Metrics {
         let text_size = theme.controls.text_size(size);
         Self {
             height: line_height(text_size) + 2.0 * padding_y,
-            padding_x: theme.controls.padding(size) - PADDING,
+            padding_x: theme.metrics.field_paddings[size as usize] - PADDING,
             gap: 4.0,
             text_size,
             radius: theme.radius,
@@ -316,9 +310,15 @@ fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
     } else {
         FontId::proportional(metrics.heading_text)
     };
-    let galley = ui
-        .painter()
-        .layout_no_wrap(text.to_owned(), font, theme.muted_foreground);
+    // A look that sets its section captions in capitals sets a group's
+    // heading so too.
+    let section = theme.text_styles.section;
+    let galley = if section.uppercase {
+        section.layout(ui.ctx(), text, theme.muted_foreground)
+    } else {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font, theme.muted_foreground)
+    };
     let (rect, _) = ui.allocate_exact_size(
         vec2(ui.available_width(), metrics.heading_height),
         Sense::hover(),
@@ -481,7 +481,7 @@ fn paint_row(ui: &mut Ui, list: Id, row: &Row<'_>, metrics: Metrics, lit: bool) 
 fn keycap_galley(painter: &Painter, text: &str, theme: &Theme) -> Arc<Galley> {
     painter.layout_no_wrap(
         text.to_owned(),
-        FontId::proportional(12.0),
+        theme.text_styles.caption.font_id(painter.ctx()),
         theme.muted_foreground,
     )
 }
@@ -546,7 +546,7 @@ pub(crate) fn empty(ui: &mut Ui, text: Option<&str>) {
     let galley = text.map(|text| {
         ui.painter().layout(
             text.to_owned(),
-            FontId::proportional(14.0),
+            theme.text_styles.body.font_id(ui.ctx()),
             theme.muted_foreground,
             ui.available_width(),
         )
@@ -939,7 +939,7 @@ mod tests {
         assert_eq!(medium.height, 28.0);
         assert_eq!(
             1.0 + PADDING + medium.padding_x,
-            1.0 + input_padding(Size::Medium)
+            1.0 + theme.metrics.field_paddings[Size::Medium as usize]
         );
         assert_eq!(Metrics::dropdown(&theme, Size::Small).height, 24.0);
         assert_eq!(Metrics::dropdown(&theme, Size::Large).height, 40.0);

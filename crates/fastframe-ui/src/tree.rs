@@ -9,10 +9,6 @@ use egui::{
 use crate::list::{ListItemLook, glyphs, list_item_with};
 use crate::{Theme, VirtualList, theme};
 
-/// How far each level of a [`Tree`] is indented, in points.
-const INDENT: f32 = 16.0;
-/// The padding before the first level, in points.
-const LEFT: f32 = 12.0;
 /// The size of a row's chevron and icon, in points.
 const ICON: f32 = 16.0;
 
@@ -301,7 +297,7 @@ pub struct Tree<'a> {
     indent_guides: bool,
     chevrons: bool,
     icons: bool,
-    row_height: f32,
+    row_height: Option<f32>,
     max_height: Option<f32>,
     accessible_label: String,
     salt: egui::IdSalt,
@@ -316,7 +312,7 @@ impl<'a> Tree<'a> {
             indent_guides: true,
             chevrons: true,
             icons: true,
-            row_height: 28.0,
+            row_height: None,
             max_height: None,
             accessible_label: String::new(),
             salt: egui::IdSalt::new("fastframe_tree"),
@@ -341,9 +337,11 @@ impl<'a> Tree<'a> {
         self
     }
 
-    /// How tall each row is (28 points).
+    /// How tall each row is, instead of the theme's
+    /// [`tree_row`](crate::Metrics::tree_row) height (28 points in
+    /// gpui-kit's).
     pub fn row_height(mut self, height: f32) -> Self {
-        self.row_height = height.max(1.0);
+        self.row_height = Some(height.max(1.0));
         self
     }
 
@@ -473,7 +471,7 @@ impl<'a> Tree<'a> {
 
         let top = ui.cursor().min;
         let mut list = VirtualList::new(rows.len())
-            .row_height(self.row_height)
+            .row_height(self.row_height.unwrap_or(theme.metrics.tree_row.height))
             .id_salt(id.with("rows"))
             .row_id(|index| rows[index].item.map(|item| item.id.as_str()));
         if let Some(height) = self.max_height {
@@ -491,7 +489,7 @@ impl<'a> Tree<'a> {
             let row = rows[index];
             let selected_row = selected == Some(index);
             let disabled = !enabled || row.item.is_some_and(|item| item.disabled);
-            let left = LEFT + INDENT * row.depth as f32;
+            let indent = theme.metrics.tree_indent * row.depth as f32;
             let response = list_item_with(
                 ui,
                 &theme,
@@ -501,8 +499,8 @@ impl<'a> Tree<'a> {
                     disabled: disabled || row.item.is_none(),
                     draggable: false,
                 },
-                theme.radius,
-                left,
+                &theme.metrics.tree_row,
+                indent,
                 |ui, _hovered| {
                     ui.spacing_mut().item_spacing.x = 0.0;
                     let color = if disabled {
@@ -669,17 +667,18 @@ struct Events {
     load_children: Option<String>,
 }
 
-/// Where the indent guide of level `level` runs: under the middle of
-/// that level's chevron.
-pub(crate) fn guide_x(row_left: f32, level: usize) -> f32 {
-    row_left + LEFT + INDENT * level as f32 + ICON / 2.0
+/// Where the indent guide of level `level` runs in `theme`: under the
+/// middle of that level's chevron.
+pub(crate) fn guide_x(theme: &Theme, row_left: f32, level: usize) -> f32 {
+    let row = &theme.metrics.tree_row;
+    row_left + row.inset + row.padding.x + theme.metrics.tree_indent * level as f32 + ICON / 2.0
 }
 
 /// The guide lines down a row at `depth`, one per level above it.
 fn paint_guides(ui: &Ui, theme: &Theme, rect: Rect, depth: usize) {
     let color: Color32 = theme.border;
     for level in 0..depth {
-        let x = (guide_x(rect.left(), level)).round() + 0.5;
+        let x = (guide_x(theme, rect.left(), level)).round() + 0.5;
         ui.painter()
             .vline(x, rect.y_range(), Stroke::new(1.0, color));
     }
@@ -815,8 +814,8 @@ mod tests {
 
     #[test]
     fn guides_run_under_each_levels_chevron() {
-        assert_eq!(guide_x(0.0, 0), 20.0);
-        assert_eq!(guide_x(0.0, 2), 52.0);
+        assert_eq!(guide_x(&Theme::light(), 0.0, 0), 20.0);
+        assert_eq!(guide_x(&Theme::light(), 0.0, 2), 52.0);
     }
 
     #[test]

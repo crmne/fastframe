@@ -361,17 +361,6 @@ pub struct TableResponse {
     pub load_more: bool,
 }
 
-/// The row height and cell padding of a table at `size`, as gpui-kit's
-/// `table_row_height` and `table_cell_padding`.
-pub(crate) fn metrics(size: Size) -> (f32, Vec2) {
-    match size {
-        Size::XSmall => (26.0, vec2(4.0, 2.0)),
-        Size::Small => (30.0, vec2(6.0, 3.0)),
-        Size::Medium => (32.0, vec2(8.0, 4.0)),
-        Size::Large => (40.0, vec2(12.0, 8.0)),
-    }
-}
-
 /// A row's background: selected, else hovered, else striped, else none.
 pub(crate) fn row_fill(
     theme: &Theme,
@@ -590,7 +579,7 @@ impl<'a> Table<'a> {
         let theme = theme(ui.ctx());
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
-        let (row_height, padding) = metrics(self.size);
+        let (row_height, padding) = theme.metrics.table.at(self.size);
         let header_height = self.header_height.unwrap_or(row_height);
         let footer_height = if delegate.has_footer() {
             row_height
@@ -651,7 +640,11 @@ impl<'a> Table<'a> {
                 .max(header_height + footer_height + 2.0 * border),
         );
         let (outer, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-        let radius = if self.bordered { theme.radius } else { 0.0 };
+        let radius = if self.bordered {
+            theme.metrics.table.radius.resolve(&theme, height)
+        } else {
+            0.0
+        };
         ui.painter()
             .rect_filled(outer, CornerRadius::from(radius), theme.table);
         let inner = outer.shrink(border);
@@ -1806,10 +1799,11 @@ mod tests {
 
     #[test]
     fn sizes_follow_gpui_kits_table() {
-        assert_eq!(metrics(Size::XSmall).0, 26.0);
-        assert_eq!(metrics(Size::Small).0, 30.0);
-        assert_eq!(metrics(Size::Medium), (32.0, vec2(8.0, 4.0)));
-        assert_eq!(metrics(Size::Large), (40.0, vec2(12.0, 8.0)));
+        let table = Theme::light().metrics.table;
+        assert_eq!(table.at(Size::XSmall).0, 26.0);
+        assert_eq!(table.at(Size::Small).0, 30.0);
+        assert_eq!(table.at(Size::Medium), (32.0, vec2(8.0, 4.0)));
+        assert_eq!(table.at(Size::Large), (40.0, vec2(12.0, 8.0)));
     }
 
     #[test]
