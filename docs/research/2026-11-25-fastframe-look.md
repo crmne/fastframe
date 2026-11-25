@@ -41,7 +41,7 @@ To build a new look: write its palette as a gpui-kit theme file, dress the two t
 1. **Desktop density.** Controls are 28 points tall at the default size: the height every one of the four apps gives a menu row, Solco a nav row, and about what TonePush and Solco give a button (30). A toolbar button, a text field, a pop-up and a sidebar row line up on one 4-point grid. Small is 24, extra small 20, large 32. Text is Inter at 13 (all four apps set buttons at 13).
 2. **Pills for actions, soft corners for containers.** Labelled buttons and toggle buttons are pills (ZapFast, Spotifast). Fields and pop-ups have 7-point corners, cards and menus 10 (TonePush and Solco's menus), segmented tracks 8 with the lifted segment 6, so the curves stay concentric.
 3. **Depth where something floats or can be pressed, none elsewhere.** Neutral buttons, the switch's thumb, the pop-up button and the lifted segment are raised: a soft one-point shadow and, in dark, a lit top edge (ZapFast's raised recipe); in light, a hairline. Pressing sinks a control: its shadow goes and its fill darkens. Menus and popovers float on a 24-point blur. Cards, settings groups, alerts and tables sit flat.
-4. **One accent, used for state.** A restrained warm-neutral palette (paper in light, graphite in dark) with one indigo accent. The accent fills primary actions, switches and checked boxes, marks focus, and washes what is selected (12 per cent in light, 20 in dark), as ZapFast, Spotifast and Solco wash their selections. Danger, warning, success and info appear only on what they describe.
+4. **One accent, used for state.** A restrained warm-neutral palette (paper in light, graphite in dark) with one accent, fastframe's own orange from its logo. The accent fills primary actions, switches and checked boxes, marks focus, and washes what is selected (12 per cent in light, 20 in dark), as ZapFast, Spotifast and Solco wash their selections. Danger, warning, success and info appear only on what they describe.
 5. **Captions with character.** Group titles are 11-point semibold capitals tracked +0.8 points in the secondary colour (Solco's and TonePush's), set from `TextStyles::section`, on group boxes and sidebar groups. Titles otherwise are semibold, never bold.
 6. **Text centred on its ink.** Inherited from fastframe-ui: labels are centred on their capitals, not egui's text box.
 7. **Crisp hairlines.** Card, alert and tab-rule edges are one physical pixel wide on pixel-snapped rects (Solco's `1/ppp` hairlines), so they stay sharp at 125 and 150 per cent.
@@ -62,8 +62,8 @@ Colours (the gpui-kit theme file `crates/fastframe-ui/themes/fastframe.json` hol
 | Sunken track (`tab_bar_segmented`) | `#ebeae5` | `#0f1013` |
 | Hairline (`border`) / field edge (`input`) | `#e4e2dc` / `#d5d3cc` | `#2b2d33` / `#3a3d44` |
 | Ink / secondary text | `#1c1c1e` / `#68696e` | `#ecebe7` / `#9fa1a8` |
-| Accent / hover / pressed / on accent | `#5145d8` / `#4639c7` / `#3c30b2` / `#ffffff` | `#a69cff` / `#b7afff` / `#968bf2` / `#15112b` |
-| Danger | `#d23a40` | `#f0626a` |
+| Accent / hover / pressed / on accent | `#c2410c` / `#af3a0b` / `#9b340a` / `#ffffff` | `#ff8a5c` / `#ffa27f` / `#f07a4c` / `#2a1006` |
+| Danger (crimson, kept apart from the orange accent) | `#c8203f` | `#f2546d` |
 | Warning | `#b5761c` | `#edc04e` |
 | Success | `#1f8f5c` | `#4cc38a` |
 | Info | `#2f6bd0` | `#74a6ff` |
@@ -139,4 +139,4 @@ Components without styles (lists, tables, sidebars, settings, dialogs, popovers,
 | 0.12 s motion | 0.12 | 0.12 | egui default | egui default |
 | Physical-pixel hairlines | | | | yes |
 
-The accent is the one choice not taken from an app: each app keeps its own (ZapFast and Spotifast green, TonePush amber, Solco violet), and Fastframe's indigo sits between Solco's violet and a neutral blue so it reads as none of them.
+The accent is fastframe's own: the orange of its logo tile, in the shades the docs site uses (`#c2410c` in light, dark enough for white text; `#ff8a5c` in dark). It is none of the apps' accents (ZapFast and Spotifast green, TonePush amber, Solco violet), so a fastframe app reads as fastframe's.

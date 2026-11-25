@@ -1,6 +1,6 @@
 # The Signal look
 
-A third candidate for fastframe-ui's own look, beside **Fastframe** (refined, desktop-dense, pills, one indigo accent; `docs/research/2026-11-25-fastframe-look.md`, which also explains the `Look` mechanism) and **Studio** (a dense dark pro tool). Fastframe is the safe candidate; Signal is the bold one. It uses the same mechanism: `fastframe_ui::set_look(ctx, Look::signal())`, styles in `crates/fastframe-ui/src/signal_styles/`, the palette in `crates/fastframe-ui/themes/signal.json`, `?look=signal` in the gallery.
+A third candidate for fastframe-ui's own look, beside **Fastframe** (refined, desktop-dense, pills, one orange accent, fastframe's own; `docs/research/2026-11-25-fastframe-look.md`, which also explains the `Look` mechanism) and **Studio** (a dense dark pro tool). Fastframe is the safe candidate; Signal is the bold one. It uses the same mechanism: `fastframe_ui::set_look(ctx, Look::signal())`, styles in `crates/fastframe-ui/src/signal_styles/`, the palette in `crates/fastframe-ui/themes/signal.json`, `?look=signal` in the gallery.
 
 ## The idea
 

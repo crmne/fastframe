@@ -3,7 +3,8 @@
 //!
 //! Set it once with `fastframe_ui::set_look(ctx, Look::fastframe())`. It
 //! gives the theme its palette (warm paper in light, graphite in dark, one
-//! indigo accent), desktop density (28-point controls), Inter at 13 points
+//! accent: fastframe's own orange, from its logo), desktop density
+//! (28-point controls), Inter at 13 points
 //! with captions in tracked capitals, calm motion and real depth, and
 //! replaces every built-in gpui-kit style with one of the styles here.
 //! The design note in `docs/research/2026-11-25-fastframe-look.md` lists
