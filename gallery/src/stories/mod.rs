@@ -16,7 +16,6 @@ mod breadcrumb;
 mod bubble;
 mod button;
 mod button_group;
-mod calendar;
 mod carousel;
 mod clipboard;
 mod color_picker;
@@ -64,7 +63,6 @@ mod skeleton;
 mod slider;
 pub(crate) mod specimens;
 mod speech;
-mod spinner;
 mod status_bar;
 mod stepper;
 mod table;
@@ -102,7 +100,6 @@ pub(crate) const ALL: &[Story] = &[
     bubble::STORY,
     button::STORY,
     button_group::STORY,
-    calendar::STORY,
     carousel::STORY,
     clipboard::STORY,
     color_picker::STORY,
@@ -149,7 +146,6 @@ pub(crate) const ALL: &[Story] = &[
     skeleton::STORY,
     slider::STORY,
     speech::STORY,
-    spinner::STORY,
     status_bar::STORY,
     stepper::STORY,
     table::STORY,
@@ -178,7 +174,6 @@ pub(crate) struct State {
     pub(crate) bubble: bubble::State,
     pub(crate) button: button::State,
     pub(crate) button_group: button_group::State,
-    pub(crate) calendar: calendar::State,
     pub(crate) carousel: carousel::State,
     pub(crate) clipboard: clipboard::State,
     pub(crate) color_picker: color_picker::State,
@@ -222,7 +217,6 @@ pub(crate) struct State {
     pub(crate) skeleton: skeleton::State,
     pub(crate) slider: slider::State,
     pub(crate) speech: speech::State,
-    pub(crate) spinner: spinner::State,
     pub(crate) status_bar: status_bar::State,
     pub(crate) stepper: stepper::State,
     pub(crate) table: table::State,

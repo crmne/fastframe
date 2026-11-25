@@ -1,7 +1,8 @@
-//! A month calendar for picking a date or a range of dates, as gpui-kit's
-//! `Calendar` draws it: a month grid with the week starting on Sunday or
-//! Monday, today marked, disabled dates, and month and year views for
-//! moving far.
+//! The month calendar a [`DatePicker`](crate::DatePicker) picks on, as
+//! gpui-kit's `Calendar` draws it: a month grid with the week starting on
+//! Sunday or Monday, today marked, disabled dates, and month and year
+//! views for moving far. Its dates and their maths are public; the
+//! calendar itself shows through a date picker, in a popover or in place.
 
 mod date;
 
@@ -10,7 +11,7 @@ use std::sync::OnceLock;
 
 use egui::{
     Align2, Color32, CornerRadius, EventFilter, FontId, Id, Key, Painter, Rect, Response, Role,
-    Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 pub use date::{Date, Weekday, days_in_month, is_leap_year};
@@ -312,7 +313,7 @@ const PICKER_GAP: f32 = 4.0;
 const PICKER_MARGIN: f32 = 4.0;
 
 /// A month grid for picking a date or a range of dates, as gpui-kit's
-/// `Calendar`.
+/// `Calendar`, shown by [`DatePicker`](crate::DatePicker).
 ///
 /// Clicking the month or the year in the header switches to a grid of
 /// months or a page of twenty years. The header's buttons are Tab stops,
@@ -321,24 +322,11 @@ const PICKER_MARGIN: f32 = 4.0;
 /// the week, and Enter or Space picks the day. Dates of the neighbouring
 /// months show muted and can be picked. The response is changed when the
 /// value changes.
-///
-/// ```
-/// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::{Calendar, Date, DateRange, Weekday};
-///
-/// let mut day: Option<Date> = None;
-/// ui.add(Calendar::new(&mut day).first_day_of_week(Weekday::Monday));
-///
-/// let mut stay = DateRange::default();
-/// ui.add(
-///     Calendar::range(&mut stay)
-///         .number_of_months(2)
-///         .disabled_weekdays(&[Weekday::Saturday, Weekday::Sunday]),
-/// );
-/// # }
-/// ```
+/// Paints a calendar's frame, given its rect.
+pub(crate) type Frame<'a> = dyn Fn(&Ui, Rect) + 'a;
+
 #[must_use = "add it with `ui.add(calendar)`"]
-pub struct Calendar<'a> {
+pub(crate) struct Calendar<'a> {
     value: Value<'a>,
     size: Size,
     months: usize,
@@ -353,17 +341,20 @@ pub struct Calendar<'a> {
     id_salt: Option<egui::IdSalt>,
     fixed_id: Option<Id>,
     bare: bool,
+    frame: Option<&'a Frame<'a>>,
 }
 
 impl<'a> Calendar<'a> {
     /// A calendar picking one date.
-    pub fn new(date: &'a mut Option<Date>) -> Self {
+    #[cfg(test)]
+    pub(crate) fn new(date: &'a mut Option<Date>) -> Self {
         Self::with_value(Value::Single(date))
     }
 
     /// A calendar picking a range: the first click picks its start and a
     /// later one its end.
-    pub fn range(range: &'a mut DateRange) -> Self {
+    #[cfg(test)]
+    pub(crate) fn range(range: &'a mut DateRange) -> Self {
         Self::with_value(Value::Range(range))
     }
 
@@ -383,75 +374,77 @@ impl<'a> Calendar<'a> {
             id_salt: None,
             fixed_id: None,
             bare: false,
+            frame: None,
         }
     }
 
     /// The size: [`Size::Small`] has 28-point days, [`Size::Medium`] 32 and
     /// [`Size::Large`] 40.
-    pub fn size(mut self, size: Size) -> Self {
+    pub(crate) fn size(mut self, size: Size) -> Self {
         self.size = size;
         self
     }
 
     /// Shows this many months side by side, one by default.
-    pub fn number_of_months(mut self, months: usize) -> Self {
+    pub(crate) fn number_of_months(mut self, months: usize) -> Self {
         self.months = months.clamp(1, 12);
         self
     }
 
     /// The weekday the grid's rows start on. Sunday by default, as
     /// gpui-kit.
-    pub fn first_day_of_week(mut self, day: Weekday) -> Self {
+    pub(crate) fn first_day_of_week(mut self, day: Weekday) -> Self {
         self.first_day = day;
         self
     }
 
     /// The date marked as today. Without it, today in UTC where there is a
     /// clock; `None` marks no day.
-    pub fn today(mut self, today: Option<Date>) -> Self {
+    pub(crate) fn today(mut self, today: Option<Date>) -> Self {
         self.today = today;
         self
     }
 
     /// Disables every date before `min`.
-    pub fn min(mut self, min: Date) -> Self {
+    pub(crate) fn min(mut self, min: Date) -> Self {
         self.min = Some(min);
         self
     }
 
     /// Disables every date after `max`.
-    pub fn max(mut self, max: Date) -> Self {
+    pub(crate) fn max(mut self, max: Date) -> Self {
         self.max = Some(max);
         self
     }
 
     /// Disables these weekdays.
-    pub fn disabled_weekdays(mut self, days: &[Weekday]) -> Self {
-        self.disabled_weekdays = days.to_vec();
+    pub(crate) fn disabled_weekdays(mut self, days: Vec<Weekday>) -> Self {
+        self.disabled_weekdays = days;
         self
     }
 
     /// Disables every date for which `disabled` is true.
-    pub fn disabled_dates(mut self, disabled: impl Fn(Date) -> bool + 'a) -> Self {
+    pub(crate) fn disabled_dates(mut self, disabled: impl Fn(Date) -> bool + 'a) -> Self {
         self.disabled_dates = Some(Box::new(disabled));
         self
     }
 
     /// The years the year view pages through. Fifty years either side of
     /// today (or of the shown year) by default.
-    pub fn year_range(mut self, years: RangeInclusive<i32>) -> Self {
+    pub(crate) fn year_range(mut self, years: RangeInclusive<i32>) -> Self {
         self.years = Some(years);
         self
     }
 
     /// Month and weekday names in place of the English ones.
-    pub fn labels(mut self, labels: &'a CalendarLabels) -> Self {
+    pub(crate) fn labels(mut self, labels: &'a CalendarLabels) -> Self {
         self.labels = Some(labels);
         self
     }
 
     /// Tells two calendars bound to the same place apart.
-    pub fn id_salt(mut self, salt: impl egui::AsIdSalt) -> Self {
+    #[cfg(test)]
+    pub(crate) fn id_salt(mut self, salt: impl egui::AsIdSalt) -> Self {
         self.id_salt = Some(egui::IdSalt::new(salt));
         self
     }
@@ -459,6 +452,18 @@ impl<'a> Calendar<'a> {
     /// Drops the border and padding, for a calendar inside a popover.
     pub(crate) fn bare(mut self) -> Self {
         self.bare = true;
+        self
+    }
+
+    /// Takes its id from `salt`, as [`Self::id_salt`], when given one.
+    pub(crate) fn salted(mut self, salt: Option<egui::IdSalt>) -> Self {
+        self.id_salt = salt;
+        self
+    }
+
+    /// Paints its frame with `frame`, given its rect, before its content.
+    pub(crate) fn framed(mut self, frame: &'a Frame<'a>) -> Self {
+        self.frame = Some(frame);
         self
     }
 
@@ -564,14 +569,8 @@ impl egui::Widget for Calendar<'_> {
         };
 
         let painter = ui.painter_at(rect.expand(4.0));
-        if !self.bare {
-            painter.rect(
-                layout.rect,
-                CornerRadius::from(theme.radius_lg),
-                Color32::TRANSPARENT,
-                Stroke::new(1.0, theme.border),
-                StrokeKind::Inside,
-            );
+        if let Some(frame) = self.frame {
+            frame(ui, layout.rect);
         }
 
         // The grid is one Tab stop; the days take clicks without focus.
@@ -1324,7 +1323,7 @@ mod tests {
         let mut day = None;
         let calendar = Calendar::new(&mut day)
             .min(date(2026, 11, 3))
-            .disabled_weekdays(&[Weekday::Sunday])
+            .disabled_weekdays(vec![Weekday::Sunday])
             .disabled_dates(|d| d.day() == 20);
         assert!(calendar.is_disabled(date(2026, 11, 2)));
         assert!(calendar.is_disabled(date(2026, 11, 8)));

@@ -10,7 +10,7 @@ use egui::{
 
 use crate::button::GlyphFn;
 use crate::color::with_opacity;
-use crate::{Spinner, theme};
+use crate::{Progress, progress_styles, theme};
 
 /// How a marker is framed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -194,7 +194,12 @@ impl<'a> Marker<'a> {
                 } else if spinner {
                     ui.allocate_ui(Vec2::splat(ICON), |ui| {
                         ui.centered_and_justified(|ui| {
-                            ui.add(Spinner::new().size(crate::Size::XSmall).color(color))
+                            ui.add(
+                                Progress::new()
+                                    .style(&progress_styles::Circular)
+                                    .size(crate::Size::XSmall)
+                                    .color(color),
+                            )
                         });
                     });
                 }

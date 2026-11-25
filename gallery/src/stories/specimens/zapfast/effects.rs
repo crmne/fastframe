@@ -1,5 +1,6 @@
 //! Effects: raised surfaces and shadows, gradient quads, the glass header,
-//! typing dots, the floating circle and the readable-colour helpers.
+//! the floating circle and the readable-colour helpers. ZapFast's typing
+//! dots became fastframe-ui's `progress_styles::Dots`.
 
 use eframe::egui;
 use egui::{
@@ -8,9 +9,7 @@ use egui::{
 use fastframe_ui::Icon;
 
 use super::lists::{fade_bottom, fade_left, fade_right, fade_top, quad};
-use super::{
-    Palette, bubble_shape, medium, next_frame, paint_avatar, paint_icon, regular, semibold, text,
-};
+use super::{Palette, bubble_shape, medium, paint_avatar, paint_icon, regular, semibold, text};
 use crate::stories::{State as Gallery, Story, section};
 
 pub(super) const RAISED: Story = Story {
@@ -32,13 +31,6 @@ pub(super) const GLASS: Story = Story {
     slug: "zapfast-glass",
     description: "A header that messages scroll under: a veil easing off at its foot, the name and buttons on glass pills with a faint edge. The app also blurs what is beneath with OpenGL. From ZapFast, ui/glass.rs:28 and ui/conversation.rs:340.",
     show: show_glass,
-};
-
-pub(super) const TYPING: Story = Story {
-    name: "Typing indicator",
-    slug: "zapfast-typing",
-    description: "Three dots rising in a wave inside an incoming bubble, beside the stacked avatars of who is typing, with a microphone while someone records. From ZapFast, ui/conversation.rs:4495 and :4564.",
-    show: show_typing,
 };
 
 pub(super) const FLOATING_CIRCLE: Story = Story {
@@ -464,119 +456,6 @@ fn show_glass(ui: &mut egui::Ui, _state: &mut Gallery) {
             );
             x -= BUTTON_GLASS + 10.0;
         }
-    });
-}
-
-// --- Typing indicator ------------------------------------------------------
-
-const SENDER_AVATAR: f32 = 28.0;
-
-fn typing_dots(ui: &mut egui::Ui, palette: &Palette) {
-    let radius = 3.0;
-    let gap = 5.0;
-    let lift = 3.0;
-    let (rect, _) = ui.allocate_exact_size(
-        vec2(radius * 6.0 + gap * 2.0, radius * 2.0 + lift),
-        Sense::hover(),
-    );
-    if !ui.is_rect_visible(rect) {
-        return;
-    }
-    next_frame(ui);
-    let time = ui.input(|input| input.time);
-    for index in 0..3 {
-        let wave = ((time * std::f64::consts::TAU / 1.2) - f64::from(index) * 0.9).sin() as f32;
-        let rise = wave.max(0.0);
-        let center = pos2(
-            rect.left() + radius + (radius * 2.0 + gap) * index as f32,
-            rect.bottom() - radius - rise * lift,
-        );
-        ui.painter().circle_filled(
-            center,
-            radius,
-            palette.secondary.gamma_multiply(0.45 + 0.55 * rise),
-        );
-    }
-}
-
-/// Stacked avatars of up to three typers, then the bubble with a
-/// microphone while someone records and dots while someone types.
-fn typing_bubble(
-    ui: &mut egui::Ui,
-    palette: &Palette,
-    typers: &[&str],
-    typing: bool,
-    recording: bool,
-) {
-    ui.horizontal(|ui| {
-        if !typers.is_empty() {
-            let count = typers.len().min(3);
-            let step = SENDER_AVATAR * 0.6;
-            let width = SENDER_AVATAR + step * (count - 1) as f32;
-            let (rect, _) = ui.allocate_exact_size(vec2(width, SENDER_AVATAR), Sense::hover());
-            for (index, name) in typers.iter().take(count).enumerate() {
-                let avatar = Rect::from_min_size(
-                    rect.min + vec2(step * index as f32, 0.0),
-                    Vec2::splat(SENDER_AVATAR),
-                );
-                if index > 0 {
-                    // Outlined with the chat's colour where they overlap.
-                    ui.painter().circle_filled(
-                        avatar.center(),
-                        SENDER_AVATAR / 2.0 + 1.5,
-                        palette.chat,
-                    );
-                }
-                paint_avatar(ui, palette, avatar, name);
-            }
-            ui.add_space(2.0);
-        }
-        let backdrop = ui.painter().add(egui::Shape::Noop);
-        let rect = egui::Frame::new()
-            .inner_margin(Margin::symmetric(12, 9))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    if recording {
-                        ui.add(Icon::Mic.size(18.0).color(palette.secondary));
-                    }
-                    if typing {
-                        typing_dots(ui, palette);
-                    }
-                });
-            })
-            .response
-            .rect;
-        ui.painter().set(
-            backdrop,
-            bubble_shape(palette, rect, palette.bubble_in, Some(true)),
-        );
-    });
-}
-
-fn show_typing(ui: &mut egui::Ui, _state: &mut Gallery) {
-    let palette = Palette::of(ui);
-    section(ui, "In a chat", |ui| {
-        let (rect, _) = ui.allocate_exact_size(vec2(420.0, 290.0), Sense::hover());
-        ui.painter().rect_filled(rect, 8.0, palette.chat);
-        let mut child = ui.new_child(
-            UiBuilder::new()
-                .layout(egui::Layout::top_down(egui::Align::Min))
-                .max_rect(rect.shrink(18.0)),
-        );
-        child.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 14.0;
-            typing_bubble(ui, &palette, &[], true, false);
-            typing_bubble(ui, &palette, &["Mara Quint"], true, false);
-            typing_bubble(
-                ui,
-                &palette,
-                &["Theo Brandt", "Lena Ortiz", "Pia Larsen", "Jonas Weber"],
-                true,
-                false,
-            );
-            typing_bubble(ui, &palette, &["Jonas Weber"], false, true);
-            typing_bubble(ui, &palette, &["Lena Ortiz", "Mara Quint"], true, true);
-        });
     });
 }
 

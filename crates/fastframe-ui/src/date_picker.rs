@@ -1,15 +1,251 @@
-//! A field that shows a date and opens a calendar in a popover to pick
-//! one, or a range, as gpui-kit's `DatePicker`.
+//! One date picker, drawn by a style, as SwiftUI's `DatePicker`.
+//!
+//! A [`DatePicker`] says what it is bound to (a date or a range), which
+//! dates can be picked, and its [`Size`]. A [`DatePickerStyle`] decides how
+//! it shows: the built-in styles in [`date_picker_styles`] are gpui-kit's
+//! date picker, a field that opens a calendar in a popover, and its
+//! calendar shown in place. Set one for one picker with
+//! [`DatePicker::style`] or for a part of the window with
+//! [`UiExt::date_picker_style`](crate::UiExt::date_picker_style).
+
+use std::sync::Arc;
 
 use egui::emath::TSTransform;
 use egui::{
-    Align2, Area, Color32, CornerRadius, FontId, Frame, Key, LayerId, Margin, Order, Pos2, Rect,
-    Response, Role, Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Area, Color32, CornerRadius, FontId, Frame, Key, LayerId, Margin, Order, Painter, Pos2,
+    Rect, Response, Role, Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::calendar::{Calendar, CalendarLabels, Date, DateRange, Value, Weekday};
 use crate::time_field::{FieldState, field_height, field_look, field_text_size, paint_field};
-use crate::{Button, Icon, Size, Theme, theme};
+use crate::{Button, Icon, Size, Theme, environment, theme};
+
+/// Shows a [`DatePicker`], like SwiftUI's `DatePickerStyle`.
+///
+/// The picker does everything else: it lays out the field or the
+/// calendar, follows the pointer and keyboard, opens and closes the
+/// popover, and tells screen readers what it is. A style says where the
+/// calendar goes and paints what surrounds it: the field, or the
+/// calendar's frame, handed to it in a [`DatePickerConfiguration`].
+///
+/// ```
+/// use fastframe_ui::{DatePickerConfiguration, DatePickerStyle};
+///
+/// /// The value underlined, with no box, opening the calendar below.
+/// struct Underlined;
+///
+/// impl DatePickerStyle for Underlined {
+///     fn paint(&self, ui: &egui::Ui, picker: &DatePickerConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         let line = if picker.state.focused { theme.ring } else { theme.border };
+///         let bottom = picker.rect.bottom() - 0.5;
+///         picker
+///             .painter()
+///             .hline(picker.rect.x_range(), bottom, egui::Stroke::new(1.0, line));
+///         picker.paint_value(ui, &theme);
+///         picker.paint_icon(&theme);
+///     }
+/// }
+/// ```
+pub trait DatePickerStyle: Send + Sync {
+    /// Paints what surrounds the picking: a field's box, its value and its
+    /// icon, or the frame around a calendar shown in place.
+    fn paint(&self, ui: &Ui, picker: &DatePickerConfiguration<'_>);
+
+    /// Whether the calendar shows in place, always open, instead of in a
+    /// popover from a field. In place it has no field, placeholder, clear
+    /// cross or presets.
+    fn inline(&self) -> bool {
+        false
+    }
+}
+
+/// What a date picker is doing, for its style to draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct DatePickerState {
+    /// It can be used. A disabled picker is greyed out.
+    pub enabled: bool,
+    /// It has keyboard focus, or its popover is open.
+    pub focused: bool,
+    /// Its popover is open.
+    pub open: bool,
+    /// It shows the cross that clears its value, rather than the calendar
+    /// icon.
+    pub clearable: bool,
+    /// The pointer is over the clear cross.
+    pub clear_hovered: bool,
+    /// It draws its box, as [`DatePicker::appearance`] asks.
+    pub appearance: bool,
+}
+
+/// Everything a [`DatePickerStyle`] needs to draw one picker.
+pub struct DatePickerConfiguration<'a> {
+    /// Where the field is, or the calendar shown in place.
+    pub rect: Rect,
+    /// Its size.
+    pub size: Size,
+    /// What it is doing.
+    pub state: DatePickerState,
+    /// The value as the field reads it, such as `2026/11/24`; `None`
+    /// while nothing (or half a range) is picked, and for a calendar shown
+    /// in place.
+    pub text: Option<&'a str>,
+    /// What the field shows while nothing is picked.
+    pub placeholder: &'a str,
+    /// Where the field's icon or clear cross goes.
+    pub icon_rect: Rect,
+    painter: Painter,
+}
+
+impl DatePickerConfiguration<'_> {
+    /// A painter clipped to the picker, with room for a focus ring.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        &self.painter
+    }
+
+    fn field_state(&self) -> FieldState {
+        FieldState {
+            focused: self.state.focused,
+            disabled: !self.state.enabled,
+            invalid: false,
+        }
+    }
+
+    /// Paints an input field's box, and its focus ring while focused.
+    pub fn paint_field(&self, theme: &Theme) {
+        paint_field(&self.painter, self.rect, theme, self.field_state());
+    }
+
+    /// Paints the value, or the placeholder, at the field's start, cut
+    /// short of its icon.
+    pub fn paint_value(&self, ui: &Ui, theme: &Theme) {
+        let enabled = self.state.enabled;
+        let (_, _, foreground) = field_look(theme, self.field_state());
+        let dim = |c: Color32| {
+            if enabled {
+                c
+            } else {
+                crate::color::with_opacity(c, 0.5)
+            }
+        };
+        let (label, color) = match self.text {
+            Some(text) => (text, dim(foreground)),
+            None => (self.placeholder, dim(theme.muted_foreground)),
+        };
+        let rect = self.rect;
+        let padding = self.size.padding();
+        let font = FontId::proportional(field_text_size(self.size));
+        let galley = ui.painter().layout(
+            label.to_owned(),
+            font,
+            color,
+            (self.icon_rect.left() - 4.0 - rect.left() - padding).max(0.0),
+        );
+        let text_rect = Align2::LEFT_CENTER
+            .anchor_size(pos2(rect.left() + padding, rect.center().y), galley.size());
+        self.painter
+            .with_clip_rect(rect.shrink(1.0))
+            .galley(text_rect.min, galley, color);
+    }
+
+    /// Paints the calendar icon, or the clear cross when the value can be
+    /// cleared, while the picker is enabled.
+    pub fn paint_icon(&self, theme: &Theme) {
+        if !self.state.enabled {
+            return;
+        }
+        let icon = if self.state.clearable {
+            Icon::CircleX
+        } else {
+            Icon::Calendar
+        };
+        let color = if self.state.clear_hovered {
+            theme.foreground
+        } else {
+            theme.muted_foreground
+        };
+        icon.paint(&self.painter, self.icon_rect, color);
+    }
+}
+
+/// The styles that show gpui-kit's date picker.
+pub mod date_picker_styles {
+    use egui::{Color32, CornerRadius, Stroke, StrokeKind};
+
+    use super::{DatePickerConfiguration, DatePickerStyle};
+
+    /// gpui-kit's date picker, and the default: a field showing the value
+    /// that opens a calendar in a popover under it.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Field;
+
+    /// gpui-kit's calendar, shown in place and always open, in a bordered
+    /// frame.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Graphical;
+
+    impl DatePickerStyle for Field {
+        fn paint(&self, ui: &egui::Ui, picker: &DatePickerConfiguration<'_>) {
+            let theme = crate::theme(ui.ctx());
+            if picker.state.appearance {
+                picker.paint_field(&theme);
+            }
+            picker.paint_value(ui, &theme);
+            picker.paint_icon(&theme);
+        }
+    }
+
+    impl DatePickerStyle for Graphical {
+        fn paint(&self, ui: &egui::Ui, picker: &DatePickerConfiguration<'_>) {
+            let theme = crate::theme(ui.ctx());
+            picker.painter().rect(
+                picker.rect,
+                CornerRadius::from(theme.radius_lg),
+                Color32::TRANSPARENT,
+                Stroke::new(1.0, theme.border),
+                StrokeKind::Inside,
+            );
+        }
+
+        fn inline(&self) -> bool {
+            true
+        }
+    }
+}
+
+/// The style a date picker shows with: its own, or the one around it.
+enum ResolvedStyle<'a> {
+    Own(&'a dyn DatePickerStyle),
+    Shared(Arc<dyn DatePickerStyle>),
+}
+
+impl<'a> std::ops::Deref for ResolvedStyle<'a> {
+    type Target = dyn DatePickerStyle + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Own(style) => *style,
+            Self::Shared(style) => style.as_ref(),
+        }
+    }
+}
+
+struct DatePickerStyleKey;
+
+impl environment::Key for DatePickerStyleKey {
+    type Value = Arc<dyn DatePickerStyle>;
+    const NAME: &'static str = "fastframe-ui-env-date-picker-style";
+}
+
+/// Sets `style` for every [`DatePicker`] `add_contents` draws.
+pub(crate) fn with_style<R>(
+    ui: &mut Ui,
+    style: Arc<dyn DatePickerStyle>,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    environment::with::<DatePickerStyleKey, R>(ui, style, add_contents)
+}
 
 /// How long the popover takes to slide in (150 ms, as gpui-kit).
 const ENTER_TIME: f32 = 0.15;
@@ -99,19 +335,76 @@ enum Bound<'a> {
     Range(&'a mut DateRange),
 }
 
-/// A field showing a date, or a range, that opens a [`Calendar`] in a
-/// popover under it.
+/// What a date picker hands its calendar.
+struct CalendarSetup<'a> {
+    months: usize,
+    first_day: Weekday,
+    today: Option<Date>,
+    min: Option<Date>,
+    max: Option<Date>,
+    disabled_weekdays: Vec<Weekday>,
+    disabled_dates: Option<Box<dyn Fn(Date) -> bool + 'a>>,
+    years: Option<std::ops::RangeInclusive<i32>>,
+    labels: Option<&'a CalendarLabels>,
+}
+
+impl<'a> CalendarSetup<'a> {
+    /// `calendar` with these settings, which it takes: a picker hands
+    /// them over once a frame.
+    fn apply<'b>(&mut self, calendar: Calendar<'b>, size: Size) -> Calendar<'b>
+    where
+        'a: 'b,
+    {
+        let mut calendar = calendar
+            .size(size)
+            .number_of_months(self.months)
+            .first_day_of_week(self.first_day)
+            .today(self.today)
+            .disabled_weekdays(std::mem::take(&mut self.disabled_weekdays));
+        if let Some(min) = self.min {
+            calendar = calendar.min(min);
+        }
+        if let Some(max) = self.max {
+            calendar = calendar.max(max);
+        }
+        if let Some(years) = self.years.clone() {
+            calendar = calendar.year_range(years);
+        }
+        if let Some(labels) = self.labels {
+            calendar = calendar.labels(labels);
+        }
+        if let Some(disabled) = self.disabled_dates.take() {
+            calendar = calendar.disabled_dates(disabled);
+        }
+        calendar
+    }
+}
+
+/// A date picker: a date, or a range, picked on a month calendar, like
+/// SwiftUI's `DatePicker`.
 ///
-/// A click, Enter, Space or Down opens the popover and puts the keyboard
-/// in the calendar; picking a date (both ends of a range) closes it and
-/// gives the focus back to the field, as do Escape and a preset. A click
-/// outside closes it too. With [`DatePicker::cleanable`], a cross clears
-/// the value, as does Delete or Backspace on the field. The response is
-/// changed when the value changes.
+/// Its [`DatePickerStyle`] decides how it shows. By default
+/// ([`date_picker_styles::Field`]) it is a field showing the value that
+/// opens the calendar in a popover under it: a click, Enter, Space or Down
+/// opens the popover and puts the keyboard in the calendar; picking a date
+/// (both ends of a range) closes it and gives the focus back to the
+/// field, as do Escape and a preset. A click outside closes it too. With
+/// [`DatePicker::cleanable`], a cross clears the value, as does Delete or
+/// Backspace on the field.
+///
+/// [`date_picker_styles::Graphical`] shows the calendar in place instead.
+/// Clicking the month or the year in its header switches to a grid of
+/// months or a page of twenty years. The header's buttons are Tab stops,
+/// and so is the grid: in it the arrow keys move a day or a week, Page Up
+/// and Page Down a month (a year with Shift), Home and End to the ends of
+/// the week, and Enter or Space picks the day. Dates of the neighbouring
+/// months show muted and can be picked.
+///
+/// The response is changed when the value changes.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::{Date, DatePicker, DatePreset, DateRange};
+/// use fastframe_ui::{Date, DatePicker, DatePreset, DateRange, Weekday, date_picker_styles};
 ///
 /// let mut due: Option<Date> = None;
 /// ui.add(DatePicker::new(&mut due).placeholder("Due date").cleanable(true));
@@ -123,23 +416,25 @@ enum Bound<'a> {
 ///         .number_of_months(2)
 ///         .presets(vec![DatePreset::range("Next week", today.add_days(7), today.add_days(13))]),
 /// );
+///
+/// // The calendar itself, in place.
+/// let mut day: Option<Date> = None;
+/// ui.add(
+///     DatePicker::new(&mut day)
+///         .style(&date_picker_styles::Graphical)
+///         .first_day_of_week(Weekday::Monday)
+///         .disabled_weekdays(&[Weekday::Saturday, Weekday::Sunday]),
+/// );
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(picker)`"]
 pub struct DatePicker<'a> {
     value: Bound<'a>,
+    style: Option<&'a dyn DatePickerStyle>,
     placeholder: String,
     cleanable: bool,
-    size: Size,
-    months: usize,
-    first_day: Weekday,
-    today: Option<Date>,
-    min: Option<Date>,
-    max: Option<Date>,
-    disabled_weekdays: Vec<Weekday>,
-    disabled_dates: Option<Box<dyn Fn(Date) -> bool + 'a>>,
-    years: Option<std::ops::RangeInclusive<i32>>,
-    labels: Option<&'a CalendarLabels>,
+    size: Option<Size>,
+    calendar: CalendarSetup<'a>,
     presets: Vec<DatePreset>,
     format: fn(Date) -> String,
     width: Option<f32>,
@@ -155,7 +450,8 @@ impl<'a> DatePicker<'a> {
         Self::with_value(Bound::Single(date))
     }
 
-    /// A picker for a range of dates.
+    /// A picker for a range of dates: in the calendar, the first click
+    /// picks its start and a later one its end.
     pub fn range(range: &'a mut DateRange) -> Self {
         Self::with_value(Bound::Range(range))
     }
@@ -163,18 +459,21 @@ impl<'a> DatePicker<'a> {
     fn with_value(value: Bound<'a>) -> Self {
         Self {
             value,
+            style: None,
             placeholder: "Select a date".to_owned(),
             cleanable: false,
-            size: Size::Medium,
-            months: 1,
-            first_day: Weekday::Sunday,
-            today: Date::today_utc(),
-            min: None,
-            max: None,
-            disabled_weekdays: Vec::new(),
-            disabled_dates: None,
-            years: None,
-            labels: None,
+            size: None,
+            calendar: CalendarSetup {
+                months: 1,
+                first_day: Weekday::Sunday,
+                today: Date::today_utc(),
+                min: None,
+                max: None,
+                disabled_weekdays: Vec::new(),
+                disabled_dates: None,
+                years: None,
+                labels: None,
+            },
             presets: Vec::new(),
             format: default_format,
             width: None,
@@ -183,6 +482,12 @@ impl<'a> DatePicker<'a> {
             default_open: false,
             id_salt: None,
         }
+    }
+
+    /// Shows it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn DatePickerStyle) -> Self {
+        self.style = Some(style);
+        self
     }
 
     /// The text shown while no date is picked. "Select a date" unless set.
@@ -197,67 +502,73 @@ impl<'a> DatePicker<'a> {
         self
     }
 
-    /// The field's and the calendar's size.
+    /// The field's and the calendar's size, instead of the one set around
+    /// it with [`UiExt::control_size`](crate::UiExt::control_size). The
+    /// calendar's days are 28 points at [`Size::Small`], 32 at
+    /// [`Size::Medium`] and 40 at [`Size::Large`].
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
-    /// Shows this many months side by side in the popover.
+    /// Shows this many months side by side, one by default.
     pub fn number_of_months(mut self, months: usize) -> Self {
-        self.months = months.clamp(1, 12);
+        self.calendar.months = months.clamp(1, 12);
         self
     }
 
-    /// The weekday the calendar's rows start on. Sunday by default.
+    /// The weekday the calendar's rows start on. Sunday by default, as
+    /// gpui-kit.
     pub fn first_day_of_week(mut self, day: Weekday) -> Self {
-        self.first_day = day;
+        self.calendar.first_day = day;
         self
     }
 
-    /// The date marked as today, as [`Calendar::today`].
+    /// The date marked as today. Without it, today in UTC where there is a
+    /// clock; `None` marks no day.
     pub fn today(mut self, today: Option<Date>) -> Self {
-        self.today = today;
+        self.calendar.today = today;
         self
     }
 
     /// Disables every date before `min`.
     pub fn min(mut self, min: Date) -> Self {
-        self.min = Some(min);
+        self.calendar.min = Some(min);
         self
     }
 
     /// Disables every date after `max`.
     pub fn max(mut self, max: Date) -> Self {
-        self.max = Some(max);
+        self.calendar.max = Some(max);
         self
     }
 
     /// Disables these weekdays.
     pub fn disabled_weekdays(mut self, days: &[Weekday]) -> Self {
-        self.disabled_weekdays = days.to_vec();
+        self.calendar.disabled_weekdays = days.to_vec();
         self
     }
 
     /// Disables every date for which `disabled` is true.
     pub fn disabled_dates(mut self, disabled: impl Fn(Date) -> bool + 'a) -> Self {
-        self.disabled_dates = Some(Box::new(disabled));
+        self.calendar.disabled_dates = Some(Box::new(disabled));
         self
     }
 
-    /// The years the calendar's year view pages through.
+    /// The years the calendar's year view pages through. Fifty years
+    /// either side of today (or of the shown year) by default.
     pub fn year_range(mut self, years: std::ops::RangeInclusive<i32>) -> Self {
-        self.years = Some(years);
+        self.calendar.years = Some(years);
         self
     }
 
     /// Month and weekday names in place of the English ones.
     pub fn labels(mut self, labels: &'a CalendarLabels) -> Self {
-        self.labels = Some(labels);
+        self.calendar.labels = Some(labels);
         self
     }
 
-    /// Shortcuts listed beside the calendar.
+    /// Shortcuts listed beside the calendar in the popover.
     pub fn presets(mut self, presets: Vec<DatePreset>) -> Self {
         self.presets = presets;
         self
@@ -343,10 +654,70 @@ fn popover_frame(theme: &Theme) -> Frame {
 }
 
 impl egui::Widget for DatePicker<'_> {
-    fn ui(mut self, ui: &mut Ui) -> Response {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let style = self.resolved_style(ui.ctx());
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        if style.inline() {
+            self.show_inline(ui, &*style, size)
+        } else {
+            self.show_field(ui, &*style, size)
+        }
+    }
+}
+
+impl<'a> DatePicker<'a> {
+    /// The style it shows with: its own, the one set around it, or
+    /// [`date_picker_styles::Field`].
+    fn resolved_style(&self, ctx: &egui::Context) -> ResolvedStyle<'a> {
+        if let Some(style) = self.style {
+            return ResolvedStyle::Own(style);
+        }
+        environment::get::<DatePickerStyleKey>(ctx).map_or(
+            ResolvedStyle::Own(&date_picker_styles::Field),
+            ResolvedStyle::Shared,
+        )
+    }
+
+    /// The calendar in place, its frame painted by `style`.
+    fn show_inline(mut self, ui: &mut Ui, style: &dyn DatePickerStyle, size: Size) -> Response {
+        let value = match &mut self.value {
+            Bound::Single(date) => Value::Single(date),
+            Bound::Range(range) => Value::Range(range),
+        };
+        let appearance = self.appearance;
+        let placeholder = self.placeholder.as_str();
+        let frame = |ui: &Ui, rect: Rect| {
+            let picker = DatePickerConfiguration {
+                rect,
+                size,
+                state: DatePickerState {
+                    enabled: ui.is_enabled(),
+                    appearance,
+                    ..DatePickerState::default()
+                },
+                text: None,
+                placeholder,
+                icon_rect: Rect::NOTHING,
+                painter: ui.painter_at(rect.expand(4.0)),
+            };
+            style.paint(ui, &picker);
+        };
+        let calendar = self
+            .calendar
+            .apply(Calendar::with_value(value), size)
+            .salted(self.id_salt)
+            .framed(&frame);
+        ui.add_enabled(!self.disabled, calendar)
+    }
+
+    /// The field, with the calendar in a popover, painted by `style`.
+    fn show_field(mut self, ui: &mut Ui, style: &dyn DatePickerStyle, size: Size) -> Response {
         let theme = theme(ui.ctx());
         let enabled = ui.is_enabled() && !self.disabled;
-        let height = field_height(self.size);
+        let height = field_height(size);
         let width = self.width.unwrap_or_else(|| ui.available_width());
         let (rect, mut response) = ui.allocate_exact_size(
             vec2(width, height),
@@ -366,7 +737,7 @@ impl egui::Widget for DatePicker<'_> {
         // Opened by default: it was not open before this frame.
         let was_open = open && stored.is_some();
         let show_clean = self.cleanable && self.is_some() && enabled;
-        let padding = self.size.padding();
+        let padding = size.padding();
         let icon_side = 12.0;
         let icon_rect = Rect::from_center_size(
             pos2(rect.right() - padding - icon_side / 2.0, rect.center().y),
@@ -432,8 +803,6 @@ impl egui::Widget for DatePicker<'_> {
                 ui.ctx()
                     .animate_bool_with_time(layer_id.with("enter"), true, animation_time);
             let eased = 1.0 - (1.0 - progress).powi(3);
-            let size = self.size;
-            let months = self.months;
             let presets = std::mem::take(&mut self.presets);
             let mut picked = false;
             let mut changed = false;
@@ -468,29 +837,10 @@ impl egui::Widget for DatePicker<'_> {
                                 Bound::Single(date) => Value::Single(date),
                                 Bound::Range(range) => Value::Range(range),
                             };
-                            let mut calendar = Calendar::with_value(value)
-                                .uses_id(calendar_id)
-                                .bare()
-                                .size(size)
-                                .number_of_months(months)
-                                .first_day_of_week(self.first_day)
-                                .today(self.today)
-                                .disabled_weekdays(&self.disabled_weekdays);
-                            if let Some(min) = self.min {
-                                calendar = calendar.min(min);
-                            }
-                            if let Some(max) = self.max {
-                                calendar = calendar.max(max);
-                            }
-                            if let Some(years) = self.years.clone() {
-                                calendar = calendar.year_range(years);
-                            }
-                            if let Some(labels) = self.labels {
-                                calendar = calendar.labels(labels);
-                            }
-                            if let Some(disabled) = self.disabled_dates.take() {
-                                calendar = calendar.disabled_dates(disabled);
-                            }
+                            let calendar = self.calendar.apply(
+                                Calendar::with_value(value).uses_id(calendar_id).bare(),
+                                size,
+                            );
                             if ui.add(calendar).changed() {
                                 changed = true;
                             }
@@ -547,53 +897,23 @@ impl egui::Widget for DatePicker<'_> {
         });
 
         if ui.is_rect_visible(rect) {
-            let state = FieldState {
-                focused: response.has_focus() || open,
-                disabled: !enabled,
-                invalid: false,
+            let picker = DatePickerConfiguration {
+                rect,
+                size,
+                state: DatePickerState {
+                    enabled,
+                    focused: response.has_focus() || open,
+                    open,
+                    clearable: show_clean,
+                    clear_hovered: clean.as_ref().is_some_and(Response::hovered),
+                    appearance: self.appearance,
+                },
+                text: text.as_deref(),
+                placeholder: &self.placeholder,
+                icon_rect,
+                painter: ui.painter_at(rect.expand(4.0)),
             };
-            let painter = ui.painter_at(rect.expand(4.0));
-            if self.appearance {
-                paint_field(&painter, rect, &theme, state);
-            }
-            let (_, _, foreground) = field_look(&theme, state);
-            let dim = |c: Color32| {
-                if enabled {
-                    c
-                } else {
-                    crate::color::with_opacity(c, 0.5)
-                }
-            };
-            let (label, color) = match &text {
-                Some(text) => (text.clone(), dim(foreground)),
-                None => (self.placeholder.clone(), dim(theme.muted_foreground)),
-            };
-            let font = FontId::proportional(field_text_size(self.size));
-            let galley = painter.layout(
-                label,
-                font,
-                color,
-                (icon_rect.left() - 4.0 - rect.left() - padding).max(0.0),
-            );
-            let text_rect = Align2::LEFT_CENTER
-                .anchor_size(pos2(rect.left() + padding, rect.center().y), galley.size());
-            painter
-                .with_clip_rect(rect.shrink(1.0))
-                .galley(text_rect.min, galley, color);
-            if enabled {
-                let hovered = clean.as_ref().is_some_and(Response::hovered);
-                let icon = if show_clean {
-                    Icon::CircleX
-                } else {
-                    Icon::Calendar
-                };
-                let icon_color = if hovered {
-                    theme.foreground
-                } else {
-                    theme.muted_foreground
-                };
-                icon.paint(&painter, icon_rect, icon_color);
-            }
+            style.paint(ui, &picker);
         }
         response
     }

@@ -237,7 +237,12 @@ impl<'a> Questionnaire<'a> {
                 });
                 if progress_bar && total > 0 {
                     let percent = current as f32 / total as f32 * 100.0;
-                    ui.add(crate::Progress::new().value(percent).label(text));
+                    ui.add(
+                        crate::Progress::new()
+                            .value(percent)
+                            .style(&crate::progress_styles::Linear)
+                            .label(text),
+                    );
                 }
                 if let Some(ix) = state.current_ix() {
                     interacted |= show_item(ui, state, ix, ids, &labels, &metrics, &theme, size);

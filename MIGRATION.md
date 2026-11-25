@@ -1114,7 +1114,7 @@ have settled:
 | Menu item, separator, frame | ZapFast (`menu_item`, `menu_item_enabled`, `menu_separator`, `menu_frame`, `submenu`), Spotifast (the same, plus `menu_submenu`) |
 | Search field | ZapFast, Spotifast (`search_field`) |
 | Empty state, loading and error rows | ZapFast (`empty_state`), Spotifast (`empty_state`, `loading_row`, `error_row`) |
-| Spinner | ZapFast (`spinner`, `paint_spinner`), Spotifast (`spinner`, `circle_spinner`), Solco (`spinner`, paced for an event-driven loop), TonePush (`spinner`) |
+| Spinner (fastframe-ui's `Progress`) | ZapFast (`spinner`, `paint_spinner`), Spotifast (`spinner`, `circle_spinner`), Solco (`spinner`, paced for an event-driven loop), TonePush (`spinner`) |
 | Status dot, badge | Solco (`status_dot`), TonePush (`status_dot`), ZapFast (`badge`, `unread_dot`) |
 | Focus ring | ZapFast (`focus_outline`, `reveal_focus`), Spotifast (`focus_ring`) |
 | Credits line, logo | ZapFast, Spotifast (`credit`, `logo`) |

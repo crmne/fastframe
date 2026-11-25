@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, ProgressCircle, Separator, StatusBar, theme};
+use fastframe_ui::{Button, Progress, Separator, StatusBar, progress_styles, theme};
 
 use super::empty::glyph;
 use super::{Story, section};
@@ -67,7 +67,12 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     ui.label("Connected");
                 });
                 bar.center(|ui| {
-                    ui.add(ProgressCircle::new().value(45.0).diameter(12.0));
+                    ui.add(
+                        Progress::new()
+                            .value(45.0)
+                            .style(&progress_styles::Circular)
+                            .width(12.0),
+                    );
                     ui.label("Syncing…");
                 });
                 bar.right(|ui| {

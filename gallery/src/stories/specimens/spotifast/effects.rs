@@ -1,5 +1,6 @@
-//! Effects: shadows, gradients, the header wash, eased tints, the
-//! listening glyph and colour blending.
+//! Effects: shadows, gradients, the header wash, eased tints and colour
+//! blending. Spotifast's listening glyph became fastframe-ui's
+//! `progress_styles::Bars`.
 
 use eframe::egui;
 use egui::{Align2, Color32, CornerRadius, Rect, Sense, Ui, Vec2, pos2, vec2};
@@ -328,93 +329,6 @@ fn show_eased_tint(ui: &mut Ui, all: &mut crate::stories::State) {
             tinted_bar(ui, &palette, "strong", state.tint, 0.45);
         },
     );
-}
-
-// Listening bars ---------------------------------------------------------
-
-pub(super) const LISTENING_BARS: Story = Story {
-    name: "Listening bars",
-    slug: "spotifast-listening-bars",
-    description: "Four still bars of uneven height beside someone listening now: deliberately static, so a panel open for hours never redraws. From Spotifast, ui/friends.rs:347.",
-    show: show_listening_bars,
-};
-
-const LISTENING_DOT: Color32 = Color32::from_rgb(66, 133, 244);
-
-fn listening_bars(ui: &mut Ui, color: Color32) -> egui::Response {
-    const LEVELS: [f32; 4] = [0.6, 1.0, 0.45, 0.8];
-    const BAR: f32 = 2.5;
-    const GAP: f32 = 2.0;
-    const HEIGHT: f32 = 13.0;
-    let bars = LEVELS.len() as f32;
-    let size = vec2(bars * BAR + (bars - 1.0) * GAP, HEIGHT);
-    let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-    for (bar, level) in LEVELS.iter().enumerate() {
-        let x = rect.left() + bar as f32 * (BAR + GAP);
-        let bar_rect = Rect::from_min_max(
-            pos2(x, rect.bottom() - HEIGHT * level),
-            pos2(x + BAR, rect.bottom()),
-        );
-        ui.painter().rect_filled(bar_rect, BAR / 2.0, color);
-    }
-    response
-}
-
-fn friend(ui: &mut Ui, palette: &Palette, name: &str, song: usize, now: bool) {
-    ui.horizontal(|ui| {
-        let (avatar, _) = ui.allocate_exact_size(Vec2::splat(40.0), Sense::hover());
-        ui.painter().circle_filled(
-            avatar.center(),
-            20.0,
-            blend(palette.surface, art_color(song), 0.5),
-        );
-        ui.painter().text(
-            avatar.center(),
-            Align2::CENTER_CENTER,
-            &name[..1],
-            bold(16.0),
-            palette.text,
-        );
-        if now {
-            ui.painter()
-                .circle_filled(avatar.right_bottom() - vec2(5.0, 5.0), 5.0, LISTENING_DOT);
-        }
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 2.0;
-            ui.horizontal(|ui| {
-                kit::text(ui, name, medium(13.5), palette.text);
-                if now {
-                    listening_bars(ui, palette.secondary);
-                } else {
-                    kit::text(ui, "2 h", regular(12.5), palette.dim);
-                }
-            });
-            let (title, artist) = kit::SONGS[song];
-            kit::text(
-                ui,
-                format!("{title} \u{2022} {artist}"),
-                regular(12.5),
-                palette.secondary,
-            );
-        });
-    });
-}
-
-fn show_listening_bars(ui: &mut Ui, _: &mut crate::stories::State) {
-    let palette = Palette::of(ui);
-    section(ui, "The glyph", |ui| {
-        listening_bars(ui, palette.secondary);
-        listening_bars(ui, palette.text);
-        listening_bars(ui, palette.accent);
-    });
-    section(ui, "In the friends panel", |ui| {
-        ui.vertical(|ui| {
-            ui.spacing_mut().item_spacing.y = 12.0;
-            friend(ui, &palette, "Ines Albarran", 4, true);
-            friend(ui, &palette, "Tobias Wren", 9, true);
-            friend(ui, &palette, "Priya Calder", 2, false);
-        });
-    });
 }
 
 // Colour blend -----------------------------------------------------------

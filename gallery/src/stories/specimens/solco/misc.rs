@@ -1,9 +1,9 @@
 //! The rest of Solco's general pieces: the value scale and its readings
 //! (theme.rs:4346, ui.rs:35511, :27626), readouts (ui.rs:29455, :29576),
 //! the sidebar section caption (theme.rs:2336), panel edges (theme.rs:723),
-//! activity glyphs (ui.rs:35121, :35206), the responsive deck toolbar plan
-//! (ui.rs:31901), layout guards (ui.rs:34931, ui/export_page.rs:2771,
-//! ui/first_run.rs:397) and the font roles (theme.rs:1087).
+//! the responsive deck toolbar plan (ui.rs:31901), layout guards (ui.rs:34931, ui/export_page.rs:2771,
+//! ui/first_run.rs:397) and the font roles (theme.rs:1087). Solco's
+//! activity ring became fastframe-ui's `progress_styles::Orbit`.
 
 use eframe::egui::{self, Color32, Stroke, Vec2};
 use fastframe_ui::{Button, Icon};
@@ -40,13 +40,6 @@ pub(crate) const PANEL_EDGES: Story = Story {
     slug: "solco-panel-edges",
     description: "One pass draws where panels meet: a short cubic shadow from the raised main area onto a side panel, one physical-pixel hairline between two side panels and under the deck. From Solco, theme.rs:723.",
     show: show_panel_edges,
-};
-
-pub(crate) const ACTIVITY: Story = Story {
-    name: "Activity glyphs",
-    slug: "solco-activity-glyphs",
-    description: "Painted marks for background work: a turning ring repainted every 50 ms rather than every frame, a waiting dot, a dot in a ring, a done check, the ring over a dimmed cover, a failed badge and five-step progress. From Solco, ui.rs:35121, :35206 and :35226.",
-    show: show_activity,
 };
 
 pub(crate) const RESPONSIVE: Story = Story {
@@ -659,135 +652,6 @@ fn show_panel_edges(ui: &mut egui::Ui, _all: &mut super::super::super::State) {
             );
         },
     );
-}
-
-// Activity glyphs
-
-/// The turning ring, `radius` across its centre line, repainted every
-/// 50 ms (ui.rs:35206).
-fn turning_ring(ui: &egui::Ui, pal: &Pal, center: egui::Pos2, radius: f32, width: f32) {
-    ui.ctx()
-        .request_repaint_after(std::time::Duration::from_millis(50));
-    let painter = ui.painter();
-    painter.circle_stroke(center, radius, Stroke::new(width, pal.line));
-    let start = ui.input(|input| input.time) * std::f64::consts::TAU * 0.8;
-    let points = (0..12)
-        .map(|index| {
-            let angle = start + 1.8 * f64::from(index) / 11.0;
-            center + radius * egui::vec2(angle.cos() as f32, angle.sin() as f32)
-        })
-        .collect();
-    painter.add(egui::Shape::line(points, Stroke::new(width, pal.accent)));
-}
-
-fn glyph_cell(
-    ui: &mut egui::Ui,
-    pal: &Pal,
-    label: &str,
-    paint: impl FnOnce(&mut egui::Ui, egui::Rect),
-) {
-    ui.vertical(|ui| {
-        ui.set_width(96.0);
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 44.0), egui::Sense::hover());
-        paint(
-            ui,
-            egui::Rect::from_center_size(rect.center(), egui::vec2(32.0, 32.0)),
-        );
-        ui.label(egui::RichText::new(label).size(11.5).color(pal.dim));
-    });
-}
-
-/// A painted stand-in for a cover: a two-tone gradient square.
-fn cover(ui: &egui::Ui, rect: egui::Rect, top: Color32, bottom: Color32) {
-    let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(rect.left_top(), top);
-    mesh.colored_vertex(rect.right_top(), top);
-    mesh.colored_vertex(rect.left_bottom(), bottom);
-    mesh.colored_vertex(rect.right_bottom(), bottom);
-    mesh.add_triangle(0, 1, 2);
-    mesh.add_triangle(1, 2, 3);
-    ui.painter().add(egui::Shape::mesh(mesh));
-    ui.painter().circle_filled(
-        rect.center() + egui::vec2(5.0, -4.0),
-        rect.width() * 0.22,
-        Color32::from_white_alpha(70),
-    );
-}
-
-fn show_activity(ui: &mut egui::Ui, _all: &mut super::super::super::State) {
-    let pal = Pal::of(ui);
-    section(ui, "The marks", |ui| {
-        glyph_cell(ui, &pal, "Analysing", |ui, rect| {
-            turning_ring(ui, &pal, rect.center(), 5.5, 1.5)
-        });
-        glyph_cell(ui, &pal, "Waiting", |ui, rect| {
-            ui.painter().circle_filled(rect.center(), 2.5, pal.faint);
-        });
-        glyph_cell(ui, &pal, "Tracks wait", |ui, rect| {
-            ui.painter().circle_filled(rect.center(), 2.5, pal.faint);
-            ui.painter()
-                .circle_stroke(rect.center(), 5.5, Stroke::new(1.5, pal.line));
-        });
-        glyph_cell(ui, &pal, "Up to date", |ui, rect| {
-            icon_at(ui, Icon::CircleCheck, rect.center(), 14.0, pal.dim)
-        });
-        glyph_cell(ui, &pal, "Large ring", |ui, rect| {
-            turning_ring(ui, &pal, rect.center(), 11.0, 2.0)
-        });
-    });
-    section(ui, "Over a cover", |ui| {
-        glyph_cell(ui, &pal, "Analysing", |ui, rect| {
-            cover(
-                ui,
-                rect,
-                Color32::from_rgb(0x6a, 0x4f, 0xd8),
-                Color32::from_rgb(0xf2, 0x8b, 0x36),
-            );
-            ui.painter()
-                .rect_filled(rect, 3, Color32::from_black_alpha(150));
-            turning_ring(ui, &pal, rect.center(), 5.5, 1.5);
-        });
-        glyph_cell(ui, &pal, "Failed", |ui, rect| {
-            cover(
-                ui,
-                rect,
-                Color32::from_rgb(0x30, 0xc8, 0xb0),
-                Color32::from_rgb(0x1c, 0x6c, 0xe8),
-            );
-            let center = rect.right_bottom() - egui::vec2(5.0, 5.0);
-            ui.painter().circle_filled(center, 7.5, pal.surface);
-            icon_at(ui, Icon::CircleAlert, center, 13.0, pal.danger);
-        });
-    });
-    section(ui, "Five-step progress", |ui| {
-        for (fraction, label) in [
-            (0.1_f32, "Starting"),
-            (0.45, "Key"),
-            (0.7, "Beatgrid"),
-            (1.0, "Saving"),
-        ] {
-            let (rect, _) = ui.allocate_exact_size(egui::vec2(130.0, 22.0), egui::Sense::hover());
-            let lit = (fraction.clamp(0.0, 1.0) * 5.0).ceil() as usize;
-            for index in 0..5 {
-                let x = rect.left() + index as f32 * 11.0;
-                ui.painter().rect_filled(
-                    egui::Rect::from_min_size(
-                        egui::pos2(x, rect.center().y - 1.5),
-                        egui::vec2(8.0, 3.0),
-                    ),
-                    egui::CornerRadius::same(2),
-                    if index < lit { pal.accent } else { pal.line },
-                );
-            }
-            ui.painter().text(
-                egui::pos2(rect.left() + 59.0, rect.center().y),
-                egui::Align2::LEFT_CENTER,
-                label,
-                egui::FontId::proportional(13.0),
-                pal.text,
-            );
-        }
-    });
 }
 
 // Responsive toolbar plan

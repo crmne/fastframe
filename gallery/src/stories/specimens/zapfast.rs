@@ -37,7 +37,6 @@ pub(crate) const STORIES: &[Story] = &[
     effects::RAISED,
     effects::GRADIENTS,
     effects::GLASS,
-    effects::TYPING,
     effects::FLOATING_CIRCLE,
     effects::READABLE_COLOUR,
     infra::FOCUS_RING,

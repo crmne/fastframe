@@ -10,7 +10,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Button, ProgressCircle, Size, Spinner, Theme, theme};
+use crate::{Button, Progress, Size, Theme, progress_styles, theme};
 
 /// Where an attachment is in its upload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -837,9 +837,10 @@ fn paint_media(
             Some(percent) => {
                 // In a child, so the parent's layout cursor stays put.
                 ui.new_child(egui::UiBuilder::new().max_rect(centre)).add(
-                    ProgressCircle::new()
+                    Progress::new()
                         .value(percent)
-                        .diameter(ring)
+                        .style(&progress_styles::Circular)
+                        .width(ring)
                         .color(busy_color),
                 );
             }
@@ -849,7 +850,12 @@ fn paint_media(
                     egui::UiBuilder::new()
                         .max_rect(Rect::from_center_size(rect.center(), Vec2::splat(side))),
                 )
-                .add(Spinner::new().diameter(side).color(busy_color));
+                .add(
+                    Progress::new()
+                        .style(&progress_styles::Circular)
+                        .width(side)
+                        .color(busy_color),
+                );
             }
         }
     } else if failed {

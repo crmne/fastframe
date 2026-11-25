@@ -120,6 +120,24 @@ pub trait UiExt {
         style: impl crate::DisclosureStyle + 'static,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R;
+
+    /// Draws every [`Progress`](crate::Progress) inside `add_contents`
+    /// that does not choose a style of its own with `style`, like
+    /// SwiftUI's `.progressViewStyle(_:)`.
+    fn progress_style<R>(
+        &mut self,
+        style: impl crate::ProgressStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`DatePicker`](crate::DatePicker) inside
+    /// `add_contents` that does not choose a style of its own with
+    /// `style`, like SwiftUI's `.datePickerStyle(_:)`.
+    fn date_picker_style<R>(
+        &mut self,
+        style: impl crate::DatePickerStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
 }
 
 impl UiExt for Ui {
@@ -149,6 +167,22 @@ impl UiExt for Ui {
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         crate::disclosure::with_style(self, Arc::new(style), add_contents)
+    }
+
+    fn progress_style<R>(
+        &mut self,
+        style: impl crate::ProgressStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        crate::progress::with_style(self, Arc::new(style), add_contents)
+    }
+
+    fn date_picker_style<R>(
+        &mut self,
+        style: impl crate::DatePickerStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        crate::date_picker::with_style(self, Arc::new(style), add_contents)
     }
 }
 

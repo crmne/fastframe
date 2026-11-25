@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use eframe::egui;
 use egui::{Color32, CornerRadius, Id, Pos2, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
-use fastframe_ui::{Icon, Spinner};
+use fastframe_ui::{Icon, Progress};
 
 use super::kit::{self, Palette, RADIUS, SONGS, art, medium, regular, song_row, virtual_rows};
 use crate::stories::{Story, section};
@@ -549,7 +549,7 @@ fn show_load_more(ui: &mut Ui, all: &mut crate::stories::State) {
                     if state.loading_since.is_some() {
                         ui.horizontal(|ui| {
                             ui.add_space(8.0);
-                            ui.add(Spinner::new().color(palette.accent));
+                            ui.add(Progress::new().color(palette.accent));
                             kit::text(ui, "Loading...", regular(13.0), palette.secondary);
                         });
                     }

@@ -33,7 +33,6 @@ pub(crate) const STORIES: &[Story] = &[
     misc::CAPTION,
     misc::READOUT,
     misc::PANEL_EDGES,
-    misc::ACTIVITY,
     misc::LAYOUT_GUARDS,
     misc::FONT_ROLES,
 ];

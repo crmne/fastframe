@@ -123,10 +123,9 @@ pub use avatar::{Avatar, AvatarGroup};
 pub use badge::Badge;
 pub use empty::Empty;
 pub use kbd::Kbd;
-pub use progress::{Progress, ProgressCircle};
+pub use progress::{Progress, ProgressConfiguration, ProgressStyle, progress_styles};
 pub use separator::Separator;
 pub use skeleton::Skeleton;
-pub use spinner::Spinner;
 pub use tag::{Tag, TagColor, TagVariant};
 // Layout and feedback:
 pub use alert::{Alert, AlertResponse, AlertVariant};
@@ -195,12 +194,13 @@ pub use status_bar::{StatusBar, StatusBarUi};
 pub use title_bar::{TITLE_BAR_HEIGHT, TitleBar, TitleBarUi};
 pub use toolbar::{Toolbar, ToolbarUi};
 // Wave 2, media:
-pub use calendar::{
-    Calendar, CalendarLabels, Date, DateRange, Weekday, days_in_month, is_leap_year,
-};
+pub use calendar::{CalendarLabels, Date, DateRange, Weekday, days_in_month, is_leap_year};
 pub use carousel::{Carousel, CarouselIndicators};
 pub use color_picker::ColorPicker;
-pub use date_picker::{DatePicker, DatePreset};
+pub use date_picker::{
+    DatePicker, DatePickerConfiguration, DatePickerState, DatePickerStyle, DatePreset,
+    date_picker_styles,
+};
 pub use icon::{Icon, IconWidget};
 pub use image::{Image, ObjectFit};
 pub use shimmer::{Shimmer, ShimmerSpread};

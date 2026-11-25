@@ -21,11 +21,13 @@ pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &The
 /// vsync (TonePush's paced spinner).
 pub(crate) const SPINNER_FPS: f64 = 30.0;
 
-/// gpui-kit's spinner filling `rect`: Lucide's `loader` glyph turning once
-/// every 0.8 seconds, repainting itself at [`SPINNER_FPS`] while visible,
+/// gpui-kit's spinner filling `rect`, as
+/// [`progress_styles::Circular`](crate::progress_styles::Circular) draws
+/// it without a value: Lucide's `loader` glyph turning once every 0.8
+/// seconds, repainting itself at [`SPINNER_FPS`] while visible,
 /// and still when the app asks for reduced motion.
 pub(crate) fn spinner(ui: &Ui, painter: &Painter, rect: Rect, color: Color32) {
-    crate::spinner::paint_turning(ui, painter, rect, color, crate::spinner::ease_in_out, None);
+    crate::progress::paint_spinner(ui, painter, rect, color);
 }
 
 /// The point on a circle at `angle` radians from three o'clock.

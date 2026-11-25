@@ -1,99 +1,650 @@
-//! Progress bars and rings, as gpui-kit's `Progress` and `ProgressCircle`
-//! draw them.
+//! One progress indicator, drawn by a style, as SwiftUI's `ProgressView`.
+//!
+//! A [`Progress`] says what it is: how far along the work is (or that
+//! nobody knows), its [`Size`], its colour and what a screen reader calls
+//! it. A [`ProgressStyle`] decides how it looks: the built-in styles in
+//! [`progress_styles`] draw gpui-kit's bar, ring and spinner, and three
+//! looks from fastframe's apps. Set one for one indicator with
+//! [`Progress::style`] or for a part of the window with
+//! [`UiExt::progress_style`](crate::UiExt::progress_style).
 
 use std::f32::consts::TAU;
+use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, Id, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2,
-    WidgetInfo, WidgetText, pos2,
+    Color32, Galley, Id, Image, Painter, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui,
+    Vec2, WidgetInfo, WidgetText, pos2,
 };
 
-use crate::color::with_opacity;
+use crate::button::Tint;
 use crate::spinner::{ease_in_out, phase, reduced_motion, request_frame};
-use crate::{Size, theme};
+use crate::{Size, environment, theme};
 
 /// How long a change of value takes to show, in seconds (gpui-kit's
 /// normal duration).
 const TRANSITION_SECONDS: f64 = 0.18;
-/// One loop of the indeterminate animation, in seconds.
+/// One loop of the indeterminate bar and ring, in seconds.
 const LOADING_SECONDS: f64 = 1.0;
 /// Where a still indeterminate bar sits, as fractions of its length.
 const STILL_LOADING: (f32, f32) = (0.325, 0.675);
+/// How long one turn of the spinner takes, in seconds (gpui-kit's 0.8 s).
+const TURN_SECONDS: f64 = 0.8;
 
-/// A horizontal bar filling to a percentage.
+/// Draws a [`Progress`], like SwiftUI's `ProgressViewStyle`.
 ///
-/// It fills the available width unless given one, and slides smoothly to a
-/// new value. While loading it shows a sliding segment instead, which holds
-/// still when the app asks for reduced motion (an
-/// [`egui::Style::animation_time`] of zero). A screen reader hears its
-/// value.
+/// The indicator does everything else: it eases between values, takes
+/// its space, tells screen readers what it is, and asks for the next frame
+/// at 30 frames a second while it has no value and is on screen, unless
+/// the app asks for reduced motion. The style is handed what it needs in a
+/// [`ProgressConfiguration`] and paints it.
+///
+/// ```
+/// use egui::{Rect, Vec2, vec2};
+/// use fastframe_ui::{ProgressConfiguration, ProgressStyle, Size};
+///
+/// /// Ten blocks, lit as far as the work has gone; a block running along
+/// /// them while nobody knows how far.
+/// struct Blocks;
+///
+/// impl ProgressStyle for Blocks {
+///     fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         let color = progress.color_or(theme.progress_bar);
+///         let lit = |block: usize| match progress.fraction {
+///             Some(fraction) => (block as f32) < fraction * 10.0,
+///             None => block == (progress.phase(1.0) * 10.0) as usize,
+///         };
+///         let width = progress.rect.width() / 10.0;
+///         for block in 0..10 {
+///             let rect = Rect::from_min_size(
+///                 progress.rect.min + vec2(block as f32 * width, 0.0),
+///                 vec2(width - 2.0, progress.rect.height()),
+///             );
+///             let fill = if lit(block) { color } else { theme.muted };
+///             progress.painter().rect_filled(rect, 1.0, fill);
+///         }
+///     }
+///
+///     fn size(&self, _: Size, _: bool, width: Option<f32>) -> Vec2 {
+///         vec2(width.unwrap_or(120.0), 6.0)
+///     }
+/// }
+/// ```
+pub trait ProgressStyle: Send + Sync {
+    /// Paints the indicator in [`ProgressConfiguration::rect`].
+    fn paint(&self, ui: &Ui, progress: &ProgressConfiguration<'_>);
+
+    /// The space it takes at `size`, with a value or without one
+    /// (`determinate`), given the width asked for with
+    /// [`Progress::width`]. An infinite width fills the available width.
+    /// A square of `width`, or of an icon's size, unless the style says
+    /// otherwise.
+    fn size(&self, size: Size, determinate: bool, width: Option<f32>) -> Vec2 {
+        let _ = determinate;
+        Vec2::splat(width.unwrap_or_else(|| spinner_side(size)).round())
+    }
+}
+
+/// Everything a [`ProgressStyle`] needs to draw one indicator.
+pub struct ProgressConfiguration<'a> {
+    /// Where the indicator is.
+    pub rect: Rect,
+    /// How far along, from 0 to 1, eased towards a new value; `None` while
+    /// nobody knows.
+    pub fraction: Option<f32>,
+    /// Its size.
+    pub size: Size,
+    /// The colour it asks for, from [`Progress::color`] or
+    /// [`Progress::tint`]; the style's own when `None`.
+    pub color: Option<Color32>,
+    /// Whether it holds still, because the app asks for reduced motion: a
+    /// looping style draws one still frame.
+    pub still: bool,
+    /// The time, in seconds, for looping styles.
+    pub time: f64,
+    /// The timing curve of each loop, from [`Progress::ease`], for styles
+    /// that turn. Ease in and out by default.
+    pub ease: fn(f32) -> f32,
+    painter: Painter,
+    text: Option<Arc<Galley>>,
+    icon: Option<Image<'a>>,
+}
+
+impl ProgressConfiguration<'_> {
+    /// The painter to draw with.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        &self.painter
+    }
+
+    /// The colour it asks for, or `default`.
+    #[must_use]
+    pub fn color_or(&self, default: Color32) -> Color32 {
+        self.color.unwrap_or(default)
+    }
+
+    /// The fraction through a loop of `period` seconds: 0 while it holds
+    /// still.
+    #[must_use]
+    pub fn phase(&self, period: f64) -> f32 {
+        if self.still {
+            0.0
+        } else {
+            phase(self.time, period)
+        }
+    }
+
+    /// The text to show in the middle, from [`Progress::text`].
+    #[must_use]
+    pub fn text(&self) -> Option<&Arc<Galley>> {
+        self.text.as_ref()
+    }
+
+    /// Paints [`Self::text`] centred on `center`, in `color` where the
+    /// text names none.
+    pub fn paint_text(&self, center: Pos2, color: Color32) {
+        if let Some(galley) = &self.text {
+            let position = (center - galley.size() / 2.0).round();
+            self.painter.galley(position, galley.clone(), color);
+        }
+    }
+
+    /// Paints gpui-kit's spinner, Lucide's `loader` glyph or the icon from
+    /// [`Progress::icon`], turned to where it is now.
+    pub fn paint_spinner(&self, ui: &Ui, rect: Rect, color: Color32) {
+        let angle = if self.still {
+            0.0
+        } else {
+            angle_at(self.time, self.ease)
+        };
+        paint_turned(ui, &self.painter, rect, color, angle, self.icon.clone());
+    }
+}
+
+/// The styles that draw progress: gpui-kit's bar, ring and spinner, and
+/// the activity marks of fastframe's apps.
+///
+/// With a value, each shows how far along the work is; without one, each
+/// loops (and holds one still frame under reduced motion).
+pub mod progress_styles {
+    use std::f32::consts::TAU;
+
+    use egui::{CornerRadius, Rect, Stroke, Vec2, pos2, vec2};
+
+    use super::{
+        LOADING_SECONDS, ProgressConfiguration, ProgressStyle, STILL_LOADING, arc, bar_height,
+        chasing_arc, ring_side, sliding_segment, spinner_side,
+    };
+    use crate::Size;
+    use crate::color::with_opacity;
+
+    /// The default, as SwiftUI's `automatic`: [`Linear`] with a value,
+    /// [`Circular`]'s spinner without one.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Automatic;
+
+    /// gpui-kit's progress bar: a pill filling to the value across the
+    /// available width, and a segment sliding along it without one.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Linear;
+
+    /// gpui-kit's progress circle: a ring filling clockwise from the top,
+    /// with any text in its middle; without a value, gpui-kit's spinner,
+    /// Lucide's `loader` glyph turning once every 0.8 seconds.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Circular;
+
+    /// The ring of [`Circular`], kept without a value: an arc chasing round
+    /// it, as gpui-kit's progress circle draws while loading.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Ring;
+
+    /// Solco's activity mark: a short arc turning round a faint ring; with
+    /// a value, the arc fills the ring to it.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Orbit;
+
+    /// ZapFast's typing indicator: three dots rising in a wave; with a
+    /// value, the dots light up as it passes each third.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Dots;
+
+    /// Spotifast's listening bars: four bars of uneven height rising and
+    /// falling; with a value, they light up as it passes each quarter.
+    /// Still, they stand at the heights Spotifast draws.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Bars;
+
+    impl ProgressStyle for Automatic {
+        fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
+            if progress.fraction.is_some() {
+                Linear.paint(ui, progress);
+            } else {
+                Circular.paint(ui, progress);
+            }
+        }
+
+        fn size(&self, size: Size, determinate: bool, width: Option<f32>) -> Vec2 {
+            if determinate {
+                Linear.size(size, determinate, width)
+            } else {
+                Circular.size(size, determinate, width)
+            }
+        }
+    }
+
+    impl ProgressStyle for Linear {
+        fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
+            let theme = crate::theme(ui.ctx());
+            let rect = progress.rect;
+            let color = progress.color_or(theme.progress_bar);
+            // A pill of half its height, squared off when the theme is.
+            let radius = if theme.radius == 0.0 {
+                0.0
+            } else {
+                rect.height() / 2.0
+            };
+            let painter = progress.painter();
+            painter.rect_filled(rect, CornerRadius::from(radius), with_opacity(color, 0.2));
+            let (from, to) = match progress.fraction {
+                Some(fraction) => (0.0, fraction),
+                None if progress.still => STILL_LOADING,
+                None => sliding_segment(progress.phase(LOADING_SECONDS)),
+            };
+            if to > from {
+                let fill = Rect::from_x_y_ranges(
+                    rect.left() + from * rect.width()..=rect.left() + to * rect.width(),
+                    rect.y_range(),
+                );
+                painter.rect_filled(fill, CornerRadius::from(radius), color);
+            }
+        }
+
+        fn size(&self, size: Size, _: bool, width: Option<f32>) -> Vec2 {
+            vec2(width.unwrap_or(f32::INFINITY), bar_height(size))
+        }
+    }
+
+    impl ProgressStyle for Circular {
+        fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
+            if progress.fraction.is_some() {
+                Ring.paint(ui, progress);
+            } else {
+                let color = progress.color_or(crate::theme(ui.ctx()).foreground);
+                progress.paint_spinner(ui, progress.rect, color);
+            }
+        }
+
+        fn size(&self, size: Size, determinate: bool, width: Option<f32>) -> Vec2 {
+            if determinate {
+                Ring.size(size, determinate, width)
+            } else {
+                Vec2::splat(width.unwrap_or_else(|| spinner_side(size)).round())
+            }
+        }
+    }
+
+    impl ProgressStyle for Ring {
+        fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
+            let theme = crate::theme(ui.ctx());
+            let side = progress.rect.width();
+            let color = progress.color_or(theme.progress_bar);
+            let thickness = (side * 0.15).min(5.0);
+            let radius = (side - thickness) / 2.0;
+            let center = progress.rect.center();
+            let painter = progress.painter();
+            arc(
+                painter,
+                center,
+                radius,
+                0.0,
+                1.0,
+                Stroke::new(thickness, with_opacity(color, 0.2)),
+            );
+            let (from, to) = match progress.fraction {
+                Some(fraction) => (0.0, fraction),
+                None if progress.still => STILL_LOADING,
+                None => chasing_arc(progress.phase(LOADING_SECONDS)),
+            };
+            arc(
+                painter,
+                center,
+                radius,
+                from,
+                to,
+                Stroke::new(thickness, color),
+            );
+            progress.paint_text(center, theme.foreground);
+        }
+
+        fn size(&self, size: Size, _: bool, width: Option<f32>) -> Vec2 {
+            Vec2::splat(width.unwrap_or_else(|| ring_side(size)).round())
+        }
+    }
+
+    /// How long one turn of [`Orbit`] takes, in seconds (Solco's 0.8 turns
+    /// a second).
+    const ORBIT_SECONDS: f64 = 1.25;
+    /// How far round the ring [`Orbit`]'s arc reaches, in radians.
+    const ORBIT_SWEEP: f32 = 1.8;
+
+    impl ProgressStyle for Orbit {
+        fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
+            let theme = crate::theme(ui.ctx());
+            let side = progress.rect.width().min(progress.rect.height());
+            // Solco's 1.5 points at 13 across and 2 at 24.
+            let width = (1.5 + (side - 13.0) / 22.0).max(1.0);
+            let radius = (side - width) / 2.0;
+            let center = progress.rect.center();
+            let color = progress.color_or(theme.progress_bar);
+            let painter = progress.painter();
+            painter.circle_stroke(center, radius, Stroke::new(width, theme.border));
+            match progress.fraction {
+                Some(fraction) => arc(
+                    painter,
+                    center,
+                    radius,
+                    0.0,
+                    fraction,
+                    Stroke::new(width, color),
+                ),
+                None => {
+                    let start = progress.phase(ORBIT_SECONDS) * TAU - TAU / 4.0;
+                    let points = (0..12)
+                        .map(|index| {
+                            let angle = start + ORBIT_SWEEP * index as f32 / 11.0;
+                            center + radius * Vec2::angled(angle)
+                        })
+                        .collect();
+                    painter.add(egui::Shape::line(points, Stroke::new(width, color)));
+                }
+            }
+        }
+    }
+
+    /// The dots' radius, gap and rise at [`Size::Medium`] (ZapFast's).
+    const DOT: (f32, f32, f32) = (3.0, 5.0, 3.0);
+    /// One wave of [`Dots`], in seconds.
+    const WAVE_SECONDS: f64 = 1.2;
+    /// The faintest a dot gets, as a fraction of its colour.
+    const DOT_REST: f32 = 0.45;
+
+    impl ProgressStyle for Dots {
+        fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
+            let theme = crate::theme(ui.ctx());
+            let color = progress.color_or(theme.muted_foreground);
+            let (radius, gap, lift) = DOT;
+            let scale = progress.rect.width() / (radius * 6.0 + gap * 2.0);
+            let (radius, gap, lift) = (radius * scale, gap * scale, lift * scale);
+            // Still, the wave stands with its first dot at the top.
+            let time = if progress.still {
+                WAVE_SECONDS / 4.0
+            } else {
+                progress.time
+            };
+            let rect = progress.rect;
+            for index in 0..3 {
+                let (rise, strength) = match progress.fraction {
+                    Some(fraction) => {
+                        let lit = fraction * 3.0 >= index as f32 + 1.0;
+                        (0.0, if lit { 1.0 } else { DOT_REST })
+                    }
+                    None => {
+                        let wave = ((time * TAU as f64 / WAVE_SECONDS) - f64::from(index) * 0.9)
+                            .sin() as f32;
+                        let rise = wave.max(0.0);
+                        (rise, DOT_REST + (1.0 - DOT_REST) * rise)
+                    }
+                };
+                let center = pos2(
+                    rect.left() + radius + (radius * 2.0 + gap) * index as f32,
+                    rect.bottom() - radius - rise * lift,
+                );
+                progress
+                    .painter()
+                    .circle_filled(center, radius, color.gamma_multiply(strength));
+            }
+        }
+
+        fn size(&self, size: Size, _: bool, width: Option<f32>) -> Vec2 {
+            let (radius, gap, lift) = DOT;
+            let natural = vec2(radius * 6.0 + gap * 2.0, radius * 2.0 + lift);
+            let scale = width.map_or(spinner_side(size) / 16.0, |width| width / natural.x);
+            natural * scale
+        }
+    }
+
+    /// Spotifast's still heights of the four bars, as fractions of the
+    /// tallest.
+    const LEVELS: [f32; 4] = [0.6, 1.0, 0.45, 0.8];
+    /// A bar's width, the gap between bars and their height at
+    /// [`Size::Medium`] (Spotifast's).
+    const BAR: (f32, f32, f32) = (2.5, 2.0, 13.0);
+    /// One rise and fall of a bar, in seconds.
+    const BOUNCE_SECONDS: f64 = 0.9;
+
+    impl ProgressStyle for Bars {
+        fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
+            let theme = crate::theme(ui.ctx());
+            let color = progress.color_or(theme.muted_foreground);
+            let rect = progress.rect;
+            let (bar, gap, _) = BAR;
+            let scale = rect.width() / (4.0 * bar + 3.0 * gap);
+            let (bar, gap) = (bar * scale, gap * scale);
+            let height = rect.height();
+            let turn = progress.phase(BOUNCE_SECONDS) * TAU;
+            for (index, still) in LEVELS.iter().enumerate() {
+                let (level, fill) = match progress.fraction {
+                    Some(fraction) => {
+                        let lit = fraction * 4.0 >= index as f32 + 1.0;
+                        (
+                            *still,
+                            if lit {
+                                color
+                            } else {
+                                color.gamma_multiply(0.35)
+                            },
+                        )
+                    }
+                    None if progress.still => (*still, color),
+                    None => {
+                        // Each bar a little behind the last, never flat.
+                        let wave = (turn - index as f32 * 1.9).cos();
+                        (0.3 + 0.7 * (0.5 + 0.5 * wave), color)
+                    }
+                };
+                let x = rect.left() + index as f32 * (bar + gap);
+                let bar_rect = Rect::from_min_max(
+                    pos2(x, rect.bottom() - height * level),
+                    pos2(x + bar, rect.bottom()),
+                );
+                progress.painter().rect_filled(bar_rect, bar / 2.0, fill);
+            }
+        }
+
+        fn size(&self, size: Size, _: bool, width: Option<f32>) -> Vec2 {
+            let (bar, gap, height) = BAR;
+            let natural = vec2(4.0 * bar + 3.0 * gap, height);
+            let scale = width.map_or(spinner_side(size) / 16.0, |width| width / natural.x);
+            natural * scale
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) const ALL: [&dyn ProgressStyle; 7] =
+        [&Automatic, &Linear, &Circular, &Ring, &Orbit, &Dots, &Bars];
+}
+
+/// A progress indicator: how far along some work is, or that it is under
+/// way when nobody knows how far, like SwiftUI's `ProgressView`.
+///
+/// With [`Progress::value`] it shows the value, sliding smoothly to a new
+/// one; without, it loops. Its [`ProgressStyle`] decides how it looks: by
+/// default a bar with a value and a spinner without
+/// ([`progress_styles::Automatic`]). A looping indicator repaints at 30
+/// frames a second only while it is on screen, and holds still when the
+/// app asks for reduced motion (an [`egui::Style::animation_time`] of
+/// zero). A screen reader hears its value.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::Progress;
+/// use fastframe_ui::{Progress, Size, progress_styles};
 ///
+/// // A bar at 42%, and a spinner.
 /// ui.add(Progress::new().value(42.0).label("Upload"));
-/// ui.add(Progress::new().loading(true).width(240.0));
+/// ui.add(Progress::new().size(Size::Large).label("Loading messages"));
+///
+/// // A ring with its percentage, and a bar sliding while nobody knows.
+/// ui.add(Progress::new().value(75.0).style(&progress_styles::Circular).width(80.0).text("75%"));
+/// ui.add(Progress::new().style(&progress_styles::Linear).width(240.0));
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(progress)`"]
-pub struct Progress {
-    value: f32,
-    loading: bool,
+pub struct Progress<'a> {
+    value: Option<f32>,
+    style: Option<&'a dyn ProgressStyle>,
     color: Option<Color32>,
-    size: Size,
+    tint: Option<Tint>,
+    size: Option<Size>,
     width: Option<f32>,
+    text: Option<WidgetText>,
+    icon: Option<Image<'a>>,
+    ease: fn(f32) -> f32,
     label: Option<String>,
 }
 
-impl Default for Progress {
+impl Default for Progress<'_> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl Progress {
-    /// An empty, medium bar.
+/// The style a progress indicator draws with: its own, or the one around
+/// it.
+enum ResolvedStyle<'a> {
+    Own(&'a dyn ProgressStyle),
+    Shared(Arc<dyn ProgressStyle>),
+}
+
+impl<'a> std::ops::Deref for ResolvedStyle<'a> {
+    type Target = dyn ProgressStyle + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Own(style) => *style,
+            Self::Shared(style) => style.as_ref(),
+        }
+    }
+}
+
+struct ProgressStyleKey;
+
+impl environment::Key for ProgressStyleKey {
+    type Value = Arc<dyn ProgressStyle>;
+    const NAME: &'static str = "fastframe-ui-env-progress-style";
+}
+
+/// Sets `style` for every [`Progress`] `add_contents` draws.
+pub(crate) fn with_style<R>(
+    ui: &mut Ui,
+    style: Arc<dyn ProgressStyle>,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    environment::with::<ProgressStyleKey, R>(ui, style, add_contents)
+}
+
+impl<'a> Progress<'a> {
+    /// A medium indicator with no value yet: it loops until given one.
     pub fn new() -> Self {
         Self {
-            value: 0.0,
-            loading: false,
+            value: None,
+            style: None,
             color: None,
-            size: Size::Medium,
+            tint: None,
+            size: None,
             width: None,
+            text: None,
+            icon: None,
+            ease: ease_in_out,
             label: None,
         }
     }
 
-    /// How far along, from 0 to 100.
-    pub fn value(mut self, percent: f32) -> Self {
-        self.value = percent.clamp(0.0, 100.0);
+    /// How far along, from 0 to 100; `None` while nobody knows, which
+    /// loops.
+    pub fn value(mut self, percent: impl Into<Option<f32>>) -> Self {
+        self.value = percent.into().map(|percent| percent.clamp(0.0, 100.0));
         self
     }
 
-    /// Shows a sliding segment instead of the value, for work of unknown
-    /// length.
-    pub fn loading(mut self, loading: bool) -> Self {
-        self.loading = loading;
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn ProgressStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
-    /// The fill colour; the track is a faint tint of it. The theme's
-    /// progress bar colour by default.
+    /// The colour. Each style has its own by default: the theme's
+    /// progress bar colour for bars and rings, its foreground for the
+    /// spinner.
     pub fn color(mut self, color: Color32) -> Self {
         self.color = Some(color);
         self
     }
 
-    /// The thickness: 4, 6, 8 or 10 points.
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+    /// One of the theme's colours: its background, as a filled button of
+    /// that tint has. [`Self::color`] wins over it.
+    pub fn tint(mut self, tint: Tint) -> Self {
+        self.tint = Some(tint);
         self
     }
 
-    /// This many points long, instead of the available width.
-    pub fn width(mut self, width: f32) -> Self {
-        self.width = Some(width);
+    /// The size, instead of the one set around it with
+    /// [`UiExt::control_size`](crate::UiExt::control_size): a bar 4, 6, 8
+    /// or 10 points thick, a ring 8, 12, 16 or 20 points across, a spinner
+    /// 12, 14, 16 or 24.
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// Shorthand for [`Size::Small`].
+    pub fn small(self) -> Self {
+        self.size(Size::Small)
+    }
+
+    /// Shorthand for [`Size::Large`].
+    pub fn large(self) -> Self {
+        self.size(Size::Large)
+    }
+
+    /// How wide it is, in points: a bar's length, or a round indicator's
+    /// diameter. By default a bar takes the available width and the rest
+    /// their size's.
+    pub fn width(mut self, points: f32) -> Self {
+        self.width = Some(points);
+        self
+    }
+
+    /// Text in the middle, such as the percentage, for styles that have
+    /// room for it ([`progress_styles::Circular`] and
+    /// [`progress_styles::Ring`]).
+    pub fn text(mut self, text: impl Into<WidgetText>) -> Self {
+        self.text = Some(text.into());
+        self
+    }
+
+    /// Turns this icon in place of the spinner's glyph. Pick one that reads
+    /// as a loading indicator.
+    pub fn icon(mut self, icon: impl Into<Image<'a>>) -> Self {
+        self.icon = Some(icon.into());
+        self
+    }
+
+    /// The timing curve of each turn of the spinner, from the fraction of
+    /// the turn's time passed to the fraction turned. Ease in and out by
+    /// default.
+    pub fn ease(mut self, ease: fn(f32) -> f32) -> Self {
+        self.ease = ease;
         self
     }
 
@@ -102,93 +653,138 @@ impl Progress {
         self.label = Some(label.into());
         self
     }
-}
 
-/// A ring filling clockwise from the top to a percentage.
-///
-/// It slides smoothly to a new value, and while loading shows a chasing
-/// arc instead. Text, such as the percentage, sits in the middle.
-///
-/// ```
-/// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::ProgressCircle;
-///
-/// ui.add(ProgressCircle::new().value(75.0));
-/// ui.add(ProgressCircle::new().value(40.0).diameter(80.0).text("40%"));
-/// # }
-/// ```
-#[must_use = "add it with `ui.add(progress)`"]
-pub struct ProgressCircle {
-    value: f32,
-    loading: bool,
-    color: Option<Color32>,
-    size: Size,
-    diameter: Option<f32>,
-    text: Option<WidgetText>,
-    label: Option<String>,
-}
-
-impl Default for ProgressCircle {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl ProgressCircle {
-    /// An empty, medium ring.
-    pub fn new() -> Self {
-        Self {
-            value: 0.0,
-            loading: false,
-            color: None,
-            size: Size::Medium,
-            diameter: None,
-            text: None,
-            label: None,
+    fn resolved_style(&self, ctx: &egui::Context) -> ResolvedStyle<'a> {
+        if let Some(style) = self.style {
+            return ResolvedStyle::Own(style);
         }
+        environment::get::<ProgressStyleKey>(ctx).map_or(
+            ResolvedStyle::Own(&progress_styles::Automatic),
+            ResolvedStyle::Shared,
+        )
     }
+}
 
-    /// How far along, from 0 to 100.
-    pub fn value(mut self, percent: f32) -> Self {
-        self.value = percent.clamp(0.0, 100.0);
-        self
+impl egui::Widget for Progress<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let theme = theme(ui.ctx());
+        let style = self.resolved_style(ui.ctx());
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        let determinate = self.value.is_some();
+        let mut desired = style.size(size, determinate, self.width);
+        if desired.x.is_infinite() {
+            desired.x = ui.available_width();
+        }
+        let (rect, response) = ui.allocate_exact_size(desired, Sense::hover());
+        response.widget_info(|| info(ui.is_enabled(), self.label.as_deref(), self.value));
+        let shown = self
+            .value
+            .map(|value| transition(ui, response.id.with("value"), value));
+        if !ui.is_rect_visible(rect) {
+            return response;
+        }
+
+        let still = reduced_motion(ui);
+        let text = self.text.map(|text| {
+            text.into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::TextStyle::Body,
+            )
+        });
+        let configuration = ProgressConfiguration {
+            rect,
+            fraction: shown.map(|shown| shown / 100.0),
+            size,
+            color: self
+                .color
+                .or_else(|| self.tint.map(|tint| tint.fill(&theme).background)),
+            still,
+            time: ui.input(|input| input.time),
+            ease: self.ease,
+            painter: ui.painter().clone(),
+            text,
+            icon: self.icon,
+        };
+        style.paint(ui, &configuration);
+        if !determinate && !still {
+            request_frame(ui);
+        }
+        response
     }
+}
 
-    /// Shows a chasing arc instead of the value, for work of unknown length.
-    pub fn loading(mut self, loading: bool) -> Self {
-        self.loading = loading;
-        self
+/// gpui-kit's spinner filling `rect`, turned by `ease` to where it is now,
+/// asking for the next frame while visible: what [`progress_styles::Circular`]
+/// draws without a value, for components that show one inside themselves.
+pub(crate) fn paint_spinner(ui: &Ui, painter: &Painter, rect: Rect, color: Color32) {
+    let still = reduced_motion(ui);
+    let angle = if still {
+        0.0
+    } else {
+        angle_at(ui.input(|input| input.time), ease_in_out)
+    };
+    paint_turned(ui, painter, rect, color, angle, None);
+    if !still && ui.is_rect_visible(rect) {
+        request_frame(ui);
     }
+}
 
-    /// The ring's colour; the track is a faint tint of it. The theme's
-    /// progress bar colour by default.
-    pub fn color(mut self, color: Color32) -> Self {
-        self.color = Some(color);
-        self
+/// The side of a spinner of `size`, in points: gpui-kit's icon sizes.
+fn spinner_side(size: Size) -> f32 {
+    match size {
+        Size::XSmall => 12.0,
+        Size::Small => 14.0,
+        Size::Medium => 16.0,
+        Size::Large => 24.0,
     }
+}
 
-    /// The size: 8, 12, 16 or 20 points across.
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
-        self
+/// The angle a spinner is turned to at `time`, in radians.
+fn angle_at(time: f64, ease: fn(f32) -> f32) -> f32 {
+    ease(phase(time, TURN_SECONDS)) * TAU
+}
+
+/// Draws Lucide's `loader` glyph (eight spokes) in `rect`, turned by
+/// `angle` radians.
+fn paint_loader(painter: &Painter, rect: Rect, color: Color32, angle: f32) {
+    let scale = rect.width().min(rect.height()) / 24.0;
+    let width = 2.0 * scale;
+    let center = rect.center();
+    for spoke in 0..8 {
+        let a = angle + spoke as f32 * TAU / 8.0 - TAU / 4.0;
+        let direction = Vec2::angled(a);
+        let inner = center + direction * 6.0 * scale;
+        let outer = center + direction * 10.0 * scale;
+        painter.line_segment([inner, outer], Stroke::new(width, color));
+        // Round caps, as the glyph's `stroke-linecap="round"`.
+        painter.circle_filled(inner, width / 2.0, color);
+        painter.circle_filled(outer, width / 2.0, color);
     }
+}
 
-    /// Exactly this many points across, instead of a [`Size`].
-    pub fn diameter(mut self, points: f32) -> Self {
-        self.diameter = Some(points);
-        self
-    }
-
-    /// Text in the middle of the ring, such as the percentage.
-    pub fn text(mut self, text: impl Into<WidgetText>) -> Self {
-        self.text = Some(text.into());
-        self
-    }
-
-    /// What a screen reader calls it, such as "Analysis progress".
-    pub fn label(mut self, label: impl Into<String>) -> Self {
-        self.label = Some(label.into());
-        self
+/// Draws the spinner's glyph, or `icon`, in `rect`, turned by `angle`.
+fn paint_turned(
+    ui: &Ui,
+    painter: &Painter,
+    rect: Rect,
+    color: Color32,
+    angle: f32,
+    icon: Option<Image<'_>>,
+) {
+    match icon {
+        Some(icon) => {
+            let side = rect.width().min(rect.height());
+            let rect = Rect::from_center_size(rect.center(), Vec2::splat(side));
+            icon.tint(color)
+                .rotate(angle, Vec2::splat(0.5))
+                .paint_at(ui, rect);
+        }
+        None => paint_loader(painter, rect, color, angle),
     }
 }
 
@@ -296,59 +892,22 @@ fn bar_height(size: Size) -> f32 {
     }
 }
 
-/// What a progress indicator tells a screen reader: its value, unless it
-/// is indeterminate.
-fn info(enabled: bool, label: Option<&str>, value: f32, loading: bool) -> WidgetInfo {
-    let mut info = WidgetInfo::labeled(Role::ProgressIndicator, enabled, label.unwrap_or(""));
-    info.value = (!loading).then_some(f64::from(value));
-    info
+/// A ring's diameter for `size`, in points.
+fn ring_side(size: Size) -> f32 {
+    match size {
+        Size::XSmall => 8.0,
+        Size::Small => 12.0,
+        Size::Medium => 16.0,
+        Size::Large => 20.0,
+    }
 }
 
-impl egui::Widget for Progress {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
-        let height = bar_height(self.size);
-        let width = self.width.unwrap_or_else(|| ui.available_width());
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
-        response.widget_info(|| {
-            info(
-                ui.is_enabled(),
-                self.label.as_deref(),
-                self.value,
-                self.loading,
-            )
-        });
-        let shown = transition(ui, response.id.with("value"), self.value);
-        if !ui.is_rect_visible(rect) {
-            return response;
-        }
-
-        let color = self.color.unwrap_or(theme.progress_bar);
-        // A pill of half its height, squared off when the theme is.
-        let radius = if theme.radius == 0.0 {
-            0.0
-        } else {
-            height / 2.0
-        };
-        let painter = ui.painter();
-        painter.rect_filled(rect, CornerRadius::from(radius), with_opacity(color, 0.2));
-        let (from, to) = if !self.loading {
-            (0.0, shown / 100.0)
-        } else if reduced_motion(ui) {
-            STILL_LOADING
-        } else {
-            request_frame(ui);
-            sliding_segment(phase(ui.input(|input| input.time), LOADING_SECONDS))
-        };
-        if to > from {
-            let fill = Rect::from_x_y_ranges(
-                rect.left() + from * rect.width()..=rect.left() + to * rect.width(),
-                rect.y_range(),
-            );
-            painter.rect_filled(fill, CornerRadius::from(radius), color);
-        }
-        response
-    }
+/// What a progress indicator tells a screen reader: its value, unless it
+/// has none.
+fn info(enabled: bool, label: Option<&str>, value: Option<f32>) -> WidgetInfo {
+    let mut info = WidgetInfo::labeled(Role::ProgressIndicator, enabled, label.unwrap_or(""));
+    info.value = value.map(f64::from);
+    info
 }
 
 /// Draws the part of a ring from `from` to `to` (fractions of a turn,
@@ -376,84 +935,13 @@ fn arc(painter: &Painter, center: Pos2, radius: f32, from: f32, to: f32, stroke:
     }
 }
 
-/// A ring's diameter for `size`, in points.
-fn ring_side(size: Size) -> f32 {
-    match size {
-        Size::XSmall => 8.0,
-        Size::Small => 12.0,
-        Size::Medium => 16.0,
-        Size::Large => 20.0,
-    }
-}
-
-impl egui::Widget for ProgressCircle {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
-        let side = self
-            .diameter
-            .unwrap_or_else(|| ring_side(self.size))
-            .round();
-        let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
-        response.widget_info(|| {
-            info(
-                ui.is_enabled(),
-                self.label.as_deref(),
-                self.value,
-                self.loading,
-            )
-        });
-        let shown = transition(ui, response.id.with("value"), self.value);
-        if !ui.is_rect_visible(rect) {
-            return response;
-        }
-
-        let color = self.color.unwrap_or(theme.progress_bar);
-        let thickness = (side * 0.15).min(5.0);
-        let radius = (side - thickness) / 2.0;
-        let center = rect.center();
-        let painter = ui.painter();
-        arc(
-            painter,
-            center,
-            radius,
-            0.0,
-            1.0,
-            Stroke::new(thickness, with_opacity(color, 0.2)),
-        );
-        let (from, to) = if !self.loading {
-            (0.0, shown / 100.0)
-        } else if reduced_motion(ui) {
-            STILL_LOADING
-        } else {
-            request_frame(ui);
-            chasing_arc(phase(ui.input(|input| input.time), LOADING_SECONDS))
-        };
-        arc(
-            painter,
-            center,
-            radius,
-            from,
-            to,
-            Stroke::new(thickness, color),
-        );
-
-        if let Some(text) = self.text {
-            let galley = text.into_galley(
-                ui,
-                Some(egui::TextWrapMode::Extend),
-                f32::INFINITY,
-                egui::TextStyle::Body,
-            );
-            let position = (center - galley.size() / 2.0).round();
-            painter.galley(position, galley, theme.foreground);
-        }
-        response
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use super::*;
+    use crate::UiExt;
+    use crate::spinner::repaint_delay;
 
     #[test]
     fn the_move_curve_starts_fast_and_settles() {
@@ -499,30 +987,150 @@ mod tests {
     }
 
     #[test]
-    fn a_screen_reader_hears_the_value_unless_loading() {
-        assert_eq!(info(true, Some("Upload"), 40.0, false).value, Some(40.0));
-        assert_eq!(info(true, Some("Upload"), 40.0, true).value, None);
+    fn a_screen_reader_hears_the_value_unless_there_is_none() {
+        assert_eq!(info(true, Some("Upload"), Some(40.0)).value, Some(40.0));
+        assert_eq!(info(true, Some("Upload"), None).value, None);
         assert_eq!(
-            info(true, Some("Upload"), 40.0, false).label.as_deref(),
+            info(true, Some("Upload"), Some(40.0)).label.as_deref(),
             Some("Upload")
         );
     }
 
     #[test]
-    fn bars_and_rings_follow_gpui_kit_sizes() {
-        let mut sizes = Vec::new();
+    fn a_turn_takes_eight_tenths_of_a_second() {
+        assert_eq!(angle_at(0.0, ease_in_out), 0.0);
+        assert!((angle_at(0.4, ease_in_out) - TAU / 2.0).abs() < 1e-4);
+        assert!(angle_at(0.8, ease_in_out).abs() < 1e-4);
+        let linear: fn(f32) -> f32 = |t| t;
+        assert!((angle_at(0.2, linear) - TAU / 4.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn bars_rings_and_spinners_follow_gpui_kit_sizes() {
+        let sizes = [Size::XSmall, Size::Small, Size::Medium, Size::Large];
+        let mut measured = Vec::new();
         crate::test_ui(|ui| {
-            for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
-                sizes.push(
-                    ui.add(Progress::new().size(size).width(100.0))
-                        .rect
-                        .height(),
-                );
+            for size in sizes {
+                let bar = Progress::new().value(10.0).size(size).width(100.0);
+                measured.push(ui.add(bar).rect.height());
             }
-            for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
-                sizes.push(ui.add(ProgressCircle::new().size(size)).rect.width());
+            for size in sizes {
+                let ring = Progress::new()
+                    .value(10.0)
+                    .style(&progress_styles::Circular)
+                    .size(size);
+                measured.push(ui.add(ring).rect.width());
             }
+            for size in sizes {
+                measured.push(ui.add(Progress::new().size(size)).rect.width());
+            }
+            measured.push(ui.add(Progress::new().width(64.0)).rect.height());
         });
-        assert_eq!(sizes, vec![4.0, 6.0, 8.0, 10.0, 8.0, 12.0, 16.0, 20.0]);
+        assert_eq!(
+            measured,
+            vec![
+                4.0, 6.0, 8.0, 10.0, 8.0, 12.0, 16.0, 20.0, 12.0, 14.0, 16.0, 24.0, 64.0
+            ]
+        );
+    }
+
+    #[test]
+    fn a_bar_fills_the_available_width_unless_given_one() {
+        crate::test_ui(|ui| {
+            let available = ui.available_width();
+            let bar = ui.add(Progress::new().value(5.0)).rect.width();
+            assert_eq!(bar, available);
+            let sliding = Progress::new().style(&progress_styles::Linear);
+            assert_eq!(ui.add(sliding).rect.width(), available);
+        });
+    }
+
+    #[test]
+    fn without_a_value_it_asks_for_paced_frames_and_none_when_still() {
+        for style in progress_styles::ALL {
+            let moving = repaint_delay(false, |ui| {
+                ui.add(Progress::new().style(style));
+            });
+            assert!(
+                moving <= Duration::from_secs_f64(1.0 / crate::paint::SPINNER_FPS),
+                "{moving:?}"
+            );
+            assert!(moving > Duration::from_millis(10), "{moving:?}");
+            let still = repaint_delay(true, |ui| {
+                ui.add(Progress::new().style(style));
+            });
+            assert!(still > Duration::from_secs(1), "{still:?}");
+        }
+    }
+
+    #[test]
+    fn with_a_settled_value_it_asks_for_nothing() {
+        for style in progress_styles::ALL {
+            let delay = repaint_delay(false, |ui| {
+                ui.add(Progress::new().value(40.0).style(style));
+            });
+            assert!(delay > Duration::from_secs(1), "{delay:?}");
+        }
+    }
+
+    /// Records the sizes and values it is asked to paint.
+    struct Recorder(std::sync::Mutex<Vec<(Size, Option<f32>)>>);
+
+    impl ProgressStyle for &'static Recorder {
+        fn paint(&self, _: &Ui, progress: &ProgressConfiguration<'_>) {
+            self.0
+                .lock()
+                .unwrap()
+                .push((progress.size, progress.fraction));
+        }
+    }
+
+    #[test]
+    fn the_style_and_size_around_it_reach_it_and_its_own_win() {
+        static AROUND: Recorder = Recorder(std::sync::Mutex::new(Vec::new()));
+        static OWN: Recorder = Recorder(std::sync::Mutex::new(Vec::new()));
+        let own: &'static Recorder = &OWN;
+        crate::test_ui(|ui| {
+            ui.control_size(Size::Small, |ui| {
+                ui.progress_style(&AROUND, |ui| {
+                    ui.add(Progress::new().value(50.0));
+                    ui.add(Progress::new().style(&own).size(Size::Large));
+                });
+            });
+            ui.add(Progress::new().style(&own));
+        });
+        assert_eq!(*AROUND.0.lock().unwrap(), vec![(Size::Small, Some(0.5))]);
+        assert_eq!(
+            *OWN.0.lock().unwrap(),
+            vec![(Size::Large, None), (Size::Medium, None)]
+        );
+    }
+
+    #[test]
+    fn a_colour_wins_over_a_tint() {
+        struct Colour(std::sync::Mutex<Vec<Option<Color32>>>);
+        impl ProgressStyle for &'static Colour {
+            fn paint(&self, _: &Ui, progress: &ProgressConfiguration<'_>) {
+                self.0.lock().unwrap().push(progress.color);
+            }
+        }
+        static SEEN: Colour = Colour(std::sync::Mutex::new(Vec::new()));
+        let seen: &'static Colour = &SEEN;
+        let mut danger = Color32::TRANSPARENT;
+        crate::test_ui(|ui| {
+            danger = theme(ui.ctx()).danger.background;
+            ui.add(Progress::new().style(&seen).tint(Tint::Danger));
+            ui.add(
+                Progress::new()
+                    .style(&seen)
+                    .tint(Tint::Danger)
+                    .color(Color32::RED),
+            );
+            ui.add(Progress::new().style(&seen));
+        });
+        assert_eq!(
+            *SEEN.0.lock().unwrap(),
+            vec![Some(danger), Some(Color32::RED), None]
+        );
     }
 }

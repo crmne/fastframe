@@ -32,7 +32,6 @@ pub(crate) const STORIES: &[Story] = &[
     effects::GRADIENT,
     effects::HEADER_WASH,
     effects::EASED_TINT,
-    effects::LISTENING_BARS,
     effects::COLOR_BLEND,
     infra::FOCUS_RING,
     infra::REDUCED_MOTION,
