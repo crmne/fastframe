@@ -296,8 +296,10 @@ impl StatusBar {
             Stroke::new(1.0, theme.status_bar_border),
         );
         let content = rect.shrink2(PADDING);
-        let slots = SlotBar::new(ui, id, content, GAP)
-            .text_style(FontId::proportional(12.0), theme.muted_foreground);
+        let slots = SlotBar::new(ui, id, content, GAP).text_style(
+            theme.text_styles.caption.font_id(ui.ctx()),
+            theme.muted_foreground,
+        );
         let mut bar = StatusBarUi { ui, slots };
         let inner = add(&mut bar);
         let StatusBarUi { ui, slots } = bar;

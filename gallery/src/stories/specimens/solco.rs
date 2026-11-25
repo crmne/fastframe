@@ -27,7 +27,6 @@ pub(crate) const STORIES: &[Story] = &[
     lists::SELECTION,
     lists::STABLE,
     lists::PRESETS,
-    misc::RESPONSIVE,
     misc::CAPTION,
     misc::READOUT,
     misc::PANEL_EDGES,

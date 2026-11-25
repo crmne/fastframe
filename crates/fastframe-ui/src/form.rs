@@ -268,7 +268,7 @@ impl FormUi<'_> {
             self.form.label_text_size.unwrap_or(14.0),
             "inter-medium",
         );
-        let small = FontId::proportional(12.0);
+        let small = theme.text_styles.caption.font_id(self.ui.ctx());
         let wrap = |ui: &Ui, text: WidgetText, font: FontId, width: f32| {
             text.into_galley(ui, Some(egui::TextWrapMode::Wrap), width, font)
         };

@@ -21,6 +21,9 @@ egui.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true
+# The interface face's weights, for the text styles. Already in every app;
+# without Inter, which the app bundles or not.
+fastframe-fonts = { path = "../fastframe-fonts", default-features = false }
 
 [lints]
 workspace = true

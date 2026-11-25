@@ -105,6 +105,10 @@ mod toolbar;
 mod tooltip;
 mod tree;
 mod virtual_list;
+// Foundations:
+pub mod motion;
+mod typography;
+mod view_that_fits;
 
 pub use button::{
     Button, ButtonConfiguration, ButtonRole, ButtonState, ButtonStyle, Rounded, Tint, button_styles,
@@ -240,6 +244,10 @@ pub use speech::{
 pub use text_view::{TextView, TextViewResponse};
 pub use theme::{ButtonFills, Fill, Hues, Theme, apply, set_theme, theme};
 pub use tooltip::{Tooltip, TooltipPlacement};
+// Foundations:
+pub use motion::{Curve, Motion, Speed};
+pub use typography::{TextRole, TextStyle, TextStyles, Weight};
+pub use view_that_fits::ViewThatFits;
 
 /// How large a component draws: its height, padding and text size.
 ///

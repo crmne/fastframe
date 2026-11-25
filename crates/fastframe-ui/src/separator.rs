@@ -2,8 +2,7 @@
 //! it: solid or dashed, horizontal or vertical, with an optional label.
 
 use egui::{
-    Color32, FontId, Galley, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2,
-    WidgetInfo, pos2,
+    Color32, Galley, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2,
 };
 use std::sync::Arc;
 
@@ -109,7 +108,7 @@ impl egui::Widget for Separator {
         let galley: Option<Arc<Galley>> = self.label.as_ref().map(|label| {
             ui.painter().layout_no_wrap(
                 label.clone(),
-                FontId::proportional(12.0),
+                theme.text_styles.caption.font_id(ui.ctx()),
                 theme.muted_foreground,
             )
         });

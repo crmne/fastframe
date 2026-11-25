@@ -36,7 +36,6 @@ pub(crate) struct Pal {
     pub dim: Color32,
     pub faint: Color32,
     pub accent: Color32,
-    pub on_accent: Color32,
     pub success: Color32,
     pub danger: Color32,
 }
@@ -71,7 +70,6 @@ impl Pal {
             dim: mix(theme.muted_foreground, background, 0.3),
             faint: mix(theme.muted_foreground, background, 0.58),
             accent,
-            on_accent: theme.primary.foreground,
             success: theme.success.background,
             danger: theme.danger.background,
         }

@@ -372,11 +372,10 @@ impl<'a> Message<'a> {
                     .is_some_and(|focused| rect.contains(focused.rect.center()))
             });
             let reveal = self.always_show_actions || hovered || focus_within;
-            let reduced = crate::spinner::reduced_motion(ui);
             let opacity = ui.ctx().animate_bool_with_time(
                 id.with("actions"),
                 reveal,
-                if reduced { 0.0 } else { 0.15 },
+                crate::Speed::Quick.seconds(ui),
             );
             let status = self.status;
             let row = aligned_row(&mut footer, row_id, right, inset, 20.0, |ui| {

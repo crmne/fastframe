@@ -1526,6 +1526,7 @@ name = "fastframe-ui"
 version = "0.17.1"
 dependencies = [
  "egui",
+ "fastframe-fonts",
  "log",
  "serde",
  "serde_json",

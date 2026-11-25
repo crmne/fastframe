@@ -247,8 +247,6 @@ pub(crate) fn with_style<R>(
     environment::with::<DatePickerStyleKey, R>(ui, style, add_contents)
 }
 
-/// How long the popover takes to slide in (150 ms, as gpui-kit).
-const ENTER_TIME: f32 = 0.15;
 /// How far it slides down as it appears, in points.
 const ENTER_SLIDE: f32 = 8.0;
 /// The space between the field and the popover, in points.
@@ -794,11 +792,8 @@ impl<'a> DatePicker<'a> {
                 .memory(|m| m.area_rect(layer_id))
                 .map_or(vec2(260.0, 320.0), |r| r.size());
             let position = place(rect, last_size, screen);
-            let animation_time = if ui.style().animation_time > 0.0 {
-                ENTER_TIME
-            } else {
-                0.0
-            };
+            // Quick, gpui-kit's 150 ms.
+            let animation_time = crate::Speed::Quick.seconds(ui);
             let progress =
                 ui.ctx()
                     .animate_bool_with_time(layer_id.with("enter"), true, animation_time);

@@ -1110,11 +1110,7 @@ impl<'a> TabBar<'a> {
         };
         style.paint_bar(ui, &bar_configuration);
         let selected = *self.selected;
-        let animation_time = if ui.style().animation_time > 0.0 {
-            0.2
-        } else {
-            0.0
-        };
+        let animation_time = crate::Speed::Standard.seconds(ui);
         let indicator_target = (selected < count
             && style.slides()
             && enabled_tabs.get(selected).copied().unwrap_or(false))

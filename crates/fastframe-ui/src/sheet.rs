@@ -6,15 +6,12 @@ use egui::{
     Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
-use crate::alert::{icons, weighted_font};
+use crate::alert::icons;
 use crate::dialog::{ModalOptions, ModalPass, move_focus_in, show_modal, surface_shadow};
 use crate::{Button, Theme, theme};
 
 /// How far a sheet travels as it slides in, in points (gpui-kit's 100).
 const SLIDE: f32 = 100.0;
-
-/// How long a sheet takes to slide in, in seconds (gpui-kit's 150 ms).
-const ENTER_TIME: f32 = 0.15;
 
 /// The edge a sheet slides in from.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -169,16 +166,17 @@ impl<'a> Sheet<'a> {
         open: &mut bool,
         add_body: impl FnOnce(&mut Ui) -> R,
     ) -> SheetResponse<R> {
+        let theme = theme(ctx);
         let options = ModalOptions {
             keyboard: self.keyboard,
             backdrop_closes: self.overlay && self.overlay_closable,
             scrim: self.overlay,
-            enter_time: ENTER_TIME,
+            // Quick, gpui-kit's 150 ms.
+            enter_time: theme.motion.seconds(crate::Speed::Quick),
             // gpui-kit closes a sheet at once.
             exit_time: 0.0,
             easing: egui::emath::easing::linear,
         };
-        let theme = theme(ctx);
         let id = self.id;
         let output = show_modal(ctx, id, open, &options, |ui, pass| {
             self.surface(ui, pass, &theme, add_body)
@@ -244,7 +242,7 @@ impl<'a> Sheet<'a> {
                 let row = Rect::from_min_size(rect.min, vec2(rect.width(), 40.0));
                 ui.allocate_rect(row, Sense::hover());
                 if let Some(title) = title {
-                    let font = weighted_font(&ctx, 16.0, "inter-semibold");
+                    let font = crate::theme(&ctx).text_styles.title3.font_id(&ctx);
                     let galley = title.into_galley(
                         ui,
                         Some(egui::TextWrapMode::Truncate),

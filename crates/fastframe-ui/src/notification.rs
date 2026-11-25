@@ -8,16 +8,13 @@ use egui::{
     Shadow, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
-use crate::alert::{icons, weighted_font};
+use crate::alert::icons;
 use crate::button::GlyphFn;
 use crate::progress::cubic_bezier;
 use crate::{Button, Theme, theme};
 
 /// How long a toast takes to come in, in seconds (gpui-kit's 400 ms).
 const ENTER_TIME: f32 = 0.4;
-
-/// How long a toast takes to leave, in seconds (gpui-kit's 200 ms).
-const EXIT_TIME: f32 = 0.2;
 
 /// How far a toast travels as it comes in or leaves, in points.
 const TRAVEL: f32 = 96.0;
@@ -412,7 +409,11 @@ impl Notifications {
         let now = ctx.input(|input| input.time);
         let motion = ctx.global_style().animation_time > 0.0;
         let times = if motion {
-            (ENTER_TIME, EXIT_TIME)
+            // Leaving is standard, gpui-kit's 200 ms.
+            (
+                ENTER_TIME,
+                theme(ctx).motion.seconds(crate::Speed::Standard),
+            )
         } else {
             (0.0, 0.0)
         };
@@ -777,8 +778,9 @@ struct Laid {
 }
 
 fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
-    let title_font = weighted_font(ctx, 14.0, "inter-semibold");
-    let font = egui::FontId::proportional(14.0);
+    let styles = crate::theme(ctx).text_styles;
+    let title_font = styles.headline.font_id(ctx);
+    let font = styles.body.font_id(ctx);
     let action = notification.action.as_ref().map(|label| {
         let text = ctx.fonts_mut(|fonts| {
             fonts

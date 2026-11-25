@@ -25,7 +25,6 @@ pub(crate) const STORIES: &[Story] = &[
     lists::EDGE_FADE,
     surfaces::PAGE_HEAD,
     surfaces::CAPTION,
-    surfaces::TIERS,
     surfaces::BASELINE,
     surfaces::PAINT,
     surfaces::DOTS,

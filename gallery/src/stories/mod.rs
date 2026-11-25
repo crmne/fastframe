@@ -42,6 +42,7 @@ mod marker;
 mod menu;
 mod message;
 mod message_scroller;
+mod motion;
 mod notification;
 mod number_input;
 mod otp_input;
@@ -75,6 +76,8 @@ mod toggle;
 mod toolbar;
 mod tooltip;
 mod tree;
+mod typography;
+mod view_that_fits;
 mod virtual_list;
 
 /// A component's page in the gallery.
@@ -125,6 +128,7 @@ pub(crate) const ALL: &[Story] = &[
     menu::STORY,
     message::STORY,
     message_scroller::STORY,
+    motion::STORY,
     notification::STORY,
     number_input::STORY,
     otp_input::STORY,
@@ -157,6 +161,8 @@ pub(crate) const ALL: &[Story] = &[
     toolbar::STORY,
     tooltip::STORY,
     tree::STORY,
+    typography::STORY,
+    view_that_fits::STORY,
     virtual_list::STORY,
 ];
 
@@ -196,6 +202,7 @@ pub(crate) struct State {
     pub(crate) menu: menu::State,
     pub(crate) message: message::State,
     pub(crate) message_scroller: message_scroller::State,
+    pub(crate) motion: motion::State,
     pub(crate) notification: notification::State,
     pub(crate) number_input: number_input::State,
     pub(crate) otp_input: otp_input::State,
@@ -227,6 +234,7 @@ pub(crate) struct State {
     pub(crate) toolbar: toolbar::State,
     pub(crate) tooltip: tooltip::State,
     pub(crate) tree: tree::State,
+    pub(crate) view_that_fits: view_that_fits::State,
     pub(crate) virtual_list: virtual_list::State,
 }
 

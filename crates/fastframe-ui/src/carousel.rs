@@ -16,8 +16,6 @@ use crate::{Button, Icon, Rounded, Size, paint, theme};
 /// The gap between the slides and the buttons beside them, and between the
 /// slides and the indicators (gpui-kit's `mr_4`, `ml_4` and `gap_4`).
 const GAP: f32 = 16.0;
-/// How long a slide takes to move, in seconds.
-const SLIDE_TIME: f32 = 0.3;
 /// A dot indicator's diameter.
 const DOT: f32 = 8.0;
 /// The gap between indicators (gpui-kit's `gap_2`).
@@ -602,7 +600,7 @@ impl<'a> Carousel<'a> {
         }
 
         // The slides.
-        let animation_time = if still { 0.0 } else { SLIDE_TIME };
+        let animation_time = crate::Speed::Slow.seconds(ui);
         let animated = ui.ctx().animate_value_with_time(
             id.with("position"),
             state.position as f32,

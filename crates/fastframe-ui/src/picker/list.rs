@@ -24,9 +24,6 @@ pub(crate) const PADDING: f32 = 4.0;
 /// How far below its trigger a dropdown opens.
 pub(crate) const OFFSET: f32 = 6.0;
 
-/// How long a dropdown takes to slide in (150 ms, as gpui-kit).
-const ENTER_TIME: f32 = 0.15;
-
 /// How far a dropdown slides as it appears (shadcn's `slide-in-from-top-2`).
 const ENTER_SLIDE: f32 = 8.0;
 
@@ -170,11 +167,8 @@ pub(crate) fn show<R>(ui: &Ui, dropdown: &Dropdown, add: impl FnOnce(&mut Ui) ->
     let theme = crate::theme(ui.ctx());
     let ctx = ui.ctx().clone();
     let enter_id = dropdown.id.with("enter");
-    let animation_time = if ui.style().animation_time > 0.0 {
-        ENTER_TIME
-    } else {
-        0.0
-    };
+    // Quick, gpui-kit's 150 ms.
+    let animation_time = crate::Speed::Quick.seconds(ui);
     let progress = ctx.animate_bool_with_time(enter_id, true, animation_time);
     let eased = 1.0 - (1.0 - progress).powi(3);
     let popup = egui::Popup::new(dropdown.id, ctx.clone(), dropdown.anchor, ui.layer_id())

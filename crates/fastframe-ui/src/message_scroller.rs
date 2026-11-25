@@ -159,8 +159,6 @@ pub struct MessageScrollerResponse {
     pub jumped: bool,
 }
 
-/// How long the jump button and the fade take to appear (gpui-kit's 200 ms).
-const TRANSITION: f32 = 0.2;
 /// The bottom fade's height (`3rem`).
 const FADE: f32 = 48.0;
 
@@ -299,7 +297,8 @@ impl<'s> MessageScroller<'s> {
         response.widget_info(|| WidgetInfo::new(Role::Log));
 
         let scrolled_up = self.state.scrolled_up;
-        let time = if reduced { 0.0 } else { TRANSITION };
+        // Standard, gpui-kit's 200 ms.
+        let time = crate::Speed::Standard.seconds(ui);
         if self.bottom_fade {
             let shown = ui
                 .ctx()

@@ -809,11 +809,7 @@ impl<'a> CommandDialog<'a> {
             ctx.data_mut(|data| data.remove::<Memory>(palette_id));
         }
         let theme = theme(ctx);
-        let animation_time = if ctx.global_style().animation_time > 0.0 {
-            0.15
-        } else {
-            0.0
-        };
+        let animation_time = crate::Speed::Quick.seconds_in(ctx);
         let progress = ctx.animate_bool_with_time(id.with("enter"), true, animation_time);
         if progress < 1.0 {
             ctx.request_repaint();

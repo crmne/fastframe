@@ -7,7 +7,8 @@ use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, Color32, FontId, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::input::base_rtl;
-use crate::{Theme, theme};
+use crate::typography::{line_height, text_role};
+use crate::{TextRole, Theme, theme};
 
 /// The character a masked label shows for each of its own.
 const MASK: char = '•';
@@ -128,6 +129,7 @@ pub struct Label {
     masked: bool,
     highlights: Option<(String, bool)>,
     text_size: Option<f32>,
+    role: Option<TextRole>,
     align: Option<Align>,
     color: Option<Color32>,
 }
@@ -142,6 +144,7 @@ impl Label {
             masked: false,
             highlights: None,
             text_size: None,
+            role: None,
             align: None,
             color: None,
         }
@@ -179,9 +182,18 @@ impl Label {
         self
     }
 
-    /// The text size, in points. The theme's font size by default.
+    /// The text size, in points, in regular weight, instead of a role's.
     pub fn text_size(mut self, size: f32) -> Self {
         self.text_size = Some(size);
+        self
+    }
+
+    /// Draws the text in `role`'s size, weight and line height, like
+    /// SwiftUI's `.font(.caption)`. Without it, a label takes the role set
+    /// around it with [`UiExt::text_style`](crate::UiExt::text_style), or
+    /// [`TextRole::Body`].
+    pub fn font(mut self, role: TextRole) -> Self {
+        self.role = Some(role);
         self
     }
 
@@ -234,8 +246,17 @@ impl Label {
 impl egui::Widget for Label {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
-        let size = self.text_size.unwrap_or(theme.font_size);
-        let font = FontId::proportional(size);
+        let (font, line_height) = match self.text_size {
+            Some(size) => (FontId::proportional(size), line_height(size)),
+            None => {
+                let role = self
+                    .role
+                    .or_else(|| text_role(ui.ctx()))
+                    .unwrap_or(TextRole::Body);
+                let style = theme.text_styles.get(role);
+                (style.font_id(ui.ctx()), style.line_height)
+            }
+        };
         let (full, primary) = self.shown();
         let highlights = self.highlight_ranges(&full);
         let align = self.align.unwrap_or(if base_rtl(&full) {
@@ -245,8 +266,7 @@ impl egui::Widget for Label {
         });
 
         let mut job = LayoutJob::default();
-        // gpui-kit's 1.25rem line.
-        let line_height = Some((size * 1.25).max(size + 4.0).round());
+        let line_height = Some(line_height);
         for (range, part) in parts(primary, full.len(), &highlights) {
             let color = match (part, self.color) {
                 (Part::Primary, Some(color)) => color,

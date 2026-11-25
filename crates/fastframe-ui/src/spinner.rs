@@ -8,12 +8,7 @@ use egui::Ui;
 
 use crate::paint;
 
-/// Whether animations hold still. egui has no reduced-motion setting of its
-/// own, so an app asks for it by setting [`egui::Style::animation_time`] to
-/// zero, which also stops egui's own transitions.
-pub(crate) fn reduced_motion(ui: &Ui) -> bool {
-    ui.style().animation_time <= 0.0
-}
+pub(crate) use crate::motion::reduced_motion;
 
 /// Asks for the next frame of a looping animation, paced at
 /// [`paint::SPINNER_FPS`] rather than every frame.

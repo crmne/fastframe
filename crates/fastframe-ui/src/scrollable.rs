@@ -21,12 +21,8 @@ const THUMB_INSET: f32 = 4.0;
 const MIN_THUMB_LENGTH: f32 = 48.0;
 /// How long a scrollbar stays after the last scroll, in seconds.
 const IDLE: f64 = 2.0;
-/// How long a scrollbar takes to appear, in seconds.
-const ENTER: f32 = 0.3;
 /// How long a scrollbar takes to fade away, in seconds.
 const EXIT: f32 = 0.5;
-/// How long the thumb takes to widen or narrow, in seconds.
-const EXPAND: f32 = 0.3;
 /// How far an edge fade reaches, in points.
 const FADE_SIZE: f32 = 24.0;
 
@@ -579,7 +575,7 @@ fn paint_bars<R>(
             if reduced {
                 0.0
             } else if show {
-                ENTER
+                theme.motion.seconds(crate::Speed::Slow)
             } else {
                 EXIT
             },
@@ -596,7 +592,7 @@ fn paint_bars<R>(
             } else {
                 THUMB_WIDTH
             },
-            if reduced { 0.0 } else { EXPAND },
+            crate::Speed::Slow.seconds(ui),
         );
         if mode == ScrollbarMode::Scrolling && show && !dragging && !response.hovered() {
             let left = IDLE - (now - memory.last_scroll);

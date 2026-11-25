@@ -210,6 +210,16 @@ pub trait UiExt {
         style: impl crate::PickerStyle + 'static,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R;
+
+    /// Draws the text inside `add_contents` in `role`, like SwiftUI's
+    /// `.font(_:)`: every [`Label`](crate::Label) that does not choose a
+    /// role or size of its own, and egui's own labels, buttons and text
+    /// fields, which take the role's font.
+    fn text_style<R>(
+        &mut self,
+        role: crate::TextRole,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
 }
 
 impl UiExt for Ui {
@@ -319,6 +329,14 @@ impl UiExt for Ui {
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         crate::picker::with_style(self, Arc::new(style), add_contents)
+    }
+
+    fn text_style<R>(
+        &mut self,
+        role: crate::TextRole,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        crate::typography::with_text_role(self, role, add_contents)
     }
 }
 

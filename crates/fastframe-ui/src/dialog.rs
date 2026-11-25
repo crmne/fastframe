@@ -12,7 +12,7 @@ use egui::{
     WidgetText, pos2, vec2,
 };
 
-use crate::alert::{icons, weighted_font};
+use crate::alert::icons;
 use crate::color::with_opacity;
 use crate::progress::cubic_bezier;
 use crate::{Button, ButtonRole, Theme, theme};
@@ -483,7 +483,8 @@ fn header(
     if title.is_none() && description.is_none() && icon.is_none() {
         return;
     }
-    let title_font = weighted_font(ui.ctx(), 16.0, "inter-semibold");
+    let title_font = theme.text_styles.title3.font_id(ui.ctx());
+    let body_font = theme.text_styles.body.font_id(ui.ctx());
     ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::left_to_right(Align::Min), |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
         if let Some(icon) = icon {
@@ -500,7 +501,7 @@ fn header(
             }
             if let Some(description) = description {
                 ui.scope(|ui| {
-                    ui.style_mut().override_font_id = Some(egui::FontId::proportional(14.0));
+                    ui.style_mut().override_font_id = Some(body_font);
                     ui.add(egui::Label::new(description.color(theme.muted_foreground)).wrap());
                 });
             }

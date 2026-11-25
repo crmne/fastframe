@@ -12,6 +12,7 @@ use std::sync::{Arc, OnceLock};
 use egui::{Color32, Context, Id};
 
 use crate::color::{self, blend, darken, lighten, with_opacity};
+use crate::{Motion, TextStyles};
 
 /// A filled surface's colours at rest, under the pointer and pressed, and
 /// the colour drawn on it.
@@ -91,8 +92,15 @@ pub struct Theme {
     pub radius_lg: f32,
     /// Whether buttons, inputs and popovers cast a shadow.
     pub shadow: bool,
-    /// The base font size, in points (14).
+    /// The base font size, in points (14). [`text_styles`](Self::text_styles)
+    /// is sized off it when the theme is made: after changing it, rebuild
+    /// the scale with [`TextStyles::for_base_size`].
     pub font_size: f32,
+    /// The type scale: each [`TextRole`](crate::TextRole)'s size, weight
+    /// and line height.
+    pub text_styles: TextStyles,
+    /// The motion tokens: transition durations and the default curve.
+    pub motion: Motion,
 
     /// The window background.
     pub background: Color32,
@@ -782,6 +790,8 @@ fn resolve(name: String, mode: Mode, colors: &Colors, base: &Colors, sizes: Size
         radius_lg: sizes.radius_lg.unwrap_or(8.0),
         shadow: sizes.shadow.unwrap_or(true),
         font_size: sizes.font_size.unwrap_or(14.0),
+        text_styles: TextStyles::for_base_size(sizes.font_size.unwrap_or(14.0)),
+        motion: Motion::default(),
         background,
         foreground,
         border,

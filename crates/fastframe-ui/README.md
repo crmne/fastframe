@@ -40,6 +40,15 @@ button with `.style(&MyStyle)` or for everything inside a closure with
 `ui.button_style(MyStyle, |ui| ...)`. `ui.control_size(Size::Small, ...)`
 does the same for sizes.
 
+Text works the same way. A `TextRole` (title, headline, body, caption...)
+says what a piece of text is, and the theme's type scale says how large
+and heavy that is: `Label::new("12 items").font(TextRole::Caption)` for one
+label, `ui.text_style(TextRole::Caption, |ui| ...)` for everything inside.
+Transitions name a `Speed` (quick, standard, slow) rather than seconds, and
+`fastframe_ui::motion` animates with the theme's durations and curves,
+holding still when the app asks for reduced motion. `ViewThatFits` draws
+the first of several layouts that fits the width, measuring each once.
+
 With no theme set they draw in gpui-kit's default light or dark theme,
 following egui's appearance. To choose one, apply it once at startup or when
 the user picks another:

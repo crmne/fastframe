@@ -1,4 +1,4 @@
-//! Heads, captions, the waveform, size tiers, baseline alignment,
+//! Heads, captions, the waveform, baseline alignment,
 //! the paint primitives, the dotted board and the paced spinner, from
 //! TonePush.
 
@@ -28,13 +28,6 @@ pub(crate) const PAGE_HEAD: Story = Story {
     slug: "tonepush-page-head",
     description: "A page's icon well, title and subtitle with controls laid out right to left that the title gives way to; the smaller lens head and a section head with an aside. From TonePush, shell.rs:1481, pane.rs:978 and pages.rs:107.",
     show: show_page_head,
-};
-
-pub(crate) const TIERS: Story = Story {
-    name: "Size tiers",
-    slug: "tonepush-tiers",
-    description: "S, M and L by window width (up to 1100, from 1800), and pick(s, m, l) to size knobs, tiles and labels per tier. From TonePush, theme/mod.rs:482.",
-    show: show_tiers,
 };
 
 pub(crate) const BASELINE: Story = Story {
@@ -68,7 +61,6 @@ pub(crate) const PACED_SPINNER: Story = Story {
 /// What these specimens hold between frames.
 pub(crate) struct State {
     waves: [Vec<f32>; 3],
-    width: f32,
 }
 
 impl Default for State {
@@ -79,7 +71,6 @@ impl Default for State {
                 impulse(7, 600, 0.004, 0.3),
                 impulse(13, 600, 0.025, 0.6),
             ],
-            width: 1280.0,
         }
     }
 }
@@ -470,111 +461,6 @@ fn show_page_head(ui: &mut Ui, _state: &mut crate::stories::State) {
                 },
             );
         });
-    });
-}
-
-// ---------------------------------------------------------------------------
-// Size tiers
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Tier {
-    S,
-    M,
-    L,
-}
-
-impl Tier {
-    fn of(width: f32) -> Tier {
-        if width <= 1100.0 {
-            Tier::S
-        } else if width >= 1800.0 {
-            Tier::L
-        } else {
-            Tier::M
-        }
-    }
-
-    fn pick<T>(self, s: T, m: T, l: T) -> T {
-        match self {
-            Tier::S => s,
-            Tier::M => m,
-            Tier::L => l,
-        }
-    }
-}
-
-fn show_tiers(ui: &mut Ui, state: &mut crate::stories::State) {
-    let state = &mut state.specimens.tonepush.surfaces;
-    let t = Tokens::of(ui);
-    let window = ui.ctx().content_rect().width();
-    section(ui, "Window width", |ui| {
-        kit::column(ui, 560.0, |ui| {
-            ui.spacing_mut().item_spacing.y = 8.0;
-            ui.add(fastframe_ui::Slider::new(&mut state.width, 800.0..=2200.0).step(10.0));
-            let tier = Tier::of(state.width);
-            let line = format!(
-                "{:.0} points wide is tier {}. This window, {:.0} wide, is tier {}.",
-                state.width,
-                tier.pick("S", "M", "L"),
-                window,
-                Tier::of(window).pick("S", "M", "L"),
-            );
-            kit::label(ui, &line, kit::regular(12.5), t.text_soft);
-        });
-    });
-    let tier = Tier::of(state.width);
-    section(ui, "What pick(s, m, l) sizes", |ui| {
-        let tile = tier.pick(
-            Vec2::new(80.0, 92.0),
-            Vec2::new(96.0, 108.0),
-            Vec2::new(116.0, 128.0),
-        );
-        let knob = tier.pick(28.0, 36.0, 44.0);
-        for (i, (long, short)) in [
-            ("Analog Chorus", "Chorus"),
-            ("Plate Reverb", "Plate"),
-            ("Tube Screamer", "Screamer"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            let colour = t.categories[[3, 5, 0][i]];
-            let (rect, _) = ui.allocate_exact_size(tile, Sense::hover());
-            ui.painter().rect(
-                rect,
-                CornerRadius::same(12),
-                mix(t.panel, colour, 0.14),
-                Stroke::new(1.0, alpha(colour, 0.6)),
-                StrokeKind::Inside,
-            );
-            let name = tier.pick(short, long, long);
-            let galley = kit::elided(ui, name, kit::medium(12.0), t.text, rect.width() - 12.0);
-            kit::paint_line(ui, galley, rect.left() + 8.0, rect.top() + 14.0);
-            let centre = Pos2::new(rect.center().x, rect.bottom() - knob / 2.0 - 10.0);
-            paint::arc(
-                ui.painter(),
-                centre,
-                knob / 2.0 - 2.5,
-                std::f32::consts::PI * 0.75,
-                std::f32::consts::PI * 1.5,
-                Stroke::new(2.5, t.line_strong),
-            );
-            paint::gradient_circle(
-                ui.painter(),
-                centre,
-                knob / 2.0 - 8.0,
-                t.knob_top,
-                t.knob_bottom,
-            );
-        }
-        let note = format!(
-            "Tiles {:.0} by {:.0}, knobs {:.0}, {} labels.",
-            tile.x,
-            tile.y,
-            knob,
-            tier.pick("short", "full", "full")
-        );
-        kit::label(ui, &note, kit::regular(12.0), t.muted);
     });
 }
 

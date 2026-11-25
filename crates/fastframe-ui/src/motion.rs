@@ -1,0 +1,220 @@
+//! Motion tokens: how long the components' transitions take and the curve
+//! they follow, in the [`Theme`](crate::Theme), and the helpers that
+//! animate with them.
+//!
+//! A component names a [`Speed`], not a number of seconds, so a theme can
+//! make the whole interface quicker or calmer at once. Every helper holds
+//! still when the app asks for reduced motion: egui has no setting of its
+//! own for it, so an app asks by setting [`egui::Style::animation_time`] to
+//! zero, which also stops egui's own transitions.
+//!
+//! ```
+//! # fn ui(ui: &mut egui::Ui, open: bool, left: f32) {
+//! use fastframe_ui::{Curve, Speed, motion};
+//!
+//! let id = ui.id().with("panel");
+//! // 0 to 1 over the theme's quick duration, eased out.
+//! let shown = motion::animate_bool(ui, id.with("shown"), open, Speed::Quick, Curve::EaseOut);
+//! // A value gliding to where it is going, as egui's `animate_value_with_time`.
+//! let x = motion::animate(ui, id.with("x"), left, Speed::Standard);
+//! // Or the seconds alone, for egui's own animation calls.
+//! let seconds = Speed::Slow.seconds(ui);
+//! # let _ = (shown, x, seconds);
+//! # }
+//! ```
+
+use egui::emath::easing;
+use egui::{Context, Id, Ui};
+
+/// How quick a transition is.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Speed {
+    /// Something small appearing: a popover, a tooltip, a hover reveal.
+    /// 150 ms by default.
+    Quick,
+    /// Something moving in place: a sliding indicator, a panel folding, an
+    /// overlay leaving. 200 ms by default.
+    #[default]
+    Standard,
+    /// Something large travelling: a carousel's slide, a scroll bar
+    /// widening. 300 ms by default.
+    Slow,
+}
+
+impl Speed {
+    /// This speed's duration in `ui`'s theme, in seconds, or zero when `ui`
+    /// asks for reduced motion.
+    #[must_use]
+    pub fn seconds(self, ui: &Ui) -> f32 {
+        if reduced_motion(ui) {
+            0.0
+        } else {
+            crate::theme(ui.ctx()).motion.seconds(self)
+        }
+    }
+
+    /// The same for code that has only the context, such as an overlay
+    /// drawn in an area of its own: reduced motion is read from the
+    /// context's global style.
+    #[must_use]
+    pub fn seconds_in(self, ctx: &Context) -> f32 {
+        if ctx.global_style().animation_time <= 0.0 {
+            0.0
+        } else {
+            crate::theme(ctx).motion.seconds(self)
+        }
+    }
+}
+
+/// How a transition moves from start to end over its duration.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Curve {
+    /// At one speed throughout.
+    Linear,
+    /// Quick at first, settling at the end (cubic). The default.
+    #[default]
+    EaseOut,
+    /// Gathering speed, then settling (cubic).
+    EaseInOut,
+    /// gpui-kit's entrance, `cubic-bezier(0.16, 1, 0.3, 1)`: most of the
+    /// way at once, then a long settle.
+    Enter,
+    /// A spring that overshoots by about six per cent and settles back,
+    /// within the duration.
+    Spring,
+}
+
+impl Curve {
+    /// How far along the transition is at `t` through its duration, both
+    /// from 0 to 1 (a spring passes 1 on the way).
+    #[must_use]
+    pub fn at(self, t: f32) -> f32 {
+        (self.function())(t)
+    }
+
+    /// The curve as egui's easing functions are given.
+    #[must_use]
+    pub fn function(self) -> fn(f32) -> f32 {
+        match self {
+            Self::Linear => easing::linear,
+            Self::EaseOut => easing::cubic_out,
+            Self::EaseInOut => easing::cubic_in_out,
+            Self::Enter => crate::dialog::ease_enter,
+            Self::Spring => spring,
+        }
+    }
+}
+
+/// An underdamped spring's step response (damping ratio about 0.66),
+/// reaching 1 at the end of the duration.
+fn spring(t: f32) -> f32 {
+    const DECAY: f32 = 7.0;
+    const FREQUENCY: f32 = 8.0;
+    if t <= 0.0 {
+        return 0.0;
+    }
+    if t >= 1.0 {
+        return 1.0;
+    }
+    let envelope = (-DECAY * t).exp();
+    1.0 - envelope * ((FREQUENCY * t).cos() + DECAY / FREQUENCY * (FREQUENCY * t).sin())
+}
+
+/// The theme's motion tokens: the duration of each [`Speed`], in seconds,
+/// and the curve components follow when they have no reason to pick one.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Motion {
+    /// [`Speed::Quick`], 0.15 s (gpui-kit's popover and sheet entrance).
+    pub quick: f32,
+    /// [`Speed::Standard`], 0.2 s.
+    pub standard: f32,
+    /// [`Speed::Slow`], 0.3 s.
+    pub slow: f32,
+    /// The curve for transitions that do not pick their own.
+    pub curve: Curve,
+}
+
+impl Motion {
+    /// The duration of `speed`, in seconds.
+    #[must_use]
+    pub fn seconds(&self, speed: Speed) -> f32 {
+        match speed {
+            Speed::Quick => self.quick,
+            Speed::Standard => self.standard,
+            Speed::Slow => self.slow,
+        }
+    }
+}
+
+impl Default for Motion {
+    fn default() -> Self {
+        Self {
+            quick: 0.15,
+            standard: 0.2,
+            slow: 0.3,
+            curve: Curve::EaseOut,
+        }
+    }
+}
+
+/// Whether animations in `ui` hold still: its style's
+/// [`animation_time`](egui::Style::animation_time) is zero.
+#[must_use]
+pub fn reduced_motion(ui: &Ui) -> bool {
+    ui.style().animation_time <= 0.0
+}
+
+/// `target`, reached over `speed`'s duration from wherever the value
+/// stood: egui's `animate_value_with_time` with the theme's duration, and
+/// at once under reduced motion. It asks for frames while it moves.
+pub fn animate(ui: &Ui, id: Id, target: f32, speed: Speed) -> f32 {
+    ui.ctx()
+        .animate_value_with_time(id, target, speed.seconds(ui))
+}
+
+/// From 0 to 1 while `on` (and back while not) over `speed`'s duration,
+/// along `curve`: egui's `animate_bool_with_time_and_easing` with the
+/// theme's duration, and at once under reduced motion. It asks for frames
+/// while it moves.
+pub fn animate_bool(ui: &Ui, id: Id, on: bool, speed: Speed, curve: Curve) -> f32 {
+    ui.ctx()
+        .animate_bool_with_time_and_easing(id, on, speed.seconds(ui), curve.function())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_curves_start_at_zero_and_end_at_one() {
+        for curve in [
+            Curve::Linear,
+            Curve::EaseOut,
+            Curve::EaseInOut,
+            Curve::Enter,
+            Curve::Spring,
+        ] {
+            assert!(curve.at(0.0).abs() < 1e-3, "{curve:?}");
+            assert!((curve.at(1.0) - 1.0).abs() < 1e-3, "{curve:?}");
+        }
+    }
+
+    #[test]
+    fn the_spring_overshoots_a_little_and_settles() {
+        let peak = (0..=100)
+            .map(|i| Curve::Spring.at(i as f32 / 100.0))
+            .fold(0.0_f32, f32::max);
+        assert!(peak > 1.03 && peak < 1.1, "{peak}");
+        assert!((Curve::Spring.at(0.99) - 1.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn reduced_motion_makes_every_speed_instant() {
+        crate::test_ui(|ui| {
+            assert!((Speed::Quick.seconds(ui) - 0.15).abs() < 1e-6);
+            assert!((Speed::Slow.seconds_in(ui.ctx()) - 0.3).abs() < 1e-6);
+            ui.style_mut().animation_time = 0.0;
+            assert_eq!(Speed::Slow.seconds(ui), 0.0);
+        });
+    }
+}

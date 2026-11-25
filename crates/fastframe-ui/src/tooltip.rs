@@ -19,9 +19,6 @@ pub(crate) const SHOW_DELAY: f32 = 0.5;
 /// moving along a toolbar does not wait again (300 ms, as gpui-kit).
 pub(crate) const GRACE_PERIOD: f32 = 0.3;
 
-/// How long a tooltip takes to slide in (150 ms, as gpui-kit).
-const ENTER_TIME: f32 = 0.15;
-
 /// How far a tooltip slides as it appears, in points.
 const ENTER_SLIDE: f32 = 4.0;
 
@@ -140,11 +137,8 @@ impl Tooltip {
 
         // Slide in when it first appears, not when it takes over from a
         // tooltip that showed a moment ago.
-        let animation_time = if ctx.global_style().animation_time > 0.0 {
-            ENTER_TIME
-        } else {
-            0.0
-        };
+        // Quick, gpui-kit's 150 ms.
+        let animation_time = crate::Speed::Quick.seconds_in(&ctx);
         let switching = !open_last_frame && since_last_tooltip < GRACE_PERIOD;
         let progress = if show && !switching {
             ctx.animate_bool_with_time(enter_id, true, animation_time)
