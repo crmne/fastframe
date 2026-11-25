@@ -34,7 +34,7 @@ mod toggle;
 
 use std::sync::{Arc, OnceLock};
 
-use egui::{Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, pos2};
+use egui::{Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 pub use alert::Alert;
 pub use badge::Badge;
@@ -57,6 +57,9 @@ use crate::environment::{
     AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
     DragStyleKey, EditableTextStyleKey, GroupBoxStyleKey, InputStyleKey, MenuStyleKey,
     PickerStyleKey, ProgressStyleKey, TabBarStyleKey, TagStyleKey, ToggleStyleKey,
+};
+use crate::metrics::{
+    CalendarMetrics, Corner, Metrics, RowMetrics, SliderMetrics, SurfaceMetrics, TableMetrics,
 };
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
@@ -100,6 +103,7 @@ fn dress(mut theme: Theme) -> Theme {
         field_heights: HEIGHTS,
     };
     theme.text_styles = text_styles();
+    theme.metrics = metrics();
     theme.motion = Motion {
         quick: 0.08,
         standard: 0.14,
@@ -129,6 +133,61 @@ fn dress(mut theme: Theme) -> Theme {
         },
     });
     theme
+}
+
+/// Studio's rows and surfaces: rows as tall as its controls, filling the
+/// width square as a tool's lists do, small paddings, square-ish corners.
+fn metrics() -> Metrics {
+    let row = |padding: Vec2, inset: f32, radius: Corner| RowMetrics {
+        height: HEIGHTS[2],
+        padding,
+        radius,
+        inset,
+    };
+    let surface = |x: f32, y: f32, radius: Corner| SurfaceMetrics {
+        padding: vec2(x, y),
+        radius,
+    };
+    Metrics {
+        field_paddings: [5.0, 6.0, 8.0, 10.0],
+        description_cell_paddings: [
+            vec2(5.0, 1.0),
+            vec2(6.0, 2.0),
+            vec2(8.0, 3.0),
+            vec2(10.0, 4.0),
+        ],
+        list_row: row(vec2(6.0, 2.0), 0.0, Corner::NONE),
+        tree_row: row(vec2(4.0, 2.0), 0.0, Corner::NONE),
+        tree_indent: 14.0,
+        sidebar_row: row(vec2(6.0, 0.0), 4.0, Corner::Radius(1.0)),
+        command_row: row(vec2(8.0, 0.0), 0.0, Corner::Radius(1.0)),
+        table: TableMetrics {
+            row_heights: HEIGHTS,
+            cell_paddings: [
+                vec2(4.0, 1.0),
+                vec2(5.0, 2.0),
+                vec2(6.0, 3.0),
+                vec2(8.0, 4.0),
+            ],
+            radius: Corner::LargeRadius(1.0),
+        },
+        tooltip: surface(6.0, 3.0, Corner::Radius(1.0)),
+        popover: surface(8.0, 8.0, Corner::LargeRadius(1.0)),
+        dialog: surface(16.0, 16.0, Corner::LargeRadius(1.0)),
+        sheet: surface(12.0, 10.0, Corner::NONE),
+        notification: surface(10.0, 8.0, Corner::LargeRadius(1.0)),
+        settings: surface(12.0, 12.0, Corner::Radius(1.0)),
+        empty: surface(16.0, 16.0, Corner::LargeRadius(1.0)),
+        calendar: CalendarMetrics {
+            cells: HEIGHTS,
+            radii: [Corner::Radius(1.0); 4],
+        },
+        slider: SliderMetrics {
+            bar: 3.0,
+            thumb: 12.0,
+            track: 18.0,
+        },
+    }
 }
 
 /// The type scale: Inter at 12 points for body text, titles close

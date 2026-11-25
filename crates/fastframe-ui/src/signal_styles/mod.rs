@@ -33,7 +33,9 @@ mod toggle;
 
 use std::sync::{Arc, OnceLock};
 
-use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shadow, Shape, Stroke, StrokeKind, vec2};
+use egui::{
+    Color32, CornerRadius, Painter, Pos2, Rect, Shadow, Shape, Stroke, StrokeKind, Vec2, vec2,
+};
 
 pub use alert::Alert;
 pub use badge::Badge;
@@ -58,6 +60,9 @@ use crate::environment::{
     AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
     DragStyleKey, EditableTextStyleKey, GroupBoxStyleKey, InputStyleKey, MenuStyleKey,
     PickerStyleKey, ProgressStyleKey, TabBarStyleKey, TagStyleKey, ToggleStyleKey,
+};
+use crate::metrics::{
+    CalendarMetrics, Corner, Metrics, RowMetrics, SliderMetrics, SurfaceMetrics, TableMetrics,
 };
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
@@ -100,6 +105,7 @@ fn dress(mut theme: Theme) -> Theme {
         field_heights: HEIGHTS,
     };
     theme.text_styles = text_styles();
+    theme.metrics = metrics();
     // Mechanical: quick and decisive, no settle.
     theme.motion = Motion {
         quick: 0.08,
@@ -136,6 +142,61 @@ fn dress(mut theme: Theme) -> Theme {
         },
     });
     theme
+}
+
+/// Signal's rows and surfaces: Fastframe's density with Signal's corners,
+/// 5 points on rows and keys, 8 on panels, never round.
+fn metrics() -> Metrics {
+    let row = |padding: Vec2, inset: f32| RowMetrics {
+        height: HEIGHTS[2],
+        padding,
+        radius: Corner::Radius(1.0),
+        inset,
+    };
+    let surface = |x: f32, y: f32, radius: Corner| SurfaceMetrics {
+        padding: vec2(x, y),
+        radius,
+    };
+    Metrics {
+        field_paddings: [6.0, 8.0, 10.0, 12.0],
+        description_cell_paddings: [
+            vec2(6.0, 2.0),
+            vec2(6.0, 3.0),
+            vec2(10.0, 5.0),
+            vec2(12.0, 6.0),
+        ],
+        list_row: row(vec2(8.0, 4.0), 4.0),
+        tree_row: row(vec2(6.0, 4.0), 4.0),
+        tree_indent: 16.0,
+        sidebar_row: row(vec2(8.0, 0.0), 8.0),
+        command_row: row(vec2(10.0, 0.0), 4.0),
+        table: TableMetrics {
+            row_heights: HEIGHTS,
+            cell_paddings: [
+                vec2(6.0, 2.0),
+                vec2(8.0, 3.0),
+                vec2(10.0, 4.0),
+                vec2(12.0, 6.0),
+            ],
+            radius: Corner::LargeRadius(1.0),
+        },
+        tooltip: surface(8.0, 4.0, Corner::Radius(1.0)),
+        popover: surface(12.0, 12.0, Corner::LargeRadius(1.0)),
+        dialog: surface(20.0, 20.0, Corner::LargeRadius(1.0)),
+        sheet: surface(16.0, 12.0, Corner::NONE),
+        notification: surface(14.0, 12.0, Corner::LargeRadius(1.0)),
+        settings: surface(16.0, 16.0, Corner::LargeRadius(1.0)),
+        empty: surface(24.0, 24.0, Corner::LargeRadius(1.0)),
+        calendar: CalendarMetrics {
+            cells: [24.0, 24.0, 28.0, 32.0],
+            radii: [Corner::Radius(1.0); 4],
+        },
+        slider: SliderMetrics {
+            bar: 4.0,
+            thumb: 16.0,
+            track: 24.0,
+        },
+    }
 }
 
 /// The type scale: Inter at 13 points; titles bold and set tight, a
