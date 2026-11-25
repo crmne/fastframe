@@ -74,6 +74,9 @@ apps replaced.
 | [`fastframe-icons`](crates/fastframe-icons) | Embedded SVG icon sets, persistent image loading, and shared Lucide icons. |
 | [`fastframe-theme`](crates/fastframe-theme) | Editable JSON palettes, system appearance, live Omarchy themes, and colour transitions. |
 | [`fastframe-ui`](crates/fastframe-ui) | Themed components modelled on gpui-kit, with its variants, sizes and theme files, running in the browser in the docs. |
+| [`fastframe-ui-dock`](crates/fastframe-ui-dock) | Dockable tabbed panels for fastframe-ui: drag tabs to move, split or float them, on egui_dock. |
+| [`fastframe-ui-diff`](crates/fastframe-ui-diff) | A diff view for fastframe-ui: unified or side by side, word highlights, folded unchanged lines, fast for long files. |
+| [`fastframe-ui-editor`](crates/fastframe-ui-editor) | A code editor for fastframe-ui: line numbers, syntax colours for common languages, the current line, find. |
 | [`fastframe-i18n`](crates/fastframe-i18n) | Bundled gettext catalogs, plural forms, language detection, and translation tooling. |
 | [`fastframe-log`](crates/fastframe-log) | Per-run, size-capped logs for bug reports, private-target rewriting, and safe panic logging. |
 | [`fastframe-tray`](crates/fastframe-tray) | Native tray icons and menus on Linux, macOS, and Windows, and Dock clicks on macOS without one. |

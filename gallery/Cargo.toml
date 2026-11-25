@@ -11,6 +11,10 @@ publish = false
 
 [dependencies]
 fastframe-ui = { path = "../crates/fastframe-ui" }
+# The optional component crates, so their stories show beside the rest.
+fastframe-ui-diff = { path = "../crates/fastframe-ui-diff" }
+fastframe-ui-dock = { path = "../crates/fastframe-ui-dock" }
+fastframe-ui-editor = { path = "../crates/fastframe-ui-editor" }
 # Inter and egui's own fonts, as the apps draw with. Builds for the web too.
 fastframe-fonts = { path = "../crates/fastframe-fonts" }
 egui = { workspace = true, features = ["default_fonts"] }

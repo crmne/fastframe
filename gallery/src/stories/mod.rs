@@ -18,13 +18,16 @@ mod button;
 mod button_group;
 mod carousel;
 mod clipboard;
+mod code_editor;
 mod color_picker;
 mod combobox;
 mod command;
 mod date_picker;
 mod description_list;
 mod dialog;
+mod diff;
 mod disclosure;
+mod dock;
 mod drag_and_drop;
 mod dropdown_button;
 mod editable_text;
@@ -108,6 +111,7 @@ pub(crate) const ALL: &[Story] = &[
     button_group::STORY,
     carousel::STORY,
     clipboard::STORY,
+    code_editor::STORY,
     color_picker::STORY,
     combobox::STORY,
     command::STORY,
@@ -116,6 +120,8 @@ pub(crate) const ALL: &[Story] = &[
     dialog::STORY,
     disclosure::STORY,
     drag_and_drop::STORY,
+    diff::STORY,
+    dock::STORY,
     dropdown_button::STORY,
     editable_text::STORY,
     empty::STORY,
@@ -188,6 +194,7 @@ pub(crate) struct State {
     pub(crate) button_group: button_group::State,
     pub(crate) carousel: carousel::State,
     pub(crate) clipboard: clipboard::State,
+    pub(crate) code_editor: code_editor::State,
     pub(crate) color_picker: color_picker::State,
     pub(crate) combobox: combobox::State,
     pub(crate) command: command::State,
@@ -196,6 +203,8 @@ pub(crate) struct State {
     pub(crate) dialog: dialog::State,
     pub(crate) disclosure: disclosure::State,
     pub(crate) drag_and_drop: drag_and_drop::State,
+    pub(crate) diff: diff::State,
+    pub(crate) dock: dock::State,
     pub(crate) dropdown_button: dropdown_button::State,
     pub(crate) editable_text: editable_text::State,
     pub(crate) empty: empty::State,

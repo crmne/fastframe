@@ -1,0 +1,27 @@
+[package]
+name = "fastframe-ui-diff"
+description = "A text diff view for fastframe-ui: unified and side by side, word highlights, folded unchanged runs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The crate is MIT; similar, which it compares texts with, is Apache-2.0
+# (see NOTICE).
+license = "MIT"
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["egui", "diff", "components", "fastframe"]
+categories = ["gui", "text-processing"]
+include = ["src/**", "README.md", "NOTICE"]
+
+[dependencies]
+egui.workspace = true
+fastframe-ui = { path = "../fastframe-ui" }
+# The line and word comparison (Myers' algorithm). Pure Rust with no
+# dependencies of its own once its `text` helpers are off, and it builds
+# for wasm32: the diff passes no deadline, so it never reads the clock.
+similar = { version = "3.2", default-features = false, features = ["std"] }
+
+[lints]
+workspace = true

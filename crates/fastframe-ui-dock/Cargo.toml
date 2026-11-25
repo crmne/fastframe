@@ -1,0 +1,29 @@
+[package]
+name = "fastframe-ui-dock"
+description = "Dockable tabbed panels for fastframe-ui: drag tabs to move, split or float them, drawn in its theme"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The crate is MIT, as is egui_dock (see NOTICE).
+license = "MIT"
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["egui", "dock", "tabs", "components", "fastframe"]
+categories = ["gui"]
+include = ["src/**", "README.md", "NOTICE"]
+
+[dependencies]
+egui.workspace = true
+fastframe-ui = { path = "../fastframe-ui" }
+# The docking itself: tab bars, splits, drop targets, floating windows and
+# keyboard focus. Chosen over egui_tiles for its IDE behaviour (closing,
+# floating windows, drop overlays) and because its whole look is one data
+# struct a style fills from the theme. Built on egui 0.37 with its default
+# features off; its own dependencies (thiserror, and the duplicate and paste
+# macros at build time) are small and build for wasm32.
+egui_dock = { version = "0.22", default-features = false }
+
+[lints]
+workspace = true

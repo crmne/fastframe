@@ -1,0 +1,501 @@
+//! Dockable tabbed panels for [fastframe-ui](https://docs.rs/fastframe-ui),
+//! as in an IDE: drag a tab onto another panel to move it there, onto a
+//! panel's edge to split it, or out of the window to float it; drag the
+//! lines between panels to resize them.
+//!
+//! [egui_dock](https://docs.rs/egui_dock) does the docking; this crate
+//! draws it in the fastframe-ui theme. Keep an [`DockState`] (which tabs
+//! there are and how the panels split) in your app, implement
+//! [`TabViewer`] to say what each tab is called and shows, and show it with
+//! [`Dock`]:
+//!
+//! ```
+//! use fastframe_ui_dock::{Dock, DockState, NodeIndex, TabViewer};
+//!
+//! struct Files;
+//!
+//! impl TabViewer for Files {
+//!     type Tab = String;
+//!
+//!     fn id(&mut self, tab: &mut String) -> egui::Id {
+//!         egui::Id::unique(tab.as_str())
+//!     }
+//!
+//!     fn title(&mut self, tab: &mut String) -> egui::WidgetText {
+//!         tab.as_str().into()
+//!     }
+//!
+//!     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut String) {
+//!         ui.label(format!("The contents of {tab}"));
+//!     }
+//! }
+//!
+//! // Once, when the app starts:
+//! let mut state = DockState::new(vec!["main.rs".to_owned(), "lib.rs".to_owned()]);
+//! state
+//!     .main_surface_mut()
+//!     .split_right(NodeIndex::root(), 0.7, vec!["Outline".to_owned()]);
+//!
+//! // Every frame:
+//! # egui::__run_test_ui(|ui| {
+//! Dock::new(&mut state).show(ui, &mut Files);
+//! # });
+//! ```
+//!
+//! As in fastframe-ui, the dock says what it holds and a [`DockStyle`]
+//! decides how it looks: set one for a dock with [`Dock::style`], or for
+//! every dock in a part of the window with [`DockUiExt::dock_style`].
+//! Everything else egui_dock offers is one call away with [`Dock::area`].
+
+use std::sync::Arc;
+
+use egui::Ui;
+use fastframe_ui::environment::{self, Key};
+use fastframe_ui::{Size, Theme, theme};
+
+pub use egui_dock;
+pub use egui_dock::{DockArea, DockState, NodeIndex, SurfaceIndex, TabIndex, TabViewer};
+
+/// Decides how a [`Dock`] looks, like fastframe-ui's `ButtonStyle` decides
+/// how a button looks.
+///
+/// egui_dock draws the tabs, the bars, the drop targets and the lines
+/// between panels from one [`egui_dock::Style`]: a style builds it from
+/// the theme and the control size, once a frame. Start from a built-in
+/// style's and change what you need:
+///
+/// ```
+/// use fastframe_ui::{Size, Theme};
+/// use fastframe_ui_dock::{DockStyle, dock_styles, egui_dock};
+///
+/// /// The standard look with the panels' lines in the primary colour.
+/// struct Wired;
+///
+/// impl DockStyle for Wired {
+///     fn dock_style(&self, theme: &Theme, size: Size) -> egui_dock::Style {
+///         let mut style = dock_styles::Standard.dock_style(theme, size);
+///         style.separator.color_idle = theme.primary.background;
+///         style.separator.width = 2.0;
+///         style
+///     }
+/// }
+/// ```
+pub trait DockStyle: Send + Sync {
+    /// egui_dock's style for this theme, with tab bars as tall as `size`.
+    fn dock_style(&self, theme: &Theme, size: Size) -> egui_dock::Style;
+}
+
+/// The dock styles that come with the crate.
+pub mod dock_styles {
+    use egui::{CornerRadius, Margin, Stroke};
+    use egui_dock::{
+        ButtonsStyle, LeafHighlighting, OverlayStyle, SeparatorStyle, Style, TabBarStyle,
+        TabBodyStyle, TabInteractionStyle, TabStyle,
+    };
+    use fastframe_ui::{Size, Theme};
+
+    use super::DockStyle;
+
+    /// fastframe-ui's tab bar: tabs on a tinted bar, the chosen one lifted
+    /// to the page with lines at its sides, as `TabBar`'s default variant
+    /// draws them. The default.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Standard;
+
+    /// Round tabs on the page's background, the chosen one filled with the
+    /// secondary colour, and no lines under the tabs: lighter, for docks
+    /// with few panels.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Pill;
+
+    /// The parts both styles share: the lines between panels, the drop
+    /// targets, the close and add buttons and the panels' bodies.
+    fn base(theme: &Theme, size: Size) -> Style {
+        let quiet = theme.muted_foreground;
+        let strong = theme.foreground;
+        let hover = theme.accent;
+        let edge = theme.border;
+        Style {
+            dock_area_padding: None,
+            main_surface_border_stroke: Stroke::NONE,
+            main_surface_border_rounding: CornerRadius::ZERO,
+            buttons: ButtonsStyle {
+                close_tab_color: quiet,
+                close_tab_active_color: strong,
+                close_tab_bg_fill: hover,
+                add_tab_color: quiet,
+                add_tab_active_color: strong,
+                add_tab_bg_fill: hover,
+                add_tab_border_color: edge,
+                close_all_tabs_color: quiet,
+                close_all_tabs_active_color: strong,
+                close_all_tabs_bg_fill: hover,
+                close_all_tabs_border_color: edge,
+                close_all_tabs_disabled_color: theme.muted,
+                collapse_tabs_color: quiet,
+                collapse_tabs_active_color: strong,
+                collapse_tabs_bg_fill: hover,
+                collapse_tabs_border_color: edge,
+                minimize_window_color: quiet,
+                minimize_window_active_color: strong,
+                minimize_window_bg_fill: hover,
+                minimize_window_border_color: edge,
+                show_tab_bar_color: quiet,
+                show_tab_bar_active_color: strong,
+                ..ButtonsStyle::default()
+            },
+            separator: SeparatorStyle {
+                width: 1.0,
+                color_idle: edge,
+                color_hovered: theme.ring,
+                color_dragged: theme.primary.background,
+                ..SeparatorStyle::default()
+            },
+            tab_bar: TabBarStyle {
+                bg_fill: theme.tab_bar,
+                height: size.height(),
+                inner_margin: Margin::ZERO,
+                corner_radius: CornerRadius::ZERO,
+                hline_color: edge,
+                ..TabBarStyle::default()
+            },
+            tab: TabStyle::default(),
+            overlay: OverlayStyle {
+                selection_color: theme.primary.background.gamma_multiply(0.25),
+                button_color: theme.muted_foreground,
+                button_border_stroke: Stroke::new(1.0, theme.border),
+                hovered_leaf_highlight: LeafHighlighting {
+                    color: theme.primary.background.gamma_multiply(0.08),
+                    corner_radius: CornerRadius::same(radius(theme.radius)),
+                    stroke: Stroke::new(1.0, theme.primary.background.gamma_multiply(0.5)),
+                    expansion: 0.0,
+                },
+                ..OverlayStyle::default()
+            },
+        }
+    }
+
+    fn body(theme: &Theme) -> TabBodyStyle {
+        TabBodyStyle {
+            inner_margin: Margin::same(8),
+            stroke: Stroke::NONE,
+            corner_radius: CornerRadius::ZERO,
+            bg_fill: theme.background,
+            hidden_tab_bar_drag_height: None,
+        }
+    }
+
+    fn radius(points: f32) -> u8 {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "theme radii are a few points"
+        )]
+        let points = points.clamp(0.0, 255.0).round() as u8;
+        points
+    }
+
+    impl DockStyle for Standard {
+        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+            let mut style = base(theme, size);
+            let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
+                outline_color,
+                corner_radius: CornerRadius::ZERO,
+                bg_fill,
+                text_color,
+            };
+            let clear = egui::Color32::TRANSPARENT;
+            let chosen = tab(theme.tab_active, theme.tab_active_foreground, theme.border);
+            let other = tab(clear, theme.tab_foreground, clear);
+            style.tab = TabStyle {
+                active: chosen.clone(),
+                focused: chosen,
+                active_with_kb_focus: tab(
+                    theme.tab_active,
+                    theme.tab_active_foreground,
+                    theme.ring,
+                ),
+                focused_with_kb_focus: tab(
+                    theme.tab_active,
+                    theme.tab_active_foreground,
+                    theme.ring,
+                ),
+                inactive: other,
+                hovered: tab(clear, theme.foreground, clear),
+                inactive_with_kb_focus: tab(clear, theme.foreground, theme.ring),
+                tab_body: body(theme),
+                hline_below_active_tab_name: false,
+                spacing: 0.0,
+                minimum_width: None,
+            };
+            style
+        }
+    }
+
+    impl DockStyle for Pill {
+        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+            let mut style = base(theme, size);
+            style.tab_bar.bg_fill = theme.background;
+            style.tab_bar.hline_color = egui::Color32::TRANSPARENT;
+            style.tab_bar.inner_margin = Margin::symmetric(4, 3);
+            let round = CornerRadius::same(radius(theme.radius));
+            let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
+                outline_color,
+                corner_radius: round,
+                bg_fill,
+                text_color,
+            };
+            let clear = egui::Color32::TRANSPARENT;
+            let chosen = tab(
+                theme.secondary.background,
+                theme.secondary.foreground,
+                clear,
+            );
+            style.tab = TabStyle {
+                active: chosen,
+                focused: tab(theme.secondary.active, theme.secondary.foreground, clear),
+                active_with_kb_focus: tab(
+                    theme.secondary.background,
+                    theme.secondary.foreground,
+                    theme.ring,
+                ),
+                focused_with_kb_focus: tab(
+                    theme.secondary.active,
+                    theme.secondary.foreground,
+                    theme.ring,
+                ),
+                inactive: tab(clear, theme.muted_foreground, clear),
+                hovered: tab(theme.secondary.hover, theme.foreground, clear),
+                inactive_with_kb_focus: tab(clear, theme.foreground, theme.ring),
+                tab_body: body(theme),
+                hline_below_active_tab_name: false,
+                spacing: 4.0,
+                minimum_width: None,
+            };
+            style
+        }
+    }
+}
+
+struct DockStyleKey;
+
+impl Key for DockStyleKey {
+    type Value = Arc<dyn DockStyle>;
+    const NAME: &'static str = "fastframe-ui-dock-env-dock-style";
+}
+
+/// Sets the dock style for a part of the window.
+pub trait DockUiExt {
+    /// Draws every [`Dock`] inside `add_contents` that does not choose a
+    /// style of its own with [`Dock::style`].
+    fn dock_style<R>(
+        &mut self,
+        style: impl DockStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+}
+
+impl DockUiExt for Ui {
+    fn dock_style<R>(
+        &mut self,
+        style: impl DockStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        environment::with::<DockStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+}
+
+/// Dockable tabbed panels, filling the space they are given, drawn in the
+/// fastframe-ui theme.
+///
+/// Tabs can be closed (the [`TabViewer`] decides which with
+/// `is_closeable`), dragged to another panel, split off to a side of one,
+/// or floated in a window of their own; right-clicking a tab offers the
+/// same. The dock fills the [`Ui`] it is shown in, so give it a sized
+/// area, such as a central panel.
+#[must_use = "show it with `.show(ui, &mut viewer)`"]
+pub struct Dock<'a, Tab> {
+    area: DockArea<'a, Tab>,
+    style: Option<&'a dyn DockStyle>,
+    size: Option<Size>,
+    salt: Option<egui::IdSalt>,
+}
+
+impl<'a, Tab> Dock<'a, Tab> {
+    /// A dock showing `state`, with close buttons on its tabs.
+    pub fn new(state: &'a mut DockState<Tab>) -> Self {
+        Self {
+            area: DockArea::new(state)
+                .show_close_buttons(true)
+                .show_leaf_collapse_buttons(false)
+                .show_leaf_close_all_buttons(false),
+            style: None,
+            size: None,
+            salt: None,
+        }
+    }
+
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn DockStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// How tall its tab bars are. By default, the control size set around
+    /// it, or [`Size::Medium`].
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = Some(size);
+        self
+    }
+
+    /// Whether tabs have close buttons (they do by default).
+    pub fn close_buttons(mut self, show: bool) -> Self {
+        self.area = self.area.show_close_buttons(show);
+        self
+    }
+
+    /// Whether tab bars end with a + button, which calls
+    /// `TabViewer::on_add` (they do not by default).
+    pub fn add_buttons(mut self, show: bool) -> Self {
+        self.area = self.area.show_add_buttons(show);
+        self
+    }
+
+    /// Tells two docks in the same window apart.
+    pub fn id_salt(mut self, salt: impl std::hash::Hash + std::fmt::Debug) -> Self {
+        self.salt = Some(egui::IdSalt::new(salt));
+        self
+    }
+
+    /// Any other egui_dock option, such as which splits are allowed or
+    /// whether tabs can be dragged at all.
+    pub fn area(mut self, configure: impl FnOnce(DockArea<'a, Tab>) -> DockArea<'a, Tab>) -> Self {
+        self.area = configure(self.area);
+        self
+    }
+
+    /// Shows the dock, filling `ui`, with `viewer` drawing the tabs.
+    pub fn show(self, ui: &mut Ui, viewer: &mut impl TabViewer<Tab = Tab>) {
+        let Self {
+            area,
+            style,
+            size,
+            salt,
+        } = self;
+        let theme = theme(ui.ctx());
+        let size = size
+            .or_else(|| fastframe_ui::environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        let dock_style = match style {
+            Some(style) => style.dock_style(&theme, size),
+            None => environment::get::<DockStyleKey>(ui.ctx()).map_or_else(
+                || dock_styles::Standard.dock_style(&theme, size),
+                |style| style.dock_style(&theme, size),
+            ),
+        };
+        let id = ui.make_persistent_id(salt.unwrap_or_else(|| egui::IdSalt::new("fastframe_dock")));
+        area.id(id).style(dock_style).show_inside(ui, viewer);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    struct Viewer {
+        drawn: Vec<String>,
+    }
+
+    impl TabViewer for Viewer {
+        type Tab = String;
+
+        fn id(&mut self, tab: &mut String) -> egui::Id {
+            egui::Id::unique(tab.as_str())
+        }
+
+        fn title(&mut self, tab: &mut String) -> egui::WidgetText {
+            tab.as_str().into()
+        }
+
+        fn ui(&mut self, _ui: &mut Ui, tab: &mut String) {
+            self.drawn.push(tab.clone());
+        }
+    }
+
+    fn state() -> DockState<String> {
+        let mut state = DockState::new(vec!["one".to_owned(), "two".to_owned()]);
+        state
+            .main_surface_mut()
+            .split_right(NodeIndex::root(), 0.5, vec!["three".to_owned()]);
+        state
+    }
+
+    fn frame(add: impl FnMut(&mut Ui)) {
+        let mut add = add;
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| add(ui));
+        output.textures_delta.clear();
+    }
+
+    #[test]
+    fn it_shows_each_panels_chosen_tab() {
+        let mut state = state();
+        let mut viewer = Viewer { drawn: Vec::new() };
+        frame(|ui| Dock::new(&mut state).show(ui, &mut viewer));
+        assert_eq!(viewer.drawn, ["one", "three"]);
+    }
+
+    #[test]
+    fn built_in_styles_use_the_theme_and_size() {
+        let theme = Theme::dark();
+        let standard = dock_styles::Standard.dock_style(&theme, Size::Small);
+        assert_eq!(standard.tab_bar.height, Size::Small.height());
+        assert_eq!(standard.tab_bar.bg_fill, theme.tab_bar);
+        assert_eq!(standard.tab.active.bg_fill, theme.tab_active);
+        assert_eq!(standard.tab.tab_body.bg_fill, theme.background);
+        assert_eq!(standard.separator.color_idle, theme.border);
+        let pill = dock_styles::Pill.dock_style(&theme, Size::Medium);
+        assert_eq!(pill.tab.active.bg_fill, theme.secondary.background);
+        assert_eq!(pill.tab_bar.bg_fill, theme.background);
+    }
+
+    #[test]
+    fn a_docks_own_style_wins_over_the_environment_and_the_control_size_applies() {
+        static OWN: AtomicUsize = AtomicUsize::new(0);
+        static AROUND: AtomicUsize = AtomicUsize::new(0);
+        static SIZE: std::sync::Mutex<Option<Size>> = std::sync::Mutex::new(None);
+        struct Counting(&'static AtomicUsize);
+        impl DockStyle for Counting {
+            fn dock_style(&self, theme: &Theme, size: Size) -> egui_dock::Style {
+                self.0.fetch_add(1, Ordering::Relaxed);
+                if let Ok(mut seen) = SIZE.lock() {
+                    *seen = Some(size);
+                }
+                dock_styles::Standard.dock_style(theme, size)
+            }
+        }
+        let own = Counting(&OWN);
+        let mut state = state();
+        let mut viewer = Viewer { drawn: Vec::new() };
+        frame(|ui| {
+            ui.dock_style(Counting(&AROUND), |ui| {
+                Dock::new(&mut state).style(&own).show(ui, &mut viewer);
+            });
+        });
+        assert_eq!(
+            (OWN.load(Ordering::Relaxed), AROUND.load(Ordering::Relaxed)),
+            (1, 0)
+        );
+        frame(|ui| {
+            fastframe_ui::UiExt::control_size(ui, Size::Small, |ui| {
+                ui.dock_style(Counting(&AROUND), |ui| {
+                    Dock::new(&mut state).show(ui, &mut viewer);
+                });
+            });
+        });
+        assert_eq!(AROUND.load(Ordering::Relaxed), 1);
+        assert_eq!(SIZE.lock().ok().and_then(|size| *size), Some(Size::Small));
+    }
+}
