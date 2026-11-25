@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, ButtonGroup, ButtonVariant, Size};
+use fastframe_ui::{Button, ButtonGroup, Size, Tint, button_styles};
 
 use super::{Story, section};
 
@@ -34,7 +34,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Horizontal group", |ui| {
         // docs:begin horizontal
         let mut group = ButtonGroup::new()
-            .outline()
+            .style(&button_styles::Outline)
             .disabled(disabled)
             .buttons(["One", "Two", "Three"].map(Button::new));
         if compact {
@@ -51,7 +51,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin vertical
         ui.add(
             ButtonGroup::new()
-                .outline()
+                .style(&button_styles::Outline)
                 .vertical()
                 .disabled(disabled)
                 .buttons(["One", "Two", "A longer third"].map(Button::new)),
@@ -63,7 +63,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin selection
         ui.add(
             ButtonGroup::new()
-                .outline()
+                .style(&button_styles::Outline)
                 .compact()
                 .multiple(true)
                 .buttons(["Disabled", "Loading", "Selected", "Compact"].map(Button::new))
@@ -81,7 +81,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         );
         ui.add(
             ButtonGroup::new()
-                .variant(ButtonVariant::Primary)
+                .tint(Tint::Primary)
                 .size(Size::Small)
                 .buttons(["Day", "Week", "Month"].map(Button::new)),
         );

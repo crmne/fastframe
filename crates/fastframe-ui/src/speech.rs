@@ -13,10 +13,10 @@ use egui::{
     pos2, vec2,
 };
 
-use crate::button::{State as ButtonState, look};
+use crate::button::{Scheme, State as ButtonState, look};
 use crate::color::with_opacity;
 use crate::spinner::{reduced_motion, request_frame};
-use crate::{Button, ButtonVariant, Size, paint, theme};
+use crate::{Button, Size, paint, theme};
 
 /// How often a level is measured, in seconds (gpui-kit's 80 ms).
 const LEVEL_INTERVAL: f64 = 0.08;
@@ -610,7 +610,7 @@ impl egui::Widget for SpeechButton<'_> {
         };
         let response = ui.add(
             Button::glyph_only(glyph)
-                .variant(ButtonVariant::Ghost)
+                .style(&crate::button_styles::Ghost)
                 .size(self.size)
                 .selected(status.is_capturing())
                 .loading(status == SpeechStatus::Stopping)
@@ -623,7 +623,7 @@ impl egui::Widget for SpeechButton<'_> {
         });
         if face == Face::Indicator && ui.is_rect_visible(response.rect) {
             let theme = theme(ui.ctx());
-            let color = look(&theme, ButtonVariant::Ghost, false, ButtonState::Selected).foreground;
+            let color = look(&theme, Scheme::Ghost, false, ButtonState::Selected).foreground;
             let heights = indicator_heights(ui, self.levels);
             paint_capsules(
                 ui.painter(),

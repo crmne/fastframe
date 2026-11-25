@@ -34,7 +34,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                             let button = ui.add(
                                 Button::icon_only(bell)
                                     .small()
-                                    .variant(fastframe_ui::ButtonVariant::Ghost),
+                                    .style(&fastframe_ui::button_styles::Ghost),
                             );
                             if button.clicked() {
                                 state.notifications += 1;

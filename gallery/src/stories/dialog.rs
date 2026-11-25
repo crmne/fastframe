@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{AlertDialog, AlertDialogAction, Button, ButtonVariant, Dialog, DialogEntrance};
+use fastframe_ui::{AlertDialog, AlertDialogAction, Button, Dialog, DialogEntrance};
 
 use super::{Story, section};
 
@@ -261,11 +261,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Destructive", |ui| {
         // docs:begin destructive
         if ui
-            .add(
-                Button::new("Delete Account")
-                    .variant(ButtonVariant::Danger)
-                    .outline(),
-            )
+            .add(Button::destructive("Delete Account").style(&fastframe_ui::button_styles::Outline))
             .clicked()
         {
             state.delete = true;
@@ -277,7 +273,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             )
             .confirm()
             .ok_text("Delete")
-            .danger()
+            .destructive()
             .show(&ctx, &mut state.delete);
         if answer.action == Some(AlertDialogAction::Ok) {
             state.deleted += 1;

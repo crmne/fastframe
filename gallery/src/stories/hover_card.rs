@@ -51,11 +51,13 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
 
     section(ui, "Timing", |ui| {
         // docs:begin timing
-        let fast = ui.add(Button::new("Fast open (200ms)").outline());
+        let fast =
+            ui.add(Button::new("Fast open (200ms)").style(&fastframe_ui::button_styles::Outline));
         HoverCard::new()
             .open_delay(Duration::from_millis(200))
             .show(&fast, |ui| ui.label("This hover card opens after 200ms"));
-        let slow = ui.add(Button::new("Slow open (1000ms)").outline());
+        let slow =
+            ui.add(Button::new("Slow open (1000ms)").style(&fastframe_ui::button_styles::Outline));
         HoverCard::new()
             .open_delay(Duration::from_millis(1000))
             .close_delay(Duration::from_millis(1000))
@@ -75,7 +77,9 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
             PopoverPlacement::Left,
             PopoverPlacement::Right,
         ] {
-            let trigger = ui.add(Button::new(format!("{placement:?}")).outline());
+            let trigger = ui.add(
+                Button::new(format!("{placement:?}")).style(&fastframe_ui::button_styles::Outline),
+            );
             HoverCard::new()
                 .placement(placement)
                 .show(&trigger, |ui| ui.label(format!("Positioned {placement:?}")));

@@ -33,14 +33,15 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Default", |ui| {
         // docs:begin default
-        let trigger = ui.add(Button::new("Popover").outline());
+        let trigger = ui.add(Button::new("Popover").style(&fastframe_ui::button_styles::Outline));
         Popover::new().show(&trigger, |ui| {
             ui.set_width(400.0);
             ui.label("Hello, this is a Popover.");
             ui.add(Separator::horizontal());
             ui.label("You can put any content here, including text, buttons, forms, and more.");
         });
-        let trigger = ui.add(Button::new("Default open").outline());
+        let trigger =
+            ui.add(Button::new("Default open").style(&fastframe_ui::button_styles::Outline));
         Popover::new().default_open(true).show(&trigger, |ui| {
             ui.label("This popover is open by default when first rendered.");
         });
@@ -49,7 +50,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Form", |ui| {
         // docs:begin form
-        let trigger = ui.add(Button::new("Popup form").outline());
+        let trigger =
+            ui.add(Button::new("Popup form").style(&fastframe_ui::button_styles::Outline));
         Popover::new()
             .open(&mut state.form_open)
             .show(&trigger, |ui| {
@@ -65,7 +67,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "List", |ui| {
         // docs:begin list
-        let trigger = ui.add(Button::new("Popup list").outline());
+        let trigger =
+            ui.add(Button::new("Popup list").style(&fastframe_ui::button_styles::Outline));
         Popover::new().show(&trigger, |ui| {
             ui.set_width(256.0);
             egui::ScrollArea::vertical()
@@ -88,7 +91,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Right click", |ui| {
         // docs:begin right-click
-        let trigger = ui.add(Button::new("Right click popover").outline());
+        let trigger =
+            ui.add(Button::new("Right click popover").style(&fastframe_ui::button_styles::Outline));
         Popover::new().secondary_click().show(&trigger, |ui| {
             ui.label("Hello, this is a popover opened with a right click.");
             ui.add(Separator::horizontal());
@@ -102,7 +106,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Custom style", |ui| {
         // docs:begin custom-style
         let theme = theme(ui.ctx());
-        let trigger = ui.add(Button::new("Style popover").outline());
+        let trigger =
+            ui.add(Button::new("Style popover").style(&fastframe_ui::button_styles::Outline));
         Popover::new().plain().show(&trigger, |ui| {
             egui::Frame::new()
                 .fill(theme.primary.background)
@@ -138,8 +143,11 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ] {
                 ui.horizontal(|ui| {
                     for &placement in row {
-                        let trigger =
-                            ui.add(Button::new(format!("{placement:?}")).small().outline());
+                        let trigger = ui.add(
+                            Button::new(format!("{placement:?}"))
+                                .small()
+                                .style(&fastframe_ui::button_styles::Outline),
+                        );
                         Popover::new()
                             .placement(placement)
                             .arrow(state.arrow)

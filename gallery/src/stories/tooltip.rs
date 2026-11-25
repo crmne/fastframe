@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use eframe::egui;
-use fastframe_ui::{Button, ButtonVariant, Tooltip, TooltipPlacement};
+use fastframe_ui::{Button, Tooltip, TooltipPlacement};
 
 use super::{Story, section};
 
@@ -72,7 +72,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Removed trigger", |ui| {
         // docs:begin removed
         if state.removable {
-            let remove = ui.add(Button::new("Remove me").variant(ButtonVariant::Danger));
+            let remove = ui.add(Button::destructive("Remove me"));
             if Tooltip::new("Clicking this button removes it.")
                 .show(remove)
                 .clicked()

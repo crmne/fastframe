@@ -11,7 +11,7 @@ use egui::{
 use crate::alert::{icons, weighted_font};
 use crate::button::GlyphFn;
 use crate::progress::cubic_bezier;
-use crate::{Button, ButtonVariant, Theme, theme};
+use crate::{Button, Theme, theme};
 
 /// How long a toast takes to come in, in seconds (gpui-kit's 400 ms).
 const ENTER_TIME: f32 = 0.4;
@@ -1066,7 +1066,7 @@ fn toast(
                 let action = ui.place(
                     action_rect,
                     Button::new(label.as_str())
-                        .variant(ButtonVariant::Primary)
+                        .role(crate::ButtonRole::Primary)
                         .small(),
                 );
                 outcome.focused |= focused == Some(action.id);
@@ -1092,7 +1092,7 @@ fn toast(
                     ui.place(
                         close_rect,
                         Button::glyph_only(icons::x)
-                            .variant(ButtonVariant::Ghost)
+                            .style(&crate::button_styles::Ghost)
                             .xsmall(),
                     )
                 })

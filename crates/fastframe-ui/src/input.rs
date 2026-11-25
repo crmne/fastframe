@@ -12,7 +12,7 @@ use egui::{
     WidgetText, emath::GuiRounding as _, pos2, vec2,
 };
 
-use crate::button::{self, ButtonVariant, GlyphFn, Rounded};
+use crate::button::{self, GlyphFn, Rounded, Scheme};
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
 use crate::{Size, Theme, paint, theme};
@@ -199,7 +199,7 @@ pub(crate) fn field_button(ui: &mut Ui, glyph: GlyphFn, icon: f32, label: &str) 
         } else {
             button::State::Normal
         };
-        let look = button::look(&theme, ButtonVariant::Text, false, state);
+        let look = button::look(&theme, Scheme::Text, false, state);
         let icon_rect = Rect::from_center_size(rect.center(), Vec2::splat(icon));
         glyph(ui.painter(), icon_rect, look.foreground);
     }

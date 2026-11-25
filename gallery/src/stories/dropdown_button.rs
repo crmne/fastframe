@@ -80,7 +80,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Inner button options", |ui| {
         // docs:begin inner-button
         let save = Button::new("Save")
-            .outline()
+            .style(&fastframe_ui::button_styles::Outline)
             .loading(state.loading)
             .disabled(state.main_disabled);
         let shown = DropdownButton::split(save)
@@ -113,10 +113,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         if shown.clicked() {
             state.last_action = "Opened latest file".to_owned();
         }
-        let shown = DropdownButton::split(
-            Button::new("Danger").variant(fastframe_ui::ButtonVariant::Danger),
-        )
-        .show(ui, |menu| {
+        let shown = DropdownButton::split(Button::destructive("Danger")).show(ui, |menu| {
             menu.item("Delete everything");
         });
         if shown.clicked() {

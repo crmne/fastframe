@@ -6,7 +6,7 @@ use std::ops::Range;
 use egui::{Frame, Margin, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::alert::icons;
-use crate::{Button, ButtonVariant, Size, Tooltip, TooltipPlacement};
+use crate::{Button, Size, Tooltip, TooltipPlacement, button_styles};
 
 /// The most pages an ellipsis menu lists.
 const MAX_ELLIPSIS_MENU_PAGES: usize = 100;
@@ -169,17 +169,17 @@ impl egui::Widget for Pagination<'_> {
                         match item {
                             PageItem::Page(page) => {
                                 let selected = page == current;
+                                let style: &dyn crate::ButtonStyle = if selected {
+                                    &button_styles::Outline
+                                } else {
+                                    &button_styles::Ghost
+                                };
                                 let button = Button::new(page.to_string())
-                                    .variant(if selected {
-                                        ButtonVariant::Default
-                                    } else {
-                                        ButtonVariant::Ghost
-                                    })
+                                    .style(style)
                                     .size(size)
                                     .compact()
                                     .min_width(size.height())
                                     .disabled(disabled);
-                                let button = if selected { button.outline() } else { button };
                                 if ui.add(button).clicked() && !selected {
                                     target = Some(page);
                                 }
@@ -187,7 +187,7 @@ impl egui::Widget for Pagination<'_> {
                             PageItem::Ellipsis(hidden) => {
                                 let response = ui.add(
                                     Button::glyph_only(icons::ellipsis)
-                                        .variant(ButtonVariant::Ghost)
+                                        .style(&crate::button_styles::Ghost)
                                         .size(size)
                                         .compact()
                                         .disabled(disabled),
@@ -249,7 +249,7 @@ impl egui::Widget for Pagination<'_> {
 /// no page that way.
 fn nav(button: Button<'static>, size: Size, disabled: bool) -> Button<'static> {
     button
-        .variant(ButtonVariant::Ghost)
+        .style(&crate::button_styles::Ghost)
         .size(size)
         .compact()
         .disabled(disabled)

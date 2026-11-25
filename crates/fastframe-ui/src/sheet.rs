@@ -8,7 +8,7 @@ use egui::{
 
 use crate::alert::{icons, weighted_font};
 use crate::dialog::{ModalOptions, ModalPass, move_focus_in, show_modal, surface_shadow};
-use crate::{Button, ButtonVariant, Theme, theme};
+use crate::{Button, Theme, theme};
 
 /// How far a sheet travels as it slides in, in points (gpui-kit's 100).
 const SLIDE: f32 = 100.0;
@@ -331,7 +331,7 @@ impl<'a> Sheet<'a> {
                 let close = ui.place(
                     close_rect,
                     Button::glyph_only(icons::x)
-                        .variant(ButtonVariant::Ghost)
+                        .style(&crate::button_styles::Ghost)
                         .small(),
                 );
                 close.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));

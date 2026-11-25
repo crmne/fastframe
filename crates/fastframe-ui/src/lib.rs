@@ -52,6 +52,7 @@ mod description_list;
 mod dialog;
 mod dropdown_button;
 mod empty;
+mod environment;
 mod form;
 mod grid_layout;
 mod group_box;
@@ -108,7 +109,10 @@ mod tooltip;
 mod tree;
 mod virtual_list;
 
-pub use button::{Button, ButtonVariant, Rounded};
+pub use button::{
+    Button, ButtonConfiguration, ButtonRole, ButtonState, ButtonStyle, Rounded, Tint, button_styles,
+};
+pub use environment::UiExt;
 // Form controls:
 pub use checkbox::Checkbox;
 pub use radio::{Radio, RadioGroup};

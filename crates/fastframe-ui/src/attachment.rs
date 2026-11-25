@@ -10,7 +10,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Button, ButtonVariant, ProgressCircle, Size, Spinner, Theme, theme};
+use crate::{Button, ProgressCircle, Size, Spinner, Theme, theme};
 
 /// Where an attachment is in its upload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -702,7 +702,9 @@ impl<'a> Attachment<'a> {
                     retry_clicked |= ui
                         .place(
                             link_rect,
-                            Button::new("Retry").variant(ButtonVariant::Link).xsmall(),
+                            Button::new("Retry")
+                                .style(&crate::button_styles::Link)
+                                .xsmall(),
                         )
                         .clicked();
                 }

@@ -4,9 +4,9 @@
 use egui::{Color32, Painter, Rect, Response, Role, Stroke, Ui, WidgetInfo};
 
 use crate::alert::icons;
-use crate::button::{self, Corners, Edges};
+use crate::button::{Corners, Edges};
 use crate::color::with_opacity;
-use crate::{Button, ButtonVariant, Menu, MenuUi, theme};
+use crate::{Button, Menu, MenuUi, theme};
 
 /// A button that opens a [`Menu`]. [`DropdownButton::new`] adds a caret
 /// after the button's label and opens the menu from the whole button;
@@ -128,7 +128,7 @@ impl<'a> DropdownButton<'a> {
             };
         }
 
-        let (variant, size, outline) = button.style_parts();
+        let look = button.look_parts();
         let main = button
             .corners(Corners {
                 top_left: true,
@@ -137,9 +137,8 @@ impl<'a> DropdownButton<'a> {
                 bottom_right: false,
             })
             .edges(Edges::ALL);
-        let mut caret_button = Button::glyph_only(caret)
-            .variant(variant)
-            .size(size)
+        let caret_button = Button::glyph_only(caret)
+            .with_look_parts(look)
             .selected(open)
             .disabled(self.disabled)
             .corners(Corners {
@@ -154,9 +153,6 @@ impl<'a> DropdownButton<'a> {
                 right: true,
                 bottom: true,
             });
-        if outline {
-            caret_button = caret_button.outline();
-        }
         let (response, caret_response) = ui
             .scope(|ui| {
                 ui.spacing_mut().item_spacing.x = 0.0;
@@ -168,7 +164,12 @@ impl<'a> DropdownButton<'a> {
         let label = self.menu_label;
         caret_response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &label));
 
-        if let Some(color) = divider(&theme(ui.ctx()), variant, outline, enabled) {
+        let probe = Button::glyph_only(caret)
+            .with_look_parts(look)
+            .disabled(self.disabled);
+        let style = probe.resolved_style(ui.ctx());
+        let configuration = probe.configuration(ui, caret_response.rect);
+        if let Some(color) = style.split_divider(&theme(ui.ctx()), &configuration) {
             let rect = caret_response.rect;
             let inset = (rect.height() / 4.0).round();
             ui.painter().vline(
@@ -194,37 +195,6 @@ fn caret(painter: &Painter, rect: Rect, color: Color32) {
     icons::chevron_down(painter, rect, with_opacity(color, 0.75));
 }
 
-/// The line between a filled split button's halves, which share one fill
-/// and no border: the text colour at 35% (Solco). Bordered and plain
-/// variants have none.
-pub(crate) fn divider(
-    theme: &crate::Theme,
-    variant: ButtonVariant,
-    outline: bool,
-    enabled: bool,
-) -> Option<Color32> {
-    let filled = !outline
-        && !matches!(
-            variant,
-            ButtonVariant::Default
-                | ButtonVariant::Ghost
-                | ButtonVariant::Link
-                | ButtonVariant::Text
-        );
-    if !filled {
-        return None;
-    }
-    let state = if enabled {
-        button::State::Normal
-    } else {
-        button::State::Disabled
-    };
-    Some(with_opacity(
-        button::look(theme, variant, false, state).foreground,
-        0.35,
-    ))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -232,15 +202,15 @@ mod tests {
 
     #[test]
     fn only_filled_split_buttons_draw_a_divider() {
+        use crate::button::{Scheme, split_divider};
         let theme = Theme::light();
-        let primary = divider(&theme, ButtonVariant::Primary, false, true);
+        let primary = split_divider(&theme, Scheme::Primary, true);
         assert_eq!(
             primary,
             Some(with_opacity(theme.button.primary.foreground, 0.35))
         );
-        assert_eq!(divider(&theme, ButtonVariant::Default, false, true), None);
-        assert_eq!(divider(&theme, ButtonVariant::Primary, true, true), None);
-        assert_eq!(divider(&theme, ButtonVariant::Ghost, false, true), None);
+        assert_eq!(split_divider(&theme, Scheme::Default, true), None);
+        assert_eq!(split_divider(&theme, Scheme::Ghost, true), None);
     }
 
     #[test]

@@ -75,7 +75,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Dialog", |ui| {
         // docs:begin dialog
         let open_shortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::K);
-        if ui.add(Button::new("Open Menu").outline()).clicked() {
+        if ui
+            .add(Button::new("Open Menu").style(&fastframe_ui::button_styles::Outline))
+            .clicked()
+        {
             state.dialog_open = true;
         }
         ui.add(Kbd::shortcut(open_shortcut));

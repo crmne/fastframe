@@ -185,7 +185,7 @@ fn sidebar(ui: &mut egui::Ui, state: &mut State) {
                     ui.add(
                         Button::icon_only(plus)
                             .xsmall()
-                            .variant(fastframe_ui::ButtonVariant::Ghost),
+                            .style(&fastframe_ui::button_styles::Ghost),
                     )
                     .on_hover_text("New project");
                 };

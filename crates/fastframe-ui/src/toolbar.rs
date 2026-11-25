@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::status_bar::{Slot, SlotBar};
-use crate::{Button, ButtonVariant, Separator, Size, theme};
+use crate::{Button, Separator, Size, theme};
 
 /// A toolbar: commands left, centre and right, each slot a row.
 ///
@@ -280,8 +280,8 @@ impl ToolbarUi<'_> {
     /// selected or has another variant than the default.
     pub fn button(&mut self, button: Button<'_>) -> Response {
         let button = button.size(self.size).compact();
-        let button = if button.has_default_variant() {
-            button.variant(ButtonVariant::Ghost)
+        let button = if button.has_default_look() {
+            button.style(&crate::button_styles::Ghost)
         } else {
             button
         };

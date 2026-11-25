@@ -15,7 +15,7 @@ use egui::{
 use crate::alert::{icons, weighted_font};
 use crate::color::with_opacity;
 use crate::progress::cubic_bezier;
-use crate::{Button, ButtonVariant, Theme, theme};
+use crate::{Button, ButtonRole, Theme, theme};
 
 /// How far a dialog keeps from the window's edges, in points (gpui-kit's
 /// `spacing.lg`).
@@ -447,7 +447,7 @@ impl<'a> Dialog<'a> {
                     let close = ui.place(
                         button_rect,
                         Button::glyph_only(icons::x)
-                            .variant(ButtonVariant::Ghost)
+                            .style(&crate::button_styles::Ghost)
                             .small(),
                     );
                     close.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
@@ -620,7 +620,7 @@ pub struct AlertDialogResponse {
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, open: &mut bool) {
-/// use fastframe_ui::{AlertDialog, AlertDialogAction, Button, ButtonVariant};
+/// use fastframe_ui::{AlertDialog, AlertDialogAction, Button};
 ///
 /// if ui.add(Button::new("Delete file")).clicked() {
 ///     *open = true;
@@ -630,7 +630,7 @@ pub struct AlertDialogResponse {
 ///     .description("It goes for good and cannot be restored.")
 ///     .confirm()
 ///     .ok_text("Delete")
-///     .ok_variant(ButtonVariant::Danger)
+///     .destructive()
 ///     .show(ui.ctx(), open);
 /// if answer.action == Some(AlertDialogAction::Ok) {
 ///     // delete it
@@ -641,9 +641,8 @@ pub struct AlertDialogResponse {
 pub struct AlertDialog<'a> {
     dialog: Dialog<'a>,
     ok_text: WidgetText,
-    ok_variant: ButtonVariant,
+    ok_role: ButtonRole,
     cancel_text: WidgetText,
-    cancel_variant: ButtonVariant,
     show_cancel: bool,
     close_on_ok: bool,
 }
@@ -658,9 +657,8 @@ impl<'a> AlertDialog<'a> {
         Self {
             dialog,
             ok_text: "OK".into(),
-            ok_variant: ButtonVariant::Primary,
+            ok_role: ButtonRole::Primary,
             cancel_text: "Cancel".into(),
-            cancel_variant: ButtonVariant::Default,
             show_cancel: false,
             close_on_ok: true,
         }
@@ -702,26 +700,21 @@ impl<'a> AlertDialog<'a> {
         self
     }
 
-    /// The OK button's variant, primary by default.
-    pub fn ok_variant(mut self, variant: ButtonVariant) -> Self {
-        self.ok_variant = variant;
+    /// The OK button's role, [`ButtonRole::Primary`] by default.
+    pub fn ok_role(mut self, role: ButtonRole) -> Self {
+        self.ok_role = role;
         self
     }
 
-    /// Shorthand for a destructive OK: [`ButtonVariant::Danger`].
-    pub fn danger(self) -> Self {
-        self.ok_variant(ButtonVariant::Danger)
+    /// Shorthand for an OK that deletes or discards:
+    /// [`ButtonRole::Destructive`].
+    pub fn destructive(self) -> Self {
+        self.ok_role(ButtonRole::Destructive)
     }
 
     /// The Cancel button's label, "Cancel" by default.
     pub fn cancel_text(mut self, text: impl Into<WidgetText>) -> Self {
         self.cancel_text = text.into();
-        self
-    }
-
-    /// The Cancel button's variant, the outlined default.
-    pub fn cancel_variant(mut self, variant: ButtonVariant) -> Self {
-        self.cancel_variant = variant;
         self
     }
 
@@ -785,18 +778,17 @@ impl<'a> AlertDialog<'a> {
         let Self {
             dialog,
             ok_text,
-            ok_variant,
+            ok_role,
             cancel_text,
-            cancel_variant,
             show_cancel,
             close_on_ok,
         } = self;
         let action = std::cell::Cell::new(None);
         let action_ref = &action;
         let dialog = dialog.with_footer(Box::new(move |ui: &mut Ui, pass: FooterPass| {
-            let ok = ui.add(Button::new(ok_text).variant(ok_variant));
+            let ok = ui.add(Button::new(ok_text).role(ok_role));
             let cancel =
-                show_cancel.then(|| ui.add(Button::new(cancel_text).variant(cancel_variant)));
+                show_cancel.then(|| ui.add(Button::new(cancel_text).role(ButtonRole::Cancel)));
             if pass.focus_in {
                 cancel.as_ref().unwrap_or(&ok).request_focus();
             }

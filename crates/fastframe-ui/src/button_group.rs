@@ -4,7 +4,7 @@
 use egui::{Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::button::{Corners, Edges};
-use crate::{Button, ButtonVariant, Size};
+use crate::{Button, ButtonStyle, Size, Tint};
 
 /// Buttons joined edge to edge, with only the outer corners rounded and
 /// one line between neighbours. With [`ButtonGroup::selection`] it is a
@@ -13,11 +13,11 @@ use crate::{Button, ButtonVariant, Size};
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, selection: &mut Vec<usize>) {
-/// use fastframe_ui::{Button, ButtonGroup};
+/// use fastframe_ui::{Button, ButtonGroup, button_styles};
 ///
 /// ui.add(
 ///     ButtonGroup::new()
-///         .outline()
+///         .style(&button_styles::Outline)
 ///         .button(Button::new("Left"))
 ///         .button(Button::new("Centre"))
 ///         .button(Button::new("Right"))
@@ -32,8 +32,8 @@ pub struct ButtonGroup<'a> {
     multiple: bool,
     vertical: bool,
     compact: bool,
-    outline: bool,
-    variant: Option<ButtonVariant>,
+    style: Option<&'a dyn ButtonStyle>,
+    tint: Option<Tint>,
     size: Option<Size>,
     disabled: bool,
 }
@@ -61,8 +61,8 @@ impl<'a> ButtonGroup<'a> {
             multiple: false,
             vertical: false,
             compact: false,
-            outline: false,
-            variant: None,
+            style: None,
+            tint: None,
             size: None,
             disabled: false,
         }
@@ -106,15 +106,15 @@ impl<'a> ButtonGroup<'a> {
         self
     }
 
-    /// Draws every button outlined.
-    pub fn outline(mut self) -> Self {
-        self.outline = true;
+    /// Draws every button with `style`.
+    pub fn style(mut self, style: &'a dyn ButtonStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
-    /// The colour scheme of every button.
-    pub fn variant(mut self, variant: ButtonVariant) -> Self {
-        self.variant = Some(variant);
+    /// Draws every button in `tint`.
+    pub fn tint(mut self, tint: Tint) -> Self {
+        self.tint = Some(tint);
         self
     }
 
@@ -143,14 +143,14 @@ impl<'a> ButtonGroup<'a> {
                 if let Some(size) = self.size {
                     button = button.size(size);
                 }
-                if let Some(variant) = self.variant {
-                    button = button.variant(variant);
+                if let Some(style) = self.style {
+                    button = button.style(style);
+                }
+                if let Some(tint) = self.tint {
+                    button = button.tint(tint);
                 }
                 if self.compact {
                     button = button.compact();
-                }
-                if self.outline {
-                    button = button.outline();
                 }
                 if self.disabled {
                     button = button.disabled(true);

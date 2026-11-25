@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use egui::{Response, Role, Ui, WidgetInfo, WidgetText};
 
-use crate::button::{Button, ButtonVariant, GlyphFn};
+use crate::button::{Button, GlyphFn};
 use crate::input::glyphs;
 use crate::{Size, alert};
 
@@ -104,7 +104,7 @@ impl egui::Widget for Clipboard {
             Some(label) => Button::new(label).glyph(glyph, false),
             None => Button::glyph_only(glyph),
         };
-        let response = ui.add(button.variant(ButtonVariant::Ghost).size(self.size));
+        let response = ui.add(button.style(&crate::button_styles::Ghost).size(self.size));
 
         let label = self.accessibility_label.clone().unwrap_or_else(|| {
             self.label

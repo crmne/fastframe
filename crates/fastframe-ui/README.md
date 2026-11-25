@@ -18,15 +18,27 @@ fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1" }
 Components are ordinary egui widgets:
 
 ```rust
-use fastframe_ui::{Button, ButtonVariant};
+use fastframe_ui::{Button, UiExt, button_styles};
 
 fn toolbar(ui: &mut egui::Ui) {
     if ui.add(Button::primary("Save")).clicked() {
         // save
     }
-    ui.add(Button::new("Delete").variant(ButtonVariant::Danger).small());
+    ui.add(Button::destructive("Delete").small());
+    ui.button_style(button_styles::Ghost, |ui| {
+        ui.add(Button::new("Cut"));
+        ui.add(Button::new("Copy"));
+    });
 }
 ```
+
+As in SwiftUI, a component says what it is and a style decides how it
+looks. A button has a role (primary, destructive, cancel), a tint and a
+size; a `ButtonStyle` draws it. The built-in styles draw gpui-kit's
+buttons; write your own by implementing `ButtonStyle`, and set it for one
+button with `.style(&MyStyle)` or for everything inside a closure with
+`ui.button_style(MyStyle, |ui| ...)`. `ui.control_size(Size::Small, ...)`
+does the same for sizes.
 
 With no theme set they draw in gpui-kit's default light or dark theme,
 following egui's appearance. To choose one, apply it once at startup or when

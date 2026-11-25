@@ -1,37 +1,82 @@
-//! Buttons in gpui-kit's variants and sizes.
+//! One button, drawn by a style, as in SwiftUI.
+//!
+//! A [`Button`] says what it is: its label and icon, its [`ButtonRole`]
+//! (what pressing it does), its [`Tint`] and its [`Size`]. A
+//! [`ButtonStyle`] decides how it looks. The built-in styles in
+//! [`button_styles`] draw gpui-kit's buttons; an app can write its own and
+//! set it for one button with [`Button::style`] or for every button in a
+//! part of the window with [`UiExt::button_style`](crate::UiExt::button_style).
+
+use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, Image, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
-    WidgetInfo, WidgetText,
+    Color32, CornerRadius, Galley, Image, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind,
+    Ui, Vec2, WidgetInfo, WidgetText,
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Theme, environment, paint, theme};
 
-/// A button's colour scheme.
+/// What pressing a button does, which its style may show and dialogs act
+/// on, like SwiftUI's `ButtonRole`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum ButtonVariant {
-    /// Outlined, on the background. The default.
+pub enum ButtonRole {
+    /// An ordinary action. The default.
     #[default]
-    Default,
-    /// The theme's primary colour, for the main action.
+    Normal,
+    /// The main action of its group, such as a dialog's OK: the built-in
+    /// styles draw it in the [`Tint::Primary`] colour.
     Primary,
-    /// A quiet filled button.
+    /// Deletes or discards something: drawn in [`Tint::Danger`].
+    Destructive,
+    /// Closes without acting, such as a dialog's Cancel.
+    Cancel,
+}
+
+impl ButtonRole {
+    /// The tint a button with this role takes when it names none.
+    #[must_use]
+    pub fn tint(self) -> Option<Tint> {
+        match self {
+            Self::Primary => Some(Tint::Primary),
+            Self::Destructive => Some(Tint::Danger),
+            Self::Normal | Self::Cancel => None,
+        }
+    }
+}
+
+/// One of the theme's colours to draw a button in, like SwiftUI's
+/// `.tint(_:)`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Tint {
+    /// The theme's primary colour.
+    Primary,
+    /// The quiet secondary colour.
     Secondary,
-    /// A destructive action, tinted red.
+    /// Red, for destructive actions.
     Danger,
-    /// Tinted with the warning colour.
+    /// The warning colour.
     Warning,
-    /// Tinted with the success colour.
+    /// The success colour.
     Success,
-    /// Tinted with the info colour.
+    /// The info colour.
     Info,
-    /// No fill until hovered.
-    Ghost,
-    /// Drawn as an underlined link.
-    Link,
-    /// Plain text that dims when pressed.
-    Text,
+}
+
+impl Tint {
+    /// The theme's colours for this tint: its background, hover, active and
+    /// foreground, for a style of your own.
+    #[must_use]
+    pub fn fill(self, theme: &Theme) -> crate::Fill {
+        match self {
+            Self::Primary => theme.primary,
+            Self::Secondary => theme.secondary,
+            Self::Danger => theme.danger,
+            Self::Warning => theme.warning,
+            Self::Success => theme.success,
+            Self::Info => theme.info,
+        }
+    }
 }
 
 /// How round a button's corners are, from the theme's radius.
@@ -52,25 +97,445 @@ pub enum Rounded {
     Points(f32),
 }
 
+/// Draws a [`Button`], like SwiftUI's `ButtonStyle`.
+///
+/// The button does everything else: it measures its label, takes its
+/// space, follows the pointer and keyboard, and tells screen readers what
+/// it is. The style is handed all of that in a [`ButtonConfiguration`] and
+/// paints it.
+///
+/// ```
+/// use egui::{Color32, Stroke};
+/// use fastframe_ui::{ButtonConfiguration, ButtonStyle};
+///
+/// /// A pill that fills in when hovered.
+/// struct Pill;
+///
+/// impl ButtonStyle for Pill {
+///     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         let hovered = button.state.hovered || button.state.pressed;
+///         let (fill, text) = if hovered {
+///             (theme.primary.background, theme.primary.foreground)
+///         } else {
+///             (Color32::TRANSPARENT, theme.primary.background)
+///         };
+///         let radius = button.rect.height() / 2.0;
+///         button.painter().rect_filled(button.rect, radius, fill);
+///         button.painter().rect_stroke(
+///             button.rect,
+///             radius,
+///             Stroke::new(1.0, theme.primary.background),
+///             egui::StrokeKind::Inside,
+///         );
+///         button.paint_content(ui, text, false);
+///     }
+/// }
+/// ```
+pub trait ButtonStyle: Send + Sync {
+    /// Paints the button: its background, its content (usually with
+    /// [`ButtonConfiguration::paint_content`]) and its focus ring.
+    fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>);
+
+    /// The space left and right of a labelled button's content, in points.
+    /// An icon-only button is always square.
+    fn padding(&self, size: Size, compact: bool) -> f32 {
+        if compact {
+            size.padding() * 0.75
+        } else {
+            size.padding()
+        }
+    }
+
+    /// The pointer to show over the button while it can be pressed.
+    fn cursor(&self) -> Option<egui::CursorIcon> {
+        None
+    }
+
+    /// The line between the halves of a split
+    /// [`DropdownButton`](crate::DropdownButton), if the style draws one.
+    fn split_divider(&self, theme: &Theme, button: &ButtonConfiguration<'_>) -> Option<Color32> {
+        let _ = (theme, button);
+        None
+    }
+}
+
+/// What a button is doing, for its style to draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ButtonState {
+    /// The pointer is over it.
+    pub hovered: bool,
+    /// It is being pressed.
+    pub pressed: bool,
+    /// It is the current choice, or a toggle that is on.
+    pub selected: bool,
+    /// It can be pressed. A disabled button is greyed out.
+    pub enabled: bool,
+    /// It is busy: it shows a spinner and ignores presses.
+    pub loading: bool,
+    /// It has keyboard focus.
+    pub focused: bool,
+}
+
+/// Everything a [`ButtonStyle`] needs to draw one button.
+pub struct ButtonConfiguration<'a> {
+    /// Where the button is.
+    pub rect: Rect,
+    /// What pressing it does.
+    pub role: ButtonRole,
+    /// The colour to draw it in: the one it names, or its role's.
+    pub tint: Option<Tint>,
+    /// Its size.
+    pub size: Size,
+    /// What it is doing.
+    pub state: ButtonState,
+    /// The radius its corners ask for, from [`Button::rounded`].
+    pub corner_radius: f32,
+    painter: Painter,
+    label: Option<Arc<Galley>>,
+    icon: Option<Image<'a>>,
+    glyph: Option<Glyph>,
+    content_width: f32,
+    gap: f32,
+    corners: Corners,
+    edges: Edges,
+}
+
+impl ButtonConfiguration<'_> {
+    /// A painter clipped to the button, with room for a focus ring.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        &self.painter
+    }
+
+    /// The label, laid out in the button's font.
+    #[must_use]
+    pub fn label(&self) -> Option<&Arc<Galley>> {
+        self.label.as_ref()
+    }
+
+    /// Whether it shows an icon (or a spinner while loading).
+    #[must_use]
+    pub fn has_icon(&self) -> bool {
+        self.icon.is_some() || self.glyph.is_some() || self.state.loading
+    }
+
+    /// The corners to round, so a button inside a
+    /// [`ButtonGroup`](crate::ButtonGroup) squares the ones it shares.
+    #[must_use]
+    pub fn corners(&self, radius: f32) -> CornerRadius {
+        self.corners.radius(radius)
+    }
+
+    /// Fills the button's shape and, with `border`, outlines it, leaving
+    /// out the edges a [`ButtonGroup`](crate::ButtonGroup) shares between
+    /// buttons.
+    pub fn paint_frame(&self, radius: f32, fill: Color32, border: Option<Color32>) {
+        let rect = self.rect;
+        let painter = &self.painter;
+        let corner_radius = self.corners.radius(radius);
+        let stroke = border.map_or(Stroke::NONE, |color| Stroke::new(1.0, color));
+        if self.edges == Edges::ALL {
+            painter.rect(rect, corner_radius, fill, stroke, StrokeKind::Inside);
+            return;
+        }
+        painter.rect_filled(rect, corner_radius, fill);
+        if border.is_some() {
+            // Push the missing edges out of the clip, so the drawn ones
+            // keep their rounded corners.
+            let edges = self.edges;
+            let outset = |on: bool| if on { 0.0 } else { 2.0 };
+            let stroke_rect = Rect::from_min_max(
+                rect.min - Vec2::new(outset(edges.left), outset(edges.top)),
+                rect.max + Vec2::new(outset(edges.right), outset(edges.bottom)),
+            );
+            painter
+                .with_clip_rect(rect.intersect(painter.clip_rect()))
+                .rect_stroke(stroke_rect, corner_radius, stroke, StrokeKind::Inside);
+        }
+    }
+
+    /// The theme's focus ring around the button, while it has focus.
+    pub fn paint_focus_ring(&self, theme: &Theme, radius: f32) {
+        if self.state.focused {
+            paint::focus_ring(&self.painter, self.rect, radius, theme);
+        }
+    }
+
+    /// Paints the icon (or spinner) and label where they go, in `color`,
+    /// the label underlined when `underline`.
+    pub fn paint_content(&self, ui: &Ui, color: Color32, underline: bool) {
+        let rect = self.rect;
+        let painter = &self.painter;
+        let icon_size = Vec2::splat(self.size.icon_size());
+        let mut x = rect.center().x - self.content_width / 2.0;
+        if self.has_icon() {
+            let icon_rect = Rect::from_min_size(
+                egui::pos2(x, rect.center().y - icon_size.y / 2.0),
+                icon_size,
+            );
+            let has_label = self.label.is_some();
+            let trailing =
+                has_label && !self.state.loading && self.glyph.is_some_and(|glyph| glyph.trailing);
+            if trailing {
+                let text_width = self.label.as_ref().map_or(0.0, |galley| galley.size().x);
+                let icon_rect = icon_rect.translate(Vec2::new(text_width + self.gap, 0.0));
+                if let Some(glyph) = self.glyph {
+                    (glyph.paint)(painter, icon_rect, color);
+                }
+            } else {
+                if self.state.loading {
+                    paint::spinner(ui, painter, icon_rect, color);
+                } else if let Some(icon) = &self.icon {
+                    icon.clone().tint(color).paint_at(ui, icon_rect);
+                } else if let Some(glyph) = self.glyph {
+                    (glyph.paint)(painter, icon_rect, color);
+                }
+                x += icon_size.x + if has_label { self.gap } else { 0.0 };
+            }
+        }
+        if let Some(galley) = &self.label {
+            let position = egui::pos2(x, paint::text_top(ui.ctx(), rect.center().y, galley));
+            let text_rect = Rect::from_min_size(position, galley.size());
+            painter.galley_with_override_text_color(position, galley.clone(), color);
+            if underline {
+                let y = text_rect.bottom() - 1.0;
+                painter.hline(text_rect.x_range(), y, Stroke::new(1.0, color));
+            }
+        }
+    }
+}
+
+/// The styles that draw gpui-kit's buttons.
+///
+/// Each reads the button's [`Tint`], which its [`ButtonRole`] gives when
+/// the button names none.
+pub mod button_styles {
+    use egui::Color32;
+
+    use super::{ButtonConfiguration, ButtonStyle, Scheme, Tint, paint_scheme, split_divider};
+    use crate::{Size, Theme};
+
+    /// gpui-kit's standard button, and the default: outlined, or filled
+    /// with its tint.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Standard;
+
+    /// An outline with a faint wash of its tint, and the tint's colour for
+    /// its text. Untinted, just the outline.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Outline;
+
+    /// No fill until hovered, for toolbars and quiet actions.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Ghost;
+
+    /// An underlined link, with no padding.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Link;
+
+    /// Plain text that dims while pressed, with no padding.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Plain;
+
+    fn tinted(tint: Option<Tint>) -> Scheme {
+        tint.map_or(Scheme::Default, Scheme::from)
+    }
+
+    impl ButtonStyle for Standard {
+        fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+            paint_scheme(ui, button, tinted(button.tint), false);
+        }
+
+        fn split_divider(
+            &self,
+            theme: &Theme,
+            button: &ButtonConfiguration<'_>,
+        ) -> Option<Color32> {
+            split_divider(theme, tinted(button.tint), button.state.enabled)
+        }
+    }
+
+    impl ButtonStyle for Outline {
+        fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+            paint_scheme(ui, button, tinted(button.tint), true);
+        }
+    }
+
+    impl ButtonStyle for Ghost {
+        fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+            paint_scheme(ui, button, Scheme::Ghost, false);
+        }
+    }
+
+    impl ButtonStyle for Link {
+        fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+            paint_scheme(ui, button, Scheme::Link, false);
+        }
+
+        fn padding(&self, _: Size, _: bool) -> f32 {
+            0.0
+        }
+
+        fn cursor(&self) -> Option<egui::CursorIcon> {
+            Some(egui::CursorIcon::PointingHand)
+        }
+    }
+
+    impl ButtonStyle for Plain {
+        fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+            paint_scheme(ui, button, Scheme::Text, false);
+        }
+
+        fn padding(&self, _: Size, _: bool) -> f32 {
+            0.0
+        }
+
+        fn cursor(&self) -> Option<egui::CursorIcon> {
+            Some(egui::CursorIcon::PointingHand)
+        }
+    }
+}
+
+/// gpui-kit's colour schemes, which the built-in styles draw with.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub(crate) enum Scheme {
+    #[default]
+    Default,
+    Primary,
+    Secondary,
+    Danger,
+    Warning,
+    Success,
+    Info,
+    Ghost,
+    Link,
+    Text,
+}
+
+impl From<Tint> for Scheme {
+    fn from(tint: Tint) -> Self {
+        match tint {
+            Tint::Primary => Self::Primary,
+            Tint::Secondary => Self::Secondary,
+            Tint::Danger => Self::Danger,
+            Tint::Warning => Self::Warning,
+            Tint::Success => Self::Success,
+            Tint::Info => Self::Info,
+        }
+    }
+}
+
+/// Paints `button` in gpui-kit's `scheme`, outlined when `outline`.
+fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outline: bool) {
+    let theme = theme(ui.ctx());
+    let s = button.state;
+    let state = if !s.enabled {
+        State::Disabled
+    } else if s.selected {
+        State::Selected
+    } else if s.loading {
+        State::Normal
+    } else if s.pressed {
+        State::Active
+    } else if s.hovered {
+        State::Hovered
+    } else {
+        State::Normal
+    };
+    let mut look = look(&theme, scheme, outline, state);
+    if s.loading {
+        look = Look {
+            background: with_opacity(look.background, 0.6),
+            border: with_opacity(look.border, 0.6),
+            foreground: with_opacity(look.foreground, 0.6),
+            ..look
+        };
+    }
+    if let Some(color) = tinted_text(&theme, scheme, button.tint, s) {
+        look.foreground = color;
+    }
+    let bordered = scheme == Scheme::Default || outline;
+    button.paint_frame(
+        button.corner_radius,
+        look.background,
+        bordered.then_some(look.border),
+    );
+    button.paint_focus_ring(&theme, button.corner_radius);
+    button.paint_content(ui, look.foreground, look.underline);
+}
+
+/// The text colour of a text-only scheme (ghost, link, plain) with a
+/// tint: the tint's colour, so a destructive ghost or link still reads as
+/// destructive, as a destructive borderless button does in SwiftUI. `None`
+/// keeps the scheme's own colour.
+fn tinted_text(
+    theme: &Theme,
+    scheme: Scheme,
+    tint: Option<Tint>,
+    state: ButtonState,
+) -> Option<Color32> {
+    let text_only = matches!(scheme, Scheme::Ghost | Scheme::Link | Scheme::Text);
+    let tint = tint.filter(|tint| *tint != Tint::Secondary)?;
+    if !text_only || !state.enabled {
+        return None;
+    }
+    let color = tint.fill(theme).background;
+    Some(if state.pressed && scheme == Scheme::Text {
+        with_opacity(color, 0.7)
+    } else {
+        color
+    })
+}
+
+/// The line between a filled split button's halves, which share one fill
+/// and no border: the text colour at 35% (Solco). Bordered and plain
+/// schemes have none.
+pub(crate) fn split_divider(theme: &Theme, scheme: Scheme, enabled: bool) -> Option<Color32> {
+    if matches!(
+        scheme,
+        Scheme::Default | Scheme::Ghost | Scheme::Link | Scheme::Text
+    ) {
+        return None;
+    }
+    let state = if enabled {
+        State::Normal
+    } else {
+        State::Disabled
+    };
+    Some(with_opacity(
+        look(theme, scheme, false, state).foreground,
+        0.35,
+    ))
+}
+
 /// A clickable button with a label, an icon, or both.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::{Button, ButtonVariant, Size};
+/// use fastframe_ui::{Button, ButtonRole, Size, Tint, UiExt, button_styles};
 ///
 /// if ui.add(Button::primary("Save")).clicked() {}
-/// ui.add(Button::new("Delete").variant(ButtonVariant::Danger).size(Size::Small));
-/// ui.add(Button::new("Archive").outline());
+/// ui.add(Button::new("Delete").role(ButtonRole::Destructive).size(Size::Small));
+/// ui.add(Button::new("Archive").style(&button_styles::Outline));
+/// ui.add(Button::new("Deploy").tint(Tint::Success));
 /// ui.add(Button::new("Syncing").loading(true));
+///
+/// // Every button in here, unless it picks its own style.
+/// ui.button_style(button_styles::Ghost, |ui| {
+///     ui.add(Button::new("Cut"));
+///     ui.add(Button::new("Copy"));
+/// });
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(button)`"]
 pub struct Button<'a> {
     label: Option<WidgetText>,
     icon: Option<Image<'a>>,
-    variant: ButtonVariant,
-    outline: bool,
-    size: Size,
+    role: ButtonRole,
+    tint: Option<Tint>,
+    style: Option<&'a dyn ButtonStyle>,
+    size: Option<Size>,
     rounded: Rounded,
     selected: bool,
     disabled: bool,
@@ -139,8 +604,25 @@ struct Glyph {
     trailing: bool,
 }
 
+/// The style a button draws with: its own, or the one around it.
+pub(crate) enum ResolvedStyle<'a> {
+    Own(&'a dyn ButtonStyle),
+    Shared(Arc<dyn ButtonStyle>),
+}
+
+impl<'a> std::ops::Deref for ResolvedStyle<'a> {
+    type Target = dyn ButtonStyle + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Own(style) => *style,
+            Self::Shared(style) => style.as_ref(),
+        }
+    }
+}
+
 impl<'a> Button<'a> {
-    /// A default (outlined) button with a label.
+    /// A button with a label.
     pub fn new(label: impl Into<WidgetText>) -> Self {
         Self {
             label: Some(label.into()),
@@ -148,14 +630,19 @@ impl<'a> Button<'a> {
         }
     }
 
-    /// A primary button with a label.
+    /// A button for the main action: [`ButtonRole::Primary`].
     pub fn primary(label: impl Into<WidgetText>) -> Self {
-        Self::new(label).variant(ButtonVariant::Primary)
+        Self::new(label).role(ButtonRole::Primary)
     }
 
-    /// A ghost button with a label.
+    /// A button that deletes or discards: [`ButtonRole::Destructive`].
+    pub fn destructive(label: impl Into<WidgetText>) -> Self {
+        Self::new(label).role(ButtonRole::Destructive)
+    }
+
+    /// A button drawn with [`button_styles::Ghost`].
     pub fn ghost(label: impl Into<WidgetText>) -> Self {
-        Self::new(label).variant(ButtonVariant::Ghost)
+        Self::new(label).style(&button_styles::Ghost)
     }
 
     /// A square button showing only an icon. Give it a
@@ -182,9 +669,10 @@ impl<'a> Button<'a> {
         Self {
             label: None,
             icon: None,
-            variant: ButtonVariant::Default,
-            outline: false,
-            size: Size::Medium,
+            role: ButtonRole::Normal,
+            tint: None,
+            style: None,
+            size: None,
             rounded: Rounded::Medium,
             selected: false,
             disabled: false,
@@ -197,21 +685,28 @@ impl<'a> Button<'a> {
         }
     }
 
-    /// The colour scheme.
-    pub fn variant(mut self, variant: ButtonVariant) -> Self {
-        self.variant = variant;
+    /// What pressing it does.
+    pub fn role(mut self, role: ButtonRole) -> Self {
+        self.role = role;
         self
     }
 
-    /// Draws the variant as an outline with a faint tint instead of a fill.
-    pub fn outline(mut self) -> Self {
-        self.outline = true;
+    /// The colour to draw it in, instead of its role's.
+    pub fn tint(mut self, tint: Tint) -> Self {
+        self.tint = Some(tint);
         self
     }
 
-    /// The size.
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn ButtonStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// The size, instead of the one set around it with
+    /// [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -291,22 +786,69 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Whether the button has the default variant, not outlined, so a
-    /// toolbar may give it its own quiet treatment.
-    pub(crate) fn has_default_variant(&self) -> bool {
-        self.variant == ButtonVariant::Default && !self.outline
+    /// Whether the button leaves its look to the style around it and has
+    /// no tint, so a toolbar may give it its own quiet style.
+    pub(crate) fn has_default_look(&self) -> bool {
+        self.style.is_none() && self.resolved_tint().is_none()
     }
 
-    /// The colour scheme, size and outline, for a control built from this
+    /// The role, tint, style and size, for a control built from this
     /// button that matches it.
-    pub(crate) fn style_parts(&self) -> (ButtonVariant, Size, bool) {
-        (self.variant, self.size, self.outline)
+    pub(crate) fn look_parts(
+        &self,
+    ) -> (
+        ButtonRole,
+        Option<Tint>,
+        Option<&'a dyn ButtonStyle>,
+        Option<Size>,
+    ) {
+        (self.role, self.tint, self.style, self.size)
+    }
+
+    /// Takes the role, tint, style and size [`Self::look_parts`] gave.
+    pub(crate) fn with_look_parts(
+        mut self,
+        (role, tint, style, size): (
+            ButtonRole,
+            Option<Tint>,
+            Option<&'a dyn ButtonStyle>,
+            Option<Size>,
+        ),
+    ) -> Self {
+        self.role = role;
+        self.tint = tint;
+        self.style = style;
+        self.size = size;
+        self
+    }
+
+    fn resolved_tint(&self) -> Option<Tint> {
+        self.tint.or_else(|| self.role.tint())
+    }
+
+    fn resolved_size(&self, ctx: &egui::Context) -> Size {
+        self.size
+            .or_else(|| environment::control_size(ctx))
+            .unwrap_or_default()
+    }
+
+    /// The style it draws with: its own, the one set around it, or
+    /// [`button_styles::Standard`].
+    pub(crate) fn resolved_style(&self, ctx: &egui::Context) -> ResolvedStyle<'a> {
+        if let Some(style) = self.style {
+            return ResolvedStyle::Own(style);
+        }
+        environment::button_style(ctx).map_or(
+            ResolvedStyle::Own(&button_styles::Standard),
+            ResolvedStyle::Shared,
+        )
     }
 
     /// The width and height the button takes, before any `min_width` a
     /// group adds.
     pub(crate) fn desired_size(&self, ui: &Ui) -> Vec2 {
-        let font = egui::FontId::proportional(self.size.text_size());
+        let size = self.resolved_size(ui.ctx());
+        let font = egui::FontId::proportional(size.text_size());
         let width = self.label.as_ref().map(|label| {
             label
                 .clone()
@@ -314,23 +856,46 @@ impl<'a> Button<'a> {
                 .size()
                 .x
         });
-        Vec2::new(self.layout(width).width, self.size.height())
+        let style = self.resolved_style(ui.ctx());
+        Vec2::new(self.layout(&*style, size, width).width, size.height())
     }
 
-    fn layout(&self, text_width: Option<f32>) -> ButtonLayout {
-        let size = self.size;
+    /// The configuration a style would draw this button with in `rect`,
+    /// at rest, for a control that asks the style about it.
+    pub(crate) fn configuration(&self, ui: &Ui, rect: Rect) -> ButtonConfiguration<'a> {
+        let size = self.resolved_size(ui.ctx());
+        ButtonConfiguration {
+            rect,
+            role: self.role,
+            tint: self.resolved_tint(),
+            size,
+            state: ButtonState {
+                enabled: ui.is_enabled() && !self.disabled,
+                selected: self.selected,
+                loading: self.loading,
+                ..ButtonState::default()
+            },
+            corner_radius: corner_radius(&theme(ui.ctx()), self.rounded, size.height()),
+            painter: ui.painter().clone(),
+            label: None,
+            icon: None,
+            glyph: None,
+            content_width: 0.0,
+            gap: 0.0,
+            corners: self.corners,
+            edges: self.edges,
+        }
+    }
+
+    fn layout(&self, style: &dyn ButtonStyle, size: Size, text_width: Option<f32>) -> ButtonLayout {
         let has_label = text_width.is_some();
         let has_icon = self.icon.is_some() || self.glyph.is_some() || self.loading;
-        let padding = if !has_label {
-            0.0
-        } else if self.compact {
-            size.padding() * 0.75
+        let padding = if has_label {
+            style.padding(size, self.compact)
         } else {
-            size.padding()
+            0.0
         };
         let gap = if size == Size::XSmall { 4.0 } else { 6.0 };
-        let no_padding = matches!(self.variant, ButtonVariant::Link | ButtonVariant::Text);
-        let padding = if no_padding { 0.0 } else { padding };
         let icon_size = size.icon_size();
         let content_width = text_width.unwrap_or(0.0)
             + if has_icon { icon_size } else { 0.0 }
@@ -344,7 +909,6 @@ impl<'a> Button<'a> {
             width,
             content_width,
             gap,
-            has_icon,
         }
     }
 }
@@ -354,7 +918,6 @@ struct ButtonLayout {
     width: f32,
     content_width: f32,
     gap: f32,
-    has_icon: bool,
 }
 
 /// The colours a button draws with in one state.
@@ -377,9 +940,9 @@ pub(crate) enum State {
 }
 
 /// The colours of `variant` in `state`, following gpui-kit's
-/// `ButtonVariant` styles.
-pub(crate) fn look(theme: &Theme, variant: ButtonVariant, outline: bool, state: State) -> Look {
-    use ButtonVariant as V;
+/// `Scheme` styles.
+pub(crate) fn look(theme: &Theme, variant: Scheme, outline: bool, state: State) -> Look {
+    use Scheme as V;
     let transparent = Color32::TRANSPARENT;
     let fills = &theme.button;
     let fill = match variant {
@@ -569,11 +1132,10 @@ fn corner_radius(theme: &Theme, rounded: Rounded, height: f32) -> f32 {
 impl egui::Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
-        let size = self.size;
+        let size = self.resolved_size(ui.ctx());
+        let style = self.resolved_style(ui.ctx());
         let height = size.height();
         let font = egui::FontId::proportional(size.text_size());
-        let icon_size = Vec2::splat(size.icon_size());
-        let has_label = self.label.is_some();
 
         let galley = self.label.as_ref().map(|label| {
             label.clone().into_galley(
@@ -587,8 +1149,7 @@ impl egui::Widget for Button<'_> {
             width,
             content_width,
             gap,
-            has_icon,
-        } = self.layout(galley.as_ref().map(|galley| galley.size().x));
+        } = self.layout(&*style, size, galley.as_ref().map(|galley| galley.size().x));
         let enabled = ui.is_enabled() && !self.disabled;
         let interactive = enabled && !self.loading;
         let sense = if interactive {
@@ -610,113 +1171,34 @@ impl egui::Widget for Button<'_> {
             return response;
         }
 
-        let state = if !enabled {
-            State::Disabled
-        } else if self.selected {
-            State::Selected
-        } else if self.loading {
-            State::Normal
-        } else if response.is_pointer_button_down_on() {
-            State::Active
-        } else if response.hovered() {
-            State::Hovered
-        } else {
-            State::Normal
+        let configuration = ButtonConfiguration {
+            rect,
+            role: self.role,
+            tint: self.resolved_tint(),
+            size,
+            state: ButtonState {
+                hovered: response.hovered(),
+                pressed: response.is_pointer_button_down_on(),
+                selected: self.selected,
+                enabled,
+                loading: self.loading,
+                focused: response.has_focus(),
+            },
+            corner_radius: corner_radius(&theme, self.rounded, height),
+            painter: ui.painter_at(rect.expand(4.0)),
+            label: galley,
+            icon: self.icon,
+            glyph: self.glyph,
+            content_width,
+            gap,
+            corners: self.corners,
+            edges: self.edges,
         };
-        let mut look = look(&theme, self.variant, self.outline, state);
-        if self.loading {
-            look = Look {
-                background: with_opacity(look.background, 0.6),
-                border: with_opacity(look.border, 0.6),
-                foreground: with_opacity(look.foreground, 0.6),
-                ..look
-            };
-        }
-        let radius = corner_radius(&theme, self.rounded, height);
-        let painter = ui.painter_at(rect.expand(4.0));
-        let bordered = self.variant == ButtonVariant::Default || self.outline;
-        let corner_radius = self.corners.radius(radius);
-        if self.edges == Edges::ALL {
-            painter.rect(
-                rect,
-                corner_radius,
-                look.background,
-                if bordered {
-                    Stroke::new(1.0, look.border)
-                } else {
-                    Stroke::NONE
-                },
-                StrokeKind::Inside,
-            );
-        } else {
-            painter.rect_filled(rect, corner_radius, look.background);
-            if bordered {
-                // Push the missing edges out of the clip, so the drawn ones
-                // keep their rounded corners.
-                let edges = self.edges;
-                let outset = |on: bool| if on { 0.0 } else { 2.0 };
-                let stroke_rect = Rect::from_min_max(
-                    rect.min - Vec2::new(outset(edges.left), outset(edges.top)),
-                    rect.max + Vec2::new(outset(edges.right), outset(edges.bottom)),
-                );
-                painter
-                    .with_clip_rect(rect.intersect(painter.clip_rect()))
-                    .rect_stroke(
-                        stroke_rect,
-                        corner_radius,
-                        Stroke::new(1.0, look.border),
-                        StrokeKind::Inside,
-                    );
-            }
-        }
-        if response.has_focus() {
-            paint::focus_ring(&painter, rect, radius, &theme);
-        }
+        style.paint(ui, &configuration);
 
-        let mut x = rect.center().x - content_width / 2.0;
-        if has_icon {
-            let icon_rect = Rect::from_min_size(
-                egui::pos2(x, rect.center().y - icon_size.y / 2.0),
-                icon_size,
-            );
-            let trailing =
-                has_label && !self.loading && self.glyph.is_some_and(|glyph| glyph.trailing);
-            if trailing {
-                let text_width = galley.as_ref().map_or(0.0, |galley| galley.size().x);
-                let icon_rect = icon_rect.translate(Vec2::new(text_width + gap, 0.0));
-                if let Some(glyph) = self.glyph {
-                    (glyph.paint)(&painter, icon_rect, look.foreground);
-                }
-            } else {
-                if self.loading {
-                    paint::spinner(ui, &painter, icon_rect, look.foreground);
-                } else if let Some(icon) = self.icon {
-                    icon.tint(look.foreground).paint_at(ui, icon_rect);
-                } else if let Some(glyph) = self.glyph {
-                    (glyph.paint)(&painter, icon_rect, look.foreground);
-                }
-                x += icon_size.x + if has_label { gap } else { 0.0 };
-            }
-        }
-        if let Some(galley) = galley {
-            let position = egui::pos2(
-                x,
-                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
-            );
-            let text_rect = Rect::from_min_size(position, galley.size());
-            painter.galley_with_override_text_color(position, galley, look.foreground);
-            if look.underline {
-                let y = text_rect.bottom() - 1.0;
-                painter.hline(text_rect.x_range(), y, Stroke::new(1.0, look.foreground));
-            }
-        }
-
-        if interactive && matches!(self.variant, ButtonVariant::Link | ButtonVariant::Text) {
-            response
-                .clone()
-                .on_hover_cursor(egui::CursorIcon::PointingHand)
-        } else {
-            response
+        match style.cursor() {
+            Some(cursor) if interactive => response.on_hover_cursor(cursor),
+            _ => response,
         }
     }
 }
@@ -728,19 +1210,19 @@ mod tests {
     #[test]
     fn a_primary_button_uses_the_primary_fill() {
         let theme = Theme::light();
-        let normal = look(&theme, ButtonVariant::Primary, false, State::Normal);
+        let normal = look(&theme, Scheme::Primary, false, State::Normal);
         assert_eq!(normal.background, theme.button.primary.background);
         assert_eq!(normal.foreground, theme.button.primary.foreground);
-        let hovered = look(&theme, ButtonVariant::Primary, false, State::Hovered);
+        let hovered = look(&theme, Scheme::Primary, false, State::Hovered);
         assert_eq!(hovered.background, theme.button.primary.hover);
-        let active = look(&theme, ButtonVariant::Primary, false, State::Active);
+        let active = look(&theme, Scheme::Primary, false, State::Active);
         assert_eq!(active.background, theme.button.primary.active);
     }
 
     #[test]
     fn an_outlined_status_button_tints_faintly() {
         let theme = Theme::light();
-        let normal = look(&theme, ButtonVariant::Danger, true, State::Normal);
+        let normal = look(&theme, Scheme::Danger, true, State::Normal);
         assert_eq!(
             normal.background,
             with_opacity(theme.danger.background, 0.1)
@@ -753,16 +1235,16 @@ mod tests {
     fn a_ghost_button_fills_only_when_hovered() {
         let light = Theme::light();
         assert_eq!(
-            look(&light, ButtonVariant::Ghost, false, State::Normal).background,
+            look(&light, Scheme::Ghost, false, State::Normal).background,
             Color32::TRANSPARENT
         );
         assert_eq!(
-            look(&light, ButtonVariant::Ghost, false, State::Hovered).background,
+            look(&light, Scheme::Ghost, false, State::Hovered).background,
             light.accent
         );
         let dark = Theme::dark();
         assert_eq!(
-            look(&dark, ButtonVariant::Ghost, false, State::Hovered).background,
+            look(&dark, Scheme::Ghost, false, State::Hovered).background,
             with_opacity(dark.accent, 0.5)
         );
     }
@@ -770,12 +1252,8 @@ mod tests {
     #[test]
     fn a_disabled_button_greys_its_text() {
         let theme = Theme::dark();
-        for variant in [
-            ButtonVariant::Default,
-            ButtonVariant::Primary,
-            ButtonVariant::Ghost,
-        ] {
-            let disabled = look(&theme, variant, false, State::Disabled);
+        for scheme in [Scheme::Default, Scheme::Primary, Scheme::Ghost] {
+            let disabled = look(&theme, scheme, false, State::Disabled);
             assert_eq!(
                 disabled.foreground,
                 with_opacity(theme.muted_foreground, 0.5)
@@ -786,8 +1264,8 @@ mod tests {
     #[test]
     fn only_links_underline() {
         let theme = Theme::light();
-        assert!(look(&theme, ButtonVariant::Link, false, State::Normal).underline);
-        assert!(!look(&theme, ButtonVariant::Text, false, State::Normal).underline);
+        assert!(look(&theme, Scheme::Link, false, State::Normal).underline);
+        assert!(!look(&theme, Scheme::Text, false, State::Normal).underline);
     }
 
     #[test]
@@ -807,5 +1285,94 @@ mod tests {
             }
         });
         assert_eq!(heights, vec![20.0, 24.0, 32.0]);
+    }
+
+    #[test]
+    fn a_role_gives_its_tint_unless_the_button_names_one() {
+        assert_eq!(Button::primary("Save").resolved_tint(), Some(Tint::Primary));
+        assert_eq!(
+            Button::destructive("Delete").resolved_tint(),
+            Some(Tint::Danger)
+        );
+        assert_eq!(
+            Button::destructive("Delete")
+                .tint(Tint::Warning)
+                .resolved_tint(),
+            Some(Tint::Warning)
+        );
+        assert_eq!(
+            Button::new("Close")
+                .role(ButtonRole::Cancel)
+                .resolved_tint(),
+            None
+        );
+    }
+
+    /// Records the configurations it is asked to paint.
+    struct Recorder(std::sync::Mutex<Vec<(Option<Tint>, Size)>>);
+
+    impl ButtonStyle for &'static Recorder {
+        fn paint(&self, _: &Ui, button: &ButtonConfiguration<'_>) {
+            self.0.lock().unwrap().push((button.tint, button.size));
+        }
+    }
+
+    #[test]
+    fn the_style_and_size_around_a_button_reach_it_and_its_own_win() {
+        use crate::UiExt;
+        static AROUND: Recorder = Recorder(std::sync::Mutex::new(Vec::new()));
+        static OWN: Recorder = Recorder(std::sync::Mutex::new(Vec::new()));
+        let own: &'static Recorder = &OWN;
+        crate::test_ui(|ui| {
+            ui.control_size(Size::Small, |ui| {
+                ui.button_style(&AROUND, |ui| {
+                    ui.add(Button::primary("Save"));
+                    ui.add(Button::new("Mine").style(&own).size(Size::Large));
+                });
+            });
+            ui.add(Button::new("Outside").style(&own));
+        });
+        assert_eq!(
+            *AROUND.0.lock().unwrap(),
+            vec![(Some(Tint::Primary), Size::Small)]
+        );
+        assert_eq!(
+            *OWN.0.lock().unwrap(),
+            vec![(None, Size::Large), (None, Size::Medium)]
+        );
+    }
+
+    #[test]
+    fn a_tinted_text_only_button_takes_its_tints_colour() {
+        let theme = Theme::light();
+        let enabled = ButtonState {
+            enabled: true,
+            ..ButtonState::default()
+        };
+        for scheme in [Scheme::Ghost, Scheme::Link, Scheme::Text] {
+            assert_eq!(
+                tinted_text(&theme, scheme, Some(Tint::Danger), enabled),
+                Some(theme.danger.background)
+            );
+            assert_eq!(tinted_text(&theme, scheme, None, enabled), None);
+            assert_eq!(
+                tinted_text(&theme, scheme, Some(Tint::Danger), ButtonState::default()),
+                None,
+                "a disabled one greys out as any other"
+            );
+        }
+        assert_eq!(
+            tinted_text(&theme, Scheme::Default, Some(Tint::Danger), enabled),
+            None
+        );
+    }
+
+    #[test]
+    fn links_and_plain_buttons_have_no_padding() {
+        crate::test_ui(|ui| {
+            let link = Button::new("Retry").style(&button_styles::Link);
+            let standard = Button::new("Retry");
+            assert!(link.desired_size(ui).x < standard.desired_size(ui).x);
+        });
     }
 }

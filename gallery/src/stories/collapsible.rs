@@ -112,7 +112,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     ui,
                     |ui, open| {
                         let button = Button::new("Notification settings")
-                            .outline()
+                            .style(&fastframe_ui::button_styles::Outline)
                             .min_width(ui.available_width());
                         if ui.add(button).clicked() {
                             *open = !*open;

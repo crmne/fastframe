@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, ButtonVariant, ProgressCircle, Separator, StatusBar, theme};
+use fastframe_ui::{Button, ProgressCircle, Separator, StatusBar, theme};
 
 use super::empty::glyph;
 use super::{Story, section};
@@ -91,7 +91,9 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         ui.label("Backup skipped");
                     } else {
                         ui.label("Backing up the pedal");
-                        let skip = Button::new("Skip").variant(ButtonVariant::Link).xsmall();
+                        let skip = Button::new("Skip")
+                            .style(&fastframe_ui::button_styles::Link)
+                            .xsmall();
                         if ui.add(skip).clicked() {
                             state.skipped = true;
                         }

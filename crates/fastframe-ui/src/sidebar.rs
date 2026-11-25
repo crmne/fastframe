@@ -20,7 +20,7 @@ use egui::{
 use crate::alert::{icons, weighted_font};
 use crate::color::with_opacity;
 use crate::resizable::yield_width;
-use crate::{Button, ButtonVariant, Theme, Tooltip, TooltipPlacement, paint, theme};
+use crate::{Button, Theme, Tooltip, TooltipPlacement, paint, theme};
 
 /// Something an item draws into its own row, such as a suffix.
 type AddContents<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
@@ -1291,7 +1291,7 @@ impl egui::Widget for SidebarToggleButton {
         };
         let response = ui.add(
             Button::glyph_only(glyph)
-                .variant(ButtonVariant::Ghost)
+                .style(&crate::button_styles::Ghost)
                 .small(),
         );
         let enabled = ui.is_enabled();
