@@ -141,3 +141,86 @@ Components without styles (lists, tables, sidebars, settings, dialogs, popovers,
 | Physical-pixel hairlines | | | | yes |
 
 The accent is fastframe's own: the two ends of its logo tile's gradient. Light mode fills with the bottom, `#d9412b`, carrying white as the logo does (4.4:1), and sets links in the deeper `#c93a24` (4.9:1 on paper); dark mode fills with the top, `#f4683a`, carrying dark text (5.9:1; white would be 3:1), and uses it for links too (5.6:1 on graphite). It is none of the apps' accents (ZapFast and Spotifast green, TonePush amber, Solco violet), so a fastframe app reads as fastframe's.
+
+## Studio: a second candidate
+
+`Look::studio()` (`crates/fastframe-ui/src/studio_styles/`, palette in `crates/fastframe-ui/themes/studio.json`, gallery `?look=studio`) is the dense pro-tool look: what audio, video and design tools do well when people work in them all day, and what TonePush already does. It is built on the same mechanism as Fastframe and replaces the same built-in styles, so the two compare component by component. It imitates no one product and no platform.
+
+### Principles
+
+1. **Density first.** Controls are 22 points tall at the default size (18, 20, 22, 26 from extra small to large), Inter at 12 (10, 11, 12, 13). A toolbar, an inspector row, a field, a menu row and a segmented strip share one height, so a panel holds about a third more than at Fastframe's 28. Titles stay close to the body (20, 16, 14, 13): in a tool they label panels, they do not announce pages.
+2. **Flat panels split by seams.** Nothing on the page is raised (`Elevation::raised` is none). Regions are flat panels a step off the page, edged by a seam; in dark the seam is darker than both sides, so a panel or control reads as cut into the surface rather than floating over it. Group boxes are panels, not cards: 4-point corners, 10-point padding, the caption above.
+3. **Square-ish corners.** 3 points on controls and fields, 4 on panels, menus and popovers, 2 on checkboxes, tags and the switch's cap. A button that names its own corners keeps them.
+4. **Controls read as instruments.** Fields, tracks and checkboxes are sunken wells (darker than the panel in dark, with a rim a little lighter than the well, as light catches the lip of a recess; white with a grey line in light). Buttons are flat keys with a seam and, in dark, a faint lit line along the top; pressing sinks them a step. A toggle button lights when on, filled with the signal colour as a mute or arm key does. The switch is a square cap sliding in a sunken track with a grip line, marked with IEC 60417's line (on) and circle (off) so the state reads by shape. Pop-ups are keys with a solid caret behind a seam. Progress rings are gauges: three quarters of a turn, seven to five o'clock, with a pointer tick, as a knob's travel (TonePush's knobs). A dot badge is a lit lamp with a glow (TonePush's LEDs). Disclosures turn a small solid triangle; accordion headers are panel header bands.
+5. **Colour is signal.** Neutrals carry the interface. One signal cyan marks only state: on, chosen, focused, running, the menu row under the pointer, the tab underline. Danger, warning, success and info appear only on what they describe, alerts as a faint opaque wash over the panel colour with the icon lit. Text on a badge's fill is whichever of black or white reads.
+6. **Dark first, light real.** The dark theme is cool graphite with darker chrome (sidebars, title and status bars) around a slightly lighter workspace; the light one is the same structure in cool greys with white wells, not an inversion.
+7. **Quick motion.** 0.08 s, 0.14 s and 0.22 s, easing out: a tool answers at once.
+8. **Focus that reads everywhere.** Two points of the signal colour one point clear of the control, square-ish like it; fields take a signal edge and a one-point halo instead.
+
+### Tokens
+
+Colours (`themes/studio.json` holds every key):
+
+| Role | Light | Dark |
+|---|---|---|
+| Page, workspace (`background`) | `#e9eaec` | `#1d1e21` |
+| Chrome (`sidebar`, title, status and tab bars, table heads) | `#dfe0e3` | `#17181a` |
+| Panel (`group_box`) | `#f1f2f3` | `#222326` |
+| Popover, menu | `#f9f9fa` | `#2a2b2f` |
+| Control face / hover / pressed (`secondary`) | `#f7f7f8` / `#ffffff` / `#d9dade` | `#2e2f33` / `#36373c` / `#252629` |
+| Well (`tab_bar_segmented`, `switch`): fields, tracks, checkboxes | `#ffffff` | `#131416` |
+| Seam (`border`) / control edge (`input`) | `#c2c3c8` / `#b0b2b7` | `#141518` / `#0a0b0c` |
+| Row rule (`table.row.border`) | `#d6d7da` | `#28292c` |
+| Ink / secondary text | `#1b1c1f` / `#5c5e65` | `#d6d7da` / `#8a8c92` |
+| Signal / hover / pressed / on signal | `#0879a0` / `#066a8c` / `#055c7a` / `#ffffff` | `#3ab7da` / `#5cc6e3` / `#2aa2c4` / `#04161c` |
+| Danger | `#d0372b` | `#ee5547` |
+| Warning | `#a86400` | `#f0a73a` |
+| Success | `#1f8a3b` | `#5ac86e` |
+| Info | `#3d5fd6` | `#8aa2ff` |
+| Switch cap | `#ffffff` | `#c9cacf` |
+| Chosen wash | signal at 16 % | signal at 24 % |
+
+Sizes:
+
+| Token | XSmall | Small | Medium | Large |
+|---|---|---|---|---|
+| Control and field height | 18 | 20 | 22 | 26 |
+| Text size | 10 | 11 | 12 | 13 |
+| Icon size | 11 | 12 | 13 | 14 |
+| Button padding | 5 | 6 | 8 | 10 |
+| Switch track | 24×12 | 26×14 | 30×16 | 36×20 |
+| Checkbox and radio | 10 | 11 | 12 | 14 |
+| Progress bar | 2 | 3 | 4 | 6 |
+| Gauge (ring) | 18 | 24 | 32 | 44 |
+
+Radii: controls and fields 3, panels, menus, popovers and drag ghosts 4, checkboxes, tags and the switch cap 2, banners 0.
+
+Type scale (Inter): large title 20/26 semibold, title 16/22, title 2 14/20, title 3 13/18, headline 12/16 semibold, body 12/16, callout 11/15, subheadline 11/15, caption 10/13, section caption 10/13 semibold capitals +0.7.
+
+Elevation: raised none; popover 0,4 blur 14 (black 16 % light, 59 % dark); dialog 0,12 blur 36 (22 %, 71 %).
+
+Motion: quick 0.08 s, standard 0.14 s, slow 0.22 s, ease-out cubic.
+
+### What each style does
+
+All public as `fastframe_ui::studio_styles::*`, with `dock_styles::Studio` for the dock.
+
+| Component | Style | What it draws |
+|---|---|---|
+| Button | `Button::{Standard, Outline, Ghost, Link, Plain}` | Standard: a flat key with a seam and a faint lit top line, sinking a step when pressed; lit with the signal wash and edge when selected; filled with its tint, semibold, for primary and destructive. Outline: a seam, in the tint when it has one. Ghost: nothing until hovered, lit when selected. Link and plain: text. |
+| Toggle | `Toggle::{Switch, Checkbox, Button, OutlineButton}` | The power-symbol switch; a 12-point sunken checkbox filled with the signal and a check; keys that light when on. |
+| Picker | `Picker::{Menu, Radio, Segmented}` | A key with a solid caret behind a seam; 12-point sunken radios with a signal dot; a sunken strip split by seams with the chosen segment lit. Tiles and cards keep their built-in drawing. |
+| Input, date picker field, editable text | `Input::Bordered`, `DatePicker::{Field, Graphical}`, `EditableText::{Field, Underline}` | The well with a seam, a signal edge and one-point halo when focused, danger when invalid; the inline calendar on a flat panel. |
+| Progress | `Progress::{Automatic, Linear, Circular, Ring}` | A slim meter in a sunken track; a quarter arc turning over a faint ring; the gauge with a pointer. Orbit, dots and bars keep their drawing. |
+| Disclosure | `Disclosure::{Row, Accordion}` | A 22-point row with a turning solid triangle; panel header bands with the triangle first and a seam under. |
+| Alert | `Alert::{Standard, Banner, Callout}` | A faint wash of the tint with a line of it and the icon lit; a flat panel when untinted; banners square. |
+| Group box | `GroupBox::{Panel (look default), Plain, Fill, Outline}` | A flat panel with a seam under a 10-point tracked caption. |
+| Tab bar | `TabBar::{Standard, Underline, Outline, Pill, Segmented}` | Tabs over a seam with a sliding two-point signal underline; seam-edged keys; chips lit with the wash; the lit segmented strip. |
+| Menu | `Menu` | The popover panel, radius 4, 22-point rows, the highlighted row filled with the signal colour (danger for a destructive one). |
+| Tag, badge | `Tag::{Filled, Outline}`, `Badge` | 2-point labels; a square-ish count cut out of what it marks, or a lit lamp. |
+| Drag | `Drag::{Standard, Outline}` | A floating panel ghost; dashed or solid signal drop targets washed under a drag. |
+| Dock | `dock_styles::Studio` | Square tabs on the chrome colour, the chosen one on the page colour edged by seams. |
+
+### Where it comes from
+
+TonePush is the nearest of the four apps: its dark graphite with darker chrome (`bg_deep`, `bg`, `panel`), its knobs (the gauge's 270-degree sweep and pointer), its footswitch LEDs (the lamp badge) and its 11-point tracked captions. The rest are conventions most audio, video and design tools share rather than any one product's: controls at 20 to 24 points, sunken wells for values, keys that light when armed, panel headers with a solid triangle, seams between flat panels, and colour kept for state. The signal cyan is chosen to be none of the four apps' accents (TonePush amber, ZapFast and Spotifast green, Solco violet) nor Fastframe's indigo.

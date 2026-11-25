@@ -125,6 +125,15 @@ pub mod dock_styles {
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Signal;
 
+    /// The Studio look's dock (`Look::studio`): square tabs on the panel
+    /// colour at the look's control height, the chosen one on the page's
+    /// colour edged by seams, the rest in the secondary colour and lit a
+    /// step under the pointer, and seams between panes. An app sets
+    /// it for its look with
+    /// `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Studio;
+
     /// The parts both styles share: the lines between panels, the drop
     /// targets, the close and add buttons and the panels' bodies.
     fn base(theme: &Theme, size: Size) -> Style {
@@ -317,6 +326,38 @@ pub mod dock_styles {
                 tab_body: body(theme),
                 hline_below_active_tab_name: false,
                 spacing: 2.0,
+                minimum_width: None,
+            };
+            style
+        }
+    }
+
+    impl DockStyle for Studio {
+        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+            let mut style = base(theme, size);
+            style.tab_bar.height = theme.controls.height(size) + 2.0;
+            style.tab_bar.bg_fill = theme.sidebar;
+            style.tab_bar.hline_color = theme.border;
+            style.tab_bar.corner_radius = CornerRadius::ZERO;
+            let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
+                outline_color,
+                corner_radius: CornerRadius::ZERO,
+                bg_fill,
+                text_color,
+            };
+            let clear = egui::Color32::TRANSPARENT;
+            let chosen = tab(theme.background, theme.foreground, theme.border);
+            style.tab = TabStyle {
+                active: chosen.clone(),
+                focused: chosen,
+                active_with_kb_focus: tab(theme.background, theme.foreground, theme.ring),
+                focused_with_kb_focus: tab(theme.background, theme.foreground, theme.ring),
+                inactive: tab(clear, theme.muted_foreground, clear),
+                hovered: tab(theme.secondary.hover, theme.foreground, clear),
+                inactive_with_kb_focus: tab(clear, theme.foreground, theme.ring),
+                tab_body: body(theme),
+                hline_below_active_tab_name: false,
+                spacing: 0.0,
                 minimum_width: None,
             };
             style

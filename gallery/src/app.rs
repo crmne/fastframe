@@ -99,6 +99,7 @@ impl Gallery {
         let look = match LOOKS.get(index).copied() {
             Some("Fastframe") => crate::stories::fastframe_look(),
             Some("Signal") => crate::stories::signal_look(),
+            Some("Studio") => crate::stories::studio_look(),
             _ => Look::gpui_kit(),
         };
         fastframe_ui::set_look(ctx, look);
@@ -182,7 +183,7 @@ impl Gallery {
 /// The looks the gallery offers, as `?look=` names them: gpui-kit's,
 /// then fastframe-ui's own candidates with the styles of the crates
 /// beside fastframe-ui.
-const LOOKS: [&str; 3] = ["gpui-kit", "Fastframe", "Signal"];
+const LOOKS: [&str; 4] = ["gpui-kit", "Fastframe", "Signal", "Studio"];
 
 /// Draws a story and returns the height of everything it drew. Alone, as
 /// the documentation embeds it, the page already shows the name and

@@ -104,6 +104,7 @@ mod speech;
 mod spinner;
 mod status_bar;
 mod stepper;
+pub mod studio_styles;
 mod table;
 mod tabs;
 mod tag;
