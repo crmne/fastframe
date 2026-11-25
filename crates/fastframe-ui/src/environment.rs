@@ -30,8 +30,14 @@ use crate::button::ButtonStyle;
 /// One kind of value in the environment. A component that hands a value
 /// down declares a key for it next to its own code, with a [`UiExt`]
 /// method that calls [`with`] and a reader that calls [`get`].
-pub(crate) trait Key: 'static {
+///
+/// Crates that add components, such as `fastframe-ui-diff`, declare their
+/// keys the same way, with an extension trait of their own for the
+/// setter.
+pub trait Key: 'static {
+    /// What the key holds, such as `Arc<dyn MyStyle>`.
     type Value: Clone + Send + Sync + 'static;
+    /// A name no other key uses: prefix it with your crate's name.
     const NAME: &'static str;
 }
 
@@ -50,11 +56,7 @@ impl Key for ControlSizeKey {
 }
 
 /// Sets `value` for everything `add_contents` draws.
-pub(crate) fn with<K: Key, R>(
-    ui: &mut Ui,
-    value: K::Value,
-    add_contents: impl FnOnce(&mut Ui) -> R,
-) -> R {
+pub fn with<K: Key, R>(ui: &mut Ui, value: K::Value, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
     let id = Id::unique(K::NAME);
     ui.ctx().data_mut(|data| {
         data.get_temp_mut_or_default::<Vec<K::Value>>(id)
@@ -68,7 +70,7 @@ pub(crate) fn with<K: Key, R>(
 }
 
 /// The value set around this point, if any.
-pub(crate) fn get<K: Key>(ctx: &Context) -> Option<K::Value> {
+pub fn get<K: Key>(ctx: &Context) -> Option<K::Value> {
     // Peeks at the stack in place: `get_temp` would clone all of it.
     ctx.data_mut(|data| {
         data.get_temp_mut_or_default::<Vec<K::Value>>(Id::unique(K::NAME))
@@ -82,8 +84,9 @@ pub(crate) fn button_style(ctx: &Context) -> Option<Arc<dyn ButtonStyle>> {
     get::<ButtonStyleKey>(ctx)
 }
 
-/// The control size set around this point, if any.
-pub(crate) fn control_size(ctx: &Context) -> Option<Size> {
+/// The control size set around this point, if any, as
+/// [`UiExt::control_size`] sets it.
+pub fn control_size(ctx: &Context) -> Option<Size> {
     get::<ControlSizeKey>(ctx)
 }
 

@@ -51,7 +51,7 @@ mod dialog;
 mod disclosure;
 mod dropdown_button;
 mod empty;
-mod environment;
+pub mod environment;
 mod form;
 mod grid_layout;
 mod group_box;
