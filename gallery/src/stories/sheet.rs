@@ -73,7 +73,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             })
             .show(&ctx, &mut open, |ui| {
                 ui.label("Your name");
-                ui.add(egui::TextEdit::singleline(&mut state.name).desired_width(f32::INFINITY));
+                ui.add(fastframe_ui::Input::new(&mut state.name));
                 ui.label("Escape, a click outside or the close button closes the sheet.");
             });
         if !open {

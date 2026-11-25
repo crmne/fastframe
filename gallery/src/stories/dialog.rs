@@ -82,7 +82,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             })
             .show(&ctx, &mut state.profile, |ui| {
                 ui.label("Name");
-                ui.add(egui::TextEdit::singleline(&mut state.name).desired_width(f32::INFINITY));
+                ui.add(fastframe_ui::Input::new(&mut state.name));
                 if ui.add(Button::new("Open Other Dialog")).clicked() {
                     *other = true;
                 }
