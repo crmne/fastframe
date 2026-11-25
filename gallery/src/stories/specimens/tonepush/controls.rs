@@ -1,4 +1,4 @@
-//! Knob, LED, Mood and click-to-rename text, from TonePush.
+//! Knob, LED and Mood, from TonePush.
 
 use eframe::egui::{
     self, Color32, CornerRadius, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2,
@@ -30,13 +30,6 @@ pub(crate) const MOOD: Story = Story {
     show: show_mood,
 };
 
-pub(crate) const EDITABLE_TEXT: Story = Story {
-    name: "Click-to-rename text",
-    slug: "tonepush-editable-text",
-    description: "A title that becomes a focused field on click (Enter keeps, focus loss cancels), and values typed in place that show an underline only on hover or focus. From TonePush, shell.rs:965 and library_view.rs:201.",
-    show: show_editable,
-};
-
 /// What the knobs, LEDs and fields hold between frames.
 pub(crate) struct State {
     gain: f32,
@@ -44,14 +37,6 @@ pub(crate) struct State {
     mix: f32,
     rate: f32,
     leds: [bool; 4],
-    name: String,
-    renaming: Option<String>,
-    still: String,
-    venue: String,
-    date: String,
-    setlist: String,
-    rename_setlist: bool,
-    author: String,
 }
 
 impl Default for State {
@@ -62,14 +47,6 @@ impl Default for State {
             mix: 35.0,
             rate: 4.0,
             leds: [true, false, true, false],
-            name: "Glass Lead".to_owned(),
-            renaming: None,
-            still: "Glass Lead".to_owned(),
-            venue: "The Lantern Room".to_owned(),
-            date: "14 March".to_owned(),
-            setlist: "Spring Tour".to_owned(),
-            rename_setlist: false,
-            author: String::new(),
         }
     }
 }
@@ -559,268 +536,6 @@ fn show_mood(ui: &mut Ui, _state: &mut crate::stories::State) {
                     });
                 ui.add_space(8.0);
             }
-        });
-    });
-}
-
-// ---------------------------------------------------------------------------
-// Click-to-rename text
-
-/// The deck's title: the name, click to rename (shell.rs:965). Returns a
-/// new name when one was typed and confirmed.
-fn deck_title(
-    ui: &mut Ui,
-    name: &str,
-    size: f32,
-    width: f32,
-    renaming: &mut Option<String>,
-    can_rename: bool,
-    rename_refused: &str,
-) -> Option<String> {
-    let t = Tokens::of(ui);
-    if let Some(draft) = renaming.as_mut() {
-        let field = ui.add(
-            egui::TextEdit::singleline(draft)
-                .desired_width(width.min(320.0))
-                .font(kit::semibold(size - 3.0)),
-        );
-        if !field.has_focus() && !field.lost_focus() {
-            field.request_focus();
-        }
-        if field.lost_focus() {
-            let commit = ui.input(|input| input.key_pressed(egui::Key::Enter));
-            let typed = draft.trim().to_owned();
-            *renaming = None;
-            if commit && !typed.is_empty() {
-                return Some(typed);
-            }
-        }
-        return None;
-    }
-    let title = kit::title_galley(ui, name, size, t.text, width);
-    let sense = if can_rename {
-        Sense::click_and_drag()
-    } else {
-        Sense::drag()
-    };
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(title.size().x, size + 4.0), sense);
-    kit::paint_line(ui, title, rect.left(), rect.center().y);
-    let response = if can_rename {
-        response.on_hover_text("Click the name to rename the preset")
-    } else if rename_refused.is_empty() {
-        response
-    } else {
-        response.on_hover_text(rename_refused)
-    };
-    if can_rename && response.clicked() {
-        *renaming = Some(name.to_owned());
-    }
-    None
-}
-
-/// A value typed in place: plain text until hovered or focused, then an
-/// underline (library_view.rs:201).
-fn field(ui: &mut Ui, id: &str, value: &mut String, hint: &str, font: egui::FontId) -> Response {
-    let t = Tokens::of(ui);
-    let width = ui.available_width();
-    let response = ui.add(
-        egui::TextEdit::singleline(value)
-            .id_salt(id)
-            .frame(egui::Frame::NONE)
-            .margin(egui::Margin::symmetric(0, 3))
-            .desired_width(width)
-            .font(font)
-            .text_color(t.text)
-            .hint_text(
-                egui::RichText::new(hint)
-                    .color(t.faint)
-                    .font(kit::regular(kit::SECONDARY)),
-            ),
-    );
-    let rect = response.rect;
-    if response.has_focus() {
-        ui.painter().hline(
-            rect.x_range(),
-            rect.bottom(),
-            Stroke::new(1.0, t.accent_line),
-        );
-    } else if response.hovered() {
-        ui.painter().hline(
-            rect.x_range(),
-            rect.bottom(),
-            Stroke::new(1.0, t.line_strong),
-        );
-    }
-    response
-}
-
-/// A value typed in place, as wide as what it holds (library_view.rs:236).
-fn fitted_field(
-    ui: &mut Ui,
-    id: &str,
-    value: &mut String,
-    hint: &str,
-    font: egui::FontId,
-) -> Response {
-    let t = Tokens::of(ui);
-    let shown = if value.is_empty() {
-        hint
-    } else {
-        value.as_str()
-    };
-    let width = kit::galley(ui, shown, font.clone(), t.text).size().x + 4.0;
-    ui.allocate_ui(Vec2::new(width.max(40.0), 22.0), |ui| {
-        field(ui, id, value, hint, font)
-    })
-    .inner
-}
-
-/// Give a field the keyboard with all it holds selected, so typing replaces
-/// it: a rename (library_view.rs:260).
-fn select_all(ctx: &egui::Context, field: &Response, value: &str) {
-    field.request_focus();
-    let mut state = egui::TextEdit::load_state(ctx, field.id).unwrap_or_default();
-    state
-        .cursor
-        .set_char_range(Some(egui::text::CCursorRange::two(
-            egui::text::CCursor::new(0),
-            egui::text::CCursor::new(value.chars().count()),
-        )));
-    state.store(ctx, field.id);
-}
-
-fn show_editable(ui: &mut Ui, state: &mut crate::stories::State) {
-    let state = &mut state.specimens.tonepush.controls;
-    let t = Tokens::of(ui);
-
-    section(ui, "Title (click the name)", |ui| {
-        kit::column(ui, 420.0, |ui| {
-            if let Some(name) = deck_title(
-                ui,
-                &state.name,
-                kit::PRESET_NAME,
-                400.0,
-                &mut state.renaming,
-                true,
-                "",
-            ) {
-                state.name = name;
-            }
-            kit::label(
-                ui,
-                "Enter keeps the new name; clicking elsewhere or Escape cancels.",
-                kit::regular(12.0),
-                t.muted,
-            );
-        });
-    });
-
-    section(ui, "Title that cannot be renamed (hover it)", |ui| {
-        let mut none = None;
-        deck_title(
-            ui,
-            "Factory Clean",
-            kit::PRESET_NAME,
-            400.0,
-            &mut none,
-            false,
-            "Factory presets keep their names. Copy it to rename the copy.",
-        );
-    });
-
-    section(ui, "Long title, elided", |ui| {
-        let mut none = None;
-        deck_title(
-            ui,
-            "Midnight Chorus Wash With The Long Tail Delay",
-            kit::PRESET_NAME,
-            260.0,
-            &mut none,
-            true,
-            "",
-        );
-    });
-
-    section(
-        ui,
-        "States, drawn still: renaming, at rest, hovered, focused",
-        |ui| {
-            ui.spacing_mut().item_spacing.x = 24.0;
-            // The title while renaming is egui's own field at the title's size.
-            ui.add(
-                egui::TextEdit::singleline(&mut state.still)
-                    .id_salt("tonepush-rename-still")
-                    .desired_width(180.0)
-                    .font(kit::semibold(kit::PRESET_NAME - 3.0)),
-            );
-            for underline in [None, Some(t.line_strong), Some(t.accent_line)] {
-                let galley = kit::galley(ui, "The Lantern Room", kit::regular(kit::BODY), t.text);
-                let (rect, _) =
-                    ui.allocate_exact_size(galley.size() + Vec2::new(0.0, 6.0), Sense::hover());
-                ui.painter()
-                    .galley(rect.min + Vec2::new(0.0, 3.0), galley, Color32::PLACEHOLDER);
-                if let Some(colour) = underline {
-                    ui.painter()
-                        .hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, colour));
-                }
-            }
-        },
-    );
-
-    section(ui, "Words typed in place", |ui| {
-        kit::column(ui, 560.0, |ui| {
-            ui.spacing_mut().item_spacing.y = 6.0;
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 10.0;
-                let named = fitted_field(
-                    ui,
-                    "tonepush-setlist-name",
-                    &mut state.setlist,
-                    "Name this setlist",
-                    kit::semibold(kit::PRESET_NAME),
-                );
-                if std::mem::take(&mut state.rename_setlist) {
-                    select_all(ui.ctx(), &named, &state.setlist);
-                }
-                if ui
-                    .add(fastframe_ui::Button::ghost("Rename").small())
-                    .clicked()
-                {
-                    state.rename_setlist = true;
-                }
-            });
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
-                kit::label(ui, "At", kit::regular(kit::SECONDARY), t.muted);
-                fitted_field(
-                    ui,
-                    "tonepush-venue",
-                    &mut state.venue,
-                    "a venue",
-                    kit::regular(kit::SECONDARY),
-                );
-                kit::label(ui, "on", kit::regular(kit::SECONDARY), t.muted);
-                fitted_field(
-                    ui,
-                    "tonepush-date",
-                    &mut state.date,
-                    "a date",
-                    kit::regular(kit::SECONDARY),
-                );
-            });
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 8.0;
-                let (place, _) = ui.allocate_exact_size(Vec2::new(100.0, 24.0), Sense::hover());
-                let key = kit::galley(ui, "Author", kit::regular(kit::SECONDARY), t.muted);
-                kit::paint_line(ui, key, place.left(), place.center().y);
-                field(
-                    ui,
-                    "tonepush-author",
-                    &mut state.author,
-                    "Who made it",
-                    kit::regular(kit::BODY),
-                );
-            });
         });
     });
 }

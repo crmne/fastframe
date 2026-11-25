@@ -403,19 +403,6 @@ pub(super) fn paint_cover(
     paint_icon(ui, fallback, rect, icon_size, palette.dim);
 }
 
-/// Allocates and paints a cover.
-pub(super) fn cover(
-    ui: &mut Ui,
-    palette: &Palette,
-    texture: Option<&TextureHandle>,
-    size: f32,
-    radius: f32,
-) -> Rect {
-    let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-    paint_cover(ui, palette, texture, rect, radius, Icon::Image);
-    rect
-}
-
 /// Lays out only the rows intersecting the clip rect, keeping a neighbour
 /// on each side for Tab (ui/widgets.rs:347).
 pub(super) fn virtual_rows(

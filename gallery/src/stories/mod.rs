@@ -25,7 +25,9 @@ mod date_picker;
 mod description_list;
 mod dialog;
 mod disclosure;
+mod drag_and_drop;
 mod dropdown_button;
+mod editable_text;
 mod empty;
 mod form;
 mod grid_layout;
@@ -42,6 +44,7 @@ mod marker;
 mod menu;
 mod message;
 mod message_scroller;
+mod modifiers;
 mod motion;
 mod notification;
 mod number_input;
@@ -63,6 +66,7 @@ mod skeleton;
 mod slider;
 pub(crate) mod specimens;
 mod speech;
+mod split_view;
 mod status_bar;
 mod stepper;
 mod table;
@@ -111,7 +115,9 @@ pub(crate) const ALL: &[Story] = &[
     description_list::STORY,
     dialog::STORY,
     disclosure::STORY,
+    drag_and_drop::STORY,
     dropdown_button::STORY,
+    editable_text::STORY,
     empty::STORY,
     form::STORY,
     grid_layout::STORY,
@@ -129,6 +135,7 @@ pub(crate) const ALL: &[Story] = &[
     message::STORY,
     message_scroller::STORY,
     motion::STORY,
+    modifiers::STORY,
     notification::STORY,
     number_input::STORY,
     otp_input::STORY,
@@ -148,6 +155,7 @@ pub(crate) const ALL: &[Story] = &[
     skeleton::STORY,
     slider::STORY,
     speech::STORY,
+    split_view::STORY,
     status_bar::STORY,
     stepper::STORY,
     table::STORY,
@@ -187,7 +195,9 @@ pub(crate) struct State {
     pub(crate) description_list: description_list::State,
     pub(crate) dialog: dialog::State,
     pub(crate) disclosure: disclosure::State,
+    pub(crate) drag_and_drop: drag_and_drop::State,
     pub(crate) dropdown_button: dropdown_button::State,
+    pub(crate) editable_text: editable_text::State,
     pub(crate) empty: empty::State,
     pub(crate) form: form::State,
     pub(crate) grid_layout: grid_layout::State,
@@ -203,6 +213,7 @@ pub(crate) struct State {
     pub(crate) message: message::State,
     pub(crate) message_scroller: message_scroller::State,
     pub(crate) motion: motion::State,
+    pub(crate) modifiers: modifiers::State,
     pub(crate) notification: notification::State,
     pub(crate) number_input: number_input::State,
     pub(crate) otp_input: otp_input::State,
@@ -221,6 +232,7 @@ pub(crate) struct State {
     pub(crate) skeleton: skeleton::State,
     pub(crate) slider: slider::State,
     pub(crate) speech: speech::State,
+    pub(crate) split_view: split_view::State,
     pub(crate) status_bar: status_bar::State,
     pub(crate) stepper: stepper::State,
     pub(crate) table: table::State,

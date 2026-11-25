@@ -1,11 +1,9 @@
-//! Row selection, the column chooser and the fading preset list, from
-//! TonePush.
+//! Row selection and the column chooser, from TonePush.
 
 use eframe::egui::{self, CornerRadius, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 use fastframe_ui::Icon;
 
 use super::kit::{self, Tokens, alpha};
-use super::paint;
 use crate::stories::{Story, section};
 
 pub(crate) const SELECTION: Story = Story {
@@ -20,13 +18,6 @@ pub(crate) const COLUMN_CHOOSER: Story = Story {
     slug: "tonepush-column-chooser",
     description: "Right-click any column header for a menu of checked rows that shows or hides optional columns. From TonePush, table.rs:534.",
     show: show_chooser,
-};
-
-pub(crate) const EDGE_FADE: Story = Story {
-    name: "Fading list",
-    slug: "tonepush-edge-fade",
-    description: "A scrolled list whose last rows fade into the background only while more lies below, with gaps between banks and a sentence when empty. From TonePush, shell.rs:304.",
-    show: show_fade,
 };
 
 /// Synthetic tones: name, pedal family, model, author, days since saved,
@@ -65,7 +56,6 @@ pub(crate) struct State {
     anchor: Option<usize>,
     sort: (usize, bool),
     shown: [bool; COLUMNS.len()],
-    preset: usize,
 }
 
 impl Default for State {
@@ -80,7 +70,6 @@ impl Default for State {
             anchor: Some(1),
             sort: (0, true),
             shown: [true, true, false, true, true],
-            preset: 2,
         }
     }
 }
@@ -430,168 +419,5 @@ fn show_chooser(ui: &mut Ui, state: &mut crate::stories::State) {
                     state.shown[column] = on;
                 }
             });
-    });
-}
-
-// ---------------------------------------------------------------------------
-// The fading preset list
-
-/// One slot of the sidebar's list: slot, name, empty, edited, favourite,
-/// matches the library.
-type Preset = (&'static str, &'static str, bool, bool, bool, bool);
-
-const PRESETS: [Preset; 16] = [
-    ("01A", "Glass Lead", false, false, true, true),
-    ("01B", "Amber Crunch", false, true, false, true),
-    ("01C", "Clean Room", false, false, false, true),
-    ("01D", "", true, false, false, false),
-    ("02A", "Desert Fuzz", false, false, true, false),
-    ("02B", "Late Night Wash", false, false, false, true),
-    ("02C", "Octave Bloom", false, false, false, false),
-    ("02D", "Paper Tiger", false, false, false, true),
-    ("03A", "Slow Swell", false, false, false, true),
-    ("03B", "Tin Roof", false, false, true, true),
-    ("03C", "", true, false, false, false),
-    ("03D", "Velvet Drive", false, false, false, false),
-    ("04A", "Winter Pad", false, false, false, true),
-    ("04B", "Yard Sale Fuzz", false, false, false, true),
-    ("04C", "Zinc Chorus", false, false, false, false),
-    ("04D", "", true, false, false, false),
-];
-
-/// One 26-point row of the preset list (shell.rs:167).
-fn preset_row(ui: &mut Ui, preset: &Preset, selected: bool) -> Response {
-    let t = Tokens::of(ui);
-    let (slot, name, empty, edited, favourite, same) = *preset;
-    let width = ui.available_width();
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::click());
-    if !ui.is_rect_visible(rect) {
-        return response;
-    }
-    let corner = CornerRadius::same(7);
-    if selected {
-        ui.painter().rect_filled(rect, corner, t.hover);
-    } else if response.hovered() {
-        ui.painter().rect_filled(rect, corner, t.raised);
-    }
-    let y = rect.center().y;
-    let slot_ink = if selected { t.text_soft } else { t.muted };
-    let galley = kit::galley(ui, slot, kit::medium(kit::LABEL), slot_ink);
-    kit::paint_line(ui, galley, rect.left() + 8.0, y);
-    let mut right = rect.right() - 8.0;
-    if same {
-        kit::paint_icon(ui, Icon::Check, Pos2::new(right - 6.5, y), 13.0, t.faint);
-        right -= 17.0;
-    }
-    if favourite {
-        kit::paint_icon(ui, Icon::Star, Pos2::new(right - 6.0, y), 12.0, t.accent);
-        right -= 16.0;
-    }
-    if edited {
-        let centre = Pos2::new(right - 3.5, y);
-        ui.painter().circle_filled(centre, 6.5, t.hot_soft);
-        ui.painter().circle_filled(centre, 3.5, t.hot);
-        right -= 11.0;
-    }
-    right -= 4.0;
-    let (name, font, ink) = if empty {
-        ("Empty", kit::regular(kit::BODY), t.faint)
-    } else if selected {
-        (name, kit::medium(kit::BODY), t.text)
-    } else {
-        (name, kit::regular(kit::BODY), t.text_soft)
-    };
-    let left = rect.left() + 8.0 + 27.0 + 9.0;
-    let galley = kit::elided(ui, name, font, ink, right - left);
-    kit::paint_line(ui, galley, left, y);
-    response
-}
-
-/// The list: banks apart, scrolled, fading out at the bottom while there is
-/// more; or what to do when there is nothing to show.
-fn preset_list(ui: &mut Ui, id: &str, rows: &[Preset], selected: &mut usize, empty: &str) {
-    let t = Tokens::of(ui);
-    if rows.is_empty() {
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.add_space(16.0);
-            kit::wrapped(ui, empty, kit::regular(12.5), t.muted);
-        });
-        return;
-    }
-    let output = egui::ScrollArea::vertical()
-        .id_salt(id)
-        .auto_shrink([false, false])
-        .show(ui, |ui| {
-            egui::Frame::new()
-                .inner_margin(egui::Margin {
-                    left: 8,
-                    right: 8,
-                    top: 2,
-                    bottom: 8,
-                })
-                .show(ui, |ui| {
-                    ui.spacing_mut().item_spacing = Vec2::ZERO;
-                    for (i, preset) in rows.iter().enumerate() {
-                        if i > 0 && i.is_multiple_of(4) {
-                            ui.add_space(6.0);
-                        }
-                        if preset_row(ui, preset, *selected == i).clicked() {
-                            *selected = i;
-                        }
-                    }
-                });
-        });
-    let shown = output.inner_rect;
-    let more = output.state.clamped_offset().y + shown.height() < output.content_size.y - 1.0;
-    if more {
-        let fade = Rect::from_min_max(Pos2::new(shown.left(), shown.bottom() - 28.0), shown.max);
-        paint::gradient_rect(
-            ui.painter(),
-            fade,
-            0.0,
-            &[(0.0, alpha(t.bg, 0.0)), (1.0, t.bg)],
-        );
-    }
-}
-
-fn list_box(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
-    let t = Tokens::of(ui);
-    ui.vertical(|ui| {
-        kit::caption(ui, title);
-        ui.add_space(6.0);
-        egui::Frame::new()
-            .fill(t.bg)
-            .stroke(Stroke::new(1.0, t.line))
-            .corner_radius(CornerRadius::same(10))
-            .show(ui, |ui| {
-                ui.set_width(250.0);
-                ui.set_height(250.0);
-                add(ui);
-            });
-    });
-}
-
-fn show_fade(ui: &mut Ui, state: &mut crate::stories::State) {
-    let state = &mut state.specimens.tonepush.lists;
-    section(ui, "More below, all of it, nothing", |ui| {
-        ui.spacing_mut().item_spacing.x = 16.0;
-        list_box(ui, "Scroll to the end", |ui| {
-            preset_list(ui, "tonepush-fade-long", &PRESETS, &mut state.preset, "");
-        });
-        list_box(ui, "Fits", |ui| {
-            let mut selected = state.preset.min(7);
-            preset_list(ui, "tonepush-fade-short", &PRESETS[..7], &mut selected, "");
-        });
-        list_box(ui, "Empty", |ui| {
-            let mut selected = 0;
-            preset_list(
-                ui,
-                "tonepush-fade-empty",
-                &[],
-                &mut selected,
-                "No presets match. Clear the search to see every slot.",
-            );
-        });
     });
 }

@@ -1,12 +1,13 @@
 //! Selectable lists with sections, search, loading and empty states.
 
+use egui::emath::TSTransform;
 use egui::{
-    Align, Color32, CornerRadius, Event, Id, Key, Modifiers, Rect, Response, Role, Sense, Shape,
-    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, vec2,
+    Align, Color32, CornerRadius, DragAndDrop, Event, Id, Key, Modifiers, Pos2, Rect, Response,
+    Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, vec2,
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Skeleton, Theme, VirtualList, theme};
+use crate::{Size, Skeleton, Theme, VirtualList, drag, theme};
 
 /// A row's place in a [`List`]: its section and its row in that section.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -88,6 +89,70 @@ pub struct ListResponse {
     /// Whether the list was scrolled near its end while more rows are to
     /// come: load the next page.
     pub load_more: bool,
+    /// The row a [reorderable](List::reorderable) list moved this frame:
+    /// move it in your rows too, with [`ListMove::apply`].
+    pub moved: Option<ListMove>,
+}
+
+/// A row a [reorderable](List::reorderable) list moved, by a drag or by
+/// Alt and an arrow key. Rows move within their section.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct ListMove {
+    /// Where the row was.
+    pub from: ListIndex,
+    /// Where it is now, counted after taking it out.
+    pub to: ListIndex,
+}
+
+impl ListMove {
+    /// Moves the row in `rows`, the rows of its section.
+    pub fn apply<T>(self, rows: &mut [T]) {
+        let (from, to) = (self.from.row, self.to.row);
+        if from >= rows.len() || to >= rows.len() {
+            return;
+        }
+        if from < to {
+            rows[from..=to].rotate_left(1);
+        } else {
+            rows[to..=from].rotate_right(1);
+        }
+    }
+
+    /// Where the row at `index` is after the move.
+    #[must_use]
+    pub fn remap(self, index: ListIndex) -> ListIndex {
+        if index.section != self.from.section {
+            return index;
+        }
+        let (from, to, row) = (self.from.row, self.to.row, index.row);
+        let row = if row == from {
+            to
+        } else if from < row && row <= to {
+            row - 1
+        } else if to <= row && row < from {
+            row + 1
+        } else {
+            row
+        };
+        ListIndex::new(index.section, row)
+    }
+}
+
+/// The move a drop at `slot`, the gap before row `slot`, makes of row
+/// `from`: none when the row lands back on its own edges.
+pub(crate) fn drop_move(from: ListIndex, slot: ListIndex) -> Option<ListMove> {
+    if slot.section != from.section || slot.row == from.row || slot.row == from.row + 1 {
+        return None;
+    }
+    let to = if slot.row > from.row {
+        slot.row - 1
+    } else {
+        slot.row
+    };
+    Some(ListMove {
+        from,
+        to: ListIndex::new(from.section, to),
+    })
 }
 
 /// What a row's content closure is told about the row.
@@ -147,6 +212,7 @@ pub struct List<'a> {
     selectable: bool,
     reset_on_cancel: bool,
     max_height: Option<f32>,
+    reorderable: bool,
     label: Option<RowFn<'a, String>>,
     disabled: Option<RowFn<'a, bool>>,
     accessible_label: String,
@@ -173,6 +239,7 @@ impl<'a> List<'a> {
             selectable: true,
             reset_on_cancel: true,
             max_height: None,
+            reorderable: false,
             label: None,
             disabled: None,
             accessible_label: String::new(),
@@ -239,6 +306,18 @@ impl<'a> List<'a> {
         self
     }
 
+    /// Lets the person move rows within their section, like SwiftUI's
+    /// `.onMove`: drag a row (the rows part around where it would land,
+    /// with a line in the gap, and a ghost of it rides the pointer, as
+    /// Spotifast's queue does), or press Alt and Up or Down to move the
+    /// selected row. A list with a [`max_height`](Self::max_height)
+    /// scrolls while a row is dragged near its edges. The list says what
+    /// moved in [`ListResponse::moved`]; move your rows to match.
+    pub fn reorderable(mut self, reorderable: bool) -> Self {
+        self.reorderable = reorderable;
+        self
+    }
+
     /// Each row's text, for type-ahead and screen readers.
     pub fn label(mut self, label: impl Fn(ListIndex) -> String + 'a) -> Self {
         self.label = Some(Box::new(label));
@@ -290,6 +369,7 @@ impl<'a> List<'a> {
             query_changed: false,
             cancelled: false,
             load_more: false,
+            moved: None,
         };
         let state = self.state;
         // A selection left past the end by a new search counts from the end.
@@ -306,6 +386,33 @@ impl<'a> List<'a> {
             let page = ui
                 .data(|data| data.get_temp::<usize>(id.with("page")))
                 .unwrap_or(10);
+            if self.reorderable
+                && let Some(selected) = state.selected
+            {
+                let (up, down) = ui.input_mut(|input| {
+                    (
+                        input.consume_key(Modifiers::ALT, Key::ArrowUp),
+                        input.consume_key(Modifiers::ALT, Key::ArrowDown),
+                    )
+                });
+                let count = counts.get(selected.section).copied().unwrap_or(0);
+                let to = if up {
+                    selected.row.checked_sub(1)
+                } else if down {
+                    Some(selected.row + 1).filter(|&row| row < count)
+                } else {
+                    None
+                };
+                if let Some(to) = to {
+                    let moved = ListMove {
+                        from: selected,
+                        to: ListIndex::new(selected.section, to),
+                    };
+                    out.moved = Some(moved);
+                    state.selected = Some(moved.to);
+                    state.reveal = true;
+                }
+            }
             let key = ui.input_mut(|input| {
                 [
                     (Key::ArrowUp, Step::Previous),
@@ -411,6 +518,13 @@ impl<'a> List<'a> {
             if let Some(height) = self.max_height {
                 list = list.max_height(height);
             }
+            let mut reorder = self.reorderable.then(|| Reorder::begin(ui, id));
+            if reorder
+                .as_ref()
+                .is_some_and(|reorder| reorder.from.is_some())
+            {
+                list = list.scrollable(crate::Scrollable::autoscroll_while_dragging);
+            }
             if let Some(selected) = reveal
                 && let Some(position) = entries.position(selected)
             {
@@ -433,6 +547,10 @@ impl<'a> List<'a> {
                     let disabled = !enabled || disabled_of.is_some_and(|disabled| disabled(index));
                     let selected = state.selected == Some(index);
                     let outlined = state.right_clicked == Some(index);
+                    let shift = reorder
+                        .as_mut()
+                        .map_or(0.0, |reorder| reorder.shift(ui, id, index));
+                    let first_shape = reorder.as_ref().map(|_| shape_count(ui));
                     let response = list_item(
                         ui,
                         &theme,
@@ -440,6 +558,7 @@ impl<'a> List<'a> {
                             selected,
                             outlined,
                             disabled,
+                            draggable: reorder.is_some(),
                         },
                         |ui, hovered| {
                             row(
@@ -453,6 +572,14 @@ impl<'a> List<'a> {
                             );
                         },
                     );
+                    if let Some(first_shape) = first_shape
+                        && shift != 0.0
+                    {
+                        translate_shapes(ui, first_shape, vec2(0.0, shift));
+                    }
+                    if let Some(reorder) = reorder.as_mut() {
+                        reorder.track(ui, id, index, &response, counts[index.section]);
+                    }
                     let label = label_of.map(|label| label(index)).unwrap_or_default();
                     response.widget_info(|| {
                         let mut info = WidgetInfo::labeled(Role::ListBoxOption, !disabled, &label);
@@ -483,6 +610,30 @@ impl<'a> List<'a> {
                 }
             });
             ui.data_mut(|data| data.insert_temp(id.with("page"), shown.page_rows));
+            if let Some(reorder) = reorder {
+                let ended = reorder.end(ui, id, &theme, shown.inner_rect);
+                if let Some(moved) = ended.moved {
+                    out.moved = Some(moved);
+                    if let Some(selected) = state.selected {
+                        state.selected = Some(moved.remap(selected));
+                    }
+                }
+                if let Some((from, width)) = ended.ghost {
+                    drag::ghost_at_pointer(ui.ctx(), Some(width), |ui| {
+                        list_item(ui, &theme, ListItemLook::default(), |ui, _| {
+                            row(
+                                ui,
+                                ListRow {
+                                    index: from,
+                                    selected: false,
+                                    hovered: false,
+                                    disabled: false,
+                                },
+                            );
+                        });
+                    });
+                }
+            }
             out.load_more =
                 self.has_more && wants_more(shown.drawn.end, entries.len(), self.threshold);
         }
@@ -519,7 +670,188 @@ impl<'a> List<'a> {
             query_changed: out.query_changed,
             cancelled: out.cancelled,
             load_more: out.load_more,
+            moved: out.moved,
         }
+    }
+}
+
+/// How many shapes the `Ui`'s layer holds so far.
+fn shape_count(ui: &Ui) -> egui::layers::ShapeIdx {
+    let layer = ui.layer_id();
+    ui.ctx().graphics(|graphics| {
+        graphics
+            .get(layer)
+            .map_or(egui::layers::ShapeIdx(0), egui::layers::PaintList::next_idx)
+    })
+}
+
+/// Moves what was painted on the `Ui`'s layer since `start` by `offset`,
+/// without moving where it was laid out, so a row can part from its
+/// neighbours while it keeps its place (and its id) in the list.
+fn translate_shapes(ui: &Ui, start: egui::layers::ShapeIdx, offset: Vec2) {
+    let layer = ui.layer_id();
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        let end = list.next_idx();
+        list.transform_range(start, end, TSTransform::from_translation(offset));
+    });
+}
+
+/// A row being dragged to a new place.
+#[derive(Clone, Copy, Debug)]
+struct ReorderPayload {
+    list: Id,
+    from: ListIndex,
+    width: f32,
+}
+
+/// What a reorderable list follows while it draws its rows.
+struct Reorder {
+    /// The row being dragged, when it is from this list.
+    from: Option<ListIndex>,
+    width: f32,
+    /// Where it would land, from the last frame, for the parting.
+    slot: Option<ListIndex>,
+    /// Whether the rows are parted or still closing up.
+    parted: bool,
+    seconds: f32,
+    pointer: Option<Pos2>,
+    /// The first row this frame below the pointer, and its top.
+    found: Option<(ListIndex, f32)>,
+    /// The last row drawn in the dragged row's section, and its bottom.
+    last: Option<(ListIndex, f32, usize)>,
+    /// The largest shift drawn this frame.
+    moving: f32,
+}
+
+/// What a reorderable list's drag did this frame.
+struct ReorderEnd {
+    moved: Option<ListMove>,
+    /// The dragged row and its width, to draw its ghost.
+    ghost: Option<(ListIndex, f32)>,
+}
+
+impl Reorder {
+    fn begin(ui: &Ui, id: Id) -> Self {
+        let payload =
+            DragAndDrop::payload::<ReorderPayload>(ui.ctx()).filter(|payload| payload.list == id);
+        let (slot, parted) = ui
+            .data(|data| data.get_temp::<(Option<ListIndex>, bool)>(id.with("reorder")))
+            .unwrap_or_default();
+        Self {
+            from: payload.as_ref().map(|payload| payload.from),
+            width: payload.as_ref().map_or(0.0, |payload| payload.width),
+            slot: payload.as_ref().and(slot),
+            parted: parted || payload.is_some(),
+            seconds: if crate::spinner::reduced_motion(ui) {
+                0.0
+            } else {
+                drag::PARTING_SECONDS
+            },
+            pointer: ui.ctx().pointer_latest_pos(),
+            found: None,
+            last: None,
+            moving: 0.0,
+        }
+    }
+
+    /// How far row `index` is drawn from its place: apart from the gap a
+    /// dragged row would land in.
+    fn shift(&mut self, ui: &Ui, id: Id, index: ListIndex) -> f32 {
+        if !self.parted {
+            return 0.0;
+        }
+        let target = match (self.from, self.slot) {
+            (Some(from), Some(slot)) if from.section == index.section => {
+                if index.row < slot.row {
+                    -drag::PARTING
+                } else {
+                    drag::PARTING
+                }
+            }
+            _ => 0.0,
+        };
+        let shift = ui.ctx().animate_value_with_time(
+            id.with(("reorder-shift", index)),
+            target,
+            self.seconds,
+        );
+        self.moving = self.moving.max(shift.abs());
+        shift
+    }
+
+    /// Notes row `index`, laid out at `response`'s rect, and starts a drag
+    /// from it.
+    fn track(&mut self, ui: &Ui, id: Id, index: ListIndex, response: &Response, count: usize) {
+        if response.drag_started() {
+            DragAndDrop::set_payload(
+                ui.ctx(),
+                ReorderPayload {
+                    list: id,
+                    from: index,
+                    width: response.rect.width(),
+                },
+            );
+            self.from = Some(index);
+            self.width = response.rect.width();
+            self.parted = true;
+        }
+        let (Some(from), Some(pointer)) = (self.from, self.pointer) else {
+            return;
+        };
+        if index.section != from.section {
+            return;
+        }
+        let rect = response.rect;
+        if self.found.is_none() && pointer.y < rect.center().y {
+            self.found = Some((index, rect.top()));
+        }
+        self.last = Some((index, rect.bottom(), count));
+    }
+
+    fn end(self, ui: &Ui, id: Id, theme: &Theme, viewport: Rect) -> ReorderEnd {
+        let mut end = ReorderEnd {
+            moved: None,
+            ghost: None,
+        };
+        let over = self
+            .pointer
+            .is_some_and(|pointer| viewport.contains(pointer));
+        let slot = self.from.filter(|_| over).and_then(|_| {
+            self.found.or_else(|| {
+                self.last
+                    .filter(|(index, _, count)| index.row + 1 == *count)
+                    .map(|(index, bottom, count)| (ListIndex::new(index.section, count), bottom))
+            })
+        });
+        if let (Some(from), Some((slot, y))) = (self.from, slot) {
+            let painter = ui
+                .painter()
+                .with_clip_rect(viewport.intersect(ui.clip_rect()));
+            drag::paint_drop_line(&painter, theme, viewport, y);
+            let released = ui.input(|input| input.pointer.any_released());
+            if released && DragAndDrop::take_payload::<ReorderPayload>(ui.ctx()).is_some() {
+                end.moved = drop_move(from, slot);
+            }
+        }
+        if let Some(from) = self.from
+            && DragAndDrop::has_payload_of_type::<ReorderPayload>(ui.ctx())
+        {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            end.ghost = Some((from, self.width));
+        }
+        let dragging = end.ghost.is_some();
+        let parted = dragging || self.moving > 0.01;
+        ui.data_mut(|data| {
+            data.insert_temp(
+                id.with("reorder"),
+                (slot.map(|(slot, _)| slot).filter(|_| dragging), parted),
+            );
+        });
+        if parted && !dragging {
+            ui.ctx().request_repaint();
+        }
+        end
     }
 }
 
@@ -532,6 +864,7 @@ struct Events {
     query_changed: bool,
     cancelled: bool,
     load_more: bool,
+    moved: Option<ListMove>,
 }
 
 /// A move of the selection in a list.
@@ -712,6 +1045,8 @@ pub(crate) struct ListItemLook {
     pub(crate) selected: bool,
     pub(crate) outlined: bool,
     pub(crate) disabled: bool,
+    /// The row can be dragged as well as clicked.
+    pub(crate) draggable: bool,
 }
 
 /// A list row's background: the active colour when selected, the hover
@@ -751,6 +1086,8 @@ pub(crate) fn list_item_with(
 ) -> Response {
     let sense = if look.disabled {
         Sense::hover()
+    } else if look.draggable {
+        Sense::click_and_drag()
     } else {
         Sense::click()
     };
@@ -768,6 +1105,11 @@ pub(crate) fn list_item_with(
                 ui.set_width(ui.available_width());
                 ui.set_min_height(20.0);
                 ui.spacing_mut().item_spacing.x = 4.0;
+                if look.draggable {
+                    // A drag on the row moves it rather than selecting
+                    // its text.
+                    ui.style_mut().interaction.selectable_labels = false;
+                }
                 if look.disabled {
                     ui.visuals_mut().override_text_color = Some(theme.muted_foreground);
                 } else {
@@ -1193,6 +1535,50 @@ mod tests {
         assert_eq!(type_ahead(4, Some(1), "bl", label), Some(2));
         assert_eq!(type_ahead(4, Some(1), "bb", label), Some(2));
         assert_eq!(type_ahead(4, None, "z", label), None);
+    }
+
+    #[test]
+    fn a_drop_moves_the_row_to_the_gap_it_lands_in() {
+        let at = |row| ListIndex::new(0, row);
+        assert_eq!(drop_move(at(1), at(1)), None);
+        assert_eq!(drop_move(at(1), at(2)), None, "its own edges move nothing");
+        assert_eq!(
+            drop_move(at(1), at(4)),
+            Some(ListMove {
+                from: at(1),
+                to: at(3)
+            })
+        );
+        assert_eq!(
+            drop_move(at(3), at(0)),
+            Some(ListMove {
+                from: at(3),
+                to: at(0)
+            })
+        );
+        assert_eq!(drop_move(at(1), ListIndex::new(1, 0)), None);
+    }
+
+    #[test]
+    fn a_move_moves_the_rows_and_the_selection_with_them() {
+        let at = |row| ListIndex::new(0, row);
+        let mut rows = ['a', 'b', 'c', 'd'];
+        let down = ListMove {
+            from: at(0),
+            to: at(2),
+        };
+        down.apply(&mut rows);
+        assert_eq!(rows, ['b', 'c', 'a', 'd']);
+        assert_eq!(down.remap(at(0)), at(2));
+        assert_eq!(down.remap(at(2)), at(1));
+        assert_eq!(down.remap(at(3)), at(3));
+        let up = ListMove {
+            from: at(3),
+            to: at(1),
+        };
+        up.apply(&mut rows);
+        assert_eq!(rows, ['b', 'd', 'c', 'a']);
+        assert_eq!(up.remap(at(1)), at(2));
     }
 
     #[test]

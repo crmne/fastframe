@@ -14,7 +14,6 @@ pub(super) const LABEL: f32 = 11.5;
 pub(super) const SECONDARY: f32 = 12.5;
 pub(super) const BODY: f32 = 13.0;
 pub(super) const BLOCK_NAME: f32 = 17.0;
-pub(super) const PRESET_NAME: f32 = 20.0;
 pub(super) const PAGE_TITLE: f32 = 22.0;
 
 pub(super) fn regular(size: f32) -> FontId {
@@ -27,10 +26,6 @@ pub(super) fn medium(size: f32) -> FontId {
 
 pub(super) fn semibold(size: f32) -> FontId {
     Weight::SemiBold.font_id(size)
-}
-
-pub(super) fn bold(size: f32) -> FontId {
-    Weight::Bold.font_id(size)
 }
 
 /// `colour` at `alpha`, as CSS's `color-mix(colour a%, transparent)`.
@@ -71,7 +66,6 @@ pub(super) struct Tokens {
     pub(super) faint: Color32,
     pub(super) accent: Color32,
     pub(super) accent_bright: Color32,
-    pub(super) accent_ink: Color32,
     pub(super) accent_soft: Color32,
     pub(super) accent_line: Color32,
     pub(super) hot: Color32,
@@ -124,7 +118,6 @@ impl Tokens {
             faint: mix(theme.muted_foreground, bg, 0.4),
             accent,
             accent_bright: theme.primary.hover,
-            accent_ink: theme.primary.foreground,
             accent_soft: soft(accent),
             accent_line: alpha(accent, 0.45),
             hot: theme.warning.background,

@@ -220,6 +220,22 @@ pub trait UiExt {
         role: crate::TextRole,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R;
+
+    /// Draws every drag ghost and drop target inside `add_contents` with
+    /// `style`.
+    fn drag_style<R>(
+        &mut self,
+        style: impl crate::DragStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`EditableText`](crate::EditableText) inside
+    /// `add_contents` that does not choose a style of its own with `style`.
+    fn editable_text_style<R>(
+        &mut self,
+        style: impl crate::EditableTextStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
 }
 
 impl UiExt for Ui {
@@ -337,6 +353,22 @@ impl UiExt for Ui {
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         crate::typography::with_text_role(self, role, add_contents)
+    }
+
+    fn drag_style<R>(
+        &mut self,
+        style: impl crate::DragStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        crate::drag::with_style(self, Arc::new(style), add_contents)
+    }
+
+    fn editable_text_style<R>(
+        &mut self,
+        style: impl crate::EditableTextStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        crate::editable_text::with_style(self, Arc::new(style), add_contents)
     }
 }
 

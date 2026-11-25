@@ -320,7 +320,7 @@ fn centred_row<R>(ui: &mut Ui, id: Id, width: f32, add: impl FnOnce(&mut Ui) -> 
 }
 
 /// Points around a rounded rectangle, closed, for a dashed border.
-fn rounded_outline(rect: Rect, radius: f32) -> Vec<Pos2> {
+pub(crate) fn rounded_outline(rect: Rect, radius: f32) -> Vec<Pos2> {
     let radius = radius.min(rect.width() / 2.0).min(rect.height() / 2.0);
     let corners = [
         (pos2(rect.right() - radius, rect.top() + radius), -90.0_f32),

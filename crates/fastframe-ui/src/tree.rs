@@ -499,6 +499,7 @@ impl<'a> Tree<'a> {
                     selected: selected_row,
                     outlined: false,
                     disabled: disabled || row.item.is_none(),
+                    draggable: false,
                 },
                 theme.radius,
                 left,

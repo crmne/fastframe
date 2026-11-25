@@ -258,6 +258,13 @@ impl<'a> Badge<'a> {
     /// on that element's corner. Returns the element's response.
     pub fn show(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> Response) -> Response {
         let inner = add(ui);
+        self.attach(ui, inner)
+    }
+
+    /// Draws the badge on the corner of `inner`, an element already added,
+    /// and returns its response: what
+    /// [`ResponseExt::badge`](crate::ResponseExt::badge) does.
+    pub(crate) fn attach(self, ui: &Ui, inner: Response) -> Response {
         let content = inner.rect;
         let theme = theme(ui.ctx());
         let fill = self.color.unwrap_or(theme.hues.red);

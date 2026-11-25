@@ -109,6 +109,11 @@ mod virtual_list;
 pub mod motion;
 mod typography;
 mod view_that_fits;
+// Modifiers and the app shell:
+mod drag;
+mod editable_text;
+mod modifiers;
+mod split_view;
 
 pub use button::{
     Button, ButtonConfiguration, ButtonRole, ButtonState, ButtonStyle, Rounded, Tint, button_styles,
@@ -248,6 +253,18 @@ pub use tooltip::{Tooltip, TooltipPlacement};
 pub use motion::{Curve, Motion, Speed};
 pub use typography::{TextRole, TextStyle, TextStyles, Weight};
 pub use view_that_fits::ViewThatFits;
+// Modifiers and the app shell:
+pub use drag::{DragGhost, DragStyle, DropConfiguration, DropState, drag_styles};
+pub use editable_text::{
+    EditableText, EditableTextActivation, EditableTextConfiguration, EditableTextResponse,
+    EditableTextState, EditableTextStyle, editable_text_styles,
+};
+pub use list::ListMove;
+pub use modifiers::ResponseExt;
+pub use scrollable::{LOAD_MORE_DISTANCE, ScrollOutputExt};
+pub use split_view::{
+    Inspector, InspectorPane, SplitColumn, SplitView, SplitViewResponse, SplitViewState,
+};
 
 /// How large a component draws: its height, padding and text size.
 ///

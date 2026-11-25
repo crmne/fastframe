@@ -25,9 +25,6 @@ pub(crate) const STORIES: &[Story] = &[
     media::CROPPER,
     media::QR_CODE,
     media::LINK_PREVIEW,
-    lists::DROP_TARGET,
-    lists::EDGE_AUTOSCROLL,
-    lists::EDGE_FADE,
     layout::PAGE_HEAD,
     layout::SLIDE_NAV,
     layout::PINNED_BANNER,
@@ -49,7 +46,6 @@ pub(crate) const STORIES: &[Story] = &[
 pub(crate) struct State {
     pictures: Pictures,
     media: media::State,
-    lists: lists::State,
     layout: layout::State,
     effects: effects::State,
     infra: infra::State,

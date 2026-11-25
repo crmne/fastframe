@@ -11,19 +11,16 @@ mod misc;
 pub(crate) mod palette;
 mod query;
 mod track;
-mod tree;
 mod waveform;
 
 /// The specimens, one story each.
 pub(crate) const STORIES: &[Story] = &[
     query::STORY,
-    tree::RENAME,
     misc::VALUE_SCALE,
     waveform::WAVEFORM,
     waveform::OVERVIEW,
     waveform::ROW_PREVIEW,
     waveform::TIMELINE,
-    tree::DROP,
     lists::SELECTION,
     lists::STABLE,
     lists::PRESETS,
@@ -38,7 +35,6 @@ pub(crate) const STORIES: &[Story] = &[
 #[derive(Default)]
 pub(crate) struct State {
     query: query::State,
-    tree: tree::State,
     waveform: waveform::State,
     lists: lists::State,
     misc: misc::State,

@@ -60,7 +60,7 @@ pub enum ScrollbarMode {
 /// // A chip row that scrolls with the plain wheel and fades its clipped edge.
 /// Scrollable::horizontal()
 ///     .mode(ScrollbarMode::Hidden)
-///     .edge_fade(true)
+///     .edge_fade()
 ///     .show(ui, |ui| ui.horizontal(|ui| ui.label("Chips")));
 /// # }
 /// ```
@@ -69,7 +69,8 @@ pub struct Scrollable {
     area: ScrollArea,
     axes: Vec2b,
     mode: ScrollbarMode,
-    edge_fade: Option<bool>,
+    edge_fade: Option<f32>,
+    autoscroll: bool,
     wheel_step: Option<f32>,
     only_direction: bool,
     insets: Insets,
@@ -108,6 +109,7 @@ impl Scrollable {
             axes,
             mode: ScrollbarMode::default(),
             edge_fade: None,
+            autoscroll: false,
             wheel_step: None,
             only_direction: false,
             insets: Insets::default(),
@@ -123,10 +125,28 @@ impl Scrollable {
     }
 
     /// Fades the content into the background at an edge while more of it
-    /// lies beyond that edge, as ZapFast's and TonePush's lists do. Off
-    /// leaves no fade; not calling this keeps egui's style.
-    pub fn edge_fade(mut self, fade: bool) -> Self {
-        self.edge_fade = Some(fade);
+    /// lies beyond that edge, as ZapFast's, TonePush's and Spotifast's
+    /// lists and chip rows do: 24 points deep, deepening as the first
+    /// points scroll past. The background is the nearest [`egui::Frame`]'s
+    /// fill. Not calling this keeps egui's style.
+    pub fn edge_fade(self) -> Self {
+        self.edge_fade_size(FADE_SIZE)
+    }
+
+    /// [`edge_fade`](Self::edge_fade) this many points deep; zero turns
+    /// the fade off.
+    pub fn edge_fade_size(mut self, points: f32) -> Self {
+        self.edge_fade = Some(points.max(0.0));
+        self
+    }
+
+    /// Scrolls while a drag held inside the area nears its top or bottom
+    /// edge, faster the nearer and past it, up to 1350 points a second
+    /// whatever the frame rate, so a row can be dragged to a place out of
+    /// view (Spotifast's queue, ZapFast's drag selection). Only for
+    /// vertical scrolling; dragging the scrollbar does not count.
+    pub fn autoscroll_while_dragging(mut self) -> Self {
+        self.autoscroll = true;
         self
     }
 
@@ -220,6 +240,7 @@ impl Scrollable {
             axes,
             mode,
             edge_fade,
+            autoscroll,
             wheel_step,
             only_direction,
             insets,
@@ -248,10 +269,10 @@ impl Scrollable {
         // id would move with whatever is laid out before it.
         let outer_scroll = ui.spacing().scroll;
         let outer_only_direction = ui.style().always_scroll_the_only_direction;
-        if let Some(fade) = edge_fade {
+        if let Some(size) = edge_fade {
             ui.spacing_mut().scroll.fade = egui::style::ScrollFadeStyle {
-                strength: if fade { 1.0 } else { 0.0 },
-                size: FADE_SIZE,
+                strength: if size > 0.0 { 1.0 } else { 0.0 },
+                size,
             };
         }
         if only_direction {
@@ -264,6 +285,9 @@ impl Scrollable {
             if let Some(step) = wheel_step {
                 step_wheel(ui, step);
             }
+            if autoscroll {
+                scroll_while_dragging(ui, id);
+            }
             add(ui, viewport)
         });
         ui.spacing_mut().scroll = outer_scroll;
@@ -275,6 +299,108 @@ impl Scrollable {
             ui.ctx().request_repaint();
         }
         output
+    }
+}
+
+/// How near the top or bottom edge a drag starts scrolling, in points.
+const AUTOSCROLL_EDGE: f32 = 48.0;
+/// How fast a drag at the very edge scrolls, in points a second.
+const AUTOSCROLL_SPEED: f32 = 900.0;
+
+/// Scrolls the area being built while a drag that started inside it is
+/// held near or past its top or bottom edge.
+fn scroll_while_dragging(ui: &Ui, area: Id) {
+    let Some(dragged) = ui.ctx().dragged_id() else {
+        return;
+    };
+    // The scrollbars' own thumbs scroll the area themselves.
+    if dragged == area.with(("fastframe_scrollbar", 0usize))
+        || dragged == area.with(("fastframe_scrollbar", 1usize))
+    {
+        return;
+    }
+    let viewport = ui.clip_rect();
+    let (pointer, origin, dt) = ui.input(|input| {
+        (
+            input.pointer.latest_pos(),
+            input.pointer.press_origin(),
+            input.stable_dt.min(0.05),
+        )
+    });
+    let (Some(pointer), Some(origin)) = (pointer, origin) else {
+        return;
+    };
+    if !ui.is_enabled() || !viewport.contains(origin) || !viewport.x_range().contains(pointer.x) {
+        return;
+    }
+    let speed = autoscroll_speed(pointer.y, viewport.top(), viewport.bottom());
+    if speed != 0.0 {
+        ui.scroll_with_delta_animation(vec2(0.0, speed * dt), egui::style::ScrollAnimation::none());
+        ui.ctx().request_repaint();
+    }
+}
+
+/// How fast to scroll, in points a second, with the pointer at `y` over a
+/// view from `top` to `bottom`: positive scrolls up. Zero away from the
+/// edges; the full speed at an edge; half as much again past it.
+pub(crate) fn autoscroll_speed(y: f32, top: f32, bottom: f32) -> f32 {
+    let edge = AUTOSCROLL_EDGE.min((bottom - top) / 2.0);
+    if edge <= 0.0 {
+        return 0.0;
+    }
+    let strength = if y < top + edge {
+        (top + edge - y) / edge
+    } else if y > bottom - edge {
+        -(y - bottom + edge) / edge
+    } else {
+        return 0.0;
+    };
+    strength.clamp(-1.5, 1.5) * AUTOSCROLL_SPEED
+}
+
+/// How near the end of its content a [`Scrollable`] asks for more, by
+/// default, in points.
+pub const LOAD_MORE_DISTANCE: f32 = 900.0;
+
+/// Modifiers on what a [`Scrollable`] (or any [`egui::ScrollArea`])
+/// showed.
+pub trait ScrollOutputExt: Sized {
+    /// Calls `load` while the end of the content is within 900 points of
+    /// the bottom of the view, or the content does not fill it, as
+    /// Spotifast's paged lists do: ask for the next page there. It is
+    /// called every frame until the content grows, so ignore it while a
+    /// page is on its way.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, rows: &mut usize, loading: &mut bool) {
+    /// use fastframe_ui::{ScrollOutputExt, Scrollable};
+    ///
+    /// Scrollable::vertical()
+    ///     .max_height(300.0)
+    ///     .show(ui, |ui| {
+    ///         for row in 0..*rows {
+    ///             ui.label(format!("Song {row}"));
+    ///         }
+    ///     })
+    ///     .load_more(|| *loading = true);
+    /// # }
+    /// ```
+    fn load_more(self, load: impl FnOnce()) -> Self {
+        self.load_more_within(LOAD_MORE_DISTANCE, load)
+    }
+
+    /// [`load_more`](Self::load_more), when the end is within `distance`
+    /// points of the view.
+    fn load_more_within(self, distance: f32, load: impl FnOnce()) -> Self;
+}
+
+impl<R> ScrollOutputExt for ScrollAreaOutput<R> {
+    fn load_more_within(self, distance: f32, load: impl FnOnce()) -> Self {
+        let below = self.content_size.y - self.state.clamped_offset().y - self.inner_rect.height();
+        if below < distance {
+            load();
+        }
+        self
     }
 }
 
@@ -641,6 +767,16 @@ pub(crate) fn area_id(ui: &Ui, salt: IdSalt) -> Id {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_drag_scrolls_faster_nearer_and_past_the_edge() {
+        assert_eq!(autoscroll_speed(200.0, 0.0, 400.0), 0.0);
+        assert_eq!(autoscroll_speed(0.0, 0.0, 400.0), AUTOSCROLL_SPEED);
+        assert_eq!(autoscroll_speed(24.0, 0.0, 400.0), AUTOSCROLL_SPEED / 2.0);
+        assert_eq!(autoscroll_speed(400.0, 0.0, 400.0), -AUTOSCROLL_SPEED);
+        assert_eq!(autoscroll_speed(-200.0, 0.0, 400.0), AUTOSCROLL_SPEED * 1.5);
+        assert_eq!(autoscroll_speed(10.0, 0.0, 0.0), 0.0);
+    }
 
     #[test]
     fn a_thumb_is_as_long_as_the_view_is_of_the_content() {

@@ -87,7 +87,7 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
             Scrollable::horizontal()
                 .id_salt("chips")
                 .mode(ScrollbarMode::Hidden)
-                .edge_fade(true)
+                .edge_fade()
                 .wheel_scrolls_only_direction()
                 .show(ui, |ui| {
                     ui.horizontal(|ui| {

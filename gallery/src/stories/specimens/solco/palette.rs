@@ -175,24 +175,6 @@ pub(super) fn grouped_count(count: usize) -> String {
     grouped
 }
 
-/// One line of text cut with an ellipsis at `max_width` (theme.rs:2302).
-pub(super) fn elided_galley(
-    ui: &egui::Ui,
-    text: &str,
-    font: egui::FontId,
-    color: Color32,
-    max_width: f32,
-) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
-    job.wrap = egui::text::TextWrapping {
-        max_width: max_width.max(0.0),
-        max_rows: 1,
-        break_anywhere: true,
-        overflow_character: Some('…'),
-    };
-    ui.fonts_mut(|fonts| fonts.layout_job(job))
-}
-
 /// Paints `icon` `size` points square, centred on `center`.
 pub(super) fn icon_at(ui: &egui::Ui, icon: Icon, center: egui::Pos2, size: f32, color: Color32) {
     icon.paint(
