@@ -47,7 +47,7 @@ use crate::{Button, Icon, Size, Theme, environment, theme};
 ///     }
 /// }
 /// ```
-pub trait DatePickerStyle: Send + Sync {
+pub trait DatePickerStyle: Send + Sync + std::any::Any {
     /// Paints what surrounds the picking: a field's box, its value and its
     /// icon, or the frame around a calendar shown in place.
     fn paint(&self, ui: &Ui, picker: &DatePickerConfiguration<'_>);
@@ -134,8 +134,8 @@ impl DatePickerConfiguration<'_> {
             None => (self.placeholder, dim(theme.muted_foreground)),
         };
         let rect = self.rect;
-        let padding = self.size.padding();
-        let font = FontId::proportional(field_text_size(self.size));
+        let padding = theme.controls.padding(self.size);
+        let font = FontId::proportional(field_text_size(theme, self.size));
         let galley = ui.painter().layout(
             label.to_owned(),
             font,
@@ -215,28 +215,15 @@ pub mod date_picker_styles {
 }
 
 /// The style a date picker shows with: its own, or the one around it.
-enum ResolvedStyle<'a> {
-    Own(&'a dyn DatePickerStyle),
-    Shared(Arc<dyn DatePickerStyle>),
-}
+type ResolvedStyle<'a> = crate::environment::Styled<'a, dyn DatePickerStyle>;
 
-impl<'a> std::ops::Deref for ResolvedStyle<'a> {
-    type Target = dyn DatePickerStyle + 'a;
-
-    fn deref(&self) -> &Self::Target {
-        match self {
-            Self::Own(style) => *style,
-            Self::Shared(style) => style.as_ref(),
-        }
-    }
-}
-
-struct DatePickerStyleKey;
-
-impl environment::Key for DatePickerStyleKey {
-    type Value = Arc<dyn DatePickerStyle>;
-    const NAME: &'static str = "fastframe-ui-env-date-picker-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`DatePickerStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    DatePickerStyleKey,
+    DatePickerStyle,
+    "fastframe-ui-env-date-picker-style"
+);
 
 /// Sets `style` for every [`DatePicker`] `add_contents` draws.
 pub(crate) fn with_style<R>(
@@ -428,7 +415,7 @@ impl<'a> CalendarSetup<'a> {
 #[must_use = "add it with `ui.add(picker)`"]
 pub struct DatePicker<'a> {
     value: Bound<'a>,
-    style: Option<&'a dyn DatePickerStyle>,
+    style: Option<&'a (dyn DatePickerStyle + 'static)>,
     placeholder: String,
     cleanable: bool,
     size: Option<Size>,
@@ -483,7 +470,7 @@ impl<'a> DatePicker<'a> {
     }
 
     /// Shows it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn DatePickerStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn DatePickerStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -639,16 +626,12 @@ fn popover_frame(theme: &Theme) -> Frame {
         .stroke(Stroke::new(1.0, theme.border))
         .corner_radius(CornerRadius::from(theme.radius))
         .inner_margin(Margin::same(12))
-        .shadow(if theme.shadow {
-            Shadow {
-                offset: [0, 4],
-                blur: 12,
-                spread: 0,
-                color: Color32::from_black_alpha(30),
-            }
-        } else {
-            Shadow::NONE
-        })
+        .shadow(theme.popover_shadow(Shadow {
+            offset: [0, 4],
+            blur: 12,
+            spread: 0,
+            color: Color32::from_black_alpha(30),
+        }))
 }
 
 impl egui::Widget for DatePicker<'_> {
@@ -670,13 +653,7 @@ impl<'a> DatePicker<'a> {
     /// The style it shows with: its own, the one set around it, or
     /// [`date_picker_styles::Field`].
     fn resolved_style(&self, ctx: &egui::Context) -> ResolvedStyle<'a> {
-        if let Some(style) = self.style {
-            return ResolvedStyle::Own(style);
-        }
-        environment::get::<DatePickerStyleKey>(ctx).map_or(
-            ResolvedStyle::Own(&date_picker_styles::Field),
-            ResolvedStyle::Shared,
-        )
+        environment::style::<DatePickerStyleKey>(ctx, self.style, &date_picker_styles::Field)
     }
 
     /// The calendar in place, its frame painted by `style`.
@@ -715,7 +692,7 @@ impl<'a> DatePicker<'a> {
     fn show_field(mut self, ui: &mut Ui, style: &dyn DatePickerStyle, size: Size) -> Response {
         let theme = theme(ui.ctx());
         let enabled = ui.is_enabled() && !self.disabled;
-        let height = field_height(size);
+        let height = field_height(&theme, size);
         let width = self.width.unwrap_or_else(|| ui.available_width());
         let (rect, mut response) = ui.allocate_exact_size(
             vec2(width, height),

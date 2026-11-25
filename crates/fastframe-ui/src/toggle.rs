@@ -15,7 +15,7 @@ use egui::{
 };
 
 use crate::checkbox::{RowLayout, allocate_row, indicator_size, toggled};
-use crate::environment::{self, Key};
+use crate::environment;
 use crate::{Size, Theme, Tint, paint, theme};
 
 /// Draws a [`Toggle`], like SwiftUI's `ToggleStyle`.
@@ -46,7 +46,7 @@ use crate::{Size, Theme, Tint, paint, theme};
 ///     }
 /// }
 /// ```
-pub trait ToggleStyle: Send + Sync {
+pub trait ToggleStyle: Send + Sync + std::any::Any {
     /// Paints the toggle: its indicator or background, its label (usually
     /// with [`ToggleConfiguration::paint_label`]) and its focus ring.
     fn paint(&self, ui: &Ui, toggle: &ToggleConfiguration<'_>);
@@ -486,12 +486,13 @@ const ICON_SIZE: f32 = 16.0;
 /// The gap between a toggle button's icon and its label.
 const ICON_GAP: f32 = 6.0;
 
-struct ToggleStyleKey;
-
-impl Key for ToggleStyleKey {
-    type Value = Arc<dyn ToggleStyle>;
-    const NAME: &'static str = "fastframe-ui-env-toggle-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`ToggleStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    ToggleStyleKey,
+    ToggleStyle,
+    "fastframe-ui-env-toggle-style"
+);
 
 /// Draws every toggle `add_contents` draws with `style`, for
 /// [`UiExt::toggle_style`](crate::UiExt::toggle_style).
@@ -504,21 +505,7 @@ pub(crate) fn with_style<R>(
 }
 
 /// The style a toggle draws with: its own, or the one around it.
-enum ResolvedStyle<'a> {
-    Own(&'a dyn ToggleStyle),
-    Shared(Arc<dyn ToggleStyle>),
-}
-
-impl<'a> std::ops::Deref for ResolvedStyle<'a> {
-    type Target = dyn ToggleStyle + 'a;
-
-    fn deref(&self) -> &Self::Target {
-        match self {
-            Self::Own(style) => *style,
-            Self::Shared(style) => style.as_ref(),
-        }
-    }
-}
+type ResolvedStyle<'a> = crate::environment::Styled<'a, dyn ToggleStyle>;
 
 /// A control that turns something on and off, bound to a `bool`, like
 /// SwiftUI's `Toggle`.
@@ -557,7 +544,7 @@ pub struct Toggle<'a> {
     mixed: bool,
     label_first: bool,
     tint: Option<Tint>,
-    style: Option<&'a dyn ToggleStyle>,
+    style: Option<&'a (dyn ToggleStyle + 'static)>,
     size: Option<Size>,
     disabled: bool,
 }
@@ -637,7 +624,7 @@ impl<'a> Toggle<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn ToggleStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn ToggleStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -679,13 +666,7 @@ impl<'a> Toggle<'a> {
     /// The style it draws with: its own, the one set around it, or
     /// [`toggle_styles::Switch`].
     fn resolved_style(&self, ctx: &egui::Context) -> ResolvedStyle<'a> {
-        if let Some(style) = self.style {
-            return ResolvedStyle::Own(style);
-        }
-        environment::get::<ToggleStyleKey>(ctx).map_or(
-            ResolvedStyle::Own(&toggle_styles::Switch),
-            ResolvedStyle::Shared,
-        )
+        environment::style::<ToggleStyleKey>(ctx, self.style, &toggle_styles::Switch)
     }
 }
 
@@ -716,7 +697,7 @@ impl<'a> Toggle<'a> {
             } => {
                 let row_layout = RowLayout {
                     indicator,
-                    text_size: size.text_size(),
+                    text_size: theme(ui.ctx()).controls.text_size(size),
                     gap: 8.0,
                     label_first,
                     line_height,

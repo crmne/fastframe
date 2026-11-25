@@ -184,16 +184,12 @@ pub(crate) fn surface_frame(theme: &Theme) -> Frame {
         .fill(theme.popover)
         .stroke(Stroke::new(1.0, ring_color(theme)))
         .corner_radius(CornerRadius::from(theme.radius))
-        .shadow(if theme.shadow {
-            Shadow {
-                offset: [0, 3],
-                blur: 6,
-                spread: 0,
-                color: Color32::from_black_alpha(26),
-            }
-        } else {
-            Shadow::NONE
-        })
+        .shadow(theme.popover_shadow(Shadow {
+            offset: [0, 3],
+            blur: 6,
+            spread: 0,
+            color: Color32::from_black_alpha(26),
+        }))
 }
 
 /// The last known size of the area `id`, zero before it was first shown.

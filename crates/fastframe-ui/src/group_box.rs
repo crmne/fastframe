@@ -1,8 +1,6 @@
 //! Group boxes: related controls under a muted title, on a surface a
 //! [`GroupBoxStyle`] draws, as SwiftUI's `GroupBox` and gpui-kit's.
 
-use std::sync::Arc;
-
 use egui::layers::ShapeIdx;
 use egui::{
     Color32, Frame, InnerResponse, Margin, Painter, Rect, Role, Sense, Shape, Stroke, Ui,
@@ -41,7 +39,7 @@ use crate::{environment, theme};
 ///     }
 /// }
 /// ```
-pub trait GroupBoxStyle: Send + Sync {
+pub trait GroupBoxStyle: Send + Sync + std::any::Any {
     /// Paints the surface, usually with
     /// [`GroupBoxConfiguration::paint_behind`] so it sits under the
     /// content.
@@ -56,6 +54,14 @@ pub trait GroupBoxStyle: Send + Sync {
     /// The space between the title and the surface, in points.
     fn title_gap(&self) -> f32 {
         12.0
+    }
+
+    /// The text style the title is set in, such as the theme's
+    /// [`section`](crate::TextStyles::section) caption, or `None` for the
+    /// title as given, wrapping, in the muted colour.
+    fn title_style(&self, theme: &crate::Theme) -> Option<crate::TextStyle> {
+        let _ = theme;
+        None
     }
 }
 
@@ -144,14 +150,13 @@ pub mod group_box_styles {
     }
 }
 
-/// The environment key for
-/// [`UiExt::group_box_style`](crate::UiExt::group_box_style).
-pub(crate) struct GroupBoxStyleKey;
-
-impl environment::Key for GroupBoxStyleKey {
-    type Value = Arc<dyn GroupBoxStyle>;
-    const NAME: &'static str = "fastframe-ui-env-group-box-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`GroupBoxStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    GroupBoxStyleKey,
+    GroupBoxStyle,
+    "fastframe-ui-env-group-box-style"
+);
 
 /// A container that groups related content under an optional title, with
 /// an optional footnote below.
@@ -176,7 +181,7 @@ impl environment::Key for GroupBoxStyleKey {
 pub struct GroupBox<'a> {
     title: Option<WidgetText>,
     footer: Option<WidgetText>,
-    style: Option<&'a dyn GroupBoxStyle>,
+    style: Option<&'a (dyn GroupBoxStyle + 'static)>,
 }
 
 impl Default for GroupBox<'_> {
@@ -209,7 +214,7 @@ impl<'a> GroupBox<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn GroupBoxStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn GroupBoxStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -228,15 +233,9 @@ impl<'a> GroupBox<'a> {
     /// between each item.
     pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let theme = theme(ui.ctx());
-        let shared = if self.style.is_none() {
-            environment::get::<GroupBoxStyleKey>(ui.ctx())
-        } else {
-            None
-        };
-        let style: &dyn GroupBoxStyle = self
-            .style
-            .or(shared.as_deref())
-            .unwrap_or(&group_box_styles::Plain);
+        let resolved =
+            environment::style::<GroupBoxStyleKey>(ui.ctx(), self.style, &group_box_styles::Plain);
+        let style: &dyn GroupBoxStyle = &*resolved;
         let titled = self.title.is_some();
         let title_text = self.title.as_ref().map(|title| title.text().to_owned());
         let id = ui.next_auto_id();
@@ -245,7 +244,25 @@ impl<'a> GroupBox<'a> {
             let item_spacing = ui.spacing().item_spacing;
             ui.spacing_mut().item_spacing.y = 0.0;
             if let Some(title) = self.title {
-                ui.add(egui::Label::new(title.color(theme.muted_foreground)).wrap());
+                match style.title_style(&theme) {
+                    Some(text_style) => {
+                        let galley =
+                            text_style.layout(ui.ctx(), title.text(), theme.muted_foreground);
+                        let (rect, _) = ui.allocate_exact_size(
+                            egui::vec2(galley.size().x, text_style.line_height),
+                            Sense::hover(),
+                        );
+                        let top = crate::paint::text_top(ui.ctx(), rect.center().y, &galley);
+                        ui.painter().galley(
+                            egui::pos2(rect.left() + style.padding().min(12.0), top),
+                            galley,
+                            theme.muted_foreground,
+                        );
+                    }
+                    None => {
+                        ui.add(egui::Label::new(title.color(theme.muted_foreground)).wrap());
+                    }
+                }
                 ui.add_space(style.title_gap());
             }
             let behind = ui.painter().add(Shape::Noop);

@@ -602,7 +602,12 @@ impl<'a> Table<'a> {
         } else {
             delegate.row_count()
         };
-        let font = egui::FontId::proportional(self.size.text_size().min(theme.font_size + 2.0));
+        let font = egui::FontId::proportional(
+            theme
+                .controls
+                .text_size(self.size)
+                .min(theme.font_size + 2.0),
+        );
         let mut events = Events::default();
 
         // Columns: fixed ones first, at the widths the user left them.

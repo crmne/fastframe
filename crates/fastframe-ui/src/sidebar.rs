@@ -520,15 +520,24 @@ impl SidebarUi<'_> {
                             .layout(Layout::left_to_right(Align::Center)),
                     );
                     let label: WidgetText = label.into();
-                    row.add(
-                        egui::Label::new(
-                            egui::RichText::new(label.text())
-                                .font(FontId::proportional(12.0))
-                                .color(with_opacity(theme.sidebar_foreground, 0.7)),
-                        )
-                        .selectable(false)
-                        .truncate(),
-                    );
+                    let color = with_opacity(theme.sidebar_foreground, 0.7);
+                    let section = theme.text_styles.section;
+                    if section.uppercase {
+                        // A look that sets its section captions in
+                        // capitals sets the sidebar's group labels so too.
+                        let galley = section.layout(row.ctx(), label.text(), color);
+                        row.add(egui::Label::new(galley).selectable(false));
+                    } else {
+                        row.add(
+                            egui::Label::new(
+                                egui::RichText::new(label.text())
+                                    .font(FontId::proportional(12.0))
+                                    .color(color),
+                            )
+                            .selectable(false)
+                            .truncate(),
+                        );
+                    }
                     let mut end = row.new_child(
                         UiBuilder::new()
                             .max_rect(inner)
@@ -896,10 +905,11 @@ impl<'a> SidebarMenuItem<'a> {
             );
             right -= width + 8.0;
         }
+        let body = crate::theme(ui.ctx()).text_styles.body.size;
         let font = if active {
-            weighted_font(ui.ctx(), 14.0, "inter-medium")
+            weighted_font(ui.ctx(), body, "inter-medium")
         } else {
-            FontId::proportional(14.0)
+            FontId::proportional(body)
         };
         let galley = ui
             .painter()
@@ -929,10 +939,11 @@ fn truncated(
     color: Color32,
     medium: bool,
 ) -> std::sync::Arc<egui::Galley> {
+    let body = crate::theme(ui.ctx()).text_styles.body.size;
     let font = if medium {
-        weighted_font(ui.ctx(), 14.0, "inter-medium")
+        weighted_font(ui.ctx(), body, "inter-medium")
     } else {
-        FontId::proportional(14.0)
+        FontId::proportional(body)
     };
     let mut job = egui::text::LayoutJob::simple_singleline(label.text().to_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));

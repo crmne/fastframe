@@ -47,7 +47,7 @@ pub enum EditableTextActivation {
 ///     }
 /// }
 /// ```
-pub trait EditableTextStyle: Send + Sync {
+pub trait EditableTextStyle: Send + Sync + std::any::Any {
     /// Paints what goes behind and around the text.
     fn paint(&self, ui: &Ui, field: &EditableTextConfiguration);
 
@@ -153,12 +153,13 @@ pub mod editable_text_styles {
     }
 }
 
-struct EditableTextStyleKey;
-
-impl environment::Key for EditableTextStyleKey {
-    type Value = Arc<dyn EditableTextStyle>;
-    const NAME: &'static str = "fastframe-ui-env-editable-text-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`EditableTextStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    EditableTextStyleKey,
+    EditableTextStyle,
+    "fastframe-ui-env-editable-text-style"
+);
 
 /// Sets `style` for every [`EditableText`] `add_contents` draws.
 pub(crate) fn with_style<R>(
@@ -218,7 +219,7 @@ pub struct EditableText<'a> {
     activation: EditableTextActivation,
     allow_empty: bool,
     start: bool,
-    style: Option<&'a dyn EditableTextStyle>,
+    style: Option<&'a (dyn EditableTextStyle + 'static)>,
 }
 
 impl<'a> EditableText<'a> {
@@ -284,22 +285,19 @@ impl<'a> EditableText<'a> {
     }
 
     /// Draws it in `style` instead of the one set around it.
-    pub fn style(mut self, style: &'a dyn EditableTextStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn EditableTextStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
 
     /// Shows the text, or the field while renaming.
     pub fn show(self, ui: &mut Ui) -> EditableTextResponse {
-        let env = if self.style.is_none() {
-            environment::get::<EditableTextStyleKey>(ui.ctx())
-        } else {
-            None
-        };
-        let style: &dyn EditableTextStyle = self
-            .style
-            .or(env.as_deref())
-            .unwrap_or(&editable_text_styles::Field);
+        let resolved = environment::style::<EditableTextStyleKey>(
+            ui.ctx(),
+            self.style,
+            &editable_text_styles::Field,
+        );
+        let style: &dyn EditableTextStyle = &*resolved;
         let id = match self.salt {
             Some(salt) => ui.make_persistent_id(salt),
             None => ui.next_auto_id(),

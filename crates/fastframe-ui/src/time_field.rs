@@ -277,22 +277,13 @@ impl Editor {
 
 /// An input field's height for `size`: gpui-kit's `input_h`, 20, 24 and
 /// 32 points, and 44 when large.
-pub(crate) fn field_height(size: Size) -> f32 {
-    match size {
-        Size::XSmall => 20.0,
-        Size::Small => 24.0,
-        Size::Medium => 32.0,
-        Size::Large => 44.0,
-    }
+pub(crate) fn field_height(theme: &Theme, size: Size) -> f32 {
+    theme.controls.field_height(size)
 }
 
 /// The text size inside an input field.
-pub(crate) fn field_text_size(size: Size) -> f32 {
-    match size {
-        Size::XSmall => 12.0,
-        Size::Small | Size::Medium => 14.0,
-        Size::Large => 16.0,
-    }
+pub(crate) fn field_text_size(theme: &Theme, size: Size) -> f32 {
+    theme.controls.text_size(size)
 }
 
 /// How an input field is drawn this frame.
@@ -450,8 +441,8 @@ impl egui::Widget for TimeField<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
         let enabled = ui.is_enabled() && !self.disabled;
-        let font = FontId::proportional(field_text_size(self.size));
-        let height = field_height(self.size);
+        let font = FontId::proportional(field_text_size(&theme, self.size));
+        let height = field_height(&theme, self.size);
         // Each segment as wide as its widest value, so the field never
         // shifts as digits change (gpui-kit's tabular figures).
         let digit_width = (0..10)

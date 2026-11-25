@@ -104,7 +104,7 @@ pub struct DiffRowState {
 ///     }
 /// }
 /// ```
-pub trait DiffStyle: Send + Sync {
+pub trait DiffStyle: Send + Sync + std::any::Any {
     /// Paints one row: its background, line numbers, marker and text.
     fn paint(&self, ui: &Ui, row: &DiffRowConfiguration<'_>);
 }
@@ -363,11 +363,23 @@ pub mod diff_styles {
     }
 }
 
-struct DiffStyleKey;
+/// The key of the [`DiffStyle`] set around a point, so an app's
+/// [`Look`](fastframe_ui::Look) can give one:
+/// `look.replace::<DiffStyleKey, ...>(..)`.
+pub struct DiffStyleKey;
 
 impl Key for DiffStyleKey {
     type Value = Arc<dyn DiffStyle>;
     const NAME: &'static str = "fastframe-ui-diff-env-diff-style";
+}
+
+impl environment::StyleKey for DiffStyleKey {
+    type Style = dyn DiffStyle;
+
+    fn type_of(style: &Self::Style) -> std::any::TypeId {
+        let style: &dyn std::any::Any = style;
+        style.type_id()
+    }
 }
 
 /// Sets the diff style for a part of the window.
@@ -416,7 +428,7 @@ pub struct DiffResponse {
 pub struct Diff<'a> {
     document: &'a mut DiffDocument,
     layout: DiffLayout,
-    style: Option<&'a dyn DiffStyle>,
+    style: Option<&'a (dyn DiffStyle + 'static)>,
     line_numbers: bool,
     max_height: f32,
     font: Option<FontId>,
@@ -444,7 +456,7 @@ impl<'a> Diff<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn DiffStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn DiffStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -486,16 +498,8 @@ impl<'a> Diff<'a> {
             id_salt,
         } = self;
         let theme = theme(ui.ctx());
-        let shared = if style.is_none() {
-            environment::get::<DiffStyleKey>(ui.ctx())
-        } else {
-            None
-        };
-        let style: &dyn DiffStyle = match (style, &shared) {
-            (Some(style), _) => style,
-            (None, Some(shared)) => shared.as_ref(),
-            (None, None) => &diff_styles::Tinted,
-        };
+        let resolved = environment::style::<DiffStyleKey>(ui.ctx(), style, &diff_styles::Tinted);
+        let style: &dyn DiffStyle = &*resolved;
         let font = font.unwrap_or_else(|| FontId::monospace(theme.font_size - 1.0));
         let (row_height, digit) =
             ui.fonts_mut(|fonts| (fonts.row_height(&font), fonts.glyph_width(&font, '0')));

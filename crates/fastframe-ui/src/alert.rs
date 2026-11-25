@@ -8,8 +8,6 @@
 //! alert with [`Alert::style`] or for a part of the window with
 //! [`UiExt::alert_style`](crate::UiExt::alert_style).
 
-use std::sync::Arc;
-
 use egui::layers::ShapeIdx;
 use egui::{
     Color32, FontId, Frame, Image, Layout, Margin, Painter, Rect, Response, Role, Sense, Shape, Ui,
@@ -54,7 +52,7 @@ use crate::{Size, Theme, environment, paint, theme};
 ///     }
 /// }
 /// ```
-pub trait AlertStyle: Send + Sync {
+pub trait AlertStyle: Send + Sync + std::any::Any {
     /// Where an alert's parts go and how its text reads, for an alert with
     /// `tint` at `size`.
     fn layout(&self, ui: &Ui, tint: Option<Tint>, size: Size) -> AlertLayout;
@@ -321,13 +319,13 @@ pub mod alert_styles {
     }
 }
 
-/// The environment key for [`UiExt::alert_style`](crate::UiExt::alert_style).
-pub(crate) struct AlertStyleKey;
-
-impl environment::Key for AlertStyleKey {
-    type Value = Arc<dyn AlertStyle>;
-    const NAME: &'static str = "fastframe-ui-env-alert-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`AlertStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    AlertStyleKey,
+    AlertStyle,
+    "fastframe-ui-env-alert-style"
+);
 
 /// A message that tells people about a change in status without
 /// interrupting them.
@@ -356,7 +354,7 @@ pub struct Alert<'a> {
     message: WidgetText,
     title: Option<WidgetText>,
     tint: Option<Tint>,
-    style: Option<&'a dyn AlertStyle>,
+    style: Option<&'a (dyn AlertStyle + 'static)>,
     icon: Option<Image<'a>>,
     size: Option<Size>,
     closable: bool,
@@ -415,7 +413,7 @@ impl<'a> Alert<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn AlertStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn AlertStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -462,15 +460,9 @@ impl<'a> Alert<'a> {
     }
 
     fn show_inner<'f>(self, ui: &mut Ui, add_actions: Option<Actions<'f>>) -> AlertResponse {
-        let shared = if self.style.is_none() {
-            environment::get::<AlertStyleKey>(ui.ctx())
-        } else {
-            None
-        };
-        let style: &dyn AlertStyle = self
-            .style
-            .or(shared.as_deref())
-            .unwrap_or(&alert_styles::Standard);
+        let resolved =
+            environment::style::<AlertStyleKey>(ui.ctx(), self.style, &alert_styles::Standard);
+        let style: &dyn AlertStyle = &*resolved;
         let size = self
             .size
             .or_else(|| environment::control_size(ui.ctx()))

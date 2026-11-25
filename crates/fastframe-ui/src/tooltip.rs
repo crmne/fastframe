@@ -192,16 +192,12 @@ fn frame(theme: &Theme) -> Frame {
         .stroke(Stroke::new(1.0, theme.border))
         .corner_radius(CornerRadius::from(theme.radius))
         .inner_margin(Margin::symmetric(8, 2))
-        .shadow(if theme.shadow {
-            Shadow {
-                offset: [0, 4],
-                blur: 6,
-                spread: 0,
-                color: Color32::from_black_alpha(26),
-            }
-        } else {
-            Shadow::NONE
-        })
+        .shadow(theme.popover_shadow(Shadow {
+            offset: [0, 4],
+            blur: 6,
+            spread: 0,
+            color: Color32::from_black_alpha(26),
+        }))
 }
 
 /// What the pointer and the other tooltips were doing.

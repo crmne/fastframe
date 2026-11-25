@@ -4,7 +4,9 @@
 //! Natively, `cargo run -p fastframe-gallery` opens the whole gallery. In
 //! the browser (see `gallery/build-web.sh`) it fills the page's canvas, and
 //! `?story=button` shows one component alone, as the documentation embeds
-//! it; `&dark=1` or `&dark=0` picks the appearance.
+//! it; `&dark=1` or `&dark=0` picks the appearance, and `&look=fastframe`
+//! the look (gpui-kit's when absent). Natively, `FASTFRAME_LOOK=fastframe`
+//! does the same.
 
 mod app;
 mod stories;
@@ -19,10 +21,18 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
     let story = std::env::args().nth(1);
+    let look = std::env::var("FASTFRAME_LOOK").ok();
     eframe::run_native(
         "fastframe-ui gallery",
         options,
-        Box::new(move |cc| Ok(Box::new(app::Gallery::new(cc, story.as_deref(), None)))),
+        Box::new(move |cc| {
+            Ok(Box::new(app::Gallery::new(
+                cc,
+                story.as_deref(),
+                None,
+                look.as_deref(),
+            )))
+        }),
     )
 }
 
@@ -44,6 +54,7 @@ fn main() {
     };
     let story = param("story");
     let dark = param("dark").map(|value| value == "1");
+    let look = param("look");
     let Some(canvas) = window
         .document()
         .and_then(|document| document.get_element_by_id("gallery"))
@@ -56,7 +67,14 @@ fn main() {
             .start(
                 canvas,
                 eframe::WebOptions::default(),
-                Box::new(move |cc| Ok(Box::new(app::Gallery::new(cc, story.as_deref(), dark)))),
+                Box::new(move |cc| {
+                    Ok(Box::new(app::Gallery::new(
+                        cc,
+                        story.as_deref(),
+                        dark,
+                        look.as_deref(),
+                    )))
+                }),
             )
             .await;
         if let Err(error) = started {
@@ -85,6 +103,12 @@ mod frame_costs {
                     .system_fallbacks(false)
                     .definitions(),
             );
+            // `FASTFRAME_LOOK=fastframe` measures the stories in that look.
+            if std::env::var("FASTFRAME_LOOK")
+                .is_ok_and(|look| look.eq_ignore_ascii_case("fastframe"))
+            {
+                fastframe_ui::set_look(&ctx, stories::fastframe_look());
+            }
             let mut state = State::default();
             let frame = |ctx: &egui::Context, state: &mut State| {
                 let mut output = ctx.run_ui(

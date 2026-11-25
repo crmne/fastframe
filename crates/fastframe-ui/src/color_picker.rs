@@ -684,16 +684,12 @@ fn show_popover(
                 .stroke(Stroke::new(1.0, theme.border))
                 .corner_radius(CornerRadius::from(theme.radius_lg.max(theme.radius)))
                 .inner_margin(POPOVER_PADDING)
-                .shadow(if theme.shadow {
-                    Shadow {
-                        offset: [0, 8],
-                        blur: 16,
-                        spread: 0,
-                        color: Color32::from_black_alpha(30),
-                    }
-                } else {
-                    Shadow::NONE
-                });
+                .shadow(theme.popover_shadow(Shadow {
+                    offset: [0, 8],
+                    blur: 16,
+                    spread: 0,
+                    color: Color32::from_black_alpha(30),
+                }));
             frame.show(ui, |ui| {
                 let width = POPOVER_WIDTH - 2.0 * POPOVER_PADDING;
                 ui.set_width(width);

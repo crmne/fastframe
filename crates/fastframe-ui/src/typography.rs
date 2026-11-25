@@ -116,6 +116,10 @@ pub struct TextStyle {
     pub weight: Weight,
     /// The height of one line, in points.
     pub line_height: f32,
+    /// Extra space between letters, in points: a caption's tracking.
+    pub tracking: f32,
+    /// Set in capitals, as a section caption is.
+    pub uppercase: bool,
 }
 
 impl TextStyle {
@@ -128,7 +132,41 @@ impl TextStyle {
             size,
             weight,
             line_height: line_height(size),
+            tracking: 0.0,
+            uppercase: false,
         }
+    }
+
+    /// The same style set in capitals with `tracking` points between
+    /// letters, as a section caption is.
+    #[must_use]
+    pub fn caps(mut self, tracking: f32) -> Self {
+        self.uppercase = true;
+        self.tracking = tracking;
+        self
+    }
+
+    /// `text` laid out on one line in this style and `color`, in capitals
+    /// and tracked when the style says so.
+    #[must_use]
+    pub fn layout(&self, ctx: &Context, text: &str, color: egui::Color32) -> Arc<egui::Galley> {
+        let font_id = self.font_id(ctx);
+        let text = if self.uppercase {
+            text.to_uppercase()
+        } else {
+            text.to_owned()
+        };
+        let mut job = egui::text::LayoutJob::single_section(
+            text,
+            egui::TextFormat {
+                font_id,
+                color,
+                extra_letter_spacing: self.tracking,
+                ..egui::TextFormat::default()
+            },
+        );
+        job.wrap.max_width = f32::INFINITY;
+        ctx.fonts_mut(|fonts| fonts.layout_job(job))
     }
 
     /// The same style with lines `line_height` points tall.
@@ -175,6 +213,10 @@ pub struct TextStyles {
     pub subheadline: TextStyle,
     /// [`TextRole::Caption`].
     pub caption: TextStyle,
+    /// The caption over a group of controls or rows, such as a settings
+    /// section's or a sidebar group's title, where a look draws one of its
+    /// own ([`TextStyle::caps`]). Not a role a label takes.
+    pub section: TextStyle,
 }
 
 impl TextStyles {
@@ -197,6 +239,7 @@ impl TextStyles {
             callout: regular(-1.0),
             subheadline: regular(-2.0),
             caption: regular(-2.0),
+            section: semibold(-2.0),
         }
     }
 

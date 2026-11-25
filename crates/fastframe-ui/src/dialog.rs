@@ -524,16 +524,12 @@ fn frame(theme: &Theme, padding: f32) -> Frame {
 /// Tailwind's `shadow-xl` as one egui shadow: the 20-point drop with its
 /// blur, at gpui-kit's ten per cent ink.
 pub(crate) fn surface_shadow(theme: &Theme) -> Shadow {
-    if theme.shadow {
-        Shadow {
-            offset: [0, 12],
-            blur: 28,
-            spread: 0,
-            color: Color32::from_black_alpha(32),
-        }
-    } else {
-        Shadow::NONE
-    }
+    theme.dialog_shadow(Shadow {
+        offset: [0, 12],
+        blur: 28,
+        spread: 0,
+        color: Color32::from_black_alpha(32),
+    })
 }
 
 /// Where a dialog goes: its top-left corner, width and the tallest it may

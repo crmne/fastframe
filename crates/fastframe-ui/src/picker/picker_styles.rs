@@ -111,17 +111,17 @@ const RADIO_GAP: f32 = 8.0;
 
 /// A radio option laid out: its size and, relative to its top left, where
 /// the circle and text go.
-struct RadioRow {
-    size: Vec2,
-    indicator: Rect,
-    label: Option<(Vec2, Arc<Galley>)>,
-    description: Option<(Vec2, Arc<Galley>)>,
+pub(crate) struct RadioRow {
+    pub(crate) size: Vec2,
+    pub(crate) indicator: Rect,
+    pub(crate) label: Option<(Vec2, Arc<Galley>)>,
+    pub(crate) description: Option<(Vec2, Arc<Galley>)>,
 }
 
 /// Lays a radio option out as a checkbox's row: the circle beside the
 /// label's first line, the description under the label, wrapping at the
 /// width the picker allows.
-fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
+pub(crate) fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
     let side = indicator_size(option.size);
     let width = (option.available_width - side - RADIO_GAP).max(0.0);
     let wrap = if width.is_finite() {
@@ -132,7 +132,12 @@ fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
     let galley = |text: &str, size: f32| {
         WidgetText::from(text).into_galley(ui, Some(wrap), width, FontId::proportional(size))
     };
-    let label = (!option.label.is_empty()).then(|| galley(option.label, option.size.text_size()));
+    let label = (!option.label.is_empty()).then(|| {
+        galley(
+            option.label,
+            theme(ui.ctx()).controls.text_size(option.size),
+        )
+    });
     // gpui-kit's stories set descriptions in `text_xs`.
     let description = option.description.map(|text| galley(text, 12.0));
     let has_text = label.is_some() || description.is_some();

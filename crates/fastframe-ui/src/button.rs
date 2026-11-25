@@ -132,7 +132,7 @@ pub enum Rounded {
 ///     }
 /// }
 /// ```
-pub trait ButtonStyle: Send + Sync {
+pub trait ButtonStyle: Send + Sync + std::any::Any {
     /// Paints the button: its background, its content (usually with
     /// [`ButtonConfiguration::paint_content`]) and its focus ring.
     fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>);
@@ -150,6 +150,20 @@ pub trait ButtonStyle: Send + Sync {
     /// The pointer to show over the button while it can be pressed.
     fn cursor(&self) -> Option<egui::CursorIcon> {
         None
+    }
+
+    /// The font the label is measured and laid out in, for a button of
+    /// `size` drawn in `tint`. The theme's text size for `size`, regular,
+    /// by default.
+    fn font(
+        &self,
+        ctx: &egui::Context,
+        theme: &Theme,
+        size: Size,
+        tint: Option<Tint>,
+    ) -> egui::FontId {
+        let _ = (ctx, tint);
+        egui::FontId::proportional(theme.controls.text_size(size))
     }
 
     /// The line between the halves of a split
@@ -534,7 +548,7 @@ pub struct Button<'a> {
     icon: Option<Image<'a>>,
     role: ButtonRole,
     tint: Option<Tint>,
-    style: Option<&'a dyn ButtonStyle>,
+    style: Option<&'a (dyn ButtonStyle + 'static)>,
     size: Option<Size>,
     rounded: Rounded,
     selected: bool,
@@ -605,21 +619,7 @@ struct Glyph {
 }
 
 /// The style a button draws with: its own, or the one around it.
-pub(crate) enum ResolvedStyle<'a> {
-    Own(&'a dyn ButtonStyle),
-    Shared(Arc<dyn ButtonStyle>),
-}
-
-impl<'a> std::ops::Deref for ResolvedStyle<'a> {
-    type Target = dyn ButtonStyle + 'a;
-
-    fn deref(&self) -> &Self::Target {
-        match self {
-            Self::Own(style) => *style,
-            Self::Shared(style) => style.as_ref(),
-        }
-    }
-}
+pub(crate) type ResolvedStyle<'a> = environment::Styled<'a, dyn ButtonStyle>;
 
 impl<'a> Button<'a> {
     /// A button with a label.
@@ -698,7 +698,7 @@ impl<'a> Button<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn ButtonStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn ButtonStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -799,7 +799,7 @@ impl<'a> Button<'a> {
     ) -> (
         ButtonRole,
         Option<Tint>,
-        Option<&'a dyn ButtonStyle>,
+        Option<&'a (dyn ButtonStyle + 'static)>,
         Option<Size>,
     ) {
         (self.role, self.tint, self.style, self.size)
@@ -811,7 +811,7 @@ impl<'a> Button<'a> {
         (role, tint, style, size): (
             ButtonRole,
             Option<Tint>,
-            Option<&'a dyn ButtonStyle>,
+            Option<&'a (dyn ButtonStyle + 'static)>,
             Option<Size>,
         ),
     ) -> Self {
@@ -835,20 +835,17 @@ impl<'a> Button<'a> {
     /// The style it draws with: its own, the one set around it, or
     /// [`button_styles::Standard`].
     pub(crate) fn resolved_style(&self, ctx: &egui::Context) -> ResolvedStyle<'a> {
-        if let Some(style) = self.style {
-            return ResolvedStyle::Own(style);
-        }
-        environment::button_style(ctx).map_or(
-            ResolvedStyle::Own(&button_styles::Standard),
-            ResolvedStyle::Shared,
-        )
+        environment::style::<environment::ButtonStyleKey>(ctx, self.style, &button_styles::Standard)
     }
 
     /// The width and height the button takes, before any `min_width` a
     /// group adds.
     pub(crate) fn desired_size(&self, ui: &Ui) -> Vec2 {
         let size = self.resolved_size(ui.ctx());
-        let font = egui::FontId::proportional(size.text_size());
+        let theme = theme(ui.ctx());
+        let controls = theme.controls;
+        let style = self.resolved_style(ui.ctx());
+        let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
         let width = self.label.as_ref().map(|label| {
             label
                 .clone()
@@ -856,8 +853,8 @@ impl<'a> Button<'a> {
                 .size()
                 .x
         });
-        let style = self.resolved_style(ui.ctx());
-        Vec2::new(self.layout(&*style, size, width).width, size.height())
+        let layout = self.layout(&*style, size, controls.height(size), width);
+        Vec2::new(layout.width, controls.height(size))
     }
 
     /// The configuration a style would draw this button with in `rect`,
@@ -875,7 +872,10 @@ impl<'a> Button<'a> {
                 loading: self.loading,
                 ..ButtonState::default()
             },
-            corner_radius: corner_radius(&theme(ui.ctx()), self.rounded, size.height()),
+            corner_radius: {
+                let theme = theme(ui.ctx());
+                corner_radius(&theme, self.rounded, theme.controls.height(size))
+            },
             painter: ui.painter().clone(),
             label: None,
             icon: None,
@@ -887,7 +887,13 @@ impl<'a> Button<'a> {
         }
     }
 
-    fn layout(&self, style: &dyn ButtonStyle, size: Size, text_width: Option<f32>) -> ButtonLayout {
+    fn layout(
+        &self,
+        style: &dyn ButtonStyle,
+        size: Size,
+        height: f32,
+        text_width: Option<f32>,
+    ) -> ButtonLayout {
         let has_label = text_width.is_some();
         let has_icon = self.icon.is_some() || self.glyph.is_some() || self.loading;
         let padding = if has_label {
@@ -903,7 +909,7 @@ impl<'a> Button<'a> {
         let width = if has_label {
             (content_width + 2.0 * padding).max(self.min_width)
         } else {
-            size.height().max(self.min_width)
+            height.max(self.min_width)
         };
         ButtonLayout {
             width,
@@ -1134,8 +1140,8 @@ impl egui::Widget for Button<'_> {
         let theme = theme(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let style = self.resolved_style(ui.ctx());
-        let height = size.height();
-        let font = egui::FontId::proportional(size.text_size());
+        let height = theme.controls.height(size);
+        let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
 
         let galley = self.label.as_ref().map(|label| {
             label.clone().into_galley(
@@ -1149,7 +1155,12 @@ impl egui::Widget for Button<'_> {
             width,
             content_width,
             gap,
-        } = self.layout(&*style, size, galley.as_ref().map(|galley| galley.size().x));
+        } = self.layout(
+            &*style,
+            size,
+            height,
+            galley.as_ref().map(|galley| galley.size().x),
+        );
         let enabled = ui.is_enabled() && !self.disabled;
         let interactive = enabled && !self.loading;
         let sense = if interactive {

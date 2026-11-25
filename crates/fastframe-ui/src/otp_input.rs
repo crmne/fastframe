@@ -120,7 +120,7 @@ pub struct OtpInput<'a> {
     groups: usize,
     masked: bool,
     size: Option<Size>,
-    style: Option<&'a dyn InputStyle>,
+    style: Option<&'a (dyn InputStyle + 'static)>,
     disabled: bool,
     focus_ring: bool,
     id_salt: Option<egui::IdSalt>,
@@ -165,7 +165,7 @@ impl<'a> OtpInput<'a> {
 
     /// Draws each box with `style` instead of the
     /// [`InputStyle`] set around it.
-    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn InputStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }

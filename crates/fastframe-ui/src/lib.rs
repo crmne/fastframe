@@ -28,6 +28,16 @@
 //!
 //! An app with its own palette builds a theme from fastframe's shared
 //! colour names with [`Theme::from_base_colors`].
+//!
+//! A [`Look`] goes further: a light and a dark theme and a style for every
+//! component, set once. [`Look::gpui_kit`] is the look above and the
+//! default; [`Look::fastframe`] is fastframe-ui's own, from the desktop
+//! look its apps share ([`fastframe_styles`]):
+//!
+//! ```
+//! # let ctx = egui::Context::default();
+//! fastframe_ui::set_look(&ctx, fastframe_ui::Look::fastframe());
+//! ```
 
 mod alert;
 mod attachment;
@@ -52,6 +62,7 @@ mod disclosure;
 mod dropdown_button;
 mod empty;
 pub mod environment;
+pub mod fastframe_styles;
 mod form;
 mod grid_layout;
 mod group_box;
@@ -63,6 +74,7 @@ mod kbd;
 mod label;
 mod link;
 mod list;
+mod look;
 mod marker;
 mod menu;
 mod message;
@@ -232,6 +244,7 @@ pub use attachment::{
 pub use bubble::{
     Bubble, BubblePosition, BubbleReactionSide, BubbleResponse, BubbleTail, BubbleVariant,
 };
+pub use look::{Look, look, set_look};
 pub use marker::{Marker, MarkerAlignment, MarkerChip, MarkerLoadingStyle, MarkerVariant};
 pub use message::{Message, MessageAlignment, MessageResponse, MessageStatus};
 pub use message_scroller::{MessageScroller, MessageScrollerResponse, MessageScrollerState};
@@ -247,7 +260,7 @@ pub use speech::{
     waveform_peaks,
 };
 pub use text_view::{TextView, TextViewResponse};
-pub use theme::{ButtonFills, Fill, Hues, Theme, apply, set_theme, theme};
+pub use theme::{ButtonFills, ControlSizes, Elevation, Fill, Hues, Theme, apply, set_theme, theme};
 pub use tooltip::{Tooltip, TooltipPlacement};
 // Foundations:
 pub use motion::{Curve, Motion, Speed};

@@ -69,6 +69,29 @@ fn use_catppuccin(ctx: &egui::Context, dark: bool) {
 `apply` also gives egui's own widgets the theme's colours. Use `set_theme`
 instead to theme only the components and keep your own egui visuals.
 
+## Looks
+
+A `Look` is everything that makes an app look like itself, set once: a
+light and a dark theme (colours, radii, density, type scale, motion,
+shadows) and a style for every component. Components draw with their own
+style, else the one set around them, else the look's.
+
+```rust
+fn setup(ctx: &egui::Context) {
+    fastframe_ui::set_look(ctx, fastframe_ui::Look::fastframe());
+}
+```
+
+- `Look::gpui_kit()`: gpui-kit's look, a port of shadcn/ui, and the
+  default.
+- `Look::fastframe()`: fastframe-ui's own, from the desktop look its apps
+  share: 28-point controls, pill buttons, raised surfaces, tracked
+  captions, one indigo accent. Its styles are in `fastframe_styles`; the
+  design note is `docs/research/2026-11-25-fastframe-look.md`.
+- `Look::new(name, light, dark).style::<Key>(..).replace::<Key, BuiltIn>(..)`:
+  your own, giving a default style for a component or replacing one of its
+  built-in styles wherever it is drawn.
+
 ## Themes
 
 - `Theme::light()` and `Theme::dark()`: gpui-kit's defaults (shadcn/ui's

@@ -63,7 +63,7 @@ use crate::{Kbd, PopoverPlacement, Size, Theme, environment, theme};
 ///     }
 /// }
 /// ```
-pub trait MenuStyle: Send + Sync {
+pub trait MenuStyle: Send + Sync + std::any::Any {
     /// Paints one row: its highlight (with
     /// [`MenuItemConfiguration::paint_behind`] or
     /// [`MenuItemConfiguration::paint_highlight`], so it sits under the
@@ -88,6 +88,15 @@ pub trait MenuStyle: Send + Sync {
     /// gpui-kit's popup surface by default.
     fn frame(&self, theme: &Theme) -> Frame {
         surface_frame(theme)
+    }
+
+    /// The height of a row: gpui-kit's 26 points, 20 in a small menu.
+    fn row_height(&self, small: bool) -> f32 {
+        if small {
+            SMALL_ITEM_HEIGHT
+        } else {
+            ITEM_HEIGHT
+        }
     }
 }
 
@@ -244,31 +253,16 @@ pub mod menu_styles {
     }
 }
 
-/// The environment key for [`UiExt::menu_style`](crate::UiExt::menu_style).
-pub(crate) struct MenuStyleKey;
-
-impl environment::Key for MenuStyleKey {
-    type Value = Arc<dyn MenuStyle>;
-    const NAME: &'static str = "fastframe-ui-env-menu-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`MenuStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    MenuStyleKey,
+    MenuStyle,
+    "fastframe-ui-env-menu-style"
+);
 
 /// The style a menu draws with: its own, or the one set around it.
-#[derive(Clone)]
-enum ResolvedStyle {
-    Own(&'static dyn MenuStyle),
-    Shared(Arc<dyn MenuStyle>),
-}
-
-impl std::ops::Deref for ResolvedStyle {
-    type Target = dyn MenuStyle;
-
-    fn deref(&self) -> &Self::Target {
-        match self {
-            Self::Own(style) => *style,
-            Self::Shared(style) => style.as_ref(),
-        }
-    }
-}
+type ResolvedStyle = crate::environment::Styled<'static, dyn MenuStyle>;
 
 /// A row's height at the default size (1.625 rem).
 const ITEM_HEIGHT: f32 = 26.0;
@@ -340,7 +334,7 @@ pub struct Menu {
     max_width: f32,
     max_height: Option<f32>,
     size: Option<Size>,
-    style: Option<&'static dyn MenuStyle>,
+    style: Option<&'static (dyn MenuStyle + 'static)>,
     checks_right: bool,
     default_open: bool,
     id: Option<Id>,
@@ -426,7 +420,7 @@ impl Menu {
 
     /// Draws it with `style` instead of the style set around it. A style
     /// is usually a unit struct, so `&MyStyle` lives for the whole program.
-    pub fn style(mut self, style: &'static dyn MenuStyle) -> Self {
+    pub fn style(mut self, style: &'static (dyn MenuStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -455,12 +449,8 @@ impl Menu {
         self
     }
 
-    fn item_height(&self) -> f32 {
-        if self.is_small() {
-            SMALL_ITEM_HEIGHT
-        } else {
-            ITEM_HEIGHT
-        }
+    fn item_height(&self, style: &dyn MenuStyle) -> f32 {
+        style.row_height(self.is_small())
     }
 
     fn radius(&self, theme: &Theme) -> f32 {
@@ -762,7 +752,13 @@ impl MenuUi<'_> {
         let config = &self.build.config;
         let indent = if self.slot { ICON + ICON_GAP } else { 0.0 };
         let max = (config.max_width - 2.0 * EDGE - 2.0 * INSET - indent).max(0.0);
-        let galley = elided(self.ui.painter(), &text, 14.0, theme.muted_foreground, max);
+        let galley = elided(
+            self.ui.painter(),
+            &text,
+            theme.text_styles.body.size,
+            theme.muted_foreground,
+            max,
+        );
         let desired = 2.0 * INSET + indent + galley.size().x;
         let width = self.row_width(desired);
         let (rect, response) = self
@@ -847,7 +843,7 @@ impl MenuUi<'_> {
         let highlighted =
             focused || (!self.build.state.keyboard && last.as_ref().is_some_and(Response::hovered));
         let slot = self.slot;
-        let height = self.build.config.item_height();
+        let height = self.build.config.item_height(&*self.build.style);
         let radius = self.build.config.radius(&theme);
         let behind = self.ui.painter().add(Shape::Noop);
         let painter = self.ui.painter().clone();
@@ -1036,9 +1032,15 @@ impl MenuUi<'_> {
         let indent = if slot { ICON + ICON_GAP } else { 0.0 };
         let fixed = 2.0 * INSET + indent + trailing;
         let max_label = (config.max_width - 2.0 * EDGE - fixed).max(0.0);
-        let label = elided(&painter, &item.label, 14.0, theme.foreground, max_label);
+        let label = elided(
+            &painter,
+            &item.label,
+            theme.text_styles.body.size,
+            theme.foreground,
+            max_label,
+        );
         let width = self.row_width(fixed + label.size().x);
-        let height = config.item_height();
+        let height = config.item_height(&*self.build.style);
         let sense = if enabled {
             Sense::click()
         } else {
@@ -1360,13 +1362,7 @@ fn run<R>(
     let placement = config.placement;
     let mut config = config.clone();
     config.size = config.size.or_else(|| environment::control_size(ctx));
-    let style = match config.style {
-        Some(style) => ResolvedStyle::Own(style),
-        None => environment::get::<MenuStyleKey>(ctx).map_or(
-            ResolvedStyle::Own(&menu_styles::Standard),
-            ResolvedStyle::Shared,
-        ),
-    };
+    let style = environment::style::<MenuStyleKey>(ctx, config.style, &menu_styles::Standard);
     let mut build = Build {
         state,
         levels: Vec::new(),

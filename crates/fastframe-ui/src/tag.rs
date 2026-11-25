@@ -139,7 +139,7 @@ pub struct TagColors {
 ///     }
 /// }
 /// ```
-pub trait TagStyle: Send + Sync {
+pub trait TagStyle: Send + Sync + std::any::Any {
     /// Paints the tag: its box and its text (usually with
     /// [`TagConfiguration::paint_text`]).
     fn paint(&self, ui: &Ui, tag: &TagConfiguration<'_>);
@@ -227,13 +227,13 @@ pub mod tag_styles {
     }
 }
 
-/// The environment key for [`UiExt::tag_style`](crate::UiExt::tag_style).
-pub(crate) struct TagStyleKey;
-
-impl environment::Key for TagStyleKey {
-    type Value = Arc<dyn TagStyle>;
-    const NAME: &'static str = "fastframe-ui-env-tag-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`TagStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    TagStyleKey,
+    TagStyle,
+    "fastframe-ui-env-tag-style"
+);
 
 /// A small label for a status or a category.
 ///
@@ -256,7 +256,7 @@ impl environment::Key for TagStyleKey {
 pub struct Tag<'a> {
     text: WidgetText,
     colors: Colors,
-    style: Option<&'a dyn TagStyle>,
+    style: Option<&'a (dyn TagStyle + 'static)>,
     size: Option<Size>,
     rounded: Option<f32>,
 }
@@ -330,7 +330,7 @@ impl<'a> Tag<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn TagStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn TagStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -445,15 +445,8 @@ impl egui::Widget for Tag<'_> {
             return response;
         }
 
-        let shared = if self.style.is_none() {
-            environment::get::<TagStyleKey>(ui.ctx())
-        } else {
-            None
-        };
-        let style: &dyn TagStyle = self
-            .style
-            .or(shared.as_deref())
-            .unwrap_or(&tag_styles::Filled);
+        let resolved = environment::style::<TagStyleKey>(ui.ctx(), self.style, &tag_styles::Filled);
+        let style: &dyn TagStyle = &*resolved;
         let corner_radius = self.rounded.unwrap_or(match size {
             Size::XSmall | Size::Small => theme.radius / 2.0,
             Size::Medium | Size::Large => theme.radius,

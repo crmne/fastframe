@@ -28,13 +28,8 @@ pub(crate) const OFFSET: f32 = 6.0;
 const ENTER_SLIDE: f32 = 8.0;
 
 /// The height of an input-like trigger: 20, 24, 32 and 44 points.
-pub(crate) fn input_height(size: Size) -> f32 {
-    match size {
-        Size::XSmall => 20.0,
-        Size::Small => 24.0,
-        Size::Medium => 32.0,
-        Size::Large => 44.0,
-    }
+pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
+    crate::theme(ctx).controls.field_height(size)
 }
 
 /// The horizontal padding inside an input-like trigger.
@@ -93,10 +88,10 @@ impl Metrics {
             Size::Medium | Size::XSmall => 4.0,
             Size::Small => 2.0,
         };
-        let text_size = text_size(size);
+        let text_size = theme.controls.text_size(size);
         Self {
             height: line_height(text_size) + 2.0 * padding_y,
-            padding_x: input_padding(size) - PADDING,
+            padding_x: theme.controls.padding(size) - PADDING,
             gap: 4.0,
             text_size,
             radius: theme.radius,
@@ -117,16 +112,12 @@ pub(crate) fn surface(theme: &Theme, radius: f32, padding: f32) -> Frame {
         .stroke(Stroke::new(1.0, ring(theme)))
         .corner_radius(CornerRadius::from(radius))
         .inner_margin(Margin::same(padding as i8))
-        .shadow(if theme.shadow {
-            Shadow {
-                offset: [0, 4],
-                blur: 8,
-                spread: 0,
-                color: Color32::from_black_alpha(24),
-            }
-        } else {
-            Shadow::NONE
-        })
+        .shadow(theme.popover_shadow(Shadow {
+            offset: [0, 4],
+            blur: 8,
+            spread: 0,
+            color: Color32::from_black_alpha(24),
+        }))
 }
 
 /// The hairline that stands in for a popover's border: black in light
@@ -952,7 +943,7 @@ mod tests {
         );
         assert_eq!(Metrics::dropdown(&theme, Size::Small).height, 24.0);
         assert_eq!(Metrics::dropdown(&theme, Size::Large).height, 40.0);
-        assert_eq!(input_height(Size::Large), 44.0);
+        assert_eq!(input_height(&egui::Context::default(), Size::Large), 44.0);
     }
 
     #[test]

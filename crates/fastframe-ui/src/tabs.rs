@@ -303,7 +303,7 @@ pub struct TabMetrics {
 ///     }
 /// }
 /// ```
-pub trait TabBarStyle: Send + Sync {
+pub trait TabBarStyle: Send + Sync + std::any::Any {
     /// How big the tabs are at `size`, and how far apart.
     fn metrics(&self, size: Size) -> TabMetrics;
 
@@ -535,14 +535,13 @@ pub mod tab_bar_styles {
     variant_style!(Underline, TabVariant::Underline);
 }
 
-/// The environment key for
-/// [`UiExt::tab_bar_style`](crate::UiExt::tab_bar_style).
-pub(crate) struct TabBarStyleKey;
-
-impl environment::Key for TabBarStyleKey {
-    type Value = Arc<dyn TabBarStyle>;
-    const NAME: &'static str = "fastframe-ui-env-tab-bar-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`TabBarStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    TabBarStyleKey,
+    TabBarStyle,
+    "fastframe-ui-env-tab-bar-style"
+);
 
 /// The text size of a tab: 12, 14, 14 and 16 points.
 fn text_size(size: Size) -> f32 {
@@ -799,7 +798,7 @@ pub struct TabBar<'a> {
     id_salt: egui::IdSalt,
     selected: &'a mut usize,
     tabs: Vec<Tab<'a>>,
-    style: Option<&'a dyn TabBarStyle>,
+    style: Option<&'a (dyn TabBarStyle + 'static)>,
     size: Option<Size>,
     fill: bool,
 }
@@ -831,7 +830,7 @@ impl<'a> TabBar<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn TabBarStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn TabBarStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -875,15 +874,9 @@ impl<'a> TabBar<'a> {
 
     fn show_inner(self, ui: &mut Ui) -> (TabBarResponse, usize) {
         let id = ui.make_persistent_id(self.id_salt);
-        let shared = if self.style.is_none() {
-            environment::get::<TabBarStyleKey>(ui.ctx())
-        } else {
-            None
-        };
-        let style: &dyn TabBarStyle = self
-            .style
-            .or(shared.as_deref())
-            .unwrap_or(&tab_bar_styles::Standard);
+        let resolved =
+            environment::style::<TabBarStyleKey>(ui.ctx(), self.style, &tab_bar_styles::Standard);
+        let style: &dyn TabBarStyle = &*resolved;
         let size = self
             .size
             .or_else(|| environment::control_size(ui.ctx()))
@@ -896,7 +889,7 @@ impl<'a> TabBar<'a> {
             gap,
             bar_padding,
         } = metrics;
-        let font = FontId::proportional(text_size(size));
+        let font = FontId::proportional(theme(ui.ctx()).controls.text_size(size));
         let icon_side = icon_size(size);
         let close_side = 16.0;
         let enabled = ui.is_enabled();

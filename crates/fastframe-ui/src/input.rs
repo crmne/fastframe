@@ -9,8 +9,6 @@
 
 pub(crate) mod glyphs;
 
-use std::sync::Arc;
-
 use egui::layers::ShapeIdx;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
@@ -26,11 +24,8 @@ use crate::{Size, Theme, environment, paint, theme};
 
 /// The height of a text field, in points. gpui-kit's inputs are 20, 24 and
 /// 32 points tall, and 44 at [`Size::Large`], taller than a large button.
-pub(crate) fn input_height(size: Size) -> f32 {
-    match size {
-        Size::Large => 44.0,
-        size => size.height(),
-    }
+pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
+    theme(ctx).controls.field_height(size)
 }
 
 /// The vertical padding of a multi-line field, in points.
@@ -107,7 +102,7 @@ pub(crate) fn base_rtl(text: &str) -> bool {
 ///     }
 /// }
 /// ```
-pub trait InputStyle: Send + Sync {
+pub trait InputStyle: Send + Sync + std::any::Any {
     /// Paints the field's frame, usually with
     /// [`InputConfiguration::paint_behind`] so it sits under the text.
     fn paint(&self, ui: &Ui, field: &InputConfiguration<'_>);
@@ -296,30 +291,27 @@ pub mod input_styles {
     }
 }
 
-/// The environment key for [`UiExt::input_style`](crate::UiExt::input_style).
-pub(crate) struct InputStyleKey;
-
-impl environment::Key for InputStyleKey {
-    type Value = Arc<dyn InputStyle>;
-    const NAME: &'static str = "fastframe-ui-env-input-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`InputStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    InputStyleKey,
+    InputStyle,
+    "fastframe-ui-env-input-style"
+);
 
 /// The style a field draws with: `own`, else the one set around it, else
 /// [`input_styles::Bordered`]. The environment's is held in `shared`, so
 /// the reference stays valid.
 pub(crate) fn resolve_style<'s>(
-    own: Option<&'s dyn InputStyle>,
-    shared: &'s mut Option<Arc<dyn InputStyle>>,
+    own: Option<&'s (dyn InputStyle + 'static)>,
+    shared: &'s mut Option<environment::Styled<'s, dyn InputStyle>>,
     ctx: &egui::Context,
-) -> &'s dyn InputStyle {
-    if let Some(style) = own {
-        return style;
-    }
-    *shared = environment::get::<InputStyleKey>(ctx);
-    match shared.as_deref() {
-        Some(style) => style,
-        None => &input_styles::Bordered,
-    }
+) -> &'s (dyn InputStyle + 'static) {
+    &**shared.insert(environment::style::<InputStyleKey>(
+        ctx,
+        own,
+        &input_styles::Bordered,
+    ))
 }
 
 /// Paints a field's frame with `style` into the `behind` slot.
@@ -455,7 +447,7 @@ pub(crate) fn field_radius(theme: &Theme, rounded: Rounded, height: f32) -> f32 
 /// or the password toggle: gpui-kit's extra-small text button. Not a tab
 /// stop, as in gpui-kit; the field keeps the keyboard.
 pub(crate) fn field_button(ui: &mut Ui, glyph: GlyphFn, icon: f32, label: &str) -> Response {
-    let side = input_height(Size::XSmall);
+    let side = input_height(ui.ctx(), Size::XSmall);
     let enabled = ui.is_enabled();
     let (rect, response) = ui.allocate_exact_size(
         Vec2::splat(side),
@@ -522,7 +514,7 @@ impl Slot<'_> {
                 }
             }
             Slot::Text(text) => {
-                let font = egui::FontId::proportional(size.text_size());
+                let font = egui::FontId::proportional(theme.controls.text_size(size));
                 let galley =
                     text.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, font);
                 let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
@@ -600,7 +592,7 @@ pub struct Input<'a> {
     label: Option<String>,
     pub(crate) size: Option<Size>,
     rounded: Rounded,
-    pub(crate) style: Option<&'a dyn InputStyle>,
+    pub(crate) style: Option<&'a (dyn InputStyle + 'static)>,
     pub(crate) start: Vec<Slot<'a>>,
     pub(crate) end: Vec<Slot<'a>>,
     pub(crate) top: Vec<Slot<'a>>,
@@ -727,7 +719,7 @@ impl<'a> Input<'a> {
 
     /// Draws its frame with `style` instead of the style set around it,
     /// such as [`input_styles::Inline`] for a value typed in place.
-    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn InputStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -857,10 +849,11 @@ impl<'a> Input<'a> {
         self.size = Some(size);
         let mut shared = None;
         let style = resolve_style(self.style, &mut shared, ui.ctx());
-        let width = self.resolve_width(ui, style);
-        let height = input_height(size);
+        let theme = theme(ui.ctx());
+        let width = self.resolve_width(ui, style, &theme);
+        let height = theme.controls.field_height(size);
         ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {
-            self.show_inside(ui, width, style)
+            self.show_inside(ui, width, style, &theme)
         })
         .inner
     }
@@ -870,16 +863,16 @@ impl<'a> Input<'a> {
         self.size.unwrap_or_default()
     }
 
-    fn resolve_width(&self, ui: &Ui, style: &dyn InputStyle) -> f32 {
+    fn resolve_width(&self, ui: &Ui, style: &dyn InputStyle, theme: &Theme) -> f32 {
         let size = self.resolved_size();
-        let height = input_height(size);
+        let height = theme.controls.field_height(size);
         if self.fit_width {
             let shown = if self.text.is_empty() {
                 self.placeholder.as_str()
             } else {
                 self.text.as_str()
             };
-            let font = FontId::proportional(size.text_size());
+            let font = FontId::proportional(theme.controls.text_size(size));
             let text = ui
                 .painter()
                 .layout_no_wrap(shown.to_owned(), font, Color32::PLACEHOLDER)
@@ -893,14 +886,19 @@ impl<'a> Input<'a> {
             .max(height)
     }
 
-    fn show_inside(mut self, ui: &mut Ui, width: f32, style: &dyn InputStyle) -> InputResponse {
-        let theme = theme(ui.ctx());
+    fn show_inside(
+        mut self,
+        ui: &mut Ui,
+        width: f32,
+        style: &dyn InputStyle,
+        theme: &Theme,
+    ) -> InputResponse {
         let size = self.resolved_size();
         let enabled = ui.is_enabled() && !self.disabled;
-        let height = input_height(size);
+        let height = theme.controls.field_height(size);
         let padding = style.padding(size);
         let gap = slot_gap(size);
-        let font = FontId::proportional(size.text_size());
+        let font = FontId::proportional(theme.controls.text_size(size));
         let row_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
         let ppp = ui.pixels_per_point();
 
@@ -989,7 +987,7 @@ impl<'a> Input<'a> {
                     top,
                     rect,
                     Layout::left_to_right(Align::Min),
-                    &theme,
+                    theme,
                     enabled,
                     id.with("top"),
                 )
@@ -1015,7 +1013,7 @@ impl<'a> Input<'a> {
             }
         });
         let foreground = field_look(
-            &theme,
+            theme,
             FieldState {
                 disabled: !enabled,
                 ..FieldState::default()
@@ -1042,7 +1040,7 @@ impl<'a> Input<'a> {
             if !enabled {
                 child.disable();
             }
-            style_text(&mut child, &theme);
+            style_text(&mut child, theme);
             // The rows the text takes once wrapped, held between the field's
             // least and most rows; past the most, the field scrolls.
             let wrapped_rows = child
@@ -1120,7 +1118,7 @@ impl<'a> Input<'a> {
                     start,
                     rect,
                     Layout::left_to_right(Align::Center),
-                    &theme,
+                    theme,
                     enabled,
                     id.with("start"),
                 );
@@ -1158,7 +1156,7 @@ impl<'a> Input<'a> {
                     end,
                     rect,
                     Layout::right_to_left(Align::Center),
-                    &theme,
+                    theme,
                     enabled,
                     id.with("end"),
                 );
@@ -1195,7 +1193,7 @@ impl<'a> Input<'a> {
             if !enabled {
                 child.disable();
             }
-            style_text(&mut child, &theme);
+            style_text(&mut child, theme);
             // egui grows a text field to its control height (20 points) from
             // the top, which would drop the text below the icons and
             // buttons beside it; the field is one line of text tall instead.
@@ -1238,7 +1236,7 @@ impl<'a> Input<'a> {
                     bottom,
                     rect,
                     Layout::left_to_right(Align::Min),
-                    &theme,
+                    theme,
                     enabled,
                     id.with("bottom"),
                 )
@@ -1253,7 +1251,7 @@ impl<'a> Input<'a> {
 
         let focused = enabled && response.has_focus();
         ui.data_mut(|data| data.insert_temp(focus_key, focused));
-        let radius = field_radius(&theme, self.rounded, height);
+        let radius = field_radius(theme, self.rounded, height);
         let state = InputState {
             hovered: enabled && ui.rect_contains_pointer(total),
             focused,
@@ -1382,7 +1380,7 @@ pub struct InputGroup<'a> {
     top: Vec<Slot<'a>>,
     bottom: Vec<Slot<'a>>,
     size: Option<Size>,
-    style: Option<&'a dyn InputStyle>,
+    style: Option<&'a (dyn InputStyle + 'static)>,
     disabled: bool,
     invalid: bool,
 }
@@ -1438,7 +1436,7 @@ impl<'a> InputGroup<'a> {
 
     /// Draws the group's frame with `style` instead of the style set around
     /// it. The field's own style gives way to the group's.
-    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn InputStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -1611,10 +1609,11 @@ mod tests {
 
     #[test]
     fn inputs_are_as_tall_as_gpui_kits() {
-        assert_eq!(input_height(Size::XSmall), 20.0);
-        assert_eq!(input_height(Size::Small), 24.0);
-        assert_eq!(input_height(Size::Medium), 32.0);
-        assert_eq!(input_height(Size::Large), 44.0);
+        let ctx = egui::Context::default();
+        assert_eq!(input_height(&ctx, Size::XSmall), 20.0);
+        assert_eq!(input_height(&ctx, Size::Small), 24.0);
+        assert_eq!(input_height(&ctx, Size::Medium), 32.0);
+        assert_eq!(input_height(&ctx, Size::Large), 44.0);
     }
 
     #[test]

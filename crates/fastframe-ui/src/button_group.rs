@@ -32,7 +32,7 @@ pub struct ButtonGroup<'a> {
     multiple: bool,
     vertical: bool,
     compact: bool,
-    style: Option<&'a dyn ButtonStyle>,
+    style: Option<&'a (dyn ButtonStyle + 'static)>,
     tint: Option<Tint>,
     size: Option<Size>,
     disabled: bool,
@@ -107,7 +107,7 @@ impl<'a> ButtonGroup<'a> {
     }
 
     /// Draws every button with `style`.
-    pub fn style(mut self, style: &'a dyn ButtonStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn ButtonStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }

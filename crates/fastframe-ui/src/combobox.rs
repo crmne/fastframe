@@ -380,7 +380,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
         if !enabled {
             memory.open = false;
         }
-        let height = list::input_height(size);
+        let height = list::input_height(ui.ctx(), size);
         let padding = list::input_padding(size);
         let caret = crate::picker::menu::caret_size(size);
         let text_size = list::text_size(size);

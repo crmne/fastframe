@@ -246,7 +246,7 @@ pub(crate) fn search_field(
     focus: bool,
 ) -> Response {
     let theme = theme(ui.ctx());
-    let height = list::input_height(size);
+    let height = list::input_height(ui.ctx(), size);
     let padding = if size == Size::Small { 6.0 } else { 8.0 };
     let text_size = list::text_size(size);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
@@ -345,7 +345,7 @@ pub(super) fn show<T: PartialEq + Clone>(
         let font = FontId::proportional(list::text_size(size));
         let padding = list::input_padding(size);
         let caret = caret_size(size);
-        let height = list::input_height(size);
+        let height = list::input_height(ui.ctx(), size);
         let width = picker.menu.width.unwrap_or_else(|| {
             let widest = picker
                 .options

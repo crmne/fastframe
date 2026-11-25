@@ -20,7 +20,7 @@ use egui::{
     WidgetInfo, WidgetText, pos2, vec2,
 };
 
-use crate::environment::{self, Key};
+use crate::environment;
 use crate::{Size, Theme, paint, theme};
 
 /// Draws a [`Disclosure`]'s header, like SwiftUI's `DisclosureGroupStyle`.
@@ -58,7 +58,7 @@ use crate::{Size, Theme, paint, theme};
 ///     }
 /// }
 /// ```
-pub trait DisclosureStyle: Send + Sync {
+pub trait DisclosureStyle: Send + Sync + std::any::Any {
     /// Paints the header: its background, its title (usually with
     /// [`DisclosureConfiguration::paint_title`]), a chevron and its focus
     /// ring.
@@ -328,12 +328,13 @@ pub mod disclosure_styles {
     }
 }
 
-struct DisclosureStyleKey;
-
-impl Key for DisclosureStyleKey {
-    type Value = Arc<dyn DisclosureStyle>;
-    const NAME: &'static str = "fastframe-ui-env-disclosure-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`DisclosureStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    DisclosureStyleKey,
+    DisclosureStyle,
+    "fastframe-ui-env-disclosure-style"
+);
 
 /// Draws every disclosure `add_contents` draws with `style`, for
 /// [`UiExt::disclosure_style`](crate::UiExt::disclosure_style).
@@ -346,34 +347,16 @@ pub(crate) fn with_style<R>(
 }
 
 /// The style a disclosure draws with: its own, or the one around it.
-enum ResolvedStyle<'a> {
-    Own(&'a dyn DisclosureStyle),
-    Shared(Arc<dyn DisclosureStyle>),
-}
+type ResolvedStyle<'a> = crate::environment::Styled<'a, dyn DisclosureStyle>;
 
-impl<'a> ResolvedStyle<'a> {
-    /// `own`, else the style set around this point, else `default`.
-    fn resolve(
-        ctx: &Context,
-        own: Option<&'a dyn DisclosureStyle>,
-        default: &'static dyn DisclosureStyle,
-    ) -> Self {
-        if let Some(style) = own {
-            return Self::Own(style);
-        }
-        environment::get::<DisclosureStyleKey>(ctx).map_or(Self::Own(default), Self::Shared)
-    }
-}
-
-impl<'a> std::ops::Deref for ResolvedStyle<'a> {
-    type Target = dyn DisclosureStyle + 'a;
-
-    fn deref(&self) -> &Self::Target {
-        match self {
-            Self::Own(style) => *style,
-            Self::Shared(style) => style.as_ref(),
-        }
-    }
+/// `own`, else the style set around this point, else the look's, else
+/// `default`.
+fn resolve_style<'a>(
+    ctx: &Context,
+    own: Option<&'a (dyn DisclosureStyle + 'static)>,
+    default: &'static (dyn DisclosureStyle + 'static),
+) -> ResolvedStyle<'a> {
+    environment::style::<DisclosureStyleKey>(ctx, own, default)
 }
 
 /// A header that is always shown and content below it that slides open
@@ -412,7 +395,7 @@ pub struct Disclosure<'a> {
     open: Option<&'a mut bool>,
     default_open: bool,
     gap: f32,
-    style: Option<&'a dyn DisclosureStyle>,
+    style: Option<&'a (dyn DisclosureStyle + 'static)>,
     size: Option<Size>,
     disabled: bool,
 }
@@ -478,7 +461,7 @@ impl<'a> Disclosure<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn DisclosureStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn DisclosureStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -516,7 +499,7 @@ impl<'a> Disclosure<'a> {
         ui: &mut Ui,
         add_body: impl FnOnce(&mut Ui) -> B,
     ) -> DisclosureResponse<Response, B> {
-        let style = ResolvedStyle::resolve(ui.ctx(), self.style, &disclosure_styles::Row);
+        let style = resolve_style(ui.ctx(), self.style, &disclosure_styles::Row);
         let size = self.resolved_size(ui.ctx());
         let id = self.id(ui);
         let body = style.body(size);
@@ -799,7 +782,7 @@ pub struct DisclosureGroup<'a> {
     id_salt: egui::IdSalt,
     multiple: bool,
     bordered: bool,
-    style: Option<&'a dyn DisclosureStyle>,
+    style: Option<&'a (dyn DisclosureStyle + 'static)>,
     size: Option<Size>,
     disabled: bool,
     open: Option<&'a mut Vec<usize>>,
@@ -835,7 +818,7 @@ impl<'a> DisclosureGroup<'a> {
     }
 
     /// Draws every item with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn DisclosureStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn DisclosureStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -882,7 +865,7 @@ impl<'a> DisclosureGroup<'a> {
                 .data(|data| data.get_temp::<Vec<usize>>(id))
                 .unwrap_or(self.default_open),
         };
-        let style = ResolvedStyle::resolve(ui.ctx(), self.style, &disclosure_styles::Accordion);
+        let style = resolve_style(ui.ctx(), self.style, &disclosure_styles::Accordion);
         let size = self
             .size
             .or_else(|| environment::control_size(ui.ctx()))

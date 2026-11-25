@@ -80,7 +80,7 @@ pub use egui_dock::{DockArea, DockState, NodeIndex, SurfaceIndex, TabIndex, TabV
 ///     }
 /// }
 /// ```
-pub trait DockStyle: Send + Sync {
+pub trait DockStyle: Send + Sync + std::any::Any {
     /// egui_dock's style for this theme, with tab bars as tall as `size`.
     fn dock_style(&self, theme: &Theme, size: Size) -> egui_dock::Style;
 }
@@ -107,6 +107,14 @@ pub mod dock_styles {
     /// with few panels.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Pill;
+
+    /// The Fastframe look's dock (`Look::fastframe`): the tab bar on the
+    /// panel colour at the look's control height, the chosen tab lifted
+    /// onto the page's colour with its name in the ink, the rest in the
+    /// secondary colour, and hairlines between panes. An app sets it for
+    /// its look with `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Fastframe;
 
     /// The parts both styles share: the lines between panels, the drop
     /// targets, the close and add buttons and the panels' bodies.
@@ -232,6 +240,43 @@ pub mod dock_styles {
         }
     }
 
+    impl DockStyle for Fastframe {
+        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+            let mut style = base(theme, size);
+            style.tab_bar.height = theme.controls.height(size) + 6.0;
+            style.tab_bar.bg_fill = theme.sidebar;
+            style.tab_bar.hline_color = theme.border;
+            let round = CornerRadius {
+                nw: radius(theme.radius),
+                ne: radius(theme.radius),
+                sw: 0,
+                se: 0,
+            };
+            let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
+                outline_color,
+                corner_radius: round,
+                bg_fill,
+                text_color,
+            };
+            let clear = egui::Color32::TRANSPARENT;
+            let chosen = tab(theme.background, theme.foreground, theme.border);
+            style.tab = TabStyle {
+                active: chosen.clone(),
+                focused: chosen,
+                active_with_kb_focus: tab(theme.background, theme.foreground, theme.ring),
+                focused_with_kb_focus: tab(theme.background, theme.foreground, theme.ring),
+                inactive: tab(clear, theme.muted_foreground, clear),
+                hovered: tab(clear, theme.foreground, clear),
+                inactive_with_kb_focus: tab(clear, theme.foreground, theme.ring),
+                tab_body: body(theme),
+                hline_below_active_tab_name: false,
+                spacing: 2.0,
+                minimum_width: None,
+            };
+            style
+        }
+    }
+
     impl DockStyle for Pill {
         fn dock_style(&self, theme: &Theme, size: Size) -> Style {
             let mut style = base(theme, size);
@@ -277,11 +322,23 @@ pub mod dock_styles {
     }
 }
 
-struct DockStyleKey;
+/// The key of the [`DockStyle`] set around a point, so an app's
+/// [`Look`](fastframe_ui::Look) can give one:
+/// `look.replace::<DockStyleKey, ...>(..)`.
+pub struct DockStyleKey;
 
 impl Key for DockStyleKey {
     type Value = Arc<dyn DockStyle>;
     const NAME: &'static str = "fastframe-ui-dock-env-dock-style";
+}
+
+impl environment::StyleKey for DockStyleKey {
+    type Style = dyn DockStyle;
+
+    fn type_of(style: &Self::Style) -> std::any::TypeId {
+        let style: &dyn std::any::Any = style;
+        style.type_id()
+    }
 }
 
 /// Sets the dock style for a part of the window.
@@ -316,7 +373,7 @@ impl DockUiExt for Ui {
 #[must_use = "show it with `.show(ui, &mut viewer)`"]
 pub struct Dock<'a, Tab> {
     area: DockArea<'a, Tab>,
-    style: Option<&'a dyn DockStyle>,
+    style: Option<&'a (dyn DockStyle + 'static)>,
     size: Option<Size>,
     salt: Option<egui::IdSalt>,
 }
@@ -336,7 +393,7 @@ impl<'a, Tab> Dock<'a, Tab> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn DockStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn DockStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -386,13 +443,9 @@ impl<'a, Tab> Dock<'a, Tab> {
         let size = size
             .or_else(|| fastframe_ui::environment::control_size(ui.ctx()))
             .unwrap_or_default();
-        let dock_style = match style {
-            Some(style) => style.dock_style(&theme, size),
-            None => environment::get::<DockStyleKey>(ui.ctx()).map_or_else(
-                || dock_styles::Standard.dock_style(&theme, size),
-                |style| style.dock_style(&theme, size),
-            ),
-        };
+        let dock_style =
+            environment::style::<DockStyleKey>(ui.ctx(), style, &dock_styles::Standard)
+                .dock_style(&theme, size);
         let id = ui.make_persistent_id(salt.unwrap_or_else(|| egui::IdSalt::new("fastframe_dock")));
         area.id(id).style(dock_style).show_inside(ui, viewer);
     }

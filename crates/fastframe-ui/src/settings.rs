@@ -335,7 +335,7 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
         ui.add(
             egui::Label::new(
                 egui::RichText::new(&item.title)
-                    .font(FontId::proportional(14.0))
+                    .font(FontId::proportional(theme.text_styles.body.size))
                     .color(theme.foreground),
             )
             .wrap(),
@@ -344,7 +344,7 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(description)
-                        .font(FontId::proportional(14.0))
+                        .font(FontId::proportional(theme.text_styles.body.size))
                         .color(theme.muted_foreground),
                 )
                 .wrap(),
@@ -422,7 +422,7 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(description)
-                            .font(FontId::proportional(14.0))
+                            .font(FontId::proportional(theme.text_styles.body.size))
                             .color(theme.muted_foreground),
                     )
                     .wrap(),
@@ -686,7 +686,7 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
     // Centred on the capitals, not egui's text box (`paint::cap_offset`).
     let field = field.translate(vec2(
         0.0,
-        -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(14.0)),
+        -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(theme.text_styles.body.size)),
     ));
     let mut child = ui.new_child(
         UiBuilder::new()
@@ -700,7 +700,7 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
             .margin(egui::Margin::ZERO)
             .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground))
             .text_color(theme.foreground)
-            .font(FontId::proportional(14.0))
+            .font(FontId::proportional(theme.text_styles.body.size))
             .desired_width(field.width()),
     );
     if response.has_focus() {

@@ -24,9 +24,9 @@ use crate::{Size, environment, theme};
 /// normal duration).
 const TRANSITION_SECONDS: f64 = 0.18;
 /// One loop of the indeterminate bar and ring, in seconds.
-const LOADING_SECONDS: f64 = 1.0;
+pub(crate) const LOADING_SECONDS: f64 = 1.0;
 /// Where a still indeterminate bar sits, as fractions of its length.
-const STILL_LOADING: (f32, f32) = (0.325, 0.675);
+pub(crate) const STILL_LOADING: (f32, f32) = (0.325, 0.675);
 /// How long one turn of the spinner takes, in seconds (gpui-kit's 0.8 s).
 const TURN_SECONDS: f64 = 0.8;
 
@@ -70,7 +70,7 @@ const TURN_SECONDS: f64 = 0.8;
 ///     }
 /// }
 /// ```
-pub trait ProgressStyle: Send + Sync {
+pub trait ProgressStyle: Send + Sync + std::any::Any {
     /// Paints the indicator in [`ProgressConfiguration::rect`].
     fn paint(&self, ui: &Ui, progress: &ProgressConfiguration<'_>);
 
@@ -502,7 +502,7 @@ pub mod progress_styles {
 #[must_use = "add it with `ui.add(progress)`"]
 pub struct Progress<'a> {
     value: Option<f32>,
-    style: Option<&'a dyn ProgressStyle>,
+    style: Option<&'a (dyn ProgressStyle + 'static)>,
     color: Option<Color32>,
     tint: Option<Tint>,
     size: Option<Size>,
@@ -521,28 +521,15 @@ impl Default for Progress<'_> {
 
 /// The style a progress indicator draws with: its own, or the one around
 /// it.
-enum ResolvedStyle<'a> {
-    Own(&'a dyn ProgressStyle),
-    Shared(Arc<dyn ProgressStyle>),
-}
+type ResolvedStyle<'a> = crate::environment::Styled<'a, dyn ProgressStyle>;
 
-impl<'a> std::ops::Deref for ResolvedStyle<'a> {
-    type Target = dyn ProgressStyle + 'a;
-
-    fn deref(&self) -> &Self::Target {
-        match self {
-            Self::Own(style) => *style,
-            Self::Shared(style) => style.as_ref(),
-        }
-    }
-}
-
-struct ProgressStyleKey;
-
-impl environment::Key for ProgressStyleKey {
-    type Value = Arc<dyn ProgressStyle>;
-    const NAME: &'static str = "fastframe-ui-env-progress-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`ProgressStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    ProgressStyleKey,
+    ProgressStyle,
+    "fastframe-ui-env-progress-style"
+);
 
 /// Sets `style` for every [`Progress`] `add_contents` draws.
 pub(crate) fn with_style<R>(
@@ -578,7 +565,7 @@ impl<'a> Progress<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn ProgressStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn ProgressStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -655,13 +642,7 @@ impl<'a> Progress<'a> {
     }
 
     fn resolved_style(&self, ctx: &egui::Context) -> ResolvedStyle<'a> {
-        if let Some(style) = self.style {
-            return ResolvedStyle::Own(style);
-        }
-        environment::get::<ProgressStyleKey>(ctx).map_or(
-            ResolvedStyle::Own(&progress_styles::Automatic),
-            ResolvedStyle::Shared,
-        )
+        environment::style::<ProgressStyleKey>(ctx, self.style, &progress_styles::Automatic)
     }
 }
 
@@ -912,7 +893,14 @@ fn info(enabled: bool, label: Option<&str>, value: Option<f32>) -> WidgetInfo {
 
 /// Draws the part of a ring from `from` to `to` (fractions of a turn,
 /// clockwise from the top).
-fn arc(painter: &Painter, center: Pos2, radius: f32, from: f32, to: f32, stroke: Stroke) {
+pub(crate) fn arc(
+    painter: &Painter,
+    center: Pos2,
+    radius: f32,
+    from: f32,
+    to: f32,
+    stroke: Stroke,
+) {
     let sweep = (to - from).clamp(0.0, 1.0);
     if sweep <= 0.0 {
         return;

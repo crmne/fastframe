@@ -2,8 +2,8 @@
 //! chosen component's story.
 
 use eframe::egui;
-use fastframe_ui::Theme;
 use fastframe_ui::presets::Family;
+use fastframe_ui::{Look, Theme};
 
 use crate::stories::{self, State, Story};
 
@@ -16,6 +16,8 @@ pub(crate) struct Gallery {
     /// The chosen family, by index into `families`.
     family: usize,
     dark: bool,
+    /// The chosen look, by index into [`LOOKS`].
+    look: usize,
     state: State,
     /// The story height last sent to the embedding page.
     #[cfg(target_arch = "wasm32")]
@@ -27,6 +29,7 @@ impl Gallery {
         cc: &eframe::CreationContext<'_>,
         story: Option<&str>,
         dark: Option<bool>,
+        look: Option<&str>,
     ) -> Self {
         // Inter, as the apps draw with. The browser has no installed fonts to
         // fall back on, so the web build skips looking for them.
@@ -40,30 +43,66 @@ impl Gallery {
                 .position(|story| story.slug == slug)
         });
         let dark = dark.unwrap_or_else(|| cc.egui_ctx.global_style().visuals.dark_mode);
-        let gallery = Self {
+        let look = look
+            .and_then(|name| {
+                LOOKS
+                    .iter()
+                    .position(|look| look.eq_ignore_ascii_case(name))
+            })
+            .unwrap_or(0);
+        let mut gallery = Self {
             selected: found.unwrap_or(0),
             alone: found.is_some(),
             families: fastframe_ui::presets::families(),
             family: 0,
             dark,
+            look: usize::MAX,
             state: State::default(),
             #[cfg(target_arch = "wasm32")]
             posted_height: 0.0,
         };
-        gallery.apply(&cc.egui_ctx);
+        gallery.choose_look(&cc.egui_ctx, look);
         gallery
     }
 
-    fn current(&self) -> Theme {
-        self.families
+    /// The theme the gallery draws in: the chosen family's in the chosen
+    /// look. The default family is gpui-kit's own palette, so under
+    /// another look it stands for that look's palette.
+    fn current(&self, ctx: &egui::Context) -> Theme {
+        let look = fastframe_ui::look(ctx);
+        if self.look > 0 && self.family == 0 {
+            return look.theme(self.dark).clone();
+        }
+        let theme = self
+            .families
             .get(self.family)
             .and_then(|family| family.for_dark(self.dark))
             .cloned()
-            .unwrap_or_else(|| Theme::for_dark(self.dark))
+            .unwrap_or_else(|| Theme::for_dark(self.dark));
+        if self.look == 0 {
+            theme
+        } else {
+            look.themed(theme)
+        }
     }
 
     fn apply(&self, ctx: &egui::Context) {
-        fastframe_ui::apply(ctx, self.current());
+        fastframe_ui::apply(ctx, self.current(ctx));
+    }
+
+    /// Sets look `index` on the context: its styles, then the theme.
+    fn choose_look(&mut self, ctx: &egui::Context, index: usize) {
+        if index == self.look {
+            return;
+        }
+        self.look = index;
+        let look = if index == 0 {
+            Look::gpui_kit()
+        } else {
+            crate::stories::fastframe_look()
+        };
+        fastframe_ui::set_look(ctx, look);
+        self.apply(ctx);
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
@@ -79,6 +118,15 @@ impl Gallery {
                     self.dark = !self.dark;
                     self.apply(&ctx);
                 }
+                let mut look = self.look;
+                egui::ComboBox::from_id_salt("look")
+                    .selected_text(LOOKS[self.look])
+                    .show_ui(ui, |ui| {
+                        for (index, name) in LOOKS.iter().enumerate() {
+                            ui.selectable_value(&mut look, index, *name);
+                        }
+                    });
+                self.choose_look(&ctx, look);
                 let mut family = self.family;
                 let current = self
                     .families
@@ -130,6 +178,10 @@ impl Gallery {
         });
     }
 }
+
+/// The looks the gallery offers, as `?look=` names them: gpui-kit's,
+/// then Fastframe's with the styles of the crates beside fastframe-ui.
+const LOOKS: [&str; 2] = ["gpui-kit", "Fastframe"];
 
 /// Draws a story and returns the height of everything it drew. Alone, as
 /// the documentation embeds it, the page already shows the name and

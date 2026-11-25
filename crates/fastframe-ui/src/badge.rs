@@ -57,7 +57,7 @@ pub enum BadgeMark {
 ///     }
 /// }
 /// ```
-pub trait BadgeStyle: Send + Sync {
+pub trait BadgeStyle: Send + Sync + std::any::Any {
     /// Paints the badge: its shape and its content (usually with
     /// [`BadgeConfiguration::paint_content`]).
     fn paint(&self, ui: &Ui, badge: &BadgeConfiguration<'_>);
@@ -139,13 +139,13 @@ pub mod badge_styles {
     }
 }
 
-/// The environment key for [`UiExt::badge_style`](crate::UiExt::badge_style).
-pub(crate) struct BadgeStyleKey;
-
-impl environment::Key for BadgeStyleKey {
-    type Value = Arc<dyn BadgeStyle>;
-    const NAME: &'static str = "fastframe-ui-env-badge-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`BadgeStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    BadgeStyleKey,
+    BadgeStyle,
+    "fastframe-ui-env-badge-style"
+);
 
 /// A count, a dot or an icon on the corner of whatever it wraps: unread
 /// messages on an inbox, a status on an avatar.
@@ -167,7 +167,7 @@ pub struct Badge<'a> {
     count: usize,
     max: usize,
     color: Option<Color32>,
-    style: Option<&'a dyn BadgeStyle>,
+    style: Option<&'a (dyn BadgeStyle + 'static)>,
     size: Option<Size>,
     label: Option<String>,
 }
@@ -223,7 +223,7 @@ impl<'a> Badge<'a> {
     }
 
     /// Draws it with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn BadgeStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn BadgeStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -321,15 +321,9 @@ impl<'a> Badge<'a> {
             }
         };
         if ui.is_rect_visible(rect) {
-            let shared = if self.style.is_none() {
-                environment::get::<BadgeStyleKey>(ui.ctx())
-            } else {
-                None
-            };
-            let style: &dyn BadgeStyle = self
-                .style
-                .or(shared.as_deref())
-                .unwrap_or(&badge_styles::Standard);
+            let resolved =
+                environment::style::<BadgeStyleKey>(ui.ctx(), self.style, &badge_styles::Standard);
+            let style: &dyn BadgeStyle = &*resolved;
             style.paint(
                 ui,
                 &BadgeConfiguration {

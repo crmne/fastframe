@@ -20,7 +20,9 @@
 //! stack held on the context follows the nesting exactly. Reading a value
 //! is one lookup in egui's memory, a few nanoseconds per component.
 
+use std::any::TypeId;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use egui::{Context, Id, Ui};
 
@@ -41,12 +43,52 @@ pub trait Key: 'static {
     const NAME: &'static str;
 }
 
-struct ButtonStyleKey;
+/// Declares a component's style key: a [`Key`] holding `Arc<dyn Trait>`
+/// and its [`StyleKey`].
+macro_rules! style_key {
+    ($(#[$meta:meta])* $key:ident, $style:path, $name:literal) => {
+        $(#[$meta])*
+        pub struct $key;
 
-impl Key for ButtonStyleKey {
-    type Value = Arc<dyn ButtonStyle>;
-    const NAME: &'static str = "fastframe-ui-env-button-style";
+        impl $crate::environment::Key for $key {
+            type Value = ::std::sync::Arc<dyn $style>;
+            const NAME: &'static str = $name;
+        }
+
+        impl $crate::environment::StyleKey for $key {
+            type Style = dyn $style;
+
+            fn type_of(style: &Self::Style) -> ::std::any::TypeId {
+                let style: &dyn ::std::any::Any = style;
+                style.type_id()
+            }
+        }
+    };
 }
+pub(crate) use style_key;
+
+style_key!(
+    /// The key of the [`ButtonStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    ButtonStyleKey,
+    ButtonStyle,
+    "fastframe-ui-env-button-style"
+);
+
+pub use crate::alert::AlertStyleKey;
+pub use crate::badge::BadgeStyleKey;
+pub use crate::date_picker::DatePickerStyleKey;
+pub use crate::disclosure::DisclosureStyleKey;
+pub use crate::drag::DragStyleKey;
+pub use crate::editable_text::EditableTextStyleKey;
+pub use crate::group_box::GroupBoxStyleKey;
+pub use crate::input::InputStyleKey;
+pub use crate::menu::MenuStyleKey;
+pub use crate::picker::PickerStyleKey;
+pub use crate::progress::ProgressStyleKey;
+pub use crate::tabs::TabBarStyleKey;
+pub use crate::tag::TagStyleKey;
+pub use crate::toggle::ToggleStyleKey;
 
 struct ControlSizeKey;
 
@@ -55,33 +97,185 @@ impl Key for ControlSizeKey {
     const NAME: &'static str = "fastframe-ui-env-control-size";
 }
 
+/// What the context keeps for one key: the values set around the point
+/// being drawn, innermost last, and what the [`Look`](crate::Look) gives.
+#[derive(Clone)]
+struct Slot<V> {
+    stack: Vec<V>,
+    /// The look's value for the key: what a component takes when nothing
+    /// around it sets one.
+    look: Option<V>,
+    /// The look's replacements for built-in styles, by the built-in
+    /// style's type.
+    replacements: Vec<(TypeId, V)>,
+}
+
+impl<V> Default for Slot<V> {
+    fn default() -> Self {
+        Self {
+            stack: Vec::new(),
+            look: None,
+            replacements: Vec::new(),
+        }
+    }
+}
+
+fn slot_id<K: Key>() -> Id {
+    Id::unique(K::NAME)
+}
+
 /// Sets `value` for everything `add_contents` draws.
 pub fn with<K: Key, R>(ui: &mut Ui, value: K::Value, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
-    let id = Id::unique(K::NAME);
+    let id = slot_id::<K>();
     ui.ctx().data_mut(|data| {
-        data.get_temp_mut_or_default::<Vec<K::Value>>(id)
+        data.get_temp_mut_or_default::<Slot<K::Value>>(id)
+            .stack
             .push(value);
     });
     let inner = add_contents(ui);
     ui.ctx().data_mut(|data| {
-        data.get_temp_mut_or_default::<Vec<K::Value>>(id).pop();
+        data.get_temp_mut_or_default::<Slot<K::Value>>(id)
+            .stack
+            .pop();
     });
     inner
 }
 
-/// The value set around this point, if any.
+/// The value set around this point, else the [`Look`](crate::Look)'s, if
+/// either has one.
 pub fn get<K: Key>(ctx: &Context) -> Option<K::Value> {
-    // Peeks at the stack in place: `get_temp` would clone all of it.
+    // Peeks at the slot in place: `get_temp` would clone all of it.
     ctx.data_mut(|data| {
-        data.get_temp_mut_or_default::<Vec<K::Value>>(Id::unique(K::NAME))
-            .last()
-            .cloned()
+        let slot = data.get_temp_mut_or_default::<Slot<K::Value>>(slot_id::<K>());
+        slot.stack.last().or(slot.look.as_ref()).cloned()
     })
 }
 
-/// The button style set around this point, if any.
-pub(crate) fn button_style(ctx: &Context) -> Option<Arc<dyn ButtonStyle>> {
-    get::<ButtonStyleKey>(ctx)
+/// A key whose value is a style, so a [`Look`](crate::Look) can replace
+/// the built-in styles it holds as well as give a default.
+///
+/// Every component's style key is one; a crate beside fastframe-ui
+/// declares its own the same way:
+///
+/// ```
+/// use std::any::{Any, TypeId};
+/// use std::sync::Arc;
+/// use fastframe_ui::environment::{Key, StyleKey};
+///
+/// pub trait MeterStyle: Send + Sync + Any {}
+///
+/// pub struct MeterStyleKey;
+///
+/// impl Key for MeterStyleKey {
+///     type Value = Arc<dyn MeterStyle>;
+///     const NAME: &'static str = "my-crate-env-meter-style";
+/// }
+///
+/// impl StyleKey for MeterStyleKey {
+///     type Style = dyn MeterStyle;
+///
+///     fn type_of(style: &Self::Style) -> TypeId {
+///         let style: &dyn Any = style;
+///         style.type_id()
+///     }
+/// }
+/// ```
+pub trait StyleKey: Key<Value = Arc<Self::Style>> {
+    /// The style trait, as a trait object: `dyn ButtonStyle`.
+    type Style: ?Sized + Send + Sync + 'static;
+
+    /// The type of the style behind `style`, which a look's replacement
+    /// is keyed by.
+    fn type_of(style: &Self::Style) -> TypeId;
+}
+
+/// The style a component draws with, borrowed (its own, or a built-in) or
+/// shared (from the environment or the look). Derefs to the style.
+pub enum Styled<'a, S: ?Sized + 'static> {
+    /// A style the component holds a reference to.
+    Borrowed(&'a S),
+    /// A style set around the component or by the look.
+    Shared(Arc<S>),
+}
+
+impl<S: ?Sized + 'static> Clone for Styled<'_, S> {
+    fn clone(&self) -> Self {
+        match self {
+            Self::Borrowed(style) => Self::Borrowed(style),
+            Self::Shared(style) => Self::Shared(Arc::clone(style)),
+        }
+    }
+}
+
+impl<S: ?Sized + 'static> std::ops::Deref for Styled<'_, S> {
+    type Target = S;
+
+    fn deref(&self) -> &S {
+        match self {
+            Self::Borrowed(style) => style,
+            Self::Shared(style) => style,
+        }
+    }
+}
+
+/// The style a component draws with: `own`, else the one set around this
+/// point, else the [`Look`](crate::Look)'s, else `default`; and when that
+/// is a built-in style the look replaces, the look's replacement.
+///
+/// One lookup in egui's memory, as [`get`] is, with nothing allocated.
+pub fn style<'a, K: StyleKey>(
+    ctx: &Context,
+    own: Option<&'a K::Style>,
+    default: &'a K::Style,
+) -> Styled<'a, K::Style> {
+    // A component's own style needs no lookup until some look replaces
+    // built-in styles.
+    if let Some(style) = own
+        && !REPLACING.load(Ordering::Relaxed)
+    {
+        return Styled::Borrowed(style);
+    }
+    ctx.data_mut(|data| {
+        let slot = data.get_temp_mut_or_default::<Slot<K::Value>>(slot_id::<K>());
+        let chosen = match (own, slot.stack.last()) {
+            (Some(style), _) => Styled::Borrowed(style),
+            (None, Some(style)) => Styled::Shared(Arc::clone(style)),
+            (None, None) => match &slot.look {
+                // The look's own default is never replaced again.
+                Some(style) => return Styled::Shared(Arc::clone(style)),
+                None => Styled::Borrowed(default),
+            },
+        };
+        if slot.replacements.is_empty() {
+            return chosen;
+        }
+        let kind = K::type_of(&chosen);
+        match slot.replacements.iter().find(|(id, _)| *id == kind) {
+            Some((_, style)) => Styled::Shared(Arc::clone(style)),
+            None => chosen,
+        }
+    })
+}
+
+/// Whether any look in this process has replaced a built-in style, so a
+/// component with a style of its own must check for a replacement.
+static REPLACING: AtomicBool = AtomicBool::new(false);
+
+/// Sets the look's value for `K`, or clears it with `None`, with its
+/// replacements, for [`set_look`](crate::set_look).
+pub(crate) fn set_look_value<K: Key>(
+    ctx: &Context,
+    value: Option<K::Value>,
+    replacements: Vec<(TypeId, K::Value)>,
+) {
+    if !replacements.is_empty() {
+        REPLACING.store(true, Ordering::Relaxed);
+    }
+    ctx.data_mut(|data| {
+        let slot = data.get_temp_mut_or_default::<Slot<K::Value>>(slot_id::<K>());
+        slot.look = value;
+        slot.replacements = replacements;
+    });
 }
 
 /// The control size set around this point, if any, as

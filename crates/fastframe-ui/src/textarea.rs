@@ -114,7 +114,7 @@ impl<'a> Textarea<'a> {
     }
 
     /// Draws its frame with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn InputStyle + 'static)) -> Self {
         self.input = self.input.style(style);
         self
     }

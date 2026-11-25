@@ -318,10 +318,10 @@ impl FormUi<'_> {
             let height = galley.size().y;
             let top = if !horizontal {
                 rect.top()
-            } else if control.height() < 2.0 * input_height(size) {
+            } else if control.height() < 2.0 * input_height(self.ui.ctx(), size) {
                 control.center().y - height / 2.0
             } else {
-                control.top() + (input_height(size) - height).max(0.0) / 2.0
+                control.top() + (input_height(self.ui.ctx(), size) - height).max(0.0) / 2.0
             };
             let pos = egui::emath::GuiRounding::round_to_pixels(
                 pos2(rect.left(), top),

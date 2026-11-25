@@ -101,6 +101,13 @@ pub struct Theme {
     pub text_styles: TextStyles,
     /// The motion tokens: transition durations and the default curve.
     pub motion: Motion,
+    /// The look's own shadows for popups and dialogs. `None` draws each
+    /// surface with gpui-kit's shadow for it, which differ a little from
+    /// one to the next.
+    pub elevation: Option<Elevation>,
+    /// How tall each control [`Size`](crate::Size) is, how wide its
+    /// padding and how large its text and icons: the look's density.
+    pub controls: ControlSizes,
 
     /// The window background.
     pub background: Color32,
@@ -269,6 +276,109 @@ pub struct Theme {
 
     /// The base hues the status colours and charts derive from.
     pub hues: Hues,
+}
+
+/// How far surfaces stand off the window, as their shadows: a look's
+/// depth in one place.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Elevation {
+    /// A control or card raised off its surface, such as a primary button
+    /// or a segmented control's chosen segment.
+    pub raised: egui::Shadow,
+    /// A popup over the window: menus, popovers, tooltips, dropdowns.
+    pub popover: egui::Shadow,
+    /// A dialog or sheet over a dimmed window.
+    pub dialog: egui::Shadow,
+}
+
+impl Theme {
+    /// The shadow of a popup over the window: the look's
+    /// [`Elevation::popover`], else `gpui_kit`, the surface's own, or none
+    /// in a theme without shadows.
+    #[must_use]
+    pub fn popover_shadow(&self, gpui_kit: egui::Shadow) -> egui::Shadow {
+        match (self.shadow, self.elevation) {
+            (false, _) => egui::Shadow::NONE,
+            (true, Some(elevation)) => elevation.popover,
+            (true, None) => gpui_kit,
+        }
+    }
+
+    /// The shadow of a dialog: the look's [`Elevation::dialog`], else
+    /// `gpui_kit`, or none in a theme without shadows.
+    #[must_use]
+    pub fn dialog_shadow(&self, gpui_kit: egui::Shadow) -> egui::Shadow {
+        match (self.shadow, self.elevation) {
+            (false, _) => egui::Shadow::NONE,
+            (true, Some(elevation)) => elevation.dialog,
+            (true, None) => gpui_kit,
+        }
+    }
+}
+
+/// The metrics of each control [`Size`](crate::Size) in a theme: its
+/// height, horizontal padding, text size and icon size, indexed
+/// `[XSmall, Small, Medium, Large]`. The default is gpui-kit's, which
+/// [`Size::height`](crate::Size::height) and its siblings give.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ControlSizes {
+    /// The control's height, in points.
+    pub heights: [f32; 4],
+    /// The space left and right of a labelled control's content.
+    pub paddings: [f32; 4],
+    /// The text size, in points.
+    pub text_sizes: [f32; 4],
+    /// The size of an icon inside the control.
+    pub icon_sizes: [f32; 4],
+    /// The height of a text field or a picker's trigger, which gpui-kit
+    /// draws taller than a button at [`Size::Large`](crate::Size::Large).
+    pub field_heights: [f32; 4],
+}
+
+impl ControlSizes {
+    /// The height of a control of `size`.
+    #[must_use]
+    pub fn height(&self, size: crate::Size) -> f32 {
+        self.heights[size as usize]
+    }
+
+    /// The horizontal padding of a labelled control of `size`.
+    #[must_use]
+    pub fn padding(&self, size: crate::Size) -> f32 {
+        self.paddings[size as usize]
+    }
+
+    /// The text size of a control of `size`.
+    #[must_use]
+    pub fn text_size(&self, size: crate::Size) -> f32 {
+        self.text_sizes[size as usize]
+    }
+
+    /// The height of a text field or picker trigger of `size`.
+    #[must_use]
+    pub fn field_height(&self, size: crate::Size) -> f32 {
+        self.field_heights[size as usize]
+    }
+
+    /// The icon size inside a control of `size`.
+    #[must_use]
+    pub fn icon_size(&self, size: crate::Size) -> f32 {
+        self.icon_sizes[size as usize]
+    }
+}
+
+impl Default for ControlSizes {
+    fn default() -> Self {
+        use crate::Size;
+        let all = [Size::XSmall, Size::Small, Size::Medium, Size::Large];
+        Self {
+            heights: all.map(Size::height),
+            paddings: all.map(Size::padding),
+            text_sizes: all.map(Size::text_size),
+            icon_sizes: all.map(Size::icon_size),
+            field_heights: [20.0, 24.0, 32.0, 44.0],
+        }
+    }
 }
 
 /// The default themes, as gpui-kit ships them.
@@ -792,6 +902,8 @@ fn resolve(name: String, mode: Mode, colors: &Colors, base: &Colors, sizes: Size
         font_size: sizes.font_size.unwrap_or(14.0),
         text_styles: TextStyles::for_base_size(sizes.font_size.unwrap_or(14.0)),
         motion: Motion::default(),
+        controls: ControlSizes::default(),
+        elevation: None,
         background,
         foreground,
         border,

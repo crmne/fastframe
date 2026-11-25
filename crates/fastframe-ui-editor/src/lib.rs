@@ -120,7 +120,7 @@ impl EditorColors {
 ///     }
 /// }
 /// ```
-pub trait CodeEditorStyle: Send + Sync {
+pub trait CodeEditorStyle: Send + Sync + std::any::Any {
     /// The colour text of this kind is drawn in.
     fn token_color(&self, theme: &Theme, kind: TokenKind) -> Color32;
 
@@ -179,11 +179,23 @@ pub mod code_editor_styles {
     }
 }
 
-struct CodeEditorStyleKey;
+/// The key of the [`CodeEditorStyle`] set around a point, so an app's
+/// [`Look`](fastframe_ui::Look) can give one:
+/// `look.replace::<CodeEditorStyleKey, ...>(..)`.
+pub struct CodeEditorStyleKey;
 
 impl EnvironmentKey for CodeEditorStyleKey {
     type Value = Arc<dyn CodeEditorStyle>;
     const NAME: &'static str = "fastframe-ui-editor-env-code-editor-style";
+}
+
+impl environment::StyleKey for CodeEditorStyleKey {
+    type Style = dyn CodeEditorStyle;
+
+    fn type_of(style: &Self::Style) -> std::any::TypeId {
+        let style: &dyn std::any::Any = style;
+        style.type_id()
+    }
 }
 
 /// Sets the code editor style for a part of the window.
@@ -289,7 +301,7 @@ enum FindAction {
 pub struct CodeEditor<'a> {
     text: &'a mut String,
     language: Language,
-    style: Option<&'a dyn CodeEditorStyle>,
+    style: Option<&'a (dyn CodeEditorStyle + 'static)>,
     line_numbers: bool,
     readonly: bool,
     find: bool,
@@ -328,7 +340,7 @@ impl<'a> CodeEditor<'a> {
     }
 
     /// Picks its colours with `style` instead of the style set around it.
-    pub fn style(mut self, style: &'a dyn CodeEditorStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn CodeEditorStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -407,16 +419,9 @@ impl<'a> CodeEditor<'a> {
             open_find,
         } = self;
         let theme = theme(ui.ctx());
-        let shared = if style.is_none() {
-            environment::get::<CodeEditorStyleKey>(ui.ctx())
-        } else {
-            None
-        };
-        let style: &dyn CodeEditorStyle = match (style, &shared) {
-            (Some(style), _) => style,
-            (None, Some(shared)) => shared.as_ref(),
-            (None, None) => &code_editor_styles::Themed,
-        };
+        let resolved =
+            environment::style::<CodeEditorStyleKey>(ui.ctx(), style, &code_editor_styles::Themed);
+        let style: &dyn CodeEditorStyle = &*resolved;
         let colors = style.colors(&theme);
         let palette = Palette::new(style, &theme);
         let font = font.unwrap_or_else(|| FontId::monospace(theme.font_size - 1.0));

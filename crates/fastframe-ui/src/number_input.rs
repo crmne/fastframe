@@ -122,7 +122,7 @@ pub struct NumberInput<'a> {
     max: Option<f64>,
     step: f64,
     size: Option<Size>,
-    style: Option<&'a dyn InputStyle>,
+    style: Option<&'a (dyn InputStyle + 'static)>,
     placeholder: String,
     label: Option<String>,
     id_salt: Option<egui::IdSalt>,
@@ -231,7 +231,7 @@ impl<'a> NumberInput<'a> {
 
     /// Draws its frame with `style` instead of the style set around it,
     /// such as [`input_styles::Plain`] for no box.
-    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn InputStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -280,7 +280,7 @@ impl egui::Widget for NumberInput<'_> {
         let style = resolve_style(self.style, &mut shared, ui.ctx());
         let inset = style.inset();
         let enabled = ui.is_enabled() && !self.disabled;
-        let height = input_height(size);
+        let height = input_height(ui.ctx(), size);
         let button_width = match size {
             Size::XSmall | Size::Small => 24.0,
             Size::Medium | Size::Large => 32.0,

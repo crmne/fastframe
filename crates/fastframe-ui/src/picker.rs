@@ -261,7 +261,7 @@ pub type PicturePainter<'a> = &'a dyn Fn(&Ui, usize, Rect) -> PickerPicture;
 ///     }
 /// }
 /// ```
-pub trait PickerStyle: Send + Sync {
+pub trait PickerStyle: Send + Sync + std::any::Any {
     /// How the options are laid out; `horizontal` is
     /// [`Picker::horizontal`], which styles with a choice follow.
     fn layout(&self, horizontal: bool) -> PickerLayout;
@@ -414,12 +414,13 @@ pub struct PickerGroupConfiguration<'a> {
     pub enabled: bool,
 }
 
-struct PickerStyleKey;
-
-impl environment::Key for PickerStyleKey {
-    type Value = Arc<dyn PickerStyle>;
-    const NAME: &'static str = "fastframe-ui-env-picker-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`PickerStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    PickerStyleKey,
+    PickerStyle,
+    "fastframe-ui-env-picker-style"
+);
 
 /// Sets the picker style for everything `add_contents` draws.
 pub(crate) fn with_style<R>(
@@ -431,21 +432,7 @@ pub(crate) fn with_style<R>(
 }
 
 /// A picker's style: its own, or the one set around it.
-enum Resolved<'a> {
-    Own(&'a dyn PickerStyle),
-    Shared(Arc<dyn PickerStyle>),
-}
-
-impl<'a> std::ops::Deref for Resolved<'a> {
-    type Target = dyn PickerStyle + 'a;
-
-    fn deref(&self) -> &Self::Target {
-        match self {
-            Self::Own(style) => *style,
-            Self::Shared(style) => &**style,
-        }
-    }
-}
+type Resolved<'a> = crate::environment::Styled<'a, dyn PickerStyle>;
 
 /// Chooses one value from a set, like SwiftUI's `Picker`. Bound to a value
 /// of any type that compares and clones; the picker changes it when an
@@ -496,7 +483,7 @@ pub struct Picker<'a, T> {
     id_salt: egui::IdSalt,
     value: &'a mut T,
     options: Options<'a, T>,
-    style: Option<&'a dyn PickerStyle>,
+    style: Option<&'a (dyn PickerStyle + 'static)>,
     size: Option<Size>,
     tint: Option<Tint>,
     disabled: bool,
@@ -557,7 +544,7 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
     }
 
     /// Draws this picker with `style`, whatever the environment sets.
-    pub fn style(mut self, style: &'a dyn PickerStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn PickerStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
@@ -695,11 +682,7 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
     /// The style it draws with: its own, the one set around it, or
     /// [`picker_styles::Menu`].
     fn resolved_style(&self, ctx: &egui::Context) -> Resolved<'a> {
-        if let Some(style) = self.style {
-            return Resolved::Own(style);
-        }
-        environment::get::<PickerStyleKey>(ctx)
-            .map_or(Resolved::Own(&picker_styles::Menu), Resolved::Shared)
+        environment::style::<PickerStyleKey>(ctx, self.style, &picker_styles::Menu)
     }
 
     fn resolved_size(&self, ctx: &egui::Context) -> Size {

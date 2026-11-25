@@ -49,7 +49,7 @@ use crate::{Theme, environment, theme};
 ///     }
 /// }
 /// ```
-pub trait DragStyle: Send + Sync {
+pub trait DragStyle: Send + Sync + std::any::Any {
     /// The frame the ghost's preview is drawn in: its fill, border,
     /// corners, padding and shadow.
     fn ghost_frame(&self, theme: &Theme) -> Frame;
@@ -249,12 +249,13 @@ fn shadow(theme: &Theme, offset: i8, blur: u8, alpha: u8) -> Shadow {
     }
 }
 
-struct DragStyleKey;
-
-impl environment::Key for DragStyleKey {
-    type Value = Arc<dyn DragStyle>;
-    const NAME: &'static str = "fastframe-ui-env-drag-style";
-}
+crate::environment::style_key!(
+    /// The key of the [`DragStyle`] set around a point, for a
+    /// [`Look`](crate::Look).
+    DragStyleKey,
+    DragStyle,
+    "fastframe-ui-env-drag-style"
+);
 
 /// Sets `style` for every drag and drop target `add_contents` draws.
 pub(crate) fn with_style<R>(
@@ -267,10 +268,11 @@ pub(crate) fn with_style<R>(
 
 /// Runs `f` with the drag style set around this point, or the default.
 fn with_resolved<R>(ctx: &egui::Context, f: impl FnOnce(&dyn DragStyle) -> R) -> R {
-    match environment::get::<DragStyleKey>(ctx) {
-        Some(style) => f(style.as_ref()),
-        None => f(&drag_styles::Standard),
-    }
+    f(&*environment::style::<DragStyleKey>(
+        ctx,
+        None,
+        &drag_styles::Standard,
+    ))
 }
 
 /// The ghost of a drag drawn in place, as it would ride the pointer: for
@@ -288,7 +290,7 @@ fn with_resolved<R>(ctx: &egui::Context, f: impl FnOnce(&dyn DragStyle) -> R) ->
 #[must_use = "show it with `ghost.show(ui, |ui| ...)`"]
 #[derive(Default)]
 pub struct DragGhost<'a> {
-    style: Option<&'a dyn DragStyle>,
+    style: Option<&'a (dyn DragStyle + 'static)>,
 }
 
 impl<'a> DragGhost<'a> {
@@ -298,21 +300,16 @@ impl<'a> DragGhost<'a> {
     }
 
     /// Draws it in `style` instead of the one set around it.
-    pub fn style(mut self, style: &'a dyn DragStyle) -> Self {
+    pub fn style(mut self, style: &'a (dyn DragStyle + 'static)) -> Self {
         self.style = Some(style);
         self
     }
 
     /// Draws the ghost around what `add` draws.
     pub fn show(self, ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> Response {
-        match self.style {
-            Some(style) => ghost(ui, style, add),
-            None => {
-                let style = environment::get::<DragStyleKey>(ui.ctx());
-                let style: &dyn DragStyle = style.as_deref().unwrap_or(&drag_styles::Standard);
-                ghost(ui, style, add)
-            }
-        }
+        let style =
+            environment::style::<DragStyleKey>(ui.ctx(), self.style, &drag_styles::Standard);
+        ghost(ui, &*style, add)
     }
 }
 

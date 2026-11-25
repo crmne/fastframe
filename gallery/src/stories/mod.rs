@@ -87,6 +87,17 @@ mod typography;
 mod view_that_fits;
 mod virtual_list;
 
+/// The Fastframe look with the styles of the crates beside fastframe-ui
+/// (the dock, the diff and the code editor), as an app using them sets it.
+pub(crate) fn fastframe_look() -> fastframe_ui::Look {
+    use std::sync::Arc;
+
+    use fastframe_ui_dock::{DockStyleKey, dock_styles};
+
+    fastframe_ui::Look::fastframe()
+        .replace::<DockStyleKey, dock_styles::Standard>(Arc::new(dock_styles::Fastframe))
+}
+
 /// A component's page in the gallery.
 pub(crate) struct Story {
     /// The component's name, as a heading.

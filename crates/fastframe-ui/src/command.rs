@@ -840,16 +840,12 @@ impl<'a> CommandDialog<'a> {
                     .fill(theme.background)
                     .stroke(Stroke::new(1.0, theme.border))
                     .corner_radius(CornerRadius::from(theme.radius_lg))
-                    .shadow(if theme.shadow {
-                        Shadow {
-                            offset: [0, 12],
-                            blur: 28,
-                            spread: 0,
-                            color: Color32::from_black_alpha(40),
-                        }
-                    } else {
-                        Shadow::NONE
-                    });
+                    .shadow(theme.dialog_shadow(Shadow {
+                        offset: [0, 12],
+                        blur: 28,
+                        spread: 0,
+                        color: Color32::from_black_alpha(40),
+                    }));
                 let mut child = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(
                     dialog.min,
                     vec2(width, screen.bottom() - top),
