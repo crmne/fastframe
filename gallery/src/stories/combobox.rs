@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Combobox, SelectItem, Size};
+use fastframe_ui::{Combobox, PickerOption, Size};
 
 use super::{Story, section};
 
@@ -107,15 +107,15 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .group(
                     "Fruits",
                     [
-                        SelectItem::new("apple", "Apple"),
-                        SelectItem::new("banana", "Banana"),
+                        PickerOption::new("apple", "Apple"),
+                        PickerOption::new("banana", "Banana"),
                     ],
                 )
                 .group(
                     "Vegetables",
                     [
-                        SelectItem::new("carrot", "Carrot"),
-                        SelectItem::new("leek", "Leek"),
+                        PickerOption::new("carrot", "Carrot"),
+                        PickerOption::new("leek", "Leek"),
                     ],
                 ),
         );
@@ -129,11 +129,12 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Combobox::new("disabled-items", &mut state.disabled_items)
                 .placeholder("Select a folder...")
                 .entry(
-                    SelectItem::new("docs", "Documents").icon(super::empty::glyph(&ctx, "folder")),
+                    PickerOption::new("docs", "Documents")
+                        .icon(super::empty::glyph(&ctx, "folder")),
                 )
-                .entry(SelectItem::new("inbox", "Inbox").icon(super::empty::glyph(&ctx, "inbox")))
+                .entry(PickerOption::new("inbox", "Inbox").icon(super::empty::glyph(&ctx, "inbox")))
                 .entry(
-                    SelectItem::new("drive", "External drive")
+                    PickerOption::new("drive", "External drive")
                         .icon(super::empty::glyph(&ctx, "hard-drive"))
                         .disabled(true),
                 ),

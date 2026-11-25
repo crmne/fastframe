@@ -1002,7 +1002,7 @@ impl<'a> TabBar<'a> {
             });
             let keys = ui.input_mut(take_tab_keys);
             if keys.left || keys.right || keys.home || keys.end {
-                crate::select::list::hold_focus(ui);
+                crate::picker::list::hold_focus(ui);
             }
             let target = move_focus(&enabled_tabs, at, keys);
             if let Some(target) = target
@@ -1286,7 +1286,7 @@ fn take_tab_keys(input: &mut egui::InputState) -> TabKeys {
 /// Where focus goes from the tab at `at`: the previous or next enabled
 /// tab, wrapping, or the first or last enabled one.
 pub(crate) fn move_focus(enabled: &[bool], at: usize, keys: TabKeys) -> Option<usize> {
-    use crate::select::list::{first, last, step};
+    use crate::picker::list::{first, last, step};
     if keys.home {
         first(enabled)
     } else if keys.end {

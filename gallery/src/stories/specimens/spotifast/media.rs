@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use eframe::egui;
-use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
+use egui::{Align2, Color32, CornerRadius, Rect, Sense, Stroke, Ui, Vec2, pos2, vec2};
 use fastframe_ui::Icon;
 
 use super::kit::{
@@ -18,7 +18,6 @@ pub(crate) struct State {
     playing: Option<usize>,
     /// Card clicks, to show they stay apart from the play button's.
     opened: u32,
-    skin: Option<usize>,
     lightbox: Option<usize>,
     visualiser_playing: bool,
     /// The song the sticky-cover demo shows, and when it changed.
@@ -339,62 +338,22 @@ fn show_card(ui: &mut Ui, all: &mut crate::stories::State) {
     }
 }
 
-// Picture choice cards ---------------------------------------------------
+// Skin pictures ----------------------------------------------------------
+//
+// Spotifast's picture choice cards (ui/skin_cards.rs:103) are fastframe-ui's
+// `picker_styles::PictureCards` now; the Picker story paints these
+// pictures in them.
 
-pub(super) const SKIN_CARDS: Story = Story {
-    name: "Picture choice cards",
-    slug: "spotifast-skin-cards",
-    description: "A grid of picture cards with their names, a ring and an inverted name pill on the chosen one, sized by arithmetic so only the cards in view paint. From Spotifast, ui/skin_cards.rs:103.",
-    show: show_skin_cards,
-};
-
-const MIN_CARD_WIDTH: f32 = 148.0;
-const GAP: f32 = 10.0;
-const PADDING: f32 = 8.0;
-const PICTURE_SHARE: f32 = 0.5;
-const LABEL_HEIGHT: f32 = 26.0;
-const ROUNDING: u8 = 8;
-
-#[derive(Clone, Copy)]
-struct Grid {
-    columns: usize,
-    card: Vec2,
-}
-
-impl Grid {
-    fn fit(width: f32) -> Self {
-        let columns = (((width + GAP) / (MIN_CARD_WIDTH + GAP)).floor() as usize).max(1);
-        let card_width = ((width - GAP * (columns as f32 - 1.0)) / columns as f32).max(1.0);
-        let height = card_width * PICTURE_SHARE + LABEL_HEIGHT + 2.0 * PADDING;
-        Self {
-            columns,
-            card: vec2(card_width, height),
-        }
-    }
-
-    fn height(self, count: usize) -> f32 {
-        let rows = count.div_ceil(self.columns) as f32;
-        rows * self.card.y + (rows - 1.0).max(0.0) * GAP
-    }
-
-    fn card_rect(self, origin: egui::Pos2, index: usize) -> Rect {
-        let (row, column) = (index / self.columns, index % self.columns);
-        let at = vec2(
-            column as f32 * (self.card.x + GAP),
-            row as f32 * (self.card.y + GAP),
-        );
-        Rect::from_min_size(origin + at, self.card)
-    }
-}
-
+/// What a skin's picture is: painted, still loading, or failed.
 #[derive(Clone, Copy, PartialEq)]
-enum Thumb {
+pub(crate) enum Thumb {
     Picture,
     Placeholder,
     Failed,
 }
 
-const SKINS: [(&str, Thumb); 10] = [
+/// The skins the Picker story's picture cards offer.
+pub(crate) const SKINS: [(&str, Thumb); 10] = [
     ("Brushed Steel", Thumb::Picture),
     ("Neon Tape", Thumb::Picture),
     ("Paper Deck", Thumb::Picture),
@@ -407,29 +366,8 @@ const SKINS: [(&str, Thumb); 10] = [
     ("Arcade Glow", Thumb::Picture),
 ];
 
-fn paint_skin_label(ui: &Ui, palette: &Palette, rect: Rect, label: &str, selected: bool) {
-    let color = if selected {
-        palette.window
-    } else {
-        palette.text
-    };
-    let room = rect.shrink2(vec2(8.0, 0.0));
-    let galley = ui
-        .painter()
-        .layout_job(ellipsised(label, medium(13.0), color, room.width(), 1));
-    if selected {
-        ui.painter()
-            .rect_filled(rect, rect.height() / 2.0, palette.text);
-    }
-    let pos = pos2(
-        room.center().x - galley.size().x / 2.0,
-        rect.center().y - galley.size().y / 2.0,
-    );
-    ui.painter().galley(pos, galley, color);
-}
-
 /// A painted stand-in for a skin's screenshot: a little player window.
-fn paint_skin_picture(ui: &Ui, rect: Rect, index: usize) {
+pub(crate) fn paint_skin_picture(ui: &Ui, rect: Rect, index: usize) {
     let painter = ui.painter();
     let body = Rect::from_center_size(rect.center(), vec2(rect.width() * 0.9, rect.height()));
     let base = kit::art_color(index);
@@ -462,109 +400,6 @@ fn paint_skin_picture(ui: &Ui, rect: Rect, index: usize) {
         );
         painter.circle_filled(at, 3.5, kit::blend(base, Color32::WHITE, 0.25));
     }
-}
-
-fn skin_grid(ui: &mut Ui, palette: &Palette, current: Option<usize>) -> Option<usize> {
-    let grid = Grid::fit(ui.available_width());
-    let size = vec2(ui.available_width(), grid.height(SKINS.len()));
-    let (area, _) = ui.allocate_exact_size(size, Sense::hover());
-    let mut clicked = None;
-    for (index, (label, thumb)) in SKINS.iter().enumerate() {
-        let rect = grid.card_rect(area.min, index);
-        let selected = current == Some(index);
-        let response = ui.interact(
-            rect,
-            ui.scope_id().with(("skin-card", index)),
-            Sense::click(),
-        );
-        response.widget_info(|| {
-            egui::WidgetInfo::selected(egui::Role::RadioButton, true, selected, *label)
-        });
-        if response.clicked() {
-            clicked = Some(index);
-        }
-        if !ui.is_rect_visible(rect) {
-            continue;
-        }
-        let fill = if response.hovered() {
-            palette.surface_hover
-        } else {
-            palette.window
-        };
-        let rounding = CornerRadius::same(ROUNDING);
-        ui.painter().rect_filled(rect, rounding, fill);
-        let inner = rect.shrink(PADDING);
-        let (picture, label_rect) = inner.split_top_bottom_at_y(inner.bottom() - LABEL_HEIGHT);
-        match thumb {
-            Thumb::Picture => {
-                paint_skin_picture(ui, picture, index);
-                paint_skin_label(ui, palette, label_rect, label, selected);
-            }
-            Thumb::Placeholder => {
-                ui.painter().rect_filled(
-                    picture,
-                    CornerRadius::same(ROUNDING / 2),
-                    palette.surface_hover,
-                );
-                paint_skin_label(ui, palette, label_rect, label, selected);
-            }
-            Thumb::Failed => {
-                let middle =
-                    Rect::from_center_size(inner.center(), vec2(inner.width(), LABEL_HEIGHT));
-                paint_skin_label(ui, palette, middle, label, selected);
-            }
-        }
-        if selected {
-            ui.painter().rect_stroke(
-                rect,
-                rounding,
-                Stroke::new(2.0, palette.text),
-                StrokeKind::Inside,
-            );
-        }
-        kit::focus_ring(ui, &response);
-    }
-    clicked
-}
-
-fn show_skin_cards(ui: &mut Ui, all: &mut crate::stories::State) {
-    let palette = Palette::of(ui);
-    let state = state(all);
-    if state.skin.is_none() {
-        state.skin = Some(1);
-    }
-    section(
-        ui,
-        "In their section: a picture, a placeholder, a failed picture",
-        |ui| {
-            egui::Frame::new()
-                .fill(palette.surface)
-                .corner_radius(CornerRadius::same(RADIUS))
-                .inner_margin(16.0)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if let Some(index) = skin_grid(ui, &palette, state.skin) {
-                        state.skin = Some(index);
-                    }
-                });
-        },
-    );
-    section(ui, "Narrow: fewer columns", |ui| {
-        ui.allocate_ui(vec2(340.0, 600.0), |ui| {
-            egui::Frame::new()
-                .fill(palette.surface)
-                .corner_radius(CornerRadius::same(RADIUS))
-                .inner_margin(16.0)
-                .show(ui, |ui| {
-                    ui.set_width(308.0);
-                    ui.push_id("narrow", |ui| {
-                        if let Some(index) = skin_grid(ui, &palette, state.skin) {
-                            state.skin = Some(index);
-                        }
-                    });
-                });
-        });
-    });
 }
 
 // Visualiser -------------------------------------------------------------

@@ -5,10 +5,10 @@
 
 use super::super::Story;
 
-mod choices;
+pub(crate) mod choices;
 mod lists;
 mod misc;
-mod palette;
+pub(crate) mod palette;
 mod query;
 mod track;
 mod tree;
@@ -18,8 +18,6 @@ mod waveform;
 pub(crate) const STORIES: &[Story] = &[
     query::STORY,
     tree::RENAME,
-    choices::TILES,
-    choices::CARD,
     misc::VALUE_SCALE,
     waveform::WAVEFORM,
     waveform::OVERVIEW,
@@ -42,7 +40,6 @@ pub(crate) const STORIES: &[Story] = &[
 pub(crate) struct State {
     query: query::State,
     tree: tree::State,
-    choices: choices::State,
     waveform: waveform::State,
     lists: lists::State,
     misc: misc::State,

@@ -8,7 +8,7 @@ use egui::{
     Sense, Shadow, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
-use crate::select::list::{self, Entry, Mark, Metrics, Row, Trailing};
+use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
 use crate::{Kbd, Theme, theme};
 
 /// A command in a [`Command`] palette.
@@ -482,7 +482,7 @@ impl<'a> Command<'a> {
         let mut cancelled = false;
         if focused {
             if !self.searchable {
-                crate::select::lock_keys(ui, id);
+                crate::picker::menu::lock_keys(ui, id);
             }
             let keys = ui.input_mut(|input| list::take_keys(input, !self.searchable));
             if keys.step != 0 || keys.escape {

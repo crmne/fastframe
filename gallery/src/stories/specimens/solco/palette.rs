@@ -18,7 +18,7 @@ pub(super) fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
 
 /// Solco's 21 palette roles, from the theme in use.
 #[derive(Clone, Copy)]
-pub(super) struct Pal {
+pub(crate) struct Pal {
     pub dark: bool,
     pub background: Color32,
     pub panel: Color32,
@@ -42,11 +42,11 @@ pub(super) struct Pal {
 }
 
 impl Pal {
-    pub(super) fn of(ui: &egui::Ui) -> Self {
+    pub(crate) fn of(ui: &egui::Ui) -> Self {
         Self::from_theme(&fastframe_ui::theme(ui.ctx()))
     }
 
-    pub(super) fn from_theme(theme: &fastframe_ui::Theme) -> Self {
+    pub(crate) fn from_theme(theme: &fastframe_ui::Theme) -> Self {
         let background = theme.background;
         let accent = theme.primary.background;
         Self {

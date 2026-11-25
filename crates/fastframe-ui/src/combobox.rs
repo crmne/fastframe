@@ -1,13 +1,18 @@
 //! A combobox: a text field that filters a list of options as you type,
 //! for one value or several shown as tags, as gpui-kit's `Combobox`.
+//!
+//! It stays apart from the [`Picker`](crate::Picker), as SwiftUI keeps a
+//! text field with suggestions apart from its picker, but looks like a
+//! picker drawn with [`picker_styles::Menu`](crate::picker_styles::Menu):
+//! it paints its field and list with that style's code.
 
 use egui::{
     CornerRadius, FontId, Key, Modifiers, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
     Vec2, WidgetInfo, pos2, vec2,
 };
 
-use crate::select::list::{self, Entry, Mark, Metrics, Row, Trailing};
-use crate::select::{Options, SelectItem};
+use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
+use crate::picker::{Options, PickerOption};
 use crate::{Size, theme};
 
 /// Turns typed text into a new value.
@@ -112,21 +117,21 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
 
     /// Adds an option for `value`, labelled `label`.
     pub fn item(mut self, value: T, label: impl Into<String>) -> Self {
-        self.options.push(SelectItem::new(value, label));
+        self.options.push(PickerOption::new(value, label));
         self
     }
 
     /// Adds an option for each value and label.
     pub fn items<L: Into<String>>(mut self, items: impl IntoIterator<Item = (T, L)>) -> Self {
         for (value, label) in items {
-            self.options.push(SelectItem::new(value, label));
+            self.options.push(PickerOption::new(value, label));
         }
         self
     }
 
-    /// Adds an option built with [`SelectItem`], for an icon or a disabled
+    /// Adds an option built with [`PickerOption`], for an icon or a disabled
     /// option.
-    pub fn entry(mut self, item: SelectItem<'a, T>) -> Self {
+    pub fn entry(mut self, item: PickerOption<'a, T>) -> Self {
         self.options.push(item);
         self
     }
@@ -135,7 +140,7 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     pub fn group(
         mut self,
         heading: impl Into<String>,
-        items: impl IntoIterator<Item = SelectItem<'a, T>>,
+        items: impl IntoIterator<Item = PickerOption<'a, T>>,
     ) -> Self {
         self.options.group(heading, items);
         self
@@ -377,7 +382,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
         }
         let height = list::input_height(size);
         let padding = list::input_padding(size);
-        let caret = crate::select::caret_size(size);
+        let caret = crate::picker::menu::caret_size(size);
         let text_size = list::text_size(size);
         let rect = ui
             .allocate_exact_size(vec2(self.width, height), Sense::hover())
@@ -459,16 +464,17 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             open = !memory.open;
             close = memory.open;
         }
-        let look = crate::select::trigger_look(&theme, memory.open || field_focused, !enabled);
+        let look =
+            crate::picker::menu::trigger_look(&theme, memory.open || field_focused, !enabled);
         if ui.is_rect_visible(rect) {
-            crate::select::paint_trigger_box(ui, rect, &look, field_focused, &theme);
+            crate::picker::menu::paint_trigger_box(ui, rect, &look, field_focused, &theme);
         }
 
         // The end: a clear button while something is chosen, else a chevron.
         let trailing_center = pos2(rect.right() - padding - caret / 2.0, rect.center().y);
         let show_clear = self.cleanable && chosen_count > 0 && enabled;
         if show_clear {
-            let clear = crate::select::clear_button(
+            let clear = crate::picker::menu::clear_button(
                 ui,
                 id.with("clear"),
                 trailing_center,

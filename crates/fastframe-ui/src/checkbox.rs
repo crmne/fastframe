@@ -240,23 +240,6 @@ pub(crate) fn allocate_row(
     }
 }
 
-/// Paints a row's label and description.
-pub(crate) fn paint_text(painter: &Painter, row: &Row, label: Color32, theme: &Theme) {
-    if let Some((pos, galley)) = &row.label {
-        painter.galley_with_override_text_color(*pos, galley.clone(), label);
-    }
-    if let Some((pos, galley)) = &row.description {
-        painter.galley_with_override_text_color(*pos, galley.clone(), theme.muted_foreground);
-    }
-}
-
-/// The label text of a row, for accessibility.
-pub(crate) fn label_text(label: Option<&WidgetText>) -> String {
-    label
-        .map(|label| label.text().to_owned())
-        .unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

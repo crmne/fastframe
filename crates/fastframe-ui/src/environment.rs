@@ -201,6 +201,15 @@ pub trait UiExt {
         style: impl crate::MenuStyle + 'static,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R;
+
+    /// Draws every [`Picker`](crate::Picker) inside `add_contents` that
+    /// does not choose a style of its own with `style`, like SwiftUI's
+    /// `.pickerStyle(_:)`.
+    fn picker_style<R>(
+        &mut self,
+        style: impl crate::PickerStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
 }
 
 impl UiExt for Ui {
@@ -302,6 +311,14 @@ impl UiExt for Ui {
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         with::<crate::menu::MenuStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+
+    fn picker_style<R>(
+        &mut self,
+        style: impl crate::PickerStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        crate::picker::with_style(self, Arc::new(style), add_contents)
     }
 }
 

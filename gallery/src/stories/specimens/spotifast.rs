@@ -8,13 +8,12 @@ mod effects;
 mod infra;
 mod kit;
 mod lists;
-mod media;
+pub(crate) mod media;
 mod text;
 
 /// The specimens, one story each.
 pub(crate) const STORIES: &[Story] = &[
     media::CARD,
-    media::SKIN_CARDS,
     media::VISUALISER,
     media::LIGHTBOX,
     media::COVER_FALLBACK,

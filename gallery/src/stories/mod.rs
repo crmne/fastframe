@@ -46,14 +46,13 @@ mod notification;
 mod number_input;
 mod otp_input;
 mod pagination;
+mod picker;
 mod popover;
 mod progress;
 mod questionnaire;
-mod radio;
 mod rating;
 mod resizable;
 mod scrollable;
-mod select;
 mod separator;
 mod settings;
 mod sheet;
@@ -130,14 +129,13 @@ pub(crate) const ALL: &[Story] = &[
     number_input::STORY,
     otp_input::STORY,
     pagination::STORY,
+    picker::STORY,
     popover::STORY,
     progress::STORY,
     questionnaire::STORY,
-    radio::STORY,
     rating::STORY,
     resizable::STORY,
     scrollable::STORY,
-    select::STORY,
     separator::STORY,
     settings::STORY,
     sheet::STORY,
@@ -202,13 +200,12 @@ pub(crate) struct State {
     pub(crate) number_input: number_input::State,
     pub(crate) otp_input: otp_input::State,
     pub(crate) pagination: pagination::State,
+    pub(crate) picker: picker::State,
     pub(crate) popover: popover::State,
     pub(crate) progress: progress::State,
     pub(crate) questionnaire: questionnaire::State,
-    pub(crate) radio: radio::State,
     pub(crate) rating: rating::State,
     pub(crate) resizable: resizable::State,
-    pub(crate) select: select::State,
     pub(crate) separator: separator::State,
     pub(crate) settings: settings::State,
     pub(crate) sheet: sheet::State,

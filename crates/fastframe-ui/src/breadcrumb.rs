@@ -3,7 +3,7 @@
 
 use egui::{FontId, Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
 
-use crate::select::list::{self, Entry, Metrics, Row, Trailing};
+use crate::picker::list::{self, Entry, Metrics, Row, Trailing};
 use crate::{Size, paint, theme};
 
 /// One level of a [`Breadcrumb`].
@@ -275,7 +275,7 @@ impl Breadcrumb {
         let mut chosen = None;
         let mut close = false;
         if memory.open && focused {
-            crate::select::lock_keys(ui, button_id);
+            crate::picker::menu::lock_keys(ui, button_id);
             let keys = ui.input_mut(|input| list::take_keys(input, true));
             if keys.step != 0 || keys.escape {
                 list::hold_focus(ui);

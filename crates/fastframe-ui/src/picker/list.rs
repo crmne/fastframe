@@ -1,4 +1,4 @@
-//! The dropdown list that Select, Combobox, Command and Breadcrumb share:
+//! The dropdown list that the Menu picker, Combobox, Command and Breadcrumb share:
 //! the popover surface and its placement, option rows with a check, group
 //! headings, matched text in the highlight colour, keyboard movement and
 //! type-ahead.

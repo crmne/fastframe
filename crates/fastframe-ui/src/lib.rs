@@ -72,15 +72,14 @@ mod number_input;
 mod otp_input;
 mod pagination;
 mod paint;
+mod picker;
 mod popover;
 pub mod presets;
 mod progress;
 mod questionnaire;
-mod radio;
 mod rating;
 mod resizable;
 mod scrollable;
-mod select;
 mod separator;
 mod settings;
 mod sheet;
@@ -112,7 +111,6 @@ pub use button::{
 };
 pub use environment::UiExt;
 // Form controls:
-pub use radio::{Radio, RadioGroup};
 pub use rating::Rating;
 pub use slider::Slider;
 pub use toggle::{
@@ -174,7 +172,10 @@ pub use combobox::Combobox;
 pub use command::{
     Command, CommandDialog, CommandGroup, CommandIndex, CommandItem, CommandResponse,
 };
-pub use select::{Select, SelectItem};
+pub use picker::{
+    Picker, PickerConfiguration, PickerGroupConfiguration, PickerLayout, PickerOption,
+    PickerPicture, PickerState, PickerStyle, PicturePainter, picker_styles,
+};
 pub use tabs::{
     Tab, TabBar, TabBarConfiguration, TabBarResponse, TabBarStyle, TabConfiguration, TabItemState,
     TabMetrics, tab_bar_styles,
