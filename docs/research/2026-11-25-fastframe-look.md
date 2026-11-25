@@ -62,8 +62,9 @@ Colours (the gpui-kit theme file `crates/fastframe-ui/themes/fastframe.json` hol
 | Sunken track (`tab_bar_segmented`) | `#ebeae5` | `#0f1013` |
 | Hairline (`border`) / field edge (`input`) | `#e4e2dc` / `#d5d3cc` | `#2b2d33` / `#3a3d44` |
 | Ink / secondary text | `#1c1c1e` / `#68696e` | `#ecebe7` / `#9fa1a8` |
-| Accent / hover / pressed / on accent | `#c2410c` / `#af3a0b` / `#9b340a` / `#ffffff` | `#ff8a5c` / `#ffa27f` / `#f07a4c` / `#2a1006` |
-| Danger (crimson, kept apart from the orange accent) | `#c8203f` | `#f2546d` |
+| Accent / hover / pressed / on accent | `#d9412b` / `#c93a24` / `#b8361f` / `#ffffff` | `#f4683a` / `#f7835c` / `#d9412b` / `#2a1006` |
+| Link | `#c93a24` | `#f4683a` |
+| Danger (rose crimson, kept apart from the orange accent) | `#be1550` | `#f5577d` |
 | Warning | `#b5761c` | `#edc04e` |
 | Success | `#1f8f5c` | `#4cc38a` |
 | Info | `#2f6bd0` | `#74a6ff` |
@@ -139,4 +140,4 @@ Components without styles (lists, tables, sidebars, settings, dialogs, popovers,
 | 0.12 s motion | 0.12 | 0.12 | egui default | egui default |
 | Physical-pixel hairlines | | | | yes |
 
-The accent is fastframe's own: the orange of its logo tile, in the shades the docs site uses (`#c2410c` in light, dark enough for white text; `#ff8a5c` in dark). It is none of the apps' accents (ZapFast and Spotifast green, TonePush amber, Solco violet), so a fastframe app reads as fastframe's.
+The accent is fastframe's own: the two ends of its logo tile's gradient. Light mode fills with the bottom, `#d9412b`, carrying white as the logo does (4.4:1), and sets links in the deeper `#c93a24` (4.9:1 on paper); dark mode fills with the top, `#f4683a`, carrying dark text (5.9:1; white would be 3:1), and uses it for links too (5.6:1 on graphite). It is none of the apps' accents (ZapFast and Spotifast green, TonePush amber, Solco violet), so a fastframe app reads as fastframe's.
