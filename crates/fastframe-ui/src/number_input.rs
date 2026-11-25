@@ -9,9 +9,10 @@ use egui::{
 use crate::button::Rounded;
 use crate::color::with_opacity;
 use crate::input::{
-    FieldState, Input, field_look, field_radius, field_shape, glyphs, input_height,
+    Input, InputKind, InputState, InputStyle, field_radius, glyphs, input_height, input_styles,
+    paint_frame, resolve_style,
 };
-use crate::{Size, theme};
+use crate::{Size, environment, theme};
 
 /// Which way a step moves a number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,13 +121,13 @@ pub struct NumberInput<'a> {
     min: Option<f64>,
     max: Option<f64>,
     step: f64,
-    size: Size,
+    size: Option<Size>,
+    style: Option<&'a dyn InputStyle>,
     placeholder: String,
     label: Option<String>,
     id_salt: Option<egui::IdSalt>,
     disabled: bool,
     stepper: bool,
-    appearance: bool,
     focus_ring: bool,
     width: Option<f32>,
     prefix: Option<egui::WidgetText>,
@@ -153,13 +154,13 @@ impl<'a> NumberInput<'a> {
             min,
             max,
             step: 1.0,
-            size: Size::Medium,
+            size: None,
+            style: None,
             placeholder: String::new(),
             label: None,
             id_salt: None,
             disabled: false,
             stepper: true,
-            appearance: true,
             focus_ring: true,
             width: None,
             prefix: None,
@@ -186,9 +187,10 @@ impl<'a> NumberInput<'a> {
         self
     }
 
-    /// The size.
+    /// The size, instead of the one set around it with
+    /// [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -227,9 +229,10 @@ impl<'a> NumberInput<'a> {
         self
     }
 
-    /// With `false`, draws no box.
-    pub fn appearance(mut self, appearance: bool) -> Self {
-        self.appearance = appearance;
+    /// Draws its frame with `style` instead of the style set around it,
+    /// such as [`input_styles::Plain`] for no box.
+    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
@@ -269,7 +272,13 @@ impl<'a> NumberInput<'a> {
 impl egui::Widget for NumberInput<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
-        let size = self.size;
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        let mut shared = None;
+        let style = resolve_style(self.style, &mut shared, ui.ctx());
+        let inset = style.inset();
         let enabled = ui.is_enabled() && !self.disabled;
         let height = input_height(size);
         let button_width = match size {
@@ -318,11 +327,7 @@ impl egui::Widget for NumberInput<'_> {
         }
 
         let radius = field_radius(&theme, Rounded::Medium, height);
-        let button_radius = if self.appearance {
-            (radius - 1.0).max(0.0)
-        } else {
-            radius
-        };
+        let button_radius = (radius - inset).max(0.0);
         let mut field_rect = rect;
         if self.stepper {
             let can = |action| step_value(&buffer, action, self.step, self.min, self.max).is_some();
@@ -383,7 +388,6 @@ impl egui::Widget for NumberInput<'_> {
                 } else {
                     None
                 };
-                let inset = if self.appearance { 1.0 } else { 0.0 };
                 if let Some(fill) = fill {
                     ui.painter()
                         .rect_filled(button.shrink(inset), corners, fill);
@@ -410,7 +414,7 @@ impl egui::Widget for NumberInput<'_> {
         );
         let mut input = Input::new(&mut buffer)
             .id(field_id)
-            .plain()
+            .style(&input_styles::Plain)
             .size(size)
             .align(Align::Center)
             .width(field_rect.width())
@@ -456,27 +460,23 @@ impl egui::Widget for NumberInput<'_> {
             }
         });
 
-        if self.appearance {
-            let look = field_look(
-                &theme,
-                FieldState {
-                    focused,
-                    disabled: !enabled,
-                    invalid: false,
-                },
-                false,
-            );
-            let look = if enabled {
-                look
-            } else {
-                crate::input::FieldLook {
-                    border: with_opacity(theme.input, 0.5),
-                    ..look
-                }
-            };
-            ui.painter()
-                .set(background, field_shape(rect, radius, look, self.focus_ring));
-        }
+        let state = InputState {
+            hovered: enabled && ui.rect_contains_pointer(rect),
+            focused,
+            enabled,
+            invalid: false,
+        };
+        paint_frame(
+            ui,
+            style,
+            background,
+            rect,
+            InputKind::Number,
+            size,
+            state,
+            radius,
+            self.focus_ring,
+        );
         if changed {
             response.mark_changed();
         }

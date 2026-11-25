@@ -1,5 +1,7 @@
 use eframe::egui;
-use fastframe_ui::{Size, Tag, TagColor};
+use fastframe_ui::{
+    Size, Tag, TagColor, TagConfiguration, TagStyle, Tint, UiExt, tag_styles, theme,
+};
 
 use super::avatar::size_toolbar;
 use super::{Story, section};
@@ -7,7 +9,7 @@ use super::{Story, section};
 pub(crate) const STORY: Story = Story {
     name: "Tag",
     slug: "tag",
-    description: "A small label for a status or a category, filled or outlined, in the status colours or any palette colour.",
+    description: "A small label for a status or a category, in the theme's tints or any palette colour, drawn filled, outlined or in a style of your own.",
     show,
 };
 
@@ -38,16 +40,17 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Outline", |ui| {
         // docs:begin outline
-        ui.add(Tag::primary("Tag").size(size).outline());
-        ui.add(Tag::new("Secondary").size(size).outline());
-        ui.add(Tag::danger("Danger").size(size).outline());
-        ui.add(Tag::success("Success").size(size).outline());
-        ui.add(Tag::warning("Warning").size(size).outline());
-        ui.add(Tag::info("Info").size(size).outline());
+        let outline = &tag_styles::Outline;
+        ui.add(Tag::primary("Tag").size(size).style(outline));
+        ui.add(Tag::new("Secondary").size(size).style(outline));
+        ui.add(Tag::danger("Danger").size(size).style(outline));
+        ui.add(Tag::success("Success").size(size).style(outline));
+        ui.add(Tag::warning("Warning").size(size).style(outline));
+        ui.add(Tag::info("Info").size(size).style(outline));
         ui.add(
             Tag::custom("Custom", indigo, indigo, indigo)
                 .size(size)
-                .outline(),
+                .style(outline),
         );
         // docs:end
     });
@@ -85,4 +88,43 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         }
         // docs:end
     });
+    section(ui, "A style for a whole area", |ui| {
+        // docs:begin environment
+        // Every tag inside takes the style and size, unless it picks its
+        // own.
+        ui.control_size(Size::Small, |ui| {
+            ui.tag_style(tag_styles::Outline, |ui| {
+                ui.add(Tag::new("Draft"));
+                ui.add(Tag::new("In review").tint(Tint::Info));
+                ui.add(Tag::success("Published").style(&tag_styles::Filled));
+            });
+        });
+        // docs:end
+    });
+
+    section(ui, "Your own style", |ui| {
+        // docs:begin your-own
+        ui.tag_style(Dot, |ui| {
+            ui.add(Tag::success("Online").size(size));
+            ui.add(Tag::warning("Away").size(size));
+            ui.add(Tag::new("Offline").size(size));
+            ui.add(Tag::color(TagColor::Violet, "Design").size(size));
+        });
+        // docs:end
+    });
 }
+
+// docs:begin custom-style
+/// A dot in the tag's colour before its text, with no box.
+struct Dot;
+
+impl TagStyle for Dot {
+    fn paint(&self, ui: &egui::Ui, tag: &TagConfiguration<'_>) {
+        let theme = theme(ui.ctx());
+        let colors = tag.colors(&theme, true);
+        let centre = egui::pos2(tag.rect.left() + 4.0, tag.rect.center().y);
+        tag.painter().circle_filled(centre, 3.0, colors.foreground);
+        tag.paint_text(theme.foreground);
+    }
+}
+// docs:end

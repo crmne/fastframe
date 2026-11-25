@@ -14,8 +14,8 @@ use egui::{
 
 use crate::alert::weighted_font;
 use crate::{
-    Empty, GroupBox, GroupBoxVariant, ResizablePanel, ResizablePanelGroup, Sidebar,
-    SidebarCollapsible, SidebarMenuItem, theme,
+    Empty, GroupBox, ResizablePanel, ResizablePanelGroup, Sidebar, SidebarCollapsible,
+    SidebarMenuItem, theme,
 };
 
 /// A page narrower than this stacks every row's control under its text.
@@ -154,7 +154,6 @@ pub struct SettingsUi<'u> {
     pages: Vec<PageInfo>,
     page_index: usize,
     scroll_to: Option<usize>,
-    variant: GroupBoxVariant,
 }
 
 /// One page being listed or drawn.
@@ -258,12 +257,11 @@ impl SettingPageUi<'_, '_> {
                     return;
                 }
                 let title: String = title.into();
-                let variant = settings.variant;
                 let shown = egui::Frame::new()
                     .inner_margin(egui::Margin::same(16))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        let mut group = GroupBox::new().variant(variant);
+                        let mut group = GroupBox::new();
                         if !title.is_empty() {
                             group = group.title(title);
                         }
@@ -480,7 +478,6 @@ pub struct Settings {
     id_salt: egui::IdSalt,
     sidebar_width: f32,
     sidebar_range: std::ops::RangeInclusive<f32>,
-    variant: GroupBoxVariant,
     placeholder: String,
 }
 
@@ -492,7 +489,6 @@ impl Settings {
             id_salt: egui::IdSalt::new(id_salt),
             sidebar_width: 250.0,
             sidebar_range: 160.0..=360.0,
-            variant: GroupBoxVariant::Normal,
             placeholder: "Search".to_owned(),
         }
     }
@@ -506,12 +502,6 @@ impl Settings {
     /// How narrow and wide the person may drag the sidebar.
     pub fn sidebar_size_range(mut self, range: std::ops::RangeInclusive<f32>) -> Self {
         self.sidebar_range = range;
-        self
-    }
-
-    /// How the groups draw their surface.
-    pub fn group_variant(mut self, variant: GroupBoxVariant) -> Self {
-        self.variant = variant;
         self
     }
 
@@ -540,7 +530,6 @@ impl Settings {
             pages: Vec::new(),
             page_index: 0,
             scroll_to: None,
-            variant: self.variant,
         };
         add(&mut collect);
         let pages = collect.pages;
@@ -555,7 +544,6 @@ impl Settings {
         let response = ui.allocate_rect(rect, Sense::hover());
         let mut child = ui.new_child(UiBuilder::new().max_rect(rect));
         let placeholder = self.placeholder;
-        let variant = self.variant;
         ResizablePanelGroup::horizontal(id.with("split"))
             .panel(
                 ResizablePanel::new()
@@ -592,7 +580,6 @@ impl Settings {
                             pages: pages.clone(),
                             page_index: 0,
                             scroll_to: memory.scroll_to.take(),
-                            variant,
                         };
                         add(&mut draw);
                     });

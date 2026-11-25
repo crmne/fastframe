@@ -1,15 +1,19 @@
-//! Small status labels in gpui-kit's `Tag` variants.
+//! Small status labels, drawn by a [`TagStyle`]: filled or outlined in
+//! gpui-kit's look, or one of your own.
+
+use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, FontId, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2, WidgetInfo,
-    WidgetText,
+    Color32, CornerRadius, FontId, Galley, Painter, Rect, Response, Role, Sense, Stroke,
+    StrokeKind, Ui, Vec2, WidgetInfo, WidgetText,
 };
 
+use crate::button::Tint;
 use crate::color::{from_rgb, with_opacity};
-use crate::{Size, Theme, tailwind, theme};
+use crate::{Size, Theme, environment, tailwind, theme};
 
-/// A colour family for [`TagVariant::Color`], from the Tailwind palette
-/// gpui-kit's colour names use.
+/// A colour family for [`Tag::color`], from the Tailwind palette gpui-kit's
+/// colour names use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[allow(missing_docs, reason = "each variant is the colour it names")]
 pub enum TagColor {
@@ -91,95 +95,215 @@ impl TagColor {
     }
 }
 
-/// A tag's colour scheme.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TagVariant {
-    /// The theme's primary colour.
-    Primary,
-    /// A quiet grey tag. The default.
-    #[default]
-    Secondary,
-    /// The danger colour.
-    Danger,
-    /// The success colour.
-    Success,
-    /// The warning colour.
-    Warning,
-    /// The info colour.
-    Info,
-    /// A pale tint of a palette colour, readable in light and dark themes.
-    Color(TagColor),
-    /// Colours of your own.
-    Custom {
-        /// The fill.
-        color: Color32,
-        /// The text.
-        foreground: Color32,
-        /// The border.
-        border: Color32,
-    },
+/// What colour a tag is: a theme tint, a palette colour, or colours of
+/// its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Colors {
+    /// A theme tint, or the quiet secondary colours without one.
+    Tint(Option<Tint>),
+    /// A pale tint of a palette colour.
+    Palette(TagColor),
+    /// Colours of its own.
+    Custom(TagColors),
+}
+
+/// The colours a tag draws with: its fill, its text and its border.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TagColors {
+    /// The fill.
+    pub fill: Color32,
+    /// The text.
+    pub foreground: Color32,
+    /// The border.
+    pub border: Color32,
+}
+
+/// Draws a [`Tag`], as SwiftUI's views take styles.
+///
+/// The tag measures its text and takes its space; the style paints its
+/// box and its text.
+///
+/// ```
+/// use fastframe_ui::{TagConfiguration, TagStyle};
+///
+/// /// A dot of the tag's colour before plain text.
+/// struct Dot;
+///
+/// impl TagStyle for Dot {
+///     fn paint(&self, ui: &egui::Ui, tag: &TagConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         let colors = tag.colors(&theme, false);
+///         let centre = egui::pos2(tag.rect.left() + 5.0, tag.rect.center().y);
+///         tag.painter().circle_filled(centre, 3.0, colors.fill);
+///         tag.paint_text(theme.foreground);
+///     }
+/// }
+/// ```
+pub trait TagStyle: Send + Sync {
+    /// Paints the tag: its box and its text (usually with
+    /// [`TagConfiguration::paint_text`]).
+    fn paint(&self, ui: &Ui, tag: &TagConfiguration<'_>);
+}
+
+/// Everything a [`TagStyle`] needs to draw one tag.
+pub struct TagConfiguration<'a> {
+    /// Where the tag is.
+    pub rect: Rect,
+    /// Its theme tint, when it has one rather than a palette colour or
+    /// colours of its own.
+    pub tint: Option<Tint>,
+    /// Its size.
+    pub size: Size,
+    /// The radius its corners ask for, from [`Tag::rounded`].
+    pub corner_radius: f32,
+    painter: &'a Painter,
+    galley: Arc<Galley>,
+    colors: Colors,
+}
+
+impl TagConfiguration<'_> {
+    /// A painter for the tag.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// The tag's colours as gpui-kit draws them, filled or, with
+    /// `outline`, as an outline with no fill.
+    #[must_use]
+    pub fn colors(&self, theme: &Theme, outline: bool) -> TagColors {
+        colors(theme, self.colors, outline)
+    }
+
+    /// Paints the text, centred, in `color`.
+    pub fn paint_text(&self, color: Color32) {
+        let position = self.rect.center() - self.galley.size() / 2.0;
+        self.painter
+            .galley_with_override_text_color(position.round(), self.galley.clone(), color);
+    }
+
+    /// Paints a box with the corners the tag asks for: `fill`, and a
+    /// one-point `border` inside its edge.
+    pub fn paint_box(&self, fill: Color32, border: Color32) {
+        self.painter.rect(
+            self.rect,
+            CornerRadius::from(self.corner_radius.min(self.rect.height() / 2.0)),
+            fill,
+            Stroke::new(1.0, border),
+            StrokeKind::Inside,
+        );
+    }
+}
+
+/// gpui-kit's tags.
+pub mod tag_styles {
+    use super::{TagConfiguration, TagStyle};
+    use crate::theme;
+
+    /// A tag filled with its colour, and the default.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Filled;
+
+    /// Only the border and text, with no fill.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Outline;
+
+    fn paint(ui: &egui::Ui, tag: &TagConfiguration<'_>, outline: bool) {
+        let colors = tag.colors(&theme(ui.ctx()), outline);
+        tag.paint_box(colors.fill, colors.border);
+        tag.paint_text(colors.foreground);
+    }
+
+    impl TagStyle for Filled {
+        fn paint(&self, ui: &egui::Ui, tag: &TagConfiguration<'_>) {
+            paint(ui, tag, false);
+        }
+    }
+
+    impl TagStyle for Outline {
+        fn paint(&self, ui: &egui::Ui, tag: &TagConfiguration<'_>) {
+            paint(ui, tag, true);
+        }
+    }
+}
+
+/// The environment key for [`UiExt::tag_style`](crate::UiExt::tag_style).
+pub(crate) struct TagStyleKey;
+
+impl environment::Key for TagStyleKey {
+    type Value = Arc<dyn TagStyle>;
+    const NAME: &'static str = "fastframe-ui-env-tag-style";
 }
 
 /// A small label for a status or a category.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::{Tag, TagColor};
+/// use fastframe_ui::{Tag, TagColor, Tint, UiExt, tag_styles};
 ///
 /// ui.add(Tag::success("Paid"));
-/// ui.add(Tag::new("Draft").outline());
+/// ui.add(Tag::new("Draft").style(&tag_styles::Outline));
 /// ui.add(Tag::color(TagColor::Violet, "Design").small().rounded_full());
+/// ui.add(Tag::new("Beta").tint(Tint::Info));
+///
+/// // Every tag in here, unless it picks its own style.
+/// ui.tag_style(tag_styles::Outline, |ui| {
+///     ui.add(Tag::warning("Overdue"));
+/// });
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(tag)`"]
-pub struct Tag {
+pub struct Tag<'a> {
     text: WidgetText,
-    variant: TagVariant,
-    outline: bool,
-    size: Size,
+    colors: Colors,
+    style: Option<&'a dyn TagStyle>,
+    size: Option<Size>,
     rounded: Option<f32>,
 }
 
-impl Tag {
-    /// A secondary tag.
+impl<'a> Tag<'a> {
+    /// A quiet secondary tag.
     pub fn new(text: impl Into<WidgetText>) -> Self {
         Self {
             text: text.into(),
-            variant: TagVariant::Secondary,
-            outline: false,
-            size: Size::Medium,
+            colors: Colors::Tint(None),
+            style: None,
+            size: None,
             rounded: None,
         }
     }
 
     /// A primary tag.
     pub fn primary(text: impl Into<WidgetText>) -> Self {
-        Self::new(text).variant(TagVariant::Primary)
+        Self::new(text).tint(Tint::Primary)
     }
 
     /// A danger tag.
     pub fn danger(text: impl Into<WidgetText>) -> Self {
-        Self::new(text).variant(TagVariant::Danger)
+        Self::new(text).tint(Tint::Danger)
     }
 
     /// A success tag.
     pub fn success(text: impl Into<WidgetText>) -> Self {
-        Self::new(text).variant(TagVariant::Success)
+        Self::new(text).tint(Tint::Success)
     }
 
     /// A warning tag.
     pub fn warning(text: impl Into<WidgetText>) -> Self {
-        Self::new(text).variant(TagVariant::Warning)
+        Self::new(text).tint(Tint::Warning)
     }
 
     /// An info tag.
     pub fn info(text: impl Into<WidgetText>) -> Self {
-        Self::new(text).variant(TagVariant::Info)
+        Self::new(text).tint(Tint::Info)
     }
 
     /// A tag tinted with a palette colour.
     pub fn color(color: TagColor, text: impl Into<WidgetText>) -> Self {
-        Self::new(text).variant(TagVariant::Color(color))
+        Self {
+            colors: Colors::Palette(color),
+            ..Self::new(text)
+        }
     }
 
     /// A tag in colours of your own.
@@ -189,29 +313,33 @@ impl Tag {
         foreground: Color32,
         border: Color32,
     ) -> Self {
-        Self::new(text).variant(TagVariant::Custom {
-            color,
-            foreground,
-            border,
-        })
+        Self {
+            colors: Colors::Custom(TagColors {
+                fill: color,
+                foreground,
+                border,
+            }),
+            ..Self::new(text)
+        }
     }
 
-    /// The colour scheme.
-    pub fn variant(mut self, variant: TagVariant) -> Self {
-        self.variant = variant;
+    /// One of the theme's colours, for a status.
+    pub fn tint(mut self, tint: Tint) -> Self {
+        self.colors = Colors::Tint(Some(tint));
         self
     }
 
-    /// Only the border and text, with no fill.
-    pub fn outline(mut self) -> Self {
-        self.outline = true;
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn TagStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
     /// The size: small (and extra small) or medium, with large text for
-    /// [`Size::Large`].
+    /// [`Size::Large`]. Without it, the size set around it with
+    /// [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -233,20 +361,11 @@ impl Tag {
     }
 }
 
-/// The colours a tag draws with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Look {
-    pub(crate) background: Color32,
-    pub(crate) border: Color32,
-    pub(crate) foreground: Color32,
-}
-
-/// The colours of `variant`, following gpui-kit's `TagVariant`.
-pub(crate) fn look(theme: &Theme, variant: TagVariant, outline: bool) -> Look {
-    use TagVariant as V;
+/// The colours of a tag, following gpui-kit's `TagVariant`.
+pub(crate) fn colors(theme: &Theme, colors: Colors, outline: bool) -> TagColors {
     let dark = theme.dark;
-    let status = |fill: crate::Fill| Look {
-        background: fill.background,
+    let status = |fill: crate::Fill| TagColors {
+        fill: fill.background,
         border: fill.background,
         foreground: if outline {
             fill.background
@@ -254,14 +373,9 @@ pub(crate) fn look(theme: &Theme, variant: TagVariant, outline: bool) -> Look {
             fill.foreground
         },
     };
-    let look = match variant {
-        V::Primary => status(theme.primary),
-        V::Danger => status(theme.danger),
-        V::Success => status(theme.success),
-        V::Warning => status(theme.warning),
-        V::Info => status(theme.info),
-        V::Secondary => Look {
-            background: theme.secondary.background,
+    let look = match colors {
+        Colors::Tint(Some(Tint::Secondary) | None) => TagColors {
+            fill: theme.secondary.background,
             border: theme.border,
             foreground: if outline {
                 theme.muted_foreground
@@ -269,34 +383,27 @@ pub(crate) fn look(theme: &Theme, variant: TagVariant, outline: bool) -> Look {
                 theme.secondary.foreground
             },
         },
-        V::Color(color) => {
+        Colors::Tint(Some(tint)) => status(tint.fill(theme)),
+        Colors::Palette(color) => {
             if dark {
-                Look {
-                    background: with_opacity(color.scale(950), 0.5),
+                TagColors {
+                    fill: with_opacity(color.scale(950), 0.5),
                     border: with_opacity(color.scale(800), 0.5),
                     foreground: color.scale(300),
                 }
             } else {
-                Look {
-                    background: color.scale(50),
+                TagColors {
+                    fill: color.scale(50),
                     border: color.scale(200),
                     foreground: color.scale(600),
                 }
             }
         }
-        V::Custom {
-            color,
-            foreground,
-            border,
-        } => Look {
-            background: color,
-            border,
-            foreground,
-        },
+        Colors::Custom(custom) => custom,
     };
     if outline {
-        Look {
-            background: Color32::TRANSPARENT,
+        TagColors {
+            fill: Color32::TRANSPARENT,
             ..look
         }
     } else {
@@ -313,42 +420,60 @@ fn metrics(size: Size) -> (f32, f32, f32) {
     }
 }
 
-impl egui::Widget for Tag {
+impl egui::Widget for Tag<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
-        let (text_size, padding_x, padding_y) = metrics(self.size);
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        let (text_size, padding_x, padding_y) = metrics(size);
         let font = FontId::proportional(text_size);
         let galley =
             self.text
                 .into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, font);
         // gpui-kit's line height of 1.25, the padding and a 1-point border.
         let line = (text_size * 1.25).round();
-        let size = Vec2::new(
+        let desired = Vec2::new(
             (galley.size().x + 2.0 * padding_x + 2.0).ceil(),
             line + 2.0 * padding_y + 2.0,
         );
-        let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+        let (rect, response) = ui.allocate_exact_size(desired, Sense::hover());
         let text = galley.text().to_owned();
         response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &text));
         if !ui.is_rect_visible(rect) {
             return response;
         }
 
-        let look = look(&theme, self.variant, self.outline);
-        let radius = self.rounded.unwrap_or(match self.size {
+        let shared = if self.style.is_none() {
+            environment::get::<TagStyleKey>(ui.ctx())
+        } else {
+            None
+        };
+        let style: &dyn TagStyle = self
+            .style
+            .or(shared.as_deref())
+            .unwrap_or(&tag_styles::Filled);
+        let corner_radius = self.rounded.unwrap_or(match size {
             Size::XSmall | Size::Small => theme.radius / 2.0,
             Size::Medium | Size::Large => theme.radius,
         });
-        let painter = ui.painter();
-        painter.rect(
-            rect,
-            CornerRadius::from(radius.min(rect.height() / 2.0)),
-            look.background,
-            Stroke::new(1.0, look.border),
-            StrokeKind::Inside,
+        let tint = match self.colors {
+            Colors::Tint(tint) => tint,
+            Colors::Palette(_) | Colors::Custom(_) => None,
+        };
+        style.paint(
+            ui,
+            &TagConfiguration {
+                rect,
+                tint,
+                size,
+                corner_radius,
+                painter: ui.painter(),
+                galley,
+                colors: self.colors,
+            },
         );
-        let position = rect.center() - galley.size() / 2.0;
-        painter.galley_with_override_text_color(position.round(), galley, look.foreground);
         response
     }
 }
@@ -360,8 +485,8 @@ mod tests {
     #[test]
     fn status_tags_fill_with_their_colour() {
         let theme = Theme::light();
-        let danger = look(&theme, TagVariant::Danger, false);
-        assert_eq!(danger.background, theme.danger.background);
+        let danger = colors(&theme, Colors::Tint(Some(Tint::Danger)), false);
+        assert_eq!(danger.fill, theme.danger.background);
         assert_eq!(danger.foreground, theme.danger.foreground);
         assert_eq!(danger.border, theme.danger.background);
     }
@@ -369,22 +494,23 @@ mod tests {
     #[test]
     fn outlined_tags_have_no_fill_and_coloured_text() {
         let theme = Theme::dark();
-        let primary = look(&theme, TagVariant::Primary, true);
-        assert_eq!(primary.background, Color32::TRANSPARENT);
+        let primary = colors(&theme, Colors::Tint(Some(Tint::Primary)), true);
+        assert_eq!(primary.fill, Color32::TRANSPARENT);
         assert_eq!(primary.foreground, theme.primary.background);
-        let secondary = look(&theme, TagVariant::Secondary, true);
+        let secondary = colors(&theme, Colors::Tint(None), true);
         assert_eq!(secondary.foreground, theme.muted_foreground);
         assert_eq!(secondary.border, theme.border);
     }
 
     #[test]
     fn palette_tags_are_pale_in_light_themes_and_deep_in_dark_ones() {
-        let light = look(&Theme::light(), TagVariant::Color(TagColor::Blue), false);
-        assert_eq!(light.background, from_rgb(0xeff6ff));
+        let blue = Colors::Palette(TagColor::Blue);
+        let light = colors(&Theme::light(), blue, false);
+        assert_eq!(light.fill, from_rgb(0xeff6ff));
         assert_eq!(light.border, from_rgb(0xbfdbfe));
         assert_eq!(light.foreground, from_rgb(0x2563eb));
-        let dark = look(&Theme::dark(), TagVariant::Color(TagColor::Blue), false);
-        assert_eq!(dark.background, with_opacity(from_rgb(0x172554), 0.5));
+        let dark = colors(&Theme::dark(), blue, false);
+        assert_eq!(dark.fill, with_opacity(from_rgb(0x172554), 0.5));
         assert_eq!(dark.foreground, from_rgb(0x93c5fd));
     }
 

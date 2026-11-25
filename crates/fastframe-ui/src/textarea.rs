@@ -1,9 +1,10 @@
-//! A multi-line text field in gpui-kit's look.
+//! A multi-line text field, its frame drawn by an
+//! [`InputStyle`](crate::InputStyle).
 
 use egui::{Response, Ui};
 
 use crate::Size;
-use crate::input::{Input, InputResponse, Multiline};
+use crate::input::{Input, InputResponse, InputStyle, Multiline};
 
 /// A multi-line text field: gpui-kit's `Textarea`, on egui's `TextEdit`.
 /// It shows a fixed number of rows, or grows with its text between a
@@ -98,7 +99,8 @@ impl<'a> Textarea<'a> {
         self
     }
 
-    /// The size: padding and text size.
+    /// The size: padding and text size, instead of the one set around it
+    /// with [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
         self.input = self.input.size(size);
         self
@@ -111,9 +113,9 @@ impl<'a> Textarea<'a> {
         self
     }
 
-    /// With `false`, draws no box.
-    pub fn appearance(mut self, appearance: bool) -> Self {
-        self.input = self.input.appearance(appearance);
+    /// Draws its frame with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+        self.input = self.input.style(style);
         self
     }
 

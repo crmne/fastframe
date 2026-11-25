@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Avatar, Badge, Size, theme};
+use fastframe_ui::{Avatar, Badge, BadgeConfiguration, BadgeMark, BadgeStyle, Size, UiExt, theme};
 
 use super::avatar::{portrait, size_toolbar};
 use super::empty::glyph;
@@ -8,7 +8,7 @@ use super::{Story, section};
 pub(crate) const STORY: Story = Story {
     name: "Badge",
     slug: "badge",
-    description: "A count, a dot or an icon on the corner of another element. Counts above 99 read 99+.",
+    description: "A count, a dot or an icon on the corner of another element, drawn by a style. Counts above 99 read 99+.",
     show,
 };
 
@@ -146,4 +146,52 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         });
         // docs:end
     });
+    section(ui, "Your own style", |ui| {
+        ui.spacing_mut().item_spacing.x = 24.0;
+        // docs:begin your-own
+        ui.badge_style(Ring, |ui| {
+            Badge::new()
+                .size(size)
+                .count(3)
+                .show(ui, |ui| ui.add(icon(ui, "bell", size)));
+            Badge::new()
+                .size(size)
+                .dot()
+                .color(hues.green)
+                .show(ui, |ui| {
+                    ui.add(Avatar::new().image(portrait(ui.ctx(), 1)).size(size))
+                });
+            Badge::new()
+                .size(size)
+                .icon(glyph(ui.ctx(), "check"))
+                .color(hues.cyan)
+                .show(ui, |ui| {
+                    ui.add(Avatar::new().image(portrait(ui.ctx(), 2)).size(size))
+                });
+        });
+        // docs:end
+    });
 }
+
+// docs:begin custom-style
+/// A ring of the badge's colour around the background, its count or icon
+/// in the badge's colour.
+struct Ring;
+
+impl BadgeStyle for Ring {
+    fn paint(&self, ui: &egui::Ui, badge: &BadgeConfiguration<'_>) {
+        let theme = theme(ui.ctx());
+        let radius = badge.rect.height() / 2.0;
+        badge.painter().rect(
+            badge.rect,
+            radius,
+            theme.background,
+            egui::Stroke::new(1.5, badge.color),
+            egui::StrokeKind::Inside,
+        );
+        if badge.mark != BadgeMark::Dot {
+            badge.paint_content(ui, badge.color);
+        }
+    }
+}
+// docs:end

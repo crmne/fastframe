@@ -1,12 +1,15 @@
 use eframe::egui;
-use fastframe_ui::{Button, Input, InputGroup, Kbd, Size, Textarea};
+use fastframe_ui::{
+    Button, Input, InputConfiguration, InputGroup, InputStyle, Kbd, NumberInput, OtpInput, Size,
+    Textarea, UiExt, input_styles, theme,
+};
 
 use super::{Story, section};
 
 pub(crate) const STORY: Story = Story {
     name: "Input",
     slug: "input",
-    description: "A text field in four sizes, with a placeholder, a prefix and a suffix, a clear button, a password toggle, and disabled, read-only, invalid and loading states. InputGroup joins text and buttons to it.",
+    description: "A text field in four sizes, with a placeholder, a prefix and a suffix, a clear button, a password toggle, and disabled, read-only, invalid and loading states. InputGroup joins text and buttons to it. An InputStyle draws the frame of every kind of field.",
     show,
 };
 
@@ -36,6 +39,11 @@ pub(crate) struct State {
     group_disabled: String,
     note: String,
     searches: u32,
+    styled: [String; 3],
+    area: [String; 2],
+    area_number: f64,
+    area_code: String,
+    own: [String; 3],
 }
 
 impl Default for State {
@@ -66,6 +74,19 @@ impl Default for State {
             group_disabled: "locked".to_owned(),
             note: String::new(),
             searches: 0,
+            styled: [
+                "Bordered".to_owned(),
+                "Inline".to_owned(),
+                "Plain".to_owned(),
+            ],
+            area: [String::from("Glass Lead"), String::new()],
+            area_number: 120.0,
+            area_code: "42".to_owned(),
+            own: [
+                String::from("Ada Lovelace"),
+                String::new(),
+                "ada@".to_owned(),
+            ],
         }
     }
 }
@@ -173,12 +194,13 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ui.set_width(320.0);
             // docs:begin inline
             // A value typed in place: a line shows under it on hover and focus.
-            ui.add(Input::new(&mut state.inline_name).inline());
+            let inline = &input_styles::Inline;
+            ui.add(Input::new(&mut state.inline_name).style(inline));
             ui.horizontal(|ui| {
                 ui.label("Played at");
                 ui.add(
                     Input::new(&mut state.inline_place)
-                        .inline()
+                        .style(inline)
                         .fit_width()
                         .placeholder("venue"),
                 );
@@ -285,4 +307,79 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // docs:end
         });
     });
+    section(ui, "Styles", |ui| {
+        ui.vertical(|ui| {
+            ui.set_width(320.0);
+            // docs:begin styles
+            let [bordered, inline, plain] = &mut state.styled;
+            ui.add(Input::new(bordered).style(&input_styles::Bordered));
+            ui.add(Input::new(inline).style(&input_styles::Inline));
+            ui.add(Input::new(plain).style(&input_styles::Plain));
+            // docs:end
+        });
+    });
+
+    section(ui, "A style for a whole area", |ui| {
+        ui.vertical(|ui| {
+            ui.set_width(320.0);
+            // docs:begin environment
+            // Every field inside draws its frame with the style and takes
+            // the size, unless it picks its own: text fields, text areas,
+            // number fields and one-time codes alike.
+            let [name, notes] = &mut state.area;
+            ui.control_size(Size::Small, |ui| {
+                ui.input_style(input_styles::Inline, |ui| {
+                    ui.add(Input::new(name).placeholder("Name"));
+                    ui.add(Textarea::new(notes).rows(2).placeholder("Notes"));
+                    ui.add(NumberInput::new(&mut state.area_number).suffix_text("BPM"));
+                    ui.add(OtpInput::new(&mut state.area_code, 4));
+                });
+            });
+            // docs:end
+        });
+    });
+
+    section(ui, "Your own style", |ui| {
+        ui.vertical(|ui| {
+            ui.set_width(320.0);
+            // docs:begin your-own
+            let [name, empty, email] = &mut state.own;
+            ui.input_style(Well, |ui| {
+                ui.add(Input::new(name).cleanable(true));
+                ui.add(Input::search(empty).placeholder("Search the library"));
+                let valid = email.contains('@') && email.contains('.');
+                ui.add(Input::new(email).invalid(!valid));
+            });
+            // docs:end
+        });
+    });
 }
+
+// docs:begin custom-style
+/// A soft well, lit while it has the keyboard, with a line under it in the
+/// ring colour, or the danger colour when the value is invalid.
+struct Well;
+
+impl InputStyle for Well {
+    fn paint(&self, ui: &egui::Ui, field: &InputConfiguration<'_>) {
+        let theme = theme(ui.ctx());
+        let s = field.state;
+        let fill = if s.focused { theme.accent } else { theme.muted };
+        let rect = field.rect;
+        field.paint_behind(egui::Shape::rect_filled(rect, field.corner_radius, fill));
+        let line = if s.invalid {
+            Some(theme.danger.background)
+        } else if s.focused {
+            Some(theme.ring)
+        } else {
+            None
+        };
+        if let Some(line) = line {
+            let stroke = egui::Stroke::new(2.0, line);
+            field
+                .painter()
+                .hline(rect.x_range().shrink(4.0), rect.bottom() - 1.0, stroke);
+        }
+    }
+}
+// docs:end

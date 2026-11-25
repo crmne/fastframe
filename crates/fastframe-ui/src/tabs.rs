@@ -1,17 +1,19 @@
-//! Tabs: a bar of tabs in gpui-kit's variants and sizes, and the content
-//! of the chosen one, as gpui-kit's `TabBar` and `Tab`.
+//! Tabs: a bar of tabs and the content of the chosen one, as gpui-kit's
+//! `TabBar` and `Tab`, drawn by a [`TabBarStyle`].
+
+use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, FontId, Image, Key, Modifiers, Rect, Response, Role, Sense, Shadow,
-    Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, FontId, Galley, Image, Key, Modifiers, Painter, Rect, Response, Role,
+    Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Theme, environment, paint, theme};
 
-/// How a tab bar draws its tabs.
+/// gpui-kit's tab variants, which the built-in styles draw.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum TabVariant {
+pub(crate) enum TabVariant {
     /// Tabs on a tinted bar, the chosen one lifted to the page with lines
     /// at its sides. The default.
     #[default]
@@ -154,6 +156,392 @@ impl TabVariant {
     fn slides(self) -> bool {
         matches!(self, Self::Segmented | Self::Pill | Self::Underline)
     }
+
+    /// The variant's measurements at `size`.
+    fn metrics(self, size: Size) -> TabMetrics {
+        TabMetrics {
+            height: self.height(size),
+            inner_height: self.inner_height(size),
+            padding: self.padding(size),
+            gap: self.gap(size),
+            bar_padding: self.bar_padding(size),
+        }
+    }
+
+    /// The corner radius of a tab `height` points tall.
+    fn tab_radius(self, height: f32) -> f32 {
+        match self {
+            Self::Outline | Self::Pill => height / 2.0,
+            _ => 0.0,
+        }
+    }
+
+    /// Paints the bar behind the tabs: its fill and the line under it.
+    fn paint_bar(self, ui: &Ui, bar: &TabBarConfiguration<'_>) {
+        let theme = theme(ui.ctx());
+        let (bar_color, line) = bar_fill(&theme, self);
+        let bar_radius = self.bar_radius(bar.size, &theme);
+        if bar_color != Color32::TRANSPARENT {
+            bar.painter
+                .rect_filled(bar.rect, CornerRadius::from(bar_radius), bar_color);
+        }
+        if line {
+            bar.painter.hline(
+                bar.rect.x_range(),
+                bar.rect.bottom() - 0.5,
+                Stroke::new(1.0, theme.border),
+            );
+        }
+    }
+
+    /// Paints one tab: its fill and border, its content and its focus ring.
+    fn paint_tab(self, ui: &Ui, tab: &TabConfiguration<'_>) {
+        let theme = theme(ui.ctx());
+        let s = tab.state;
+        let look = tab_look(
+            &theme,
+            self,
+            TabState {
+                selected: s.selected,
+                hovered: s.hovered,
+                disabled: !s.enabled,
+            },
+        );
+        let rect = tab.rect;
+        let painter = tab.painter;
+        let radius = self.tab_radius(rect.height());
+        if look.background != Color32::TRANSPARENT {
+            painter.rect_filled(rect, CornerRadius::from(radius), look.background);
+        }
+        if look.border != Color32::TRANSPARENT {
+            let stroke = Stroke::new(1.0, look.border);
+            if look.sides_only {
+                if tab.index > 0 {
+                    painter.vline(rect.left() + 0.5, rect.y_range(), stroke);
+                }
+                painter.vline(rect.right() - 0.5, rect.y_range(), stroke);
+            } else if self == Self::Underline {
+                painter.rect_filled(
+                    Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.max),
+                    CornerRadius::ZERO,
+                    look.border,
+                );
+            } else {
+                painter.rect_stroke(
+                    rect,
+                    CornerRadius::from(radius),
+                    stroke,
+                    egui::StrokeKind::Inside,
+                );
+            }
+        }
+        tab.paint_content(ui, &theme, look.foreground);
+        // Inside the tab, so the bar neither shifts nor clips it.
+        if self == Self::Segmented {
+            let ring = Rect::from_center_size(rect.center(), vec2(rect.width(), tab.inner_height));
+            tab.paint_focus_ring(&theme, ring, self.inner_radius(tab.size, &theme));
+        } else {
+            tab.paint_focus_ring(&theme, rect, radius);
+        }
+    }
+}
+
+/// How big a tab bar's tabs are and how far apart, from
+/// [`TabBarStyle::metrics`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabMetrics {
+    /// A tab's height, and the bar's.
+    pub height: f32,
+    /// The height of a tab's content box, which an icon-only tab is a
+    /// little wider than.
+    pub inner_height: f32,
+    /// The space either side of a tab's content.
+    pub padding: f32,
+    /// The space between tabs.
+    pub gap: f32,
+    /// The space between the bar's ends and its first and last tabs.
+    pub bar_padding: f32,
+}
+
+/// Draws a [`TabBar`], like SwiftUI's `TabViewStyle`.
+///
+/// The bar measures its tabs, scrolls them, follows the pointer and the
+/// keyboard and tells screen readers what they are. The style says how big
+/// the tabs are, then paints the bar, the indicator that slides to the
+/// chosen tab, and each tab.
+///
+/// ```
+/// use fastframe_ui::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics};
+///
+/// /// Labels that turn bold-coloured, with a dot under the chosen one.
+/// struct Dots;
+///
+/// impl TabBarStyle for Dots {
+///     fn metrics(&self, size: Size) -> TabMetrics {
+///         TabMetrics {
+///             height: size.height() + 6.0,
+///             inner_height: size.height(),
+///             padding: 10.0,
+///             gap: 4.0,
+///             bar_padding: 0.0,
+///         }
+///     }
+///
+///     fn paint(&self, ui: &egui::Ui, tab: &TabConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         let color = if tab.state.selected {
+///             theme.primary.background
+///         } else {
+///             theme.muted_foreground
+///         };
+///         if tab.state.selected {
+///             let dot = egui::pos2(tab.rect.center().x, tab.rect.bottom() - 3.0);
+///             tab.painter().circle_filled(dot, 2.0, color);
+///         }
+///         tab.paint_content(ui, &theme, color);
+///         tab.paint_focus_ring(&theme, tab.rect, 4.0);
+///     }
+/// }
+/// ```
+pub trait TabBarStyle: Send + Sync {
+    /// How big the tabs are at `size`, and how far apart.
+    fn metrics(&self, size: Size) -> TabMetrics;
+
+    /// Paints one tab: its background, its content (usually with
+    /// [`TabConfiguration::paint_content`]) and its focus ring.
+    fn paint(&self, ui: &Ui, tab: &TabConfiguration<'_>);
+
+    /// Paints the bar behind the tabs. Nothing by default.
+    fn paint_bar(&self, ui: &Ui, bar: &TabBarConfiguration<'_>) {
+        let _ = (ui, bar);
+    }
+
+    /// Whether the chosen tab is marked by an indicator that slides from
+    /// tab to tab, painted by [`Self::paint_indicator`].
+    fn slides(&self) -> bool {
+        false
+    }
+
+    /// Paints the sliding indicator at `rect`, under the tabs, when
+    /// [`Self::slides`].
+    fn paint_indicator(&self, ui: &Ui, bar: &TabBarConfiguration<'_>, rect: Rect) {
+        let _ = (ui, bar, rect);
+    }
+}
+
+/// Everything a [`TabBarStyle`] needs to draw a bar.
+pub struct TabBarConfiguration<'a> {
+    /// The whole bar.
+    pub rect: Rect,
+    /// The part of the bar the tabs scroll in, inside its padding.
+    pub strip: Rect,
+    /// Its size.
+    pub size: Size,
+    /// Its tabs' measurements.
+    pub metrics: TabMetrics,
+    painter: &'a Painter,
+    strip_painter: &'a Painter,
+}
+
+impl TabBarConfiguration<'_> {
+    /// A painter for the whole bar, with room for a focus ring.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// A painter clipped to the strip, for what scrolls with the tabs.
+    #[must_use]
+    pub fn strip_painter(&self) -> &Painter {
+        self.strip_painter
+    }
+}
+
+/// What a tab is doing, for its style to draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TabItemState {
+    /// It is the chosen tab.
+    pub selected: bool,
+    /// The pointer is over it.
+    pub hovered: bool,
+    /// It can be chosen.
+    pub enabled: bool,
+    /// It has keyboard focus.
+    pub focused: bool,
+}
+
+/// Everything a [`TabBarStyle`] needs to draw one tab.
+pub struct TabConfiguration<'a> {
+    /// Where the tab is. Part of it may be scrolled out of the strip.
+    pub rect: Rect,
+    /// Its place in the bar, from zero.
+    pub index: usize,
+    /// What it is doing.
+    pub state: TabItemState,
+    /// Its size.
+    pub size: Size,
+    /// The height of its content box, from [`TabMetrics::inner_height`].
+    pub inner_height: f32,
+    painter: &'a Painter,
+    strip: Rect,
+    icon: Option<&'a Image<'a>>,
+    icon_side: f32,
+    icon_only: bool,
+    label: Option<&'a Arc<Galley>>,
+    suffix: Option<&'a Arc<Galley>>,
+    /// Where the content starts.
+    left: f32,
+    /// The close button and whether the pointer is over it.
+    close: Option<(Rect, bool)>,
+}
+
+impl TabConfiguration<'_> {
+    /// A painter clipped to the bar's strip.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// Paints the icon, label, suffix and close button where they go, in
+    /// `color`; the suffix in `color` at 60 percent unless the tab is
+    /// disabled.
+    pub fn paint_content(&self, ui: &Ui, theme: &Theme, color: Color32) {
+        let rect = self.rect;
+        let painter = self.painter;
+        let center_y = rect.center().y;
+        let icon_side = self.icon_side;
+        if self.icon_only {
+            if let Some(icon) = self.icon {
+                icon.clone().tint(color).paint_at(
+                    ui,
+                    Rect::from_center_size(rect.center(), Vec2::splat(icon_side)),
+                );
+            }
+            return;
+        }
+        let mut x = self.left;
+        if let Some(icon) = self.icon {
+            let icon_rect =
+                Rect::from_min_size(pos2(x, center_y - icon_side / 2.0), Vec2::splat(icon_side));
+            if self.strip.intersects(icon_rect) {
+                icon.clone()
+                    .tint(color)
+                    .paint_at(ui, icon_rect.intersect(self.strip));
+            }
+            x += icon_side + 6.0;
+        }
+        if let Some(galley) = self.label {
+            let position = pos2(x, crate::paint::text_top(ui.ctx(), center_y, galley));
+            painter.galley_with_override_text_color(position.round(), galley.clone(), color);
+            x += galley.size().x;
+        }
+        if let Some(suffix) = self.suffix {
+            x += 6.0;
+            let position = pos2(x, center_y - suffix.size().y / 2.0);
+            let suffix_color = if self.state.enabled {
+                with_opacity(color, 0.6)
+            } else {
+                color
+            };
+            painter.galley_with_override_text_color(position.round(), suffix.clone(), suffix_color);
+        }
+        if let Some((close, hovered)) = self.close {
+            if hovered {
+                painter.rect_filled(
+                    close,
+                    CornerRadius::from(theme.radius / 2.0),
+                    if theme.dark {
+                        with_opacity(theme.accent, 0.5)
+                    } else {
+                        theme.accent
+                    },
+                );
+            }
+            crate::alert::icons::x(painter, close.shrink(3.0), color);
+        }
+    }
+
+    /// The theme's focus ring inside `rect`, while the tab has focus.
+    pub fn paint_focus_ring(&self, theme: &Theme, rect: Rect, radius: f32) {
+        if self.state.focused {
+            paint::focus_ring(self.painter, rect.shrink(3.0), radius.max(2.0), theme);
+        }
+    }
+}
+
+/// gpui-kit's tab bars.
+pub mod tab_bar_styles {
+    use egui::{Rect, Ui};
+
+    use super::{
+        TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, TabVariant, paint_indicator,
+    };
+    use crate::{Size, theme};
+
+    /// Tabs on a tinted bar, the chosen one lifted to the page with lines
+    /// at its sides. The default.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Standard;
+
+    /// Round outlined tabs, the chosen one in the primary colour.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Outline;
+
+    /// Round tabs, the chosen one filled with the primary colour.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Pill;
+
+    /// A sunken track whose chosen segment is raised, as a segmented
+    /// control.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Segmented;
+
+    /// Plain labels over a line, the chosen one underlined in the primary
+    /// colour.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Underline;
+
+    macro_rules! variant_style {
+        ($style:ty, $variant:expr) => {
+            impl TabBarStyle for $style {
+                fn metrics(&self, size: Size) -> TabMetrics {
+                    $variant.metrics(size)
+                }
+
+                fn paint(&self, ui: &Ui, tab: &TabConfiguration<'_>) {
+                    $variant.paint_tab(ui, tab);
+                }
+
+                fn paint_bar(&self, ui: &Ui, bar: &TabBarConfiguration<'_>) {
+                    $variant.paint_bar(ui, bar);
+                }
+
+                fn slides(&self) -> bool {
+                    $variant.slides()
+                }
+
+                fn paint_indicator(&self, ui: &Ui, bar: &TabBarConfiguration<'_>, rect: Rect) {
+                    let theme = theme(ui.ctx());
+                    paint_indicator(bar.strip_painter, rect, $variant, bar.size, &theme);
+                }
+            }
+        };
+    }
+
+    variant_style!(Standard, TabVariant::Tab);
+    variant_style!(Outline, TabVariant::Outline);
+    variant_style!(Pill, TabVariant::Pill);
+    variant_style!(Segmented, TabVariant::Segmented);
+    variant_style!(Underline, TabVariant::Underline);
+}
+
+/// The environment key for
+/// [`UiExt::tab_bar_style`](crate::UiExt::tab_bar_style).
+pub(crate) struct TabBarStyleKey;
+
+impl environment::Key for TabBarStyleKey {
+    type Value = Arc<dyn TabBarStyle>;
+    const NAME: &'static str = "fastframe-ui-env-tab-bar-style";
 }
 
 /// The text size of a tab: 12, 14, 14 and 16 points.
@@ -377,8 +765,9 @@ struct Memory {
     offset: f32,
 }
 
-/// A bar of tabs bound to the chosen tab's index, in gpui-kit's tab,
-/// outline, pill, segmented and underline variants.
+/// A bar of tabs bound to the chosen tab's index, drawn by a
+/// [`TabBarStyle`]: gpui-kit's tab, outline, pill, segmented and underline
+/// bars are in [`tab_bar_styles`].
 ///
 /// Tabs that do not fit scroll sideways with the wheel, and the chosen tab
 /// scrolls into view. The bar is one stop for Tab: the arrows move focus
@@ -388,16 +777,21 @@ struct Memory {
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, selected: &mut usize) {
-/// use fastframe_ui::{Tab, TabBar};
+/// use fastframe_ui::{Tab, TabBar, UiExt, tab_bar_styles};
 ///
 /// TabBar::new("settings-tabs", selected)
 ///     .tab("Account")
 ///     .tab(Tab::new("Profile").disabled(true))
 ///     .tab(Tab::new("Mail").suffix("12"))
-///     .underline()
+///     .style(&tab_bar_styles::Underline)
 ///     .show_content(ui, |ui, selected| {
 ///         ui.label(format!("Page {selected}"));
 ///     });
+///
+/// // Every tab bar in here, unless it picks its own style.
+/// ui.tab_bar_style(tab_bar_styles::Segmented, |ui| {
+///     TabBar::new("view", selected).tabs(["List", "Board"]).show(ui);
+/// });
 /// # }
 /// ```
 #[must_use = "show it with `tab_bar.show(ui)`"]
@@ -405,8 +799,8 @@ pub struct TabBar<'a> {
     id_salt: egui::IdSalt,
     selected: &'a mut usize,
     tabs: Vec<Tab<'a>>,
-    variant: TabVariant,
-    size: Size,
+    style: Option<&'a dyn TabBarStyle>,
+    size: Option<Size>,
     fill: bool,
 }
 
@@ -418,8 +812,8 @@ impl<'a> TabBar<'a> {
             id_salt: egui::IdSalt::new(id_salt),
             selected,
             tabs: Vec::new(),
-            variant: TabVariant::Tab,
-            size: Size::Medium,
+            style: None,
+            size: None,
             fill: false,
         }
     }
@@ -436,35 +830,16 @@ impl<'a> TabBar<'a> {
         self
     }
 
-    /// How the tabs draw.
-    pub fn variant(mut self, variant: TabVariant) -> Self {
-        self.variant = variant;
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn TabBarStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
-    /// Round outlined tabs.
-    pub fn outline(self) -> Self {
-        self.variant(TabVariant::Outline)
-    }
-
-    /// Round tabs, the chosen one filled.
-    pub fn pill(self) -> Self {
-        self.variant(TabVariant::Pill)
-    }
-
-    /// A segmented control.
-    pub fn segmented(self) -> Self {
-        self.variant(TabVariant::Segmented)
-    }
-
-    /// Underlined labels.
-    pub fn underline(self) -> Self {
-        self.variant(TabVariant::Underline)
-    }
-
-    /// How large the tabs draw. Medium by default.
+    /// How large the tabs draw, instead of the size set around it with
+    /// [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -499,15 +874,28 @@ impl<'a> TabBar<'a> {
     }
 
     fn show_inner(self, ui: &mut Ui) -> (TabBarResponse, usize) {
-        let theme = theme(ui.ctx());
         let id = ui.make_persistent_id(self.id_salt);
-        let variant = self.variant;
-        let size = self.size;
-        let height = variant.height(size);
-        let inner_height = variant.inner_height(size);
-        let padding = variant.padding(size);
-        let gap = variant.gap(size);
-        let bar_padding = variant.bar_padding(size);
+        let shared = if self.style.is_none() {
+            environment::get::<TabBarStyleKey>(ui.ctx())
+        } else {
+            None
+        };
+        let style: &dyn TabBarStyle = self
+            .style
+            .or(shared.as_deref())
+            .unwrap_or(&tab_bar_styles::Standard);
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        let metrics = style.metrics(size);
+        let TabMetrics {
+            height,
+            inner_height,
+            padding,
+            gap,
+            bar_padding,
+        } = metrics;
         let font = FontId::proportional(text_size(size));
         let icon_side = icon_size(size);
         let close_side = 16.0;
@@ -708,23 +1096,19 @@ impl<'a> TabBar<'a> {
             memory.offset = offset;
         }
 
-        // Paint: the bar, the line under it, the sliding indicator, then
-        // each tab.
+        // Paint: the bar, the sliding indicator, then each tab.
         let painter = ui.painter_at(bar.expand(3.0));
-        let (bar_color, line) = bar_fill(&theme, variant);
-        let bar_radius = variant.bar_radius(size, &theme);
-        if bar_color != Color32::TRANSPARENT {
-            painter.rect_filled(bar, CornerRadius::from(bar_radius), bar_color);
-        }
-        if line {
-            painter.hline(
-                bar.x_range(),
-                bar.bottom() - 0.5,
-                Stroke::new(1.0, theme.border),
-            );
-        }
         let strip_painter =
             painter.with_clip_rect(strip.expand2(vec2(0.0, 3.0)).intersect(painter.clip_rect()));
+        let bar_configuration = TabBarConfiguration {
+            rect: bar,
+            strip,
+            size,
+            metrics,
+            painter: &painter,
+            strip_painter: &strip_painter,
+        };
+        style.paint_bar(ui, &bar_configuration);
         let selected = *self.selected;
         let animation_time = if ui.style().animation_time > 0.0 {
             0.2
@@ -732,7 +1116,7 @@ impl<'a> TabBar<'a> {
             0.0
         };
         let indicator_target = (selected < count
-            && variant.slides()
+            && style.slides()
             && enabled_tabs.get(selected).copied().unwrap_or(false))
         .then(|| (lefts[selected], widths[selected]));
         if let Some((left, width)) = indicator_target {
@@ -746,7 +1130,7 @@ impl<'a> TabBar<'a> {
                 pos2(strip.left() + left - memory.offset, strip.top()),
                 vec2(width, height),
             );
-            paint_indicator(&strip_painter, rect, variant, size, &theme);
+            style.paint_indicator(ui, &bar_configuration, rect);
         }
         for (index, response) in responses.iter().enumerate() {
             let Some(response) = response else {
@@ -754,110 +1138,31 @@ impl<'a> TabBar<'a> {
             };
             let tab = &self.tabs[index];
             let rect = tab_rect(index, memory.offset);
-            let state = TabState {
-                selected: index == selected,
-                hovered: response.hovered(),
-                disabled: !enabled_tabs[index],
-            };
-            let look = tab_look(&theme, variant, state);
-            let radius = match variant {
-                TabVariant::Outline | TabVariant::Pill => height / 2.0,
-                _ => 0.0,
-            };
-            if look.background != Color32::TRANSPARENT {
-                strip_painter.rect_filled(rect, CornerRadius::from(radius), look.background);
-            }
-            if look.border != Color32::TRANSPARENT {
-                let stroke = Stroke::new(1.0, look.border);
-                if look.sides_only {
-                    if index > 0 {
-                        strip_painter.vline(rect.left() + 0.5, rect.y_range(), stroke);
-                    }
-                    strip_painter.vline(rect.right() - 0.5, rect.y_range(), stroke);
-                } else if variant == TabVariant::Underline {
-                    strip_painter.rect_filled(
-                        Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.max),
-                        CornerRadius::ZERO,
-                        look.border,
-                    );
-                } else {
-                    strip_painter.rect_stroke(
-                        rect,
-                        CornerRadius::from(radius),
-                        stroke,
-                        egui::StrokeKind::Inside,
-                    );
-                }
-            }
-            // The content, centred.
-            let mut x = rect.left() + if tab.is_icon_only() { 0.0 } else { padding };
-            let center_y = rect.center().y;
-            if tab.is_icon_only() {
-                if let Some(icon) = &tab.icon {
-                    icon.clone().tint(look.foreground).paint_at(
-                        ui,
-                        Rect::from_center_size(rect.center(), Vec2::splat(icon_side)),
-                    );
-                }
-            } else {
-                let natural = {
-                    let mut width = galleys[index].as_ref().map_or(0.0, |g| g.size().x);
-                    if tab.icon.is_some() {
-                        width += icon_side + 6.0;
-                    }
-                    if let Some(suffix) = &suffixes[index] {
-                        width += 6.0 + suffix.size().x;
-                    }
-                    if tab.closable {
-                        width += 4.0 + close_side;
-                    }
-                    width
-                };
-                x = x.max(rect.center().x - natural / 2.0);
-                if let Some(icon) = &tab.icon {
-                    let icon_rect = Rect::from_min_size(
-                        pos2(x, center_y - icon_side / 2.0),
-                        Vec2::splat(icon_side),
-                    );
-                    if strip.intersects(icon_rect) {
-                        icon.clone()
-                            .tint(look.foreground)
-                            .paint_at(ui, icon_rect.intersect(strip));
-                    }
-                    x += icon_side + 6.0;
-                }
-                if let Some(galley) = &galleys[index] {
-                    let position = pos2(x, crate::paint::text_top(ui.ctx(), center_y, galley));
-                    strip_painter.galley_with_override_text_color(
-                        position.round(),
-                        galley.clone(),
-                        look.foreground,
-                    );
-                    x += galley.size().x;
+            let icon_only = tab.is_icon_only();
+            // Where the content starts, centred in the tab.
+            let mut left = rect.left() + if icon_only { 0.0 } else { padding };
+            let mut close = None;
+            if !icon_only {
+                let label = galleys[index].as_ref().map_or(0.0, |g| g.size().x);
+                let mut natural = label;
+                if tab.icon.is_some() {
+                    natural += icon_side + 6.0;
                 }
                 if let Some(suffix) = &suffixes[index] {
-                    x += 6.0;
-                    let position = pos2(x, center_y - suffix.size().y / 2.0);
-                    let color = if state.disabled {
-                        look.foreground
-                    } else {
-                        with_opacity(look.foreground, 0.6)
-                    };
-                    strip_painter.galley_with_override_text_color(
-                        position.round(),
-                        suffix.clone(),
-                        color,
-                    );
-                    x += suffix.size().x;
+                    natural += 6.0 + suffix.size().x;
                 }
                 if tab.closable {
-                    x += 4.0;
-                    let close = Rect::from_min_size(
-                        pos2(x, center_y - close_side / 2.0),
+                    natural += 4.0 + close_side;
+                }
+                left = left.max(rect.center().x - natural / 2.0);
+                if tab.closable {
+                    let x = left + natural - close_side;
+                    let close_rect = Rect::from_min_size(
+                        pos2(x, rect.center().y - close_side / 2.0),
                         Vec2::splat(close_side),
                     );
                     let close_response = ui.interact(
-                        close.intersect(strip),
+                        close_rect.intersect(strip),
                         id.with(("close", index)),
                         if enabled_tabs[index] {
                             Sense::CLICK
@@ -872,36 +1177,36 @@ impl<'a> TabBar<'a> {
                             format!("Close {}", tab.name()),
                         )
                     });
-                    if close_response.hovered() {
-                        strip_painter.rect_filled(
-                            close,
-                            CornerRadius::from(theme.radius / 2.0),
-                            if theme.dark {
-                                with_opacity(theme.accent, 0.5)
-                            } else {
-                                theme.accent
-                            },
-                        );
-                    }
-                    crate::alert::icons::x(&strip_painter, close.shrink(3.0), look.foreground);
                     if close_response.clicked() {
                         closed = Some(index);
                     }
+                    close = Some((close_rect, close_response.hovered()));
                 }
             }
-            if response.has_focus() {
-                // Inside the tab, so the bar neither shifts nor clips it.
-                let ring = if variant == TabVariant::Segmented {
-                    Rect::from_center_size(rect.center(), vec2(rect.width(), inner_height))
-                } else {
-                    rect
-                };
-                let radius = match variant {
-                    TabVariant::Segmented => variant.inner_radius(size, &theme),
-                    _ => radius,
-                };
-                paint::focus_ring(&strip_painter, ring.shrink(3.0), radius.max(2.0), &theme);
-            }
+            style.paint(
+                ui,
+                &TabConfiguration {
+                    rect,
+                    index,
+                    state: TabItemState {
+                        selected: index == selected,
+                        hovered: response.hovered(),
+                        enabled: enabled_tabs[index],
+                        focused: response.has_focus(),
+                    },
+                    size,
+                    inner_height,
+                    painter: &strip_painter,
+                    strip,
+                    icon: tab.icon.as_ref(),
+                    icon_side,
+                    icon_only,
+                    label: galleys[index].as_ref(),
+                    suffix: suffixes[index].as_ref(),
+                    left,
+                    close,
+                },
+            );
             if enabled_tabs[index] && index != selected {
                 response
                     .clone()
@@ -1170,13 +1475,34 @@ mod tests {
             let response = TabBar::new("fill", &mut selected)
                 .tab("About")
                 .tab("Profile")
-                .segmented()
+                .style(&tab_bar_styles::Segmented)
                 .fill()
                 .show(ui);
             rects.push(response.response.rect);
         });
         assert_eq!(rects[0].width(), 300.0);
         assert_eq!(rects[0].height(), 32.0);
+    }
+
+    #[test]
+    fn the_style_and_size_around_a_bar_reach_it_and_its_own_win() {
+        use crate::UiExt;
+        let mut heights = Vec::new();
+        crate::test_ui(|ui| {
+            let mut selected = 0;
+            ui.control_size(Size::Large, |ui| {
+                ui.tab_bar_style(tab_bar_styles::Underline, |ui| {
+                    let around = TabBar::new("around", &mut selected).tab("One").show(ui);
+                    let own = TabBar::new("own", &mut selected)
+                        .tab("One")
+                        .style(&tab_bar_styles::Pill)
+                        .size(Size::Small)
+                        .show(ui);
+                    heights.push((around.response.rect.height(), own.response.rect.height()));
+                });
+            });
+        });
+        assert_eq!(heights, vec![(44.0, 24.0)]);
     }
 
     #[test]

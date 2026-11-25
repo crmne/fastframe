@@ -1,12 +1,15 @@
 use eframe::egui;
-use fastframe_ui::{Button, Size, Tab, TabBar, TabVariant};
+use fastframe_ui::{
+    Button, Size, Tab, TabBar, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics,
+    UiExt, tab_bar_styles, theme,
+};
 
 use super::{Story, section};
 
 pub(crate) const STORY: Story = Story {
     name: "Tabs",
     slug: "tabs",
-    description: "A bar of tabs in line, pill, outline and segmented styles, with the chosen tab's content below.",
+    description: "A bar of tabs drawn by a style (tab, underline, pill, outline, segmented or your own), with the chosen tab's content below.",
     show,
 };
 
@@ -20,6 +23,8 @@ pub(crate) struct State {
     sizes: [usize; 4],
     fill: usize,
     counts: usize,
+    area: [usize; 2],
+    own: usize,
     documents: Vec<String>,
     document: usize,
     next_document: usize,
@@ -37,6 +42,8 @@ impl Default for State {
             sizes: [0; 4],
             fill: 0,
             counts: 0,
+            area: [0, 1],
+            own: 0,
             documents: ["README.md", "main.rs", "lib.rs"]
                 .map(str::to_owned)
                 .to_vec(),
@@ -85,7 +92,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin underline
         let _ = TabBar::new("underline", &mut state.underline)
             .tabs(pages())
-            .underline()
+            .style(&tab_bar_styles::Underline)
             .show(ui);
         // docs:end
     });
@@ -94,7 +101,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin pill
         let _ = TabBar::new("pill", &mut state.pill)
             .tabs(pages())
-            .pill()
+            .style(&tab_bar_styles::Pill)
             .show(ui);
         // docs:end
     });
@@ -103,7 +110,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin outline
         let _ = TabBar::new("outline", &mut state.outline)
             .tabs(pages())
-            .outline()
+            .style(&tab_bar_styles::Outline)
             .show(ui);
         // docs:end
     });
@@ -113,7 +120,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // docs:begin segmented
             let _ = TabBar::new("segmented", &mut state.segmented)
                 .tabs(["Day", "Week", "Month", "Year"])
-                .segmented()
+                .style(&tab_bar_styles::Segmented)
                 .show(ui);
             ui.add_space(8.0);
             let ctx = ui.ctx().clone();
@@ -121,7 +128,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .tab(Tab::icon_only(super::empty::glyph(&ctx, "inbox"), "Inbox"))
                 .tab(Tab::icon_only(super::empty::glyph(&ctx, "bell"), "Alerts"))
                 .tab(Tab::icon_only(super::empty::glyph(&ctx, "star"), "Starred"))
-                .segmented()
+                .style(&tab_bar_styles::Segmented)
                 .show(ui);
             // docs:end
         });
@@ -134,7 +141,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             for (index, size) in sizes.into_iter().enumerate() {
                 let _ = TabBar::new(("size", index), &mut state.sizes[index])
                     .tabs(["Overview", "Activity", "Settings"])
-                    .variant(TabVariant::Segmented)
+                    .style(&tab_bar_styles::Segmented)
                     .size(size)
                     .show(ui);
                 ui.add_space(8.0);
@@ -158,7 +165,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     .suffix("3"),
             )
             .tab(Tab::new("Archive").icon(super::empty::glyph(&ctx, "folder")))
-            .underline()
+            .style(&tab_bar_styles::Underline)
             .show(ui);
         // docs:end
     });
@@ -196,10 +203,90 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // docs:begin fill
             let _ = TabBar::new("fill", &mut state.fill)
                 .tabs(["About", "Profile"])
-                .segmented()
+                .style(&tab_bar_styles::Segmented)
                 .fill()
                 .show(ui);
             // docs:end
         });
     });
+    section(ui, "A style for a whole area", |ui| {
+        ui.vertical(|ui| {
+            // docs:begin environment
+            // Every tab bar inside takes the style and size, unless it
+            // picks its own.
+            ui.control_size(Size::Small, |ui| {
+                ui.tab_bar_style(tab_bar_styles::Pill, |ui| {
+                    let [view, range] = &mut state.area;
+                    let _ = TabBar::new("area-view", view)
+                        .tabs(["List", "Board", "Calendar"])
+                        .show(ui);
+                    ui.add_space(8.0);
+                    let _ = TabBar::new("area-range", range)
+                        .tabs(["Day", "Week", "Month"])
+                        .style(&tab_bar_styles::Segmented)
+                        .show(ui);
+                });
+            });
+            // docs:end
+        });
+    });
+
+    section(ui, "Your own style", |ui| {
+        // docs:begin your-own
+        let ctx = ui.ctx().clone();
+        let _ = TabBar::new("own", &mut state.own)
+            .tab(Tab::new("Tones").suffix("128"))
+            .tab(Tab::new("Setlists").icon(super::empty::glyph(&ctx, "star")))
+            .tab(Tab::new("Backups").disabled(true))
+            .tab("Firmware")
+            .style(&Lamp)
+            .show(ui);
+        // docs:end
+    });
 }
+
+// docs:begin custom-style
+/// Muted labels that light up when chosen, with a short lamp under the
+/// chosen one that slides from tab to tab.
+struct Lamp;
+
+impl TabBarStyle for Lamp {
+    fn metrics(&self, size: Size) -> TabMetrics {
+        TabMetrics {
+            height: size.height() + 8.0,
+            inner_height: size.height(),
+            padding: 12.0,
+            gap: 2.0,
+            bar_padding: 0.0,
+        }
+    }
+
+    fn paint(&self, ui: &egui::Ui, tab: &TabConfiguration<'_>) {
+        let theme = theme(ui.ctx());
+        let s = tab.state;
+        let color = if !s.enabled {
+            theme.muted_foreground.gamma_multiply(0.5)
+        } else if s.selected || s.hovered {
+            theme.foreground
+        } else {
+            theme.muted_foreground
+        };
+        tab.paint_content(ui, &theme, color);
+        tab.paint_focus_ring(&theme, tab.rect, theme.radius);
+    }
+
+    fn slides(&self) -> bool {
+        true
+    }
+
+    fn paint_indicator(&self, ui: &egui::Ui, bar: &TabBarConfiguration<'_>, rect: egui::Rect) {
+        let theme = theme(ui.ctx());
+        let lamp = egui::Rect::from_center_size(
+            egui::pos2(rect.center().x, rect.bottom() - 2.0),
+            egui::vec2(rect.width() * 0.4, 3.0),
+        );
+        bar.strip_painter()
+            .rect_filled(lamp, 1.5, theme.primary.background);
+    }
+}
+// docs:end

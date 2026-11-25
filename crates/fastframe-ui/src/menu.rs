@@ -13,20 +13,262 @@
 use std::sync::Arc;
 
 use egui::emath::GuiRounding as _;
+use egui::layers::ShapeIdx;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Color32, CornerRadius, Event, FocusDirection, FontId, Galley, Id, Image, Key, KeyboardShortcut,
-    Margin, Modifiers, Painter, Pos2, Rect, Response, Role, ScrollArea, Sense, Shape, Stroke, Ui,
-    UiBuilder, UiKind, Vec2, WidgetInfo, accesskit, os::OperatingSystem, pos2, vec2,
+    Color32, CornerRadius, Event, FocusDirection, FontId, Frame, Galley, Id, Image, Key,
+    KeyboardShortcut, Margin, Modifiers, Painter, Pos2, Rect, Response, Role, ScrollArea, Sense,
+    Shape, Stroke, Ui, UiBuilder, UiKind, Vec2, WidgetInfo, accesskit, os::OperatingSystem, pos2,
+    vec2,
 };
 
 use crate::alert::icons;
+use crate::button::ButtonRole;
 use crate::color::with_opacity;
 use crate::popover::{
     area_size, forget_overlay, mark_expanded, note_overlay, place, pressed_outside, show_area,
     surface_frame,
 };
-use crate::{Kbd, PopoverPlacement, Size, Theme, theme};
+use crate::{Kbd, PopoverPlacement, Size, Theme, environment, theme};
+
+/// Draws a [`Menu`]: its frame and its rows, as SwiftUI's `MenuStyle`
+/// draws a menu.
+///
+/// The menu lays its rows out, places itself and its submenus, follows the
+/// pointer and the keyboard, and tells screen readers what each row is.
+/// The style gives the frame around the rows and paints each row.
+///
+/// ```
+/// use fastframe_ui::{MenuItemConfiguration, MenuStyle};
+///
+/// /// Rows that highlight in the primary colour.
+/// struct Bold;
+///
+/// impl MenuStyle for Bold {
+///     fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         if item.state.highlighted && item.state.enabled {
+///             item.paint_highlight(theme.primary.background);
+///         }
+///         let color = self.foreground(&theme, item);
+///         item.paint_content(ui, color, color);
+///     }
+///
+///     fn foreground(&self, theme: &fastframe_ui::Theme, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
+///         if item.state.highlighted && item.state.enabled {
+///             theme.primary.foreground
+///         } else {
+///             theme.foreground
+///         }
+///     }
+/// }
+/// ```
+pub trait MenuStyle: Send + Sync {
+    /// Paints one row: its highlight (with
+    /// [`MenuItemConfiguration::paint_behind`] or
+    /// [`MenuItemConfiguration::paint_highlight`], so it sits under the
+    /// content) and its content (usually with
+    /// [`MenuItemConfiguration::paint_content`]).
+    fn paint(&self, ui: &Ui, item: &MenuItemConfiguration<'_>);
+
+    /// The colour of a row's text and icons. A row drawn by
+    /// [`MenuUi::custom`] gives its content this colour, so the style's
+    /// highlight reaches it; the default is gpui-kit's.
+    fn foreground(&self, theme: &Theme, item: &MenuItemConfiguration<'_>) -> Color32 {
+        row_look(
+            theme,
+            item.state.highlighted,
+            item.state.enabled,
+            item.role == ButtonRole::Destructive,
+        )
+        .1
+    }
+
+    /// The frame around a menu's rows, which pads them by 4 points more.
+    /// gpui-kit's popup surface by default.
+    fn frame(&self, theme: &Theme) -> Frame {
+        surface_frame(theme)
+    }
+}
+
+/// What a menu row is doing, for its style to draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct MenuItemState {
+    /// It has the keyboard focus or the pointer, or its submenu is open.
+    pub highlighted: bool,
+    /// It can be chosen.
+    pub enabled: bool,
+    /// Its submenu is open.
+    pub open: bool,
+}
+
+/// What a row shows, laid out by the menu.
+struct RowContent<'a> {
+    label: Arc<Galley>,
+    icon: Option<Image<'a>>,
+    left_check: bool,
+    slot: bool,
+    hint: Option<Arc<Galley>>,
+    trailing: Trailing,
+    right_check: bool,
+}
+
+/// Everything a [`MenuStyle`] needs to draw one row.
+pub struct MenuItemConfiguration<'a> {
+    /// Where the row is.
+    pub rect: Rect,
+    /// What choosing it does: [`ButtonRole::Destructive`] for a row that
+    /// deletes.
+    pub role: ButtonRole,
+    /// What it is doing.
+    pub state: MenuItemState,
+    /// The menu's size: [`Size::Small`] for a small menu.
+    pub size: Size,
+    /// The radius a highlight's corners take.
+    pub corner_radius: f32,
+    /// Whether it is a row of the app's own, drawn by [`MenuUi::custom`],
+    /// with no content of the menu's to paint.
+    pub custom: bool,
+    painter: &'a Painter,
+    behind: ShapeIdx,
+    content: Option<RowContent<'a>>,
+}
+
+impl MenuItemConfiguration<'_> {
+    /// A painter for anything drawn over the row's content.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// Paints `shape` under the row's content. Calling it again replaces
+    /// what it painted; pass a [`Shape::Vec`] for several shapes.
+    pub fn paint_behind(&self, shape: impl Into<Shape>) {
+        self.painter.set(self.behind, shape);
+    }
+
+    /// Fills the row with `fill` under its content, with the menu's
+    /// corner radius.
+    pub fn paint_highlight(&self, fill: Color32) {
+        self.paint_behind(Shape::rect_filled(
+            self.rect,
+            CornerRadius::from(self.corner_radius),
+            fill,
+        ));
+    }
+
+    /// Paints the row's icon or check mark, label, shortcut, check mark
+    /// and submenu or link arrow where they go: the label, icon and check
+    /// marks in `color`, the shortcut and arrows in `secondary`. A custom
+    /// row has none.
+    pub fn paint_content(&self, ui: &Ui, color: Color32, secondary: Color32) {
+        let Some(content) = &self.content else {
+            return;
+        };
+        let rect = self.rect;
+        let painter = self.painter;
+        let mut x = rect.left() + INSET;
+        if content.slot {
+            let icon_rect =
+                Rect::from_min_size(pos2(x, rect.center().y - ICON / 2.0), Vec2::splat(ICON));
+            if let Some(icon) = &content.icon {
+                icon.clone().tint(color).paint_at(ui, icon_rect);
+            } else if content.left_check {
+                icons::check(painter, icon_rect, color);
+            }
+            x += ICON + ICON_GAP;
+        }
+        let label = &content.label;
+        let label_pos = pos2(x, rect.center().y - label.size().y / 2.0);
+        painter.galley_with_override_text_color(label_pos, label.clone(), color);
+
+        let mut right = rect.right() - INSET;
+        let glyph_rect = |right: f32| {
+            Rect::from_min_size(
+                pos2(right - ICON, rect.center().y - ICON / 2.0),
+                Vec2::splat(ICON),
+            )
+        };
+        match content.trailing {
+            Trailing::Chevron => {
+                icons::chevron_right(painter, glyph_rect(right), secondary);
+                right -= ICON + CHEVRON_GAP;
+            }
+            Trailing::Link => {
+                external_link(painter, glyph_rect(right), secondary);
+                right -= ICON + 6.0;
+            }
+            Trailing::Nothing => {}
+        }
+        if let Some(hint) = &content.hint {
+            let pos = pos2(right - hint.size().x, rect.center().y - hint.size().y / 2.0);
+            right -= hint.size().x + HINT_GAP;
+            painter.galley_with_override_text_color(pos.round(), hint.clone(), secondary);
+        }
+        if content.right_check {
+            icons::check(painter, glyph_rect(right), color);
+        }
+    }
+}
+
+/// The menus gpui-kit draws.
+pub mod menu_styles {
+    use super::{ButtonRole, MenuItemConfiguration, MenuStyle, row_look};
+    use crate::color::with_opacity;
+    use crate::theme;
+
+    /// gpui-kit's `PopupMenu`, and the default: the popup surface, rows
+    /// that highlight in the accent colour, and destructive rows in the
+    /// danger colour.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Standard;
+
+    impl MenuStyle for Standard {
+        fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
+            let theme = theme(ui.ctx());
+            let s = item.state;
+            let (background, foreground) = row_look(
+                &theme,
+                s.highlighted,
+                s.enabled,
+                item.role == ButtonRole::Destructive,
+            );
+            item.paint_highlight(background);
+            let secondary = if s.enabled {
+                theme.muted_foreground
+            } else {
+                with_opacity(theme.muted_foreground, 0.5)
+            };
+            item.paint_content(ui, foreground, secondary);
+        }
+    }
+}
+
+/// The environment key for [`UiExt::menu_style`](crate::UiExt::menu_style).
+pub(crate) struct MenuStyleKey;
+
+impl environment::Key for MenuStyleKey {
+    type Value = Arc<dyn MenuStyle>;
+    const NAME: &'static str = "fastframe-ui-env-menu-style";
+}
+
+/// The style a menu draws with: its own, or the one set around it.
+#[derive(Clone)]
+enum ResolvedStyle {
+    Own(&'static dyn MenuStyle),
+    Shared(Arc<dyn MenuStyle>),
+}
+
+impl std::ops::Deref for ResolvedStyle {
+    type Target = dyn MenuStyle;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Own(style) => *style,
+            Self::Shared(style) => style.as_ref(),
+        }
+    }
+}
 
 /// A row's height at the default size (1.625 rem).
 const ITEM_HEIGHT: f32 = 26.0;
@@ -91,16 +333,33 @@ const SUBMENU_MARGIN: f32 = 4.0;
 /// # }
 /// ```
 #[must_use = "show it with `menu.show(&trigger, |menu| ...)`"]
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Menu {
     placement: PopoverPlacement,
     min_width: f32,
     max_width: f32,
     max_height: Option<f32>,
-    size: Size,
+    size: Option<Size>,
+    style: Option<&'static dyn MenuStyle>,
     checks_right: bool,
     default_open: bool,
     id: Option<Id>,
+}
+
+impl std::fmt::Debug for Menu {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Menu")
+            .field("placement", &self.placement)
+            .field("min_width", &self.min_width)
+            .field("max_width", &self.max_width)
+            .field("max_height", &self.max_height)
+            .field("size", &self.size)
+            .field("has_style", &self.style.is_some())
+            .field("checks_right", &self.checks_right)
+            .field("default_open", &self.default_open)
+            .field("id", &self.id)
+            .finish()
+    }
 }
 
 impl Default for Menu {
@@ -117,7 +376,8 @@ impl Menu {
             min_width: MIN_WIDTH,
             max_width: MAX_WIDTH,
             max_height: None,
-            size: Size::Medium,
+            size: None,
+            style: None,
             checks_right: false,
             default_open: false,
             id: None,
@@ -150,10 +410,29 @@ impl Menu {
         self
     }
 
-    /// Shorter rows (20 points instead of 26) with tighter corners.
-    pub fn small(mut self) -> Self {
-        self.size = Size::Small;
+    /// Shorter rows (20 points instead of 26) with tighter corners:
+    /// [`Size::Small`].
+    pub fn small(self) -> Self {
+        self.size(Size::Small)
+    }
+
+    /// The size: [`Size::Small`] and [`Size::XSmall`] draw a small menu.
+    /// Without it, the size set around the menu with
+    /// [`UiExt::control_size`](crate::UiExt::control_size).
+    pub fn size(mut self, size: Size) -> Self {
+        self.size = Some(size);
         self
+    }
+
+    /// Draws it with `style` instead of the style set around it. A style
+    /// is usually a unit struct, so `&MyStyle` lives for the whole program.
+    pub fn style(mut self, style: &'static dyn MenuStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    fn is_small(&self) -> bool {
+        matches!(self.size, Some(Size::Small | Size::XSmall))
     }
 
     /// Draws check marks at the end of their rows instead of before the
@@ -177,7 +456,7 @@ impl Menu {
     }
 
     fn item_height(&self) -> f32 {
-        if self.size == Size::Small {
+        if self.is_small() {
             SMALL_ITEM_HEIGHT
         } else {
             ITEM_HEIGHT
@@ -186,7 +465,7 @@ impl Menu {
 
     fn radius(&self, theme: &Theme) -> f32 {
         let radius = theme.radius.min(8.0);
-        if self.size == Size::Small {
+        if self.is_small() {
             radius / 2.0
         } else {
             radius
@@ -318,7 +597,7 @@ pub struct MenuItem<'a> {
     hint: Option<Hint>,
     checked: Option<bool>,
     disabled: bool,
-    danger: bool,
+    role: ButtonRole,
     keep_open: bool,
     accessible_name: Option<String>,
     trailing: Trailing,
@@ -348,7 +627,7 @@ impl<'a> MenuItem<'a> {
             hint: None,
             checked: None,
             disabled: false,
-            danger: false,
+            role: ButtonRole::Normal,
             keep_open: false,
             accessible_name: None,
             trailing: Trailing::Nothing,
@@ -386,10 +665,17 @@ impl<'a> MenuItem<'a> {
         self
     }
 
-    /// Draws it in the danger colour, for a destructive action.
-    pub fn danger(mut self) -> Self {
-        self.danger = true;
+    /// What choosing it does. The standard style draws a
+    /// [`ButtonRole::Destructive`] row in the danger colour.
+    pub fn role(mut self, role: ButtonRole) -> Self {
+        self.role = role;
         self
+    }
+
+    /// Shorthand for [`ButtonRole::Destructive`]: a row that deletes or
+    /// discards something.
+    pub fn destructive(self) -> Self {
+        self.role(ButtonRole::Destructive)
     }
 
     /// Keeps the menu open when it is chosen, for a toggle the user may
@@ -560,11 +846,27 @@ impl MenuUi<'_> {
         let focused = self.ui.ctx().memory(|memory| memory.has_focus(id));
         let highlighted =
             focused || (!self.build.state.keyboard && last.as_ref().is_some_and(Response::hovered));
-        let (background, foreground) = row_look(&theme, highlighted, enabled, false);
         let slot = self.slot;
         let height = self.build.config.item_height();
         let radius = self.build.config.radius(&theme);
         let behind = self.ui.painter().add(Shape::Noop);
+        let painter = self.ui.painter().clone();
+        let mut item = MenuItemConfiguration {
+            rect: Rect::NOTHING,
+            role: ButtonRole::Normal,
+            state: MenuItemState {
+                highlighted,
+                enabled,
+                open: false,
+            },
+            size: self.build.config.size.unwrap_or_default(),
+            corner_radius: radius,
+            custom: true,
+            painter: &painter,
+            behind,
+            content: None,
+        };
+        let foreground = self.build.style.foreground(&theme, &item);
         let width = self.row_width(0.0);
         let inner = self.ui.allocate_ui_with_layout(
             vec2(width, height),
@@ -582,10 +884,8 @@ impl MenuUi<'_> {
         let response = self.ui.interact(rect, id, Sense::click());
         self.note_row(id, None, false);
         self.track_pointer(&response, enabled, false);
-        self.ui.painter().set(
-            behind,
-            Shape::rect_filled(rect, CornerRadius::from(radius), background),
-        );
+        item.rect = rect;
+        self.build.style.paint(self.ui, &item);
         response.widget_info(|| WidgetInfo::new(Role::MenuItem));
         if enabled && response.clicked() {
             self.chosen(false);
@@ -779,53 +1079,31 @@ impl MenuUi<'_> {
         }
 
         if self.ui.is_rect_visible(rect) {
-            let (background, foreground) = row_look(&theme, highlighted, enabled, item.danger);
-            painter.rect_filled(rect, config.radius(&theme), background);
-            let mut x = rect.left() + INSET;
-            if slot {
-                let icon_rect =
-                    Rect::from_min_size(pos2(x, rect.center().y - ICON / 2.0), Vec2::splat(ICON));
-                if let Some(icon) = item.icon {
-                    icon.tint(foreground).paint_at(self.ui, icon_rect);
-                } else if left_check {
-                    icons::check(&painter, icon_rect, foreground);
-                }
-                x += ICON + ICON_GAP;
-            }
-            let label_pos = pos2(x, rect.center().y - label.size().y / 2.0);
-            painter.galley_with_override_text_color(label_pos, label, foreground);
-
-            let mut right = rect.right() - INSET;
-            let muted = if enabled {
-                theme.muted_foreground
-            } else {
-                with_opacity(theme.muted_foreground, 0.5)
+            let behind = painter.add(Shape::Noop);
+            let configuration = MenuItemConfiguration {
+                rect,
+                role: item.role,
+                state: MenuItemState {
+                    highlighted,
+                    enabled,
+                    open,
+                },
+                size: config.size.unwrap_or_default(),
+                corner_radius: config.radius(&theme),
+                custom: false,
+                painter: &painter,
+                behind,
+                content: Some(RowContent {
+                    label,
+                    icon: item.icon,
+                    left_check,
+                    slot,
+                    hint,
+                    trailing: item.trailing,
+                    right_check,
+                }),
             };
-            let glyph_rect = |right: f32| {
-                Rect::from_min_size(
-                    pos2(right - ICON, rect.center().y - ICON / 2.0),
-                    Vec2::splat(ICON),
-                )
-            };
-            match item.trailing {
-                Trailing::Chevron => {
-                    icons::chevron_right(&painter, glyph_rect(right), muted);
-                    right -= ICON + CHEVRON_GAP;
-                }
-                Trailing::Link => {
-                    external_link(&painter, glyph_rect(right), muted);
-                    right -= ICON + 6.0;
-                }
-                Trailing::Nothing => {}
-            }
-            if let Some(hint) = hint {
-                let pos = pos2(right - hint.size().x, rect.center().y - hint.size().y / 2.0);
-                right -= hint.size().x + HINT_GAP;
-                painter.galley_with_override_text_color(pos.round(), hint, muted);
-            }
-            if right_check {
-                icons::check(&painter, glyph_rect(right), foreground);
-            }
+            self.build.style.paint(self.ui, &configuration);
         }
         response
     }
@@ -997,6 +1275,7 @@ struct Build {
     state: State,
     levels: Vec<Level>,
     config: Menu,
+    style: ResolvedStyle,
     close: bool,
     focus_opener: bool,
     pointer_moved: bool,
@@ -1079,10 +1358,20 @@ fn run<R>(
     let screen = ctx.content_rect();
     let anchor = state.anchor.unwrap_or(Anchor::Point(screen.center()));
     let placement = config.placement;
+    let mut config = config.clone();
+    config.size = config.size.or_else(|| environment::control_size(ctx));
+    let style = match config.style {
+        Some(style) => ResolvedStyle::Own(style),
+        None => environment::get::<MenuStyleKey>(ctx).map_or(
+            ResolvedStyle::Own(&menu_styles::Standard),
+            ResolvedStyle::Shared,
+        ),
+    };
     let mut build = Build {
         state,
         levels: Vec::new(),
-        config: config.clone(),
+        config,
+        style,
         close: false,
         focus_opener: false,
         pointer_moved,
@@ -1158,9 +1447,10 @@ fn level<R>(
         .max_height
         .unwrap_or(f32::INFINITY)
         .min(ctx.content_rect().height() - 2.0 * crate::popover::WINDOW_MARGIN);
+    let frame = build.style.frame(&theme);
     let shown = show_area(ctx, id, pos, UiKind::Menu, Role::Menu, |ui| {
         ui.scope_builder(UiBuilder::new().closable(), |ui| {
-            surface_frame(&theme)
+            frame
                 .inner_margin(Margin::same(EDGE as i8))
                 .show(ui, |ui| {
                     ui.set_min_width(min_width - 2.0 * EDGE);

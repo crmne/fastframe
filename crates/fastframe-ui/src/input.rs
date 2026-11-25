@@ -1,21 +1,28 @@
-//! Text inputs in gpui-kit's look, built on egui's `TextEdit`: a single-line
-//! [`Input`], and an [`InputGroup`] that joins text and buttons to a field.
-//! The multi-line [`crate::Textarea`] and the [`crate::NumberInput`] share
-//! the frame drawn here.
+//! Text inputs built on egui's `TextEdit`: a single-line [`Input`], and an
+//! [`InputGroup`] that joins text and buttons to a field.
+//!
+//! An [`InputStyle`] draws a field's frame, as SwiftUI's `TextFieldStyle`
+//! does. The multi-line [`crate::Textarea`], the [`crate::NumberInput`] and
+//! the [`crate::OtpInput`] draw theirs through it too, so one style set
+//! with [`UiExt::input_style`](crate::UiExt::input_style) reaches every
+//! field in a part of the window.
 
 pub(crate) mod glyphs;
 
+use std::sync::Arc;
+
+use egui::layers::ShapeIdx;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
-    Align, Color32, CornerRadius, FontId, Id, Key, KeyboardShortcut, Layout, Modifiers, Rect,
-    Response, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo,
-    WidgetText, emath::GuiRounding as _, pos2, vec2,
+    Align, Color32, CornerRadius, FontId, Id, Key, KeyboardShortcut, Layout, Modifiers, Painter,
+    Rect, Response, Role, Sense, Shape, Stroke, StrokeKind, TextEdit, Ui, UiBuilder, Vec2,
+    WidgetInfo, WidgetText, emath::GuiRounding as _, pos2, vec2,
 };
 
 use crate::button::{self, GlyphFn, Rounded, Scheme};
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Theme, environment, paint, theme};
 
 /// The height of a text field, in points. gpui-kit's inputs are 20, 24 and
 /// 32 points tall, and 44 at [`Size::Large`], taller than a large button.
@@ -61,16 +68,287 @@ pub(crate) fn base_rtl(text: &str) -> bool {
     false
 }
 
-/// How a field's box is drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Appearance {
-    /// gpui-kit's bordered box.
-    Bordered,
-    /// No box; a line under the text while hovered or focused (TonePush's
-    /// fields typed in place).
-    Inline,
-    /// No box at all, for a field inside another control.
-    Plain,
+/// Draws the frame of a text field, like SwiftUI's `TextFieldStyle`.
+///
+/// The field does everything else: it lays out its text, its prefix and
+/// suffix, follows the pointer and the keyboard, and tells screen readers
+/// what it is. The style is handed the field's rect and state in an
+/// [`InputConfiguration`] and paints the box around them. [`Input`],
+/// [`crate::Textarea`], [`InputGroup`], [`crate::NumberInput`] and each
+/// cell of an [`crate::OtpInput`] draw their frames through it.
+///
+/// ```
+/// use egui::Stroke;
+/// use fastframe_ui::{InputConfiguration, InputStyle};
+///
+/// /// A soft well that fills in while it has the keyboard.
+/// struct Well;
+///
+/// impl InputStyle for Well {
+///     fn paint(&self, ui: &egui::Ui, field: &InputConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         let fill = if field.state.focused {
+///             theme.accent
+///         } else {
+///             theme.muted
+///         };
+///         let line = if field.state.invalid {
+///             Stroke::new(1.0, theme.danger.background)
+///         } else {
+///             Stroke::NONE
+///         };
+///         field.paint_behind(egui::epaint::RectShape::new(
+///             field.rect,
+///             field.corner_radius,
+///             fill,
+///             line,
+///             egui::StrokeKind::Inside,
+///         ));
+///     }
+/// }
+/// ```
+pub trait InputStyle: Send + Sync {
+    /// Paints the field's frame, usually with
+    /// [`InputConfiguration::paint_behind`] so it sits under the text.
+    fn paint(&self, ui: &Ui, field: &InputConfiguration<'_>);
+
+    /// The space between the frame's sides and the text, in points.
+    fn padding(&self, size: Size) -> f32 {
+        size.padding()
+    }
+
+    /// How far inside its rect the frame draws its border, so the controls
+    /// a field puts inside it (a number field's step buttons) leave it
+    /// showing.
+    fn inset(&self) -> f32 {
+        1.0
+    }
+}
+
+/// What a field is doing, for its style to draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct InputState {
+    /// The pointer is over it.
+    pub hovered: bool,
+    /// It has the keyboard. A one-time code's cell has it while it is the
+    /// one the next digit goes into and the code asks for a focus ring.
+    pub focused: bool,
+    /// It takes input. A disabled field is greyed out.
+    pub enabled: bool,
+    /// Its value fails validation.
+    pub invalid: bool,
+}
+
+/// Which kind of field a frame belongs to, for a style that draws them
+/// apart.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum InputKind {
+    /// An [`Input`] or a [`crate::Textarea`].
+    #[default]
+    Field,
+    /// An [`InputGroup`], with text and buttons joined to its field.
+    Group,
+    /// A [`crate::NumberInput`], its step buttons inside the frame.
+    Number,
+    /// One cell of a [`crate::OtpInput`].
+    Code,
+}
+
+/// Everything an [`InputStyle`] needs to draw one field's frame.
+pub struct InputConfiguration<'a> {
+    /// Where the frame goes: the whole field, rows above and below its text
+    /// included.
+    pub rect: Rect,
+    /// What kind of field it is.
+    pub kind: InputKind,
+    /// Its size.
+    pub size: Size,
+    /// What it is doing.
+    pub state: InputState,
+    /// The radius its corners ask for, from [`Input::rounded`].
+    pub corner_radius: f32,
+    /// Whether it may draw a ring outside its edge, which
+    /// [`Input::focus_ring`] turns off.
+    pub focus_ring: bool,
+    painter: &'a Painter,
+    behind: ShapeIdx,
+}
+
+impl InputConfiguration<'_> {
+    /// A painter for anything drawn over the text.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// Paints `shape` under the field's text and controls. Calling it again
+    /// replaces what it painted; pass a [`Shape::Vec`] for several shapes.
+    pub fn paint_behind(&self, shape: impl Into<Shape>) {
+        self.painter.set(self.behind, shape);
+    }
+
+    /// Paints the box every bordered field draws: `fill`, a one-point
+    /// `border` inside the edge and, when the field allows one, a two-point
+    /// `ring` just outside it.
+    pub fn paint_box(&self, fill: Color32, border: Color32, ring: Option<Color32>) {
+        let look = FieldLook {
+            background: fill,
+            border,
+            ring,
+            text: Color32::PLACEHOLDER,
+        };
+        self.paint_behind(field_shape(
+            self.rect,
+            self.corner_radius,
+            look,
+            self.focus_ring,
+        ));
+    }
+}
+
+/// The styles a text field's frame can draw in.
+pub mod input_styles {
+    use egui::{Shape, Stroke};
+
+    use super::{FieldState, InputConfiguration, InputKind, InputStyle, field_look};
+    use crate::color::with_opacity;
+    use crate::{Size, theme};
+
+    /// gpui-kit's bordered box, and the default: the input colour's border,
+    /// the ring colour's border and ring when focused, the danger colour's
+    /// when invalid.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Bordered;
+
+    /// No box; a line under the text while hovered or focused, for a value
+    /// typed in place, such as a name in an inspector (TonePush's fields).
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Inline;
+
+    /// No box at all and no padding, for a field inside another control.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Plain;
+
+    impl InputStyle for Bordered {
+        fn paint(&self, ui: &egui::Ui, field: &InputConfiguration<'_>) {
+            let theme = theme(ui.ctx());
+            let s = field.state;
+            let mut look = field_look(
+                &theme,
+                FieldState {
+                    focused: s.focused,
+                    disabled: !s.enabled,
+                    invalid: s.invalid,
+                },
+                field.kind == InputKind::Group,
+            );
+            // gpui-kit's `input_style` when disabled: a standalone control
+            // halves its border too.
+            if !s.enabled && matches!(field.kind, InputKind::Number | InputKind::Code) {
+                look.border = with_opacity(theme.input, 0.5);
+            }
+            field.paint_box(look.background, look.border, look.ring);
+        }
+    }
+
+    impl InputStyle for Inline {
+        fn paint(&self, ui: &egui::Ui, field: &InputConfiguration<'_>) {
+            let theme = theme(ui.ctx());
+            let s = field.state;
+            let color = if s.invalid {
+                Some(theme.danger.background)
+            } else if s.focused {
+                Some(theme.ring)
+            } else if s.hovered {
+                Some(theme.input)
+            } else {
+                None
+            };
+            if let Some(color) = color {
+                let y = field.rect.bottom() - 0.5;
+                field.paint_behind(Shape::hline(
+                    field.rect.x_range(),
+                    y,
+                    Stroke::new(1.0, color),
+                ));
+            }
+        }
+
+        fn padding(&self, _: Size) -> f32 {
+            0.0
+        }
+
+        fn inset(&self) -> f32 {
+            0.0
+        }
+    }
+
+    impl InputStyle for Plain {
+        fn paint(&self, _: &egui::Ui, _: &InputConfiguration<'_>) {}
+
+        fn padding(&self, _: Size) -> f32 {
+            0.0
+        }
+
+        fn inset(&self) -> f32 {
+            0.0
+        }
+    }
+}
+
+/// The environment key for [`UiExt::input_style`](crate::UiExt::input_style).
+pub(crate) struct InputStyleKey;
+
+impl environment::Key for InputStyleKey {
+    type Value = Arc<dyn InputStyle>;
+    const NAME: &'static str = "fastframe-ui-env-input-style";
+}
+
+/// The style a field draws with: `own`, else the one set around it, else
+/// [`input_styles::Bordered`]. The environment's is held in `shared`, so
+/// the reference stays valid.
+pub(crate) fn resolve_style<'s>(
+    own: Option<&'s dyn InputStyle>,
+    shared: &'s mut Option<Arc<dyn InputStyle>>,
+    ctx: &egui::Context,
+) -> &'s dyn InputStyle {
+    if let Some(style) = own {
+        return style;
+    }
+    *shared = environment::get::<InputStyleKey>(ctx);
+    match shared.as_deref() {
+        Some(style) => style,
+        None => &input_styles::Bordered,
+    }
+}
+
+/// Paints a field's frame with `style` into the `behind` slot.
+#[allow(clippy::too_many_arguments, reason = "the configuration's parts")]
+pub(crate) fn paint_frame(
+    ui: &Ui,
+    style: &dyn InputStyle,
+    behind: ShapeIdx,
+    rect: Rect,
+    kind: InputKind,
+    size: Size,
+    state: InputState,
+    corner_radius: f32,
+    focus_ring: bool,
+) {
+    let painter = ui.painter();
+    style.paint(
+        ui,
+        &InputConfiguration {
+            rect,
+            kind,
+            size,
+            state,
+            corner_radius,
+            focus_ring,
+            painter,
+            behind,
+        },
+    );
 }
 
 /// The state a field draws in.
@@ -289,15 +567,16 @@ pub struct InputResponse {
     pub submitted: bool,
 }
 
-/// A single-line text field in gpui-kit's look: sizes, a placeholder, a
+/// A single-line text field: sizes, a placeholder, a
 /// prefix and a suffix, a clear button, a password with a show and hide
 /// toggle, and disabled, read-only, invalid and loading states. It edits a
 /// `String` through egui's `TextEdit`, so selection, the clipboard, undo and
-/// IME all work as in any egui field.
+/// IME all work as in any egui field. An [`InputStyle`] draws its frame:
+/// gpui-kit's bordered box unless it or the area around it picks another.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, name: &mut String, query: &mut String, secret: &mut String) {
-/// use fastframe_ui::Input;
+/// use fastframe_ui::{Input, UiExt, input_styles};
 ///
 /// ui.add(Input::new(name).placeholder("Your name").cleanable(true));
 /// ui.add(Input::search(query).placeholder("Search tracks"));
@@ -305,6 +584,11 @@ pub struct InputResponse {
 /// if Input::new(name).show(ui).submitted {
 ///     // Enter was pressed
 /// }
+///
+/// // Every field in here, unless it picks its own style.
+/// ui.input_style(input_styles::Inline, |ui| {
+///     ui.add(Input::new(name));
+/// });
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(input)`"]
@@ -314,9 +598,9 @@ pub struct Input<'a> {
     id_salt: Option<egui::IdSalt>,
     placeholder: String,
     label: Option<String>,
-    size: Size,
+    pub(crate) size: Option<Size>,
     rounded: Rounded,
-    appearance: Appearance,
+    pub(crate) style: Option<&'a dyn InputStyle>,
     pub(crate) start: Vec<Slot<'a>>,
     pub(crate) end: Vec<Slot<'a>>,
     pub(crate) top: Vec<Slot<'a>>,
@@ -348,9 +632,9 @@ impl<'a> Input<'a> {
             id_salt: None,
             placeholder: String::new(),
             label: None,
-            size: Size::Medium,
+            size: None,
             rounded: Rounded::Medium,
-            appearance: Appearance::Bordered,
+            style: None,
             start: Vec::new(),
             end: Vec::new(),
             top: Vec::new(),
@@ -413,9 +697,10 @@ impl<'a> Input<'a> {
         self
     }
 
-    /// The size: height, padding and text size.
+    /// The size: height, padding and text size, instead of the one set
+    /// around it with [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -440,26 +725,10 @@ impl<'a> Input<'a> {
         self
     }
 
-    /// Draws no box, only a line under the text while hovered or focused:
-    /// a value typed in place, such as a name in an inspector.
-    pub fn inline(mut self) -> Self {
-        self.appearance = Appearance::Inline;
-        self
-    }
-
-    /// With `false`, draws no box at all, for a field inside another
-    /// control. gpui-kit's `appearance(false)`.
-    pub fn appearance(mut self, appearance: bool) -> Self {
-        self.appearance = if appearance {
-            Appearance::Bordered
-        } else {
-            Appearance::Plain
-        };
-        self
-    }
-
-    pub(crate) fn plain(mut self) -> Self {
-        self.appearance = Appearance::Plain;
+    /// Draws its frame with `style` instead of the style set around it,
+    /// such as [`input_styles::Inline`] for a value typed in place.
+    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
@@ -580,34 +849,43 @@ impl<'a> Input<'a> {
     }
 
     /// Shows the field and reports what it did.
-    pub fn show(self, ui: &mut Ui) -> InputResponse {
-        let width = self.resolve_width(ui);
-        let height = input_height(self.size);
+    pub fn show(mut self, ui: &mut Ui) -> InputResponse {
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        self.size = Some(size);
+        let mut shared = None;
+        let style = resolve_style(self.style, &mut shared, ui.ctx());
+        let width = self.resolve_width(ui, style);
+        let height = input_height(size);
         ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {
-            self.show_inside(ui, width)
+            self.show_inside(ui, width, style)
         })
         .inner
     }
 
-    fn resolve_width(&self, ui: &Ui) -> f32 {
-        let height = input_height(self.size);
+    /// The size, once [`Self::show`] resolved it.
+    fn resolved_size(&self) -> Size {
+        self.size.unwrap_or_default()
+    }
+
+    fn resolve_width(&self, ui: &Ui, style: &dyn InputStyle) -> f32 {
+        let size = self.resolved_size();
+        let height = input_height(size);
         if self.fit_width {
             let shown = if self.text.is_empty() {
                 self.placeholder.as_str()
             } else {
                 self.text.as_str()
             };
-            let font = FontId::proportional(self.size.text_size());
+            let font = FontId::proportional(size.text_size());
             let text = ui
                 .painter()
                 .layout_no_wrap(shown.to_owned(), font, Color32::PLACEHOLDER)
                 .size()
                 .x;
-            let padding = if self.appearance == Appearance::Bordered {
-                2.0 * self.size.padding()
-            } else {
-                0.0
-            };
+            let padding = 2.0 * style.padding(size);
             return (text + padding + 4.0).max(40.0);
         }
         self.width
@@ -615,16 +893,12 @@ impl<'a> Input<'a> {
             .max(height)
     }
 
-    fn show_inside(mut self, ui: &mut Ui, width: f32) -> InputResponse {
+    fn show_inside(mut self, ui: &mut Ui, width: f32, style: &dyn InputStyle) -> InputResponse {
         let theme = theme(ui.ctx());
-        let size = self.size;
+        let size = self.resolved_size();
         let enabled = ui.is_enabled() && !self.disabled;
         let height = input_height(size);
-        let padding = if self.appearance == Appearance::Bordered {
-            size.padding()
-        } else {
-            0.0
-        };
+        let padding = style.padding(size);
         let gap = slot_gap(size);
         let font = FontId::proportional(size.text_size());
         let row_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
@@ -979,44 +1253,29 @@ impl<'a> Input<'a> {
 
         let focused = enabled && response.has_focus();
         ui.data_mut(|data| data.insert_temp(focus_key, focused));
-        let look = field_look(
-            &theme,
-            FieldState {
-                focused,
-                disabled: !enabled,
-                invalid: self.invalid,
-            },
-            self.group,
-        );
         let radius = field_radius(&theme, self.rounded, height);
-        match self.appearance {
-            Appearance::Bordered => {
-                ui.painter().set(
-                    background,
-                    field_shape(total, radius, look, self.focus_ring),
-                );
-            }
-            Appearance::Inline => {
-                let hovered = enabled && ui.rect_contains_pointer(total);
-                let color = if self.invalid {
-                    Some(theme.danger.background)
-                } else if focused {
-                    Some(theme.ring)
-                } else if hovered {
-                    Some(theme.input)
-                } else {
-                    None
-                };
-                if let Some(color) = color {
-                    let y = total.bottom() - 0.5;
-                    ui.painter().set(
-                        background,
-                        Shape::hline(total.x_range(), y, Stroke::new(1.0, color)),
-                    );
-                }
-            }
-            Appearance::Plain => {}
-        }
+        let state = InputState {
+            hovered: enabled && ui.rect_contains_pointer(total),
+            focused,
+            enabled,
+            invalid: self.invalid,
+        };
+        let kind = if self.group {
+            InputKind::Group
+        } else {
+            InputKind::Field
+        };
+        paint_frame(
+            ui,
+            style,
+            background,
+            total,
+            kind,
+            size,
+            state,
+            radius,
+            self.focus_ring,
+        );
 
         if let Some(label) = self.label.as_deref() {
             ui.ctx()
@@ -1046,14 +1305,15 @@ impl<'a> Input<'a> {
         id: Id,
     ) -> (Rect, Option<Action>) {
         let mut child = ui.new_child(UiBuilder::new().id_salt(id).max_rect(rect).layout(layout));
-        child.spacing_mut().item_spacing.x = if self.group { 8.0 } else { slot_gap(self.size) };
+        let size = self.resolved_size();
+        child.spacing_mut().item_spacing.x = if self.group { 8.0 } else { slot_gap(size) };
         if !enabled {
             child.disable();
             child.multiply_opacity(0.5);
         }
         let mut action = None;
         for slot in slots {
-            action = slot.show(&mut child, self.size, theme).or(action);
+            action = slot.show(&mut child, size, theme).or(action);
         }
         (child.min_rect(), action)
     }
@@ -1122,6 +1382,7 @@ pub struct InputGroup<'a> {
     top: Vec<Slot<'a>>,
     bottom: Vec<Slot<'a>>,
     size: Option<Size>,
+    style: Option<&'a dyn InputStyle>,
     disabled: bool,
     invalid: bool,
 }
@@ -1175,6 +1436,13 @@ impl<'a> InputGroup<'a> {
         self
     }
 
+    /// Draws the group's frame with `style` instead of the style set around
+    /// it. The field's own style gives way to the group's.
+    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
     /// Greys out the field and everything in the group.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
@@ -1199,9 +1467,9 @@ impl<'a> InputGroup<'a> {
 
     fn join(self, mut input: Input<'a>) -> Input<'a> {
         input.group = true;
-        input.appearance = Appearance::Bordered;
+        input.style = self.style;
         if let Some(size) = self.size {
-            input.size = size;
+            input.size = Some(size);
         }
         input.disabled |= self.disabled;
         input.invalid |= self.invalid;
@@ -1384,6 +1652,48 @@ mod tests {
     fn the_counter_shows_the_limit_when_there_is_one() {
         assert_eq!(counter_text(3, Some(100)), "3 / 100");
         assert_eq!(counter_text(3, None), "3");
+    }
+
+    /// Records the kinds of field it is asked to paint.
+    struct Recorder(std::sync::Mutex<Vec<(InputKind, Size)>>);
+
+    impl InputStyle for &'static Recorder {
+        fn paint(&self, _: &Ui, field: &InputConfiguration<'_>) {
+            self.0.lock().unwrap().push((field.kind, field.size));
+        }
+    }
+
+    #[test]
+    fn the_style_around_a_field_reaches_every_kind_and_its_own_wins() {
+        use crate::UiExt;
+        static AROUND: Recorder = Recorder(std::sync::Mutex::new(Vec::new()));
+        crate::test_ui(|ui| {
+            ui.control_size(Size::Small, |ui| {
+                ui.input_style(&AROUND, |ui| {
+                    let mut text = String::new();
+                    let mut number = 3.0;
+                    let mut code = String::new();
+                    ui.add(Input::new(&mut text));
+                    ui.add(crate::Textarea::new(&mut text));
+                    InputGroup::new().show(ui, Input::new(&mut text));
+                    ui.add(crate::NumberInput::new(&mut number));
+                    ui.add(crate::OtpInput::new(&mut code, 2));
+                    ui.add(Input::new(&mut text).style(&input_styles::Plain));
+                });
+            });
+        });
+        let small = Size::Small;
+        assert_eq!(
+            *AROUND.0.lock().unwrap(),
+            vec![
+                (InputKind::Field, small),
+                (InputKind::Field, small),
+                (InputKind::Group, small),
+                (InputKind::Number, small),
+                (InputKind::Code, small),
+                (InputKind::Code, small),
+            ]
+        );
     }
 
     #[test]

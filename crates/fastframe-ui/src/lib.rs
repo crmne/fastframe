@@ -120,29 +120,33 @@ pub use toggle::{
 };
 // Display:
 pub use avatar::{Avatar, AvatarGroup};
-pub use badge::Badge;
+pub use badge::{Badge, BadgeConfiguration, BadgeMark, BadgeStyle, badge_styles};
 pub use empty::Empty;
 pub use kbd::Kbd;
 pub use progress::{Progress, ProgressConfiguration, ProgressStyle, progress_styles};
 pub use separator::Separator;
 pub use skeleton::Skeleton;
-pub use tag::{Tag, TagColor, TagVariant};
+pub use tag::{Tag, TagColor, TagColors, TagConfiguration, TagStyle, tag_styles};
 // Layout and feedback:
-pub use alert::{Alert, AlertResponse, AlertVariant};
+pub use alert::{
+    Alert, AlertClose, AlertConfiguration, AlertLayout, AlertResponse, AlertStyle, alert_styles,
+};
 pub use button_group::{ButtonGroup, ButtonGroupResponse};
 pub use description_list::DescriptionList;
 pub use disclosure::{
     Disclosure, DisclosureBody, DisclosureConfiguration, DisclosureGroup, DisclosureGroupUi,
     DisclosureHeader, DisclosureResponse, DisclosureState, DisclosureStyle, disclosure_styles,
 };
-pub use group_box::{GroupBox, GroupBoxVariant};
+pub use group_box::{GroupBox, GroupBoxConfiguration, GroupBoxStyle, group_box_styles};
 pub use link::Link;
 pub use pagination::Pagination;
 pub use stepper::{Stepper, StepperItem};
 // Wave 2, menus:
 pub use dropdown_button::{DropdownButton, DropdownButtonResponse};
 pub use hover_card::HoverCard;
-pub use menu::{Menu, MenuItem, MenuUi};
+pub use menu::{
+    Menu, MenuItem, MenuItemConfiguration, MenuItemState, MenuStyle, MenuUi, menu_styles,
+};
 pub use popover::{Popover, PopoverPlacement};
 // Wave 2, overlays:
 pub use dialog::{
@@ -156,7 +160,10 @@ pub use sheet::{Sheet, SheetPlacement, SheetResponse};
 // Wave 2, inputs:
 pub use clipboard::Clipboard;
 pub use form::{Field, Form, FormUi};
-pub use input::{Input, InputGroup, InputResponse};
+pub use input::{
+    Input, InputConfiguration, InputGroup, InputKind, InputResponse, InputState, InputStyle,
+    input_styles,
+};
 pub use label::Label;
 pub use number_input::NumberInput;
 pub use otp_input::OtpInput;
@@ -168,7 +175,10 @@ pub use command::{
     Command, CommandDialog, CommandGroup, CommandIndex, CommandItem, CommandResponse,
 };
 pub use select::{Select, SelectItem};
-pub use tabs::{Tab, TabBar, TabBarResponse, TabVariant};
+pub use tabs::{
+    Tab, TabBar, TabBarConfiguration, TabBarResponse, TabBarStyle, TabConfiguration, TabItemState,
+    TabMetrics, tab_bar_styles,
+};
 // Wave 2, data:
 pub use list::{List, ListIndex, ListResponse, ListRow, ListSection, ListState};
 pub use scrollable::{Scrollable, ScrollbarMode, wheel_notches};

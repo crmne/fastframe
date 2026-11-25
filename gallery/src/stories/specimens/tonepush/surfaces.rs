@@ -1,4 +1,4 @@
-//! Heads, captions, cards, the waveform, size tiers, baseline alignment,
+//! Heads, captions, the waveform, size tiers, baseline alignment,
 //! the paint primitives, the dotted board and the paced spinner, from
 //! TonePush.
 
@@ -28,13 +28,6 @@ pub(crate) const PAGE_HEAD: Story = Story {
     slug: "tonepush-page-head",
     description: "A page's icon well, title and subtitle with controls laid out right to left that the title gives way to; the smaller lens head and a section head with an aside. From TonePush, shell.rs:1481, pane.rs:978 and pages.rs:107.",
     show: show_page_head,
-};
-
-pub(crate) const CALLOUT: Story = Story {
-    name: "Call-out card",
-    slug: "tonepush-callout-card",
-    description: "An accent-tinted card with an icon, a title, a line and Cancel while something waits for a target, and quiet fact cards with a caption, a strong line and a quiet one. From TonePush, shell.rs:502 and pro/firmware.rs:2116.",
-    show: show_callout,
 };
 
 pub(crate) const TIERS: Story = Story {
@@ -76,7 +69,6 @@ pub(crate) const PACED_SPINNER: Story = Story {
 pub(crate) struct State {
     waves: [Vec<f32>; 3],
     width: f32,
-    sending: bool,
 }
 
 impl Default for State {
@@ -88,7 +80,6 @@ impl Default for State {
                 impulse(13, 600, 0.025, 0.6),
             ],
             width: 1280.0,
-            sending: true,
         }
     }
 }
@@ -478,108 +469,6 @@ fn show_page_head(ui: &mut Ui, _state: &mut crate::stories::State) {
                     ui.add(Button::new("New").small());
                 },
             );
-        });
-    });
-}
-
-// ---------------------------------------------------------------------------
-// Call-out and fact cards
-
-/// The accent card above a list while a tone waits for a slot
-/// (shell.rs:502). Returns whether Cancel was pressed.
-fn sending_card(ui: &mut Ui, name: &str) -> bool {
-    let t = Tokens::of(ui);
-    let mut cancel = false;
-    let width = ui.available_width();
-    egui::Frame::new()
-        .fill(t.accent_soft)
-        .stroke(Stroke::new(1.0, t.accent_line))
-        .corner_radius(CornerRadius::same(10))
-        .inner_margin(egui::Margin::symmetric(10, 9))
-        .show(ui, |ui| {
-            ui.set_width(width - 22.0);
-            ui.horizontal_top(|ui| {
-                ui.spacing_mut().item_spacing = Vec2::new(8.0, 2.0);
-                let (icon, _) = ui.allocate_exact_size(Vec2::new(14.0, 16.0), Sense::hover());
-                kit::paint_icon(ui, Icon::Download, icon.center(), 14.0, t.text);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 2.0;
-                    let title = format!("Choose a slot for {name}.");
-                    kit::wrapped(ui, &title, kit::semibold(12.0), t.text);
-                    kit::wrapped(
-                        ui,
-                        "Free slots are lit; a used one says what it replaces. Esc cancels.",
-                        kit::regular(12.0),
-                        t.text_soft,
-                    );
-                    ui.add_space(4.0);
-                    cancel = ui.add(Button::ghost("Cancel").small()).clicked();
-                });
-            });
-        });
-    cancel
-}
-
-/// A card of facts (pro/firmware.rs:2116): a caption, a strong line and a
-/// quiet one, and a folder button on the backup's.
-fn fact_card(ui: &mut Ui, caption: &str, strong: &str, quiet: &str, folder: bool) -> bool {
-    let t = Tokens::of(ui);
-    let mut show = false;
-    egui::Frame::new()
-        .fill(t.bg)
-        .stroke(Stroke::new(1.0, t.line))
-        .corner_radius(CornerRadius::same(12))
-        .inner_margin(egui::Margin::same(14))
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 4.0;
-            kit::caption(ui, caption);
-            ui.add_space(4.0);
-            kit::label_truncated(ui, strong, kit::semibold(13.0), t.text);
-            kit::label_truncated(ui, quiet, kit::regular(12.0), t.muted);
-            if folder {
-                ui.add_space(6.0);
-                show = ui.add(Button::ghost("Show in folder").small()).clicked();
-            }
-        });
-    show
-}
-
-fn show_callout(ui: &mut Ui, state: &mut crate::stories::State) {
-    let state = &mut state.specimens.tonepush.surfaces;
-    section(ui, "Waiting for a target", |ui| {
-        kit::column(ui, 300.0, |ui| {
-            if state.sending {
-                if sending_card(ui, "Glass Lead") {
-                    state.sending = false;
-                }
-            } else if ui.add(Button::new("Send Glass Lead").small()).clicked() {
-                state.sending = true;
-            }
-        });
-    });
-    section(ui, "Fact cards", |ui| {
-        ui.horizontal_top(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
-            for (caption, strong, quiet, folder) in [
-                (
-                    "Your backup",
-                    "Backup 14 March.tpb",
-                    "1,024 presets, 3.2 MB",
-                    true,
-                ),
-                ("Firmware", "Version 4.2.0", "Released 2 weeks ago", false),
-                (
-                    "The pedal",
-                    "Stomp, serial 0042",
-                    "Connected over USB",
-                    false,
-                ),
-            ] {
-                kit::column(ui, 220.0, |ui| {
-                    fact_card(ui, caption, strong, quiet, folder);
-                });
-            }
         });
     });
 }

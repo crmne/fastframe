@@ -1,28 +1,332 @@
 //! Alerts: a status message with an icon, an optional title and an
-//! optional close button, as gpui-kit's `Alert`.
+//! optional close button, drawn by an [`AlertStyle`].
+//!
+//! An [`Alert`] says what it is: its message and title, its [`Tint`] (what
+//! kind of news it is) and its [`Size`]. A style decides how it looks: the
+//! card gpui-kit draws by default, a full-width [`alert_styles::Banner`],
+//! TonePush's [`alert_styles::Callout`], or one of your own, set for one
+//! alert with [`Alert::style`] or for a part of the window with
+//! [`UiExt::alert_style`](crate::UiExt::alert_style).
 
+use std::sync::Arc;
+
+use egui::layers::ShapeIdx;
 use egui::{
-    Color32, CornerRadius, Frame, Image, Layout, Margin, Rect, Response, Role, Sense, Stroke, Ui,
+    Color32, FontId, Frame, Image, Layout, Margin, Painter, Rect, Response, Role, Sense, Shape, Ui,
     Vec2, WidgetInfo, WidgetText, vec2,
 };
 
+use crate::button::{GlyphFn, Tint};
 use crate::color::with_opacity;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Theme, environment, paint, theme};
 
-/// An alert's colour scheme, with the icon it shows by default.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum AlertVariant {
-    /// Neutral, on the background. The default.
-    #[default]
-    Default,
-    /// Tinted with the info colour.
-    Info,
-    /// Tinted with the success colour.
-    Success,
-    /// Tinted with the warning colour.
-    Warning,
-    /// Tinted with the danger colour.
-    Error,
+/// Draws an [`Alert`], like the styles SwiftUI's views take.
+///
+/// The alert lays out its title, message and actions, handles its close
+/// button and tells screen readers what it says. Its style says where
+/// things go and how the text reads, in [`AlertStyle::layout`], then paints
+/// the box, the icon and the close button around them.
+///
+/// ```
+/// use egui::{Color32, Stroke};
+/// use fastframe_ui::{AlertConfiguration, AlertLayout, AlertStyle, Size, Tint};
+///
+/// /// A quiet strip with a coloured rule down its start.
+/// struct Rule;
+///
+/// impl AlertStyle for Rule {
+///     fn layout(&self, ui: &egui::Ui, tint: Option<Tint>, size: Size) -> AlertLayout {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         AlertLayout {
+///             padding: egui::vec2(14.0, 8.0),
+///             ..AlertLayout::standard(ui, tint, size)
+///         }
+///         .colors(theme.foreground, theme.muted_foreground)
+///     }
+///
+///     fn paint(&self, ui: &egui::Ui, alert: &AlertConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         let color = alert.tint.map_or(theme.border, |tint| tint.fill(&theme).background);
+///         let rule = egui::Rect::from_min_size(alert.rect.min, egui::vec2(3.0, alert.rect.height()));
+///         alert.paint_behind(egui::Shape::rect_filled(rule, 0.0, color));
+///         alert.paint_icon(ui, color);
+///         alert.paint_close(&theme, theme.muted, theme.foreground);
+///     }
+/// }
+/// ```
+pub trait AlertStyle: Send + Sync {
+    /// Where an alert's parts go and how its text reads, for an alert with
+    /// `tint` at `size`.
+    fn layout(&self, ui: &Ui, tint: Option<Tint>, size: Size) -> AlertLayout;
+
+    /// Paints the alert: its box (with [`AlertConfiguration::paint_behind`],
+    /// so it sits under the text), its icon and its close button.
+    fn paint(&self, ui: &Ui, alert: &AlertConfiguration<'_>);
+}
+
+/// Where an alert's parts go and how its text reads, from
+/// [`AlertStyle::layout`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct AlertLayout {
+    /// The space between the alert's edge and its content, its border
+    /// included.
+    pub padding: Vec2,
+    /// The space between the icon, the text and the close button.
+    pub gap: f32,
+    /// The icon's side.
+    pub icon_size: f32,
+    /// The space between the title, the message and the actions.
+    pub line_gap: f32,
+    /// The title's font.
+    pub title_font: FontId,
+    /// The message's font. The icon and the close button sit on its first
+    /// line.
+    pub message_font: FontId,
+    /// The title's colour.
+    pub title_color: Color32,
+    /// The message's colour.
+    pub message_color: Color32,
+    /// Whether the title shows.
+    pub shows_title: bool,
+    /// Centres the icon and the close button on the text, as a banner
+    /// does, instead of on its first line.
+    pub centred: bool,
+}
+
+impl AlertLayout {
+    /// gpui-kit's card: 14-point text, a semibold title and the padding,
+    /// gap and colours of `size` and `tint`.
+    #[must_use]
+    pub fn standard(ui: &Ui, tint: Option<Tint>, size: Size) -> Self {
+        let theme = theme(ui.ctx());
+        let look = look(&theme, tint);
+        let metrics = metrics(&theme, size);
+        Self {
+            // The padding inside the border, and the border.
+            padding: metrics.padding + Vec2::splat(1.0),
+            gap: metrics.gap,
+            icon_size: 16.0,
+            line_gap: 4.0,
+            title_font: weighted_font(ui.ctx(), 14.0, "inter-semibold"),
+            message_font: FontId::proportional(14.0),
+            title_color: look.foreground,
+            message_color: look.foreground,
+            shows_title: true,
+            centred: false,
+        }
+    }
+
+    /// The same layout with these text colours.
+    #[must_use]
+    pub fn colors(self, title: Color32, message: Color32) -> Self {
+        Self {
+            title_color: title,
+            message_color: message,
+            ..self
+        }
+    }
+}
+
+/// An alert's close button, for its style to draw.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct AlertClose {
+    /// Where it is.
+    pub rect: Rect,
+    /// The pointer is over it.
+    pub hovered: bool,
+    /// It is being pressed.
+    pub pressed: bool,
+    /// It has keyboard focus.
+    pub focused: bool,
+    /// It can be pressed.
+    pub enabled: bool,
+}
+
+/// Everything an [`AlertStyle`] needs to draw one alert.
+pub struct AlertConfiguration<'a> {
+    /// The whole alert, its border included.
+    pub rect: Rect,
+    /// What kind of news it is: none for a neutral alert.
+    pub tint: Option<Tint>,
+    /// Its size.
+    pub size: Size,
+    /// Where its icon goes.
+    pub icon_rect: Rect,
+    /// Its close button, when it has one.
+    pub close: Option<AlertClose>,
+    painter: &'a Painter,
+    behind: ShapeIdx,
+    icon: Option<Image<'a>>,
+}
+
+impl AlertConfiguration<'_> {
+    /// A painter for anything drawn over the text.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// Paints `shape` under the alert's text and actions. Calling it again
+    /// replaces what it painted; pass a [`Shape::Vec`] for several shapes.
+    pub fn paint_behind(&self, shape: impl Into<Shape>) {
+        self.painter.set(self.behind, shape);
+    }
+
+    /// Paints the alert's icon in `color`: the one it was given, or its
+    /// tint's (an "i", a tick, a warning triangle or a cross).
+    pub fn paint_icon(&self, ui: &Ui, color: Color32) {
+        match &self.icon {
+            Some(icon) => {
+                icon.clone().tint(color).paint_at(ui, self.icon_rect);
+            }
+            None => icon_for(self.tint)(self.painter, self.icon_rect, color),
+        }
+    }
+
+    /// Paints the close button, if there is one: a cross in `color` on a
+    /// square of `fill` that shows while hovered or pressed, and the focus
+    /// ring.
+    pub fn paint_close(&self, theme: &Theme, fill: Color32, color: Color32) {
+        let Some(close) = self.close else {
+            return;
+        };
+        let background = if !close.enabled {
+            Color32::TRANSPARENT
+        } else if close.pressed {
+            with_opacity(fill, 0.9)
+        } else if close.hovered {
+            with_opacity(fill, 0.8)
+        } else {
+            Color32::TRANSPARENT
+        };
+        let painter = self.painter;
+        painter.rect_filled(close.rect, theme.radius, background);
+        if close.focused {
+            paint::focus_ring(painter, close.rect, theme.radius, theme);
+        }
+        let color = if close.enabled {
+            color
+        } else {
+            with_opacity(color, 0.5)
+        };
+        icons::x(painter, close.rect.shrink(2.0), color);
+    }
+}
+
+/// The styles an alert can draw in.
+pub mod alert_styles {
+    use egui::{Shape, Stroke, StrokeKind, Ui};
+
+    use super::{AlertConfiguration, AlertLayout, AlertStyle, look, metrics, weighted_font};
+    use crate::button::Tint;
+    use crate::color::with_opacity;
+    use crate::{Size, theme};
+
+    /// gpui-kit's card, and the default: a faint wash of the tint, a
+    /// border in it, and its colour for the text and icon.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Standard;
+
+    /// A full-width strip with square corners and its content centred
+    /// vertically, for the top of a window or panel. It shows no title.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Banner;
+
+    /// TonePush's call-out card: a soft wash of the tint (the primary
+    /// colour when it has none), round corners, 12-point text in the
+    /// theme's ink, for something that waits on the person, such as a
+    /// target to send to.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Callout;
+
+    fn paint_card(ui: &Ui, alert: &AlertConfiguration<'_>, radius: f32) {
+        let theme = theme(ui.ctx());
+        let look = look(&theme, alert.tint);
+        alert.paint_behind(egui::epaint::RectShape::new(
+            alert.rect,
+            radius,
+            look.background,
+            Stroke::new(1.0, look.border),
+            StrokeKind::Inside,
+        ));
+        alert.paint_icon(ui, look.foreground);
+        alert.paint_close(&theme, look.background, look.foreground);
+    }
+
+    impl AlertStyle for Standard {
+        fn layout(&self, ui: &Ui, tint: Option<Tint>, size: Size) -> AlertLayout {
+            AlertLayout::standard(ui, tint, size)
+        }
+
+        fn paint(&self, ui: &Ui, alert: &AlertConfiguration<'_>) {
+            let radius = metrics(&theme(ui.ctx()), alert.size).radius;
+            paint_card(ui, alert, radius);
+        }
+    }
+
+    impl AlertStyle for Banner {
+        fn layout(&self, ui: &Ui, tint: Option<Tint>, size: Size) -> AlertLayout {
+            AlertLayout {
+                shows_title: false,
+                centred: true,
+                ..AlertLayout::standard(ui, tint, size)
+            }
+        }
+
+        fn paint(&self, ui: &Ui, alert: &AlertConfiguration<'_>) {
+            paint_card(ui, alert, 0.0);
+        }
+    }
+
+    /// The colour a call-out is washed in.
+    fn callout_color(theme: &crate::Theme, tint: Option<Tint>) -> egui::Color32 {
+        tint.filter(|tint| *tint != Tint::Secondary)
+            .unwrap_or(Tint::Primary)
+            .fill(theme)
+            .background
+    }
+
+    impl AlertStyle for Callout {
+        fn layout(&self, ui: &Ui, _: Option<Tint>, _: Size) -> AlertLayout {
+            let theme = theme(ui.ctx());
+            let soft = theme.foreground.lerp_to_gamma(theme.muted_foreground, 0.3);
+            AlertLayout {
+                padding: egui::vec2(11.0, 10.0),
+                gap: 8.0,
+                icon_size: 14.0,
+                line_gap: 2.0,
+                title_font: weighted_font(ui.ctx(), 12.0, "inter-semibold"),
+                message_font: egui::FontId::proportional(12.0),
+                title_color: theme.foreground,
+                message_color: soft,
+                shows_title: true,
+                centred: false,
+            }
+        }
+
+        fn paint(&self, ui: &Ui, alert: &AlertConfiguration<'_>) {
+            let theme = theme(ui.ctx());
+            let color = callout_color(&theme, alert.tint);
+            let fill = with_opacity(color, 0.12);
+            alert.paint_behind(Shape::Rect(egui::epaint::RectShape::new(
+                alert.rect,
+                10.0,
+                fill,
+                Stroke::new(1.0, with_opacity(color, 0.45)),
+                StrokeKind::Inside,
+            )));
+            alert.paint_icon(ui, theme.foreground);
+            alert.paint_close(&theme, fill, theme.foreground);
+        }
+    }
+}
+
+/// The environment key for [`UiExt::alert_style`](crate::UiExt::alert_style).
+pub(crate) struct AlertStyleKey;
+
+impl environment::Key for AlertStyleKey {
+    type Value = Arc<dyn AlertStyle>;
+    const NAME: &'static str = "fastframe-ui-env-alert-style";
 }
 
 /// A message that tells people about a change in status without
@@ -30,22 +334,31 @@ pub enum AlertVariant {
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::Alert;
+/// use fastframe_ui::{Alert, Tint, UiExt, alert_styles};
 ///
 /// ui.add(Alert::info("Maintenance starts Friday at 22:00 UTC.").title("Scheduled maintenance"));
-/// if Alert::warning("Your API key expires in 6 days.").banner().closable().show(ui).closed {
+/// let banner = Alert::warning("Your API key expires in 6 days.")
+///     .style(&alert_styles::Banner)
+///     .closable();
+/// if banner.show(ui).closed {
 ///     // hide it
 /// }
+/// ui.add(Alert::new("Deploys pause at 18:00.").tint(Tint::Primary));
+///
+/// // Every alert in here, unless it picks its own style.
+/// ui.alert_style(alert_styles::Callout, |ui| {
+///     ui.add(Alert::new("Choose a slot for Glass Lead.").title("Waiting for a target"));
+/// });
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(alert)` or `alert.show(ui)`"]
 pub struct Alert<'a> {
     message: WidgetText,
     title: Option<WidgetText>,
-    variant: AlertVariant,
+    tint: Option<Tint>,
+    style: Option<&'a dyn AlertStyle>,
     icon: Option<Image<'a>>,
-    size: Size,
-    banner: bool,
+    size: Option<Size>,
     closable: bool,
 }
 
@@ -66,62 +379,63 @@ impl<'a> Alert<'a> {
         Self {
             message: message.into(),
             title: None,
-            variant: AlertVariant::Default,
+            tint: None,
+            style: None,
             icon: None,
-            size: Size::Medium,
-            banner: false,
+            size: None,
             closable: false,
         }
     }
 
     /// An info alert, with the info icon.
     pub fn info(message: impl Into<WidgetText>) -> Self {
-        Self::new(message).variant(AlertVariant::Info)
+        Self::new(message).tint(Tint::Info)
     }
 
     /// A success alert, with a ticked circle.
     pub fn success(message: impl Into<WidgetText>) -> Self {
-        Self::new(message).variant(AlertVariant::Success)
+        Self::new(message).tint(Tint::Success)
     }
 
     /// A warning alert, with a warning triangle.
     pub fn warning(message: impl Into<WidgetText>) -> Self {
-        Self::new(message).variant(AlertVariant::Warning)
+        Self::new(message).tint(Tint::Warning)
     }
 
-    /// An error alert, with a crossed circle.
+    /// An error alert, with a crossed circle: [`Tint::Danger`].
     pub fn error(message: impl Into<WidgetText>) -> Self {
-        Self::new(message).variant(AlertVariant::Error)
+        Self::new(message).tint(Tint::Danger)
     }
 
-    /// The colour scheme, and with it the default icon.
-    pub fn variant(mut self, variant: AlertVariant) -> Self {
-        self.variant = variant;
+    /// What kind of news it is, which sets its colour and its default
+    /// icon. Without one the alert is neutral.
+    pub fn tint(mut self, tint: Tint) -> Self {
+        self.tint = Some(tint);
         self
     }
 
-    /// A bold title above the message. Banners do not show it.
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn AlertStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// A bold title above the message, where the style shows one.
     pub fn title(mut self, title: impl Into<WidgetText>) -> Self {
         self.title = Some(title.into());
         self
     }
 
-    /// An icon in place of the variant's own, tinted with its colour.
+    /// An icon in place of the tint's own.
     pub fn icon(mut self, icon: impl Into<Image<'a>>) -> Self {
         self.icon = Some(icon.into());
         self
     }
 
-    /// The size: padding, gap and corner radius.
+    /// The size: padding, gap and corner radius, instead of the one set
+    /// around it with [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
-        self
-    }
-
-    /// A full-width strip with square corners and its content centred
-    /// vertically, for the top of a window or panel. Hides the title.
-    pub fn banner(mut self) -> Self {
-        self.banner = true;
+        self.size = Some(size);
         self
     }
 
@@ -148,40 +462,47 @@ impl<'a> Alert<'a> {
     }
 
     fn show_inner<'f>(self, ui: &mut Ui, add_actions: Option<Actions<'f>>) -> AlertResponse {
-        let theme = theme(ui.ctx());
-        let look = look(&theme, self.variant);
-        let metrics = metrics(&theme, self.size);
-        let radius = if self.banner { 0.0 } else { metrics.radius };
+        let shared = if self.style.is_none() {
+            environment::get::<AlertStyleKey>(ui.ctx())
+        } else {
+            None
+        };
+        let style: &dyn AlertStyle = self
+            .style
+            .or(shared.as_deref())
+            .unwrap_or(&alert_styles::Standard);
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        let layout = style.layout(ui, self.tint, size);
         let id = ui.next_auto_id();
-        let text_size = 14.0;
-        let font = egui::FontId::proportional(text_size);
-        let title_font = weighted_font(ui.ctx(), text_size, "inter-semibold");
-        let line_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
-        let icon_side = 16.0;
+        let line_height = ui.fonts_mut(|fonts| fonts.row_height(&layout.message_font));
+        let icon_side = layout.icon_size;
         let close_side = 20.0;
-        let title = if self.banner { None } else { self.title };
+        let title = if layout.shows_title { self.title } else { None };
         let label = match &title {
             Some(title) => format!("{}: {}", title.text(), self.message.text()),
             None => self.message.text().to_owned(),
         };
 
+        let behind = ui.painter().add(Shape::Noop);
+        let mut icon_rect = Rect::NOTHING;
+        let mut close = None;
         let mut closed = false;
         let frame = Frame::new()
-            .fill(look.background)
-            .stroke(Stroke::new(1.0, look.border))
-            .corner_radius(CornerRadius::from(radius))
             .inner_margin(Margin::symmetric(
-                metrics.padding.x as i8,
-                metrics.padding.y as i8,
+                layout.padding.x.round() as i8,
+                layout.padding.y.round() as i8,
             ))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.with_layout(Layout::left_to_right(egui::Align::Min), |ui| {
-                    ui.spacing_mut().item_spacing = vec2(metrics.gap, 0.0);
+                    ui.spacing_mut().item_spacing = vec2(layout.gap, 0.0);
                     let (icon_slot, _) =
                         ui.allocate_exact_size(vec2(icon_side, line_height), Sense::hover());
                     let close_room = if self.closable {
-                        close_side + metrics.gap
+                        close_side + layout.gap
                     } else {
                         0.0
                     };
@@ -191,17 +512,21 @@ impl<'a> Alert<'a> {
                         Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.set_width(text_width);
-                            ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
+                            ui.spacing_mut().item_spacing = vec2(8.0, layout.line_gap);
                             if let Some(title) = title {
                                 ui.scope(|ui| {
-                                    ui.style_mut().override_font_id = Some(title_font);
+                                    ui.style_mut().override_font_id =
+                                        Some(layout.title_font.clone());
                                     ui.add(
-                                        egui::Label::new(title.color(look.foreground)).truncate(),
+                                        egui::Label::new(title.color(layout.title_color))
+                                            .truncate(),
                                     );
                                 });
                             }
-                            ui.style_mut().override_font_id = Some(font);
-                            ui.add(egui::Label::new(self.message.color(look.foreground)).wrap());
+                            ui.style_mut().override_font_id = Some(layout.message_font.clone());
+                            ui.add(
+                                egui::Label::new(self.message.color(layout.message_color)).wrap(),
+                            );
                             if let Some(add_actions) = add_actions {
                                 ui.add_space(4.0);
                                 ui.horizontal_wrapped(|ui| {
@@ -212,22 +537,16 @@ impl<'a> Alert<'a> {
                         },
                     );
                     // The icon and close button sit on the first line of
-                    // text, or in the middle of a banner.
-                    let middle = if self.banner {
+                    // text, or in the middle of it when centred.
+                    let middle = if layout.centred {
                         text.response.rect.center().y
                     } else {
                         icon_slot.center().y
                     };
-                    let icon_rect = Rect::from_center_size(
+                    icon_rect = Rect::from_center_size(
                         egui::pos2(icon_slot.center().x, middle),
                         Vec2::splat(icon_side),
                     );
-                    match self.icon {
-                        Some(icon) => {
-                            icon.tint(look.foreground).paint_at(ui, icon_rect);
-                        }
-                        None => icon_for(self.variant)(ui.painter(), icon_rect, look.foreground),
-                    }
                     if self.closable {
                         let (slot, _) =
                             ui.allocate_exact_size(vec2(close_side, line_height), Sense::hover());
@@ -235,11 +554,35 @@ impl<'a> Alert<'a> {
                             egui::pos2(slot.center().x, middle),
                             Vec2::splat(close_side),
                         );
-                        closed = close_button(ui, rect, &theme, look).clicked();
+                        let response = close_button(ui, rect);
+                        closed = response.clicked();
+                        close = Some(AlertClose {
+                            rect,
+                            hovered: response.hovered(),
+                            pressed: response.is_pointer_button_down_on(),
+                            focused: response.has_focus(),
+                            enabled: ui.is_enabled(),
+                        });
                     }
                 });
             });
-        let response = ui.interact(frame.response.rect, id, Sense::hover());
+        let rect = frame.response.rect;
+        if ui.is_rect_visible(rect) {
+            style.paint(
+                ui,
+                &AlertConfiguration {
+                    rect,
+                    tint: self.tint,
+                    size,
+                    icon_rect,
+                    close,
+                    painter: ui.painter(),
+                    behind,
+                    icon: self.icon,
+                },
+            );
+        }
+        let response = ui.interact(rect, id, Sense::hover());
         response.widget_info(|| WidgetInfo::labeled(Role::Alert, ui.is_enabled(), &label));
         AlertResponse { response, closed }
     }
@@ -251,9 +594,8 @@ impl egui::Widget for Alert<'_> {
     }
 }
 
-/// The close button: a 16-point cross in a 20-point square that takes the
-/// alert's own tint on hover.
-fn close_button(ui: &mut Ui, rect: Rect, theme: &Theme, look: AlertLook) -> Response {
+/// The close button's interaction: a 20-point square, named "Close".
+fn close_button(ui: &mut Ui, rect: Rect) -> Response {
     let enabled = ui.is_enabled();
     let sense = if enabled {
         Sense::click()
@@ -263,26 +605,6 @@ fn close_button(ui: &mut Ui, rect: Rect, theme: &Theme, look: AlertLook) -> Resp
     let response = ui.interact(rect, ui.next_auto_id(), sense);
     ui.skip_ahead_auto_ids(1);
     response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, "Close"));
-    let painter = ui.painter();
-    let background = if !enabled {
-        Color32::TRANSPARENT
-    } else if response.is_pointer_button_down_on() {
-        with_opacity(look.background, 0.9)
-    } else if response.hovered() {
-        with_opacity(look.background, 0.8)
-    } else {
-        Color32::TRANSPARENT
-    };
-    painter.rect_filled(rect, CornerRadius::from(theme.radius), background);
-    if response.has_focus() {
-        paint::focus_ring(painter, rect, theme.radius, theme);
-    }
-    let color = if enabled {
-        look.foreground
-    } else {
-        with_opacity(look.foreground, 0.5)
-    };
-    icons::x(painter, rect.shrink(2.0), color);
     if enabled {
         response.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -290,7 +612,7 @@ fn close_button(ui: &mut Ui, rect: Rect, theme: &Theme, look: AlertLook) -> Resp
     }
 }
 
-/// The colours an alert draws with.
+/// The colours the standard alert draws with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct AlertLook {
     pub(crate) background: Color32,
@@ -298,23 +620,19 @@ pub(crate) struct AlertLook {
     pub(crate) foreground: Color32,
 }
 
-/// The colours of `variant`, following gpui-kit: a 4 percent tint of the
-/// status colour behind it, a 30 percent tint as its border, and the full
-/// colour for its text and icon.
-pub(crate) fn look(theme: &Theme, variant: AlertVariant) -> AlertLook {
-    let status = match variant {
-        AlertVariant::Default => {
-            return AlertLook {
-                background: theme.background,
-                border: theme.border,
-                foreground: theme.foreground,
-            };
-        }
-        AlertVariant::Info => theme.info.background,
-        AlertVariant::Success => theme.success.background,
-        AlertVariant::Warning => theme.warning.background,
-        AlertVariant::Error => theme.danger.background,
+/// The colours of an alert tinted `tint`, following gpui-kit: a 4 percent
+/// wash of the tint's colour behind it, a 30 percent one as its border,
+/// and the full colour for its text and icon. Untinted, or
+/// [`Tint::Secondary`], it sits on the background.
+pub(crate) fn look(theme: &Theme, tint: Option<Tint>) -> AlertLook {
+    let Some(tint) = tint.filter(|tint| *tint != Tint::Secondary) else {
+        return AlertLook {
+            background: theme.background,
+            border: theme.border,
+            foreground: theme.foreground,
+        };
     };
+    let status = tint.fill(theme).background;
     AlertLook {
         background: with_opacity(status, 0.04),
         border: with_opacity(status, 0.3),
@@ -344,12 +662,12 @@ pub(crate) fn metrics(theme: &Theme, size: Size) -> Metrics {
     }
 }
 
-fn icon_for(variant: AlertVariant) -> crate::button::GlyphFn {
-    match variant {
-        AlertVariant::Default | AlertVariant::Info => icons::info,
-        AlertVariant::Success => icons::circle_check,
-        AlertVariant::Warning => icons::triangle_alert,
-        AlertVariant::Error => icons::circle_x,
+fn icon_for(tint: Option<Tint>) -> GlyphFn {
+    match tint {
+        None | Some(Tint::Info | Tint::Primary | Tint::Secondary) => icons::info,
+        Some(Tint::Success) => icons::circle_check,
+        Some(Tint::Warning) => icons::triangle_alert,
+        Some(Tint::Danger) => icons::circle_x,
     }
 }
 
@@ -517,20 +835,20 @@ mod tests {
     #[test]
     fn a_status_alert_tints_with_its_colour() {
         let theme = Theme::light();
-        let info = look(&theme, AlertVariant::Info);
+        let info = look(&theme, Some(Tint::Info));
         assert_eq!(info.foreground, theme.info.background);
         assert_eq!(info.background, with_opacity(theme.info.background, 0.04));
         assert_eq!(info.border, with_opacity(theme.info.background, 0.3));
         assert_eq!(
-            look(&theme, AlertVariant::Error).foreground,
+            look(&theme, Some(Tint::Danger)).foreground,
             theme.danger.background
         );
         assert_eq!(
-            look(&theme, AlertVariant::Warning).foreground,
+            look(&theme, Some(Tint::Warning)).foreground,
             theme.warning.background
         );
         assert_eq!(
-            look(&theme, AlertVariant::Success).foreground,
+            look(&theme, Some(Tint::Success)).foreground,
             theme.success.background
         );
     }
@@ -538,7 +856,7 @@ mod tests {
     #[test]
     fn the_default_alert_sits_on_the_background() {
         let theme = Theme::dark();
-        let default = look(&theme, AlertVariant::Default);
+        let default = look(&theme, None);
         assert_eq!(default.background, theme.background);
         assert_eq!(default.border, theme.border);
         assert_eq!(default.foreground, theme.foreground);
@@ -572,8 +890,9 @@ mod tests {
     fn a_banner_ignores_its_title() {
         let mut heights = Vec::new();
         crate::test_ui(|ui| {
-            let plain = ui.add(Alert::new("Read only.").banner());
-            let titled = ui.add(Alert::new("Read only.").banner().title("Ignored"));
+            let banner = &alert_styles::Banner;
+            let plain = ui.add(Alert::new("Read only.").style(banner));
+            let titled = ui.add(Alert::new("Read only.").style(banner).title("Ignored"));
             heights.push((plain.rect.height(), titled.rect.height()));
         });
         assert_eq!(heights[0].0, heights[0].1);

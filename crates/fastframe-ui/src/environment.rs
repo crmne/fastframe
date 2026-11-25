@@ -138,6 +138,69 @@ pub trait UiExt {
         style: impl crate::DatePickerStyle + 'static,
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R;
+
+    /// Draws the frame of every text field inside `add_contents` that does
+    /// not choose a style of its own: [`Input`](crate::Input),
+    /// [`Textarea`](crate::Textarea), [`InputGroup`](crate::InputGroup),
+    /// [`NumberInput`](crate::NumberInput) and
+    /// [`OtpInput`](crate::OtpInput), like SwiftUI's `.textFieldStyle(_:)`.
+    fn input_style<R>(
+        &mut self,
+        style: impl crate::InputStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`Alert`](crate::Alert) inside `add_contents` that does
+    /// not choose a style of its own with `style`.
+    fn alert_style<R>(
+        &mut self,
+        style: impl crate::AlertStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`GroupBox`](crate::GroupBox) inside `add_contents`
+    /// that does not choose a style of its own with `style`, like SwiftUI's
+    /// `.groupBoxStyle(_:)`. A [`Settings`](crate::Settings) view's groups
+    /// take it too.
+    fn group_box_style<R>(
+        &mut self,
+        style: impl crate::GroupBoxStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`TabBar`](crate::TabBar) inside `add_contents` that
+    /// does not choose a style of its own with `style`, like SwiftUI's
+    /// `.tabViewStyle(_:)`.
+    fn tab_bar_style<R>(
+        &mut self,
+        style: impl crate::TabBarStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`Tag`](crate::Tag) inside `add_contents` that does not
+    /// choose a style of its own with `style`.
+    fn tag_style<R>(
+        &mut self,
+        style: impl crate::TagStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`Badge`](crate::Badge) inside `add_contents` that does
+    /// not choose a style of its own with `style`.
+    fn badge_style<R>(
+        &mut self,
+        style: impl crate::BadgeStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`Menu`](crate::Menu) opened inside `add_contents` that
+    /// does not choose a style of its own with `style`, like SwiftUI's
+    /// `.menuStyle(_:)`.
+    fn menu_style<R>(
+        &mut self,
+        style: impl crate::MenuStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
 }
 
 impl UiExt for Ui {
@@ -183,6 +246,62 @@ impl UiExt for Ui {
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         crate::date_picker::with_style(self, Arc::new(style), add_contents)
+    }
+
+    fn input_style<R>(
+        &mut self,
+        style: impl crate::InputStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        with::<crate::input::InputStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+
+    fn alert_style<R>(
+        &mut self,
+        style: impl crate::AlertStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        with::<crate::alert::AlertStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+
+    fn group_box_style<R>(
+        &mut self,
+        style: impl crate::GroupBoxStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        with::<crate::group_box::GroupBoxStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+
+    fn tab_bar_style<R>(
+        &mut self,
+        style: impl crate::TabBarStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        with::<crate::tabs::TabBarStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+
+    fn tag_style<R>(
+        &mut self,
+        style: impl crate::TagStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        with::<crate::tag::TagStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+
+    fn badge_style<R>(
+        &mut self,
+        style: impl crate::BadgeStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        with::<crate::badge::BadgeStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+
+    fn menu_style<R>(
+        &mut self,
+        style: impl crate::MenuStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        with::<crate::menu::MenuStyleKey, R>(self, Arc::new(style), add_contents)
     }
 }
 

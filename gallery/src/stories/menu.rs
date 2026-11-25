@@ -1,6 +1,8 @@
 use eframe::egui;
 use egui::{Key, KeyboardShortcut, Modifiers};
-use fastframe_ui::{Button, Menu, MenuItem, theme};
+use fastframe_ui::{
+    Button, Menu, MenuItem, MenuItemConfiguration, MenuStyle, Size, Theme, UiExt, theme,
+};
 
 use super::empty::glyph;
 use super::{Story, section};
@@ -87,7 +89,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         .disabled(true)
                         .accessible_name("Disabled item, unavailable in this demo"),
                 );
-                menu.add(MenuItem::new("Delete file").danger());
+                menu.add(MenuItem::new("Delete file").destructive());
                 menu.separator();
                 menu.submenu("Links", |menu| {
                     menu.link(
@@ -193,4 +195,76 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         });
         // docs:end
     });
+    section(ui, "A style for a whole area", |ui| {
+        // docs:begin environment
+        // Every menu opened inside takes the style and size, unless it
+        // picks its own.
+        ui.control_size(Size::Small, |ui| {
+            ui.menu_style(Square, |ui| {
+                let trigger = ui.add(Button::new("File"));
+                Menu::new().show(&trigger, |menu| {
+                    menu.item("New");
+                    menu.item("Open...");
+                    menu.separator();
+                    menu.add(MenuItem::new("Close all").destructive());
+                });
+            });
+        });
+        // docs:end
+    });
+
+    section(ui, "Your own style", |ui| {
+        // docs:begin your-own
+        let trigger = ui.add(Button::new("Arrange"));
+        Menu::new().style(&Square).show(&trigger, |menu| {
+            let front = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::F);
+            menu.add(MenuItem::new("Bring to front").shortcut(front));
+            menu.item("Send to back");
+            menu.submenu("Align", |menu| {
+                menu.item("Left");
+                menu.item("Centre");
+                menu.item("Right");
+            });
+            menu.add(MenuItem::new("Group").disabled(true));
+        });
+        // docs:end
+    });
 }
+
+// docs:begin custom-style
+/// A square menu with a hairline and no shadow, its rows lit in the
+/// primary colour.
+struct Square;
+
+impl MenuStyle for Square {
+    fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
+        let theme = theme(ui.ctx());
+        let lit = item.state.highlighted && item.state.enabled;
+        if lit {
+            item.paint_behind(egui::Shape::rect_filled(
+                item.rect,
+                0.0,
+                theme.primary.background,
+            ));
+        }
+        let color = self.foreground(&theme, item);
+        item.paint_content(ui, color, color.gamma_multiply(0.7));
+    }
+
+    fn foreground(&self, theme: &Theme, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
+        if !item.state.enabled {
+            theme.muted_foreground
+        } else if item.state.highlighted {
+            theme.primary.foreground
+        } else {
+            theme.foreground
+        }
+    }
+
+    fn frame(&self, theme: &Theme) -> egui::Frame {
+        egui::Frame::new()
+            .fill(theme.popover)
+            .stroke(egui::Stroke::new(1.0, theme.border))
+    }
+}
+// docs:end

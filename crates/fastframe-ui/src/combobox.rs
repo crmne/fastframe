@@ -8,7 +8,7 @@ use egui::{
 
 use crate::select::list::{self, Entry, Mark, Metrics, Row, Trailing};
 use crate::select::{Options, SelectItem};
-use crate::{Size, TagVariant, theme};
+use crate::{Size, theme};
 
 /// Turns typed text into a new value.
 type Create<'a, T> = Box<dyn FnMut(&str) -> T + 'a>;
@@ -510,7 +510,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
         let right = rect.right() - padding - caret - 4.0;
         if let Binding::Many(values) = &mut self.binding {
             let metrics = tag_metrics(size);
-            let tag_look = crate::tag::look(&theme, TagVariant::Secondary, false);
+            let tag_look = crate::tag::colors(&theme, crate::tag::Colors::Tint(None), false);
             let label_of = |value: &T| {
                 self.options
                     .items
@@ -547,7 +547,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                 painter.rect(
                     tag,
                     CornerRadius::from(theme.radius / 2.0),
-                    tag_look.background,
+                    tag_look.fill,
                     Stroke::new(1.0, theme.border),
                     StrokeKind::Inside,
                 );

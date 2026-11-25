@@ -1,12 +1,14 @@
 use eframe::egui;
-use fastframe_ui::{Button, GroupBox};
+use fastframe_ui::{
+    Button, GroupBox, GroupBoxConfiguration, GroupBoxStyle, UiExt, group_box_styles, theme,
+};
 
 use super::{Story, section};
 
 pub(crate) const STORY: Story = Story {
     name: "GroupBox",
     slug: "group-box",
-    description: "Groups related controls under a muted title, on a plain, filled or outlined surface.",
+    description: "Groups related controls under a muted title, on a surface its style draws: plain, filled, outlined or your own.",
     show,
 };
 
@@ -108,4 +110,95 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // docs:end
         });
     });
+    section(ui, "Styles", |ui| {
+        // docs:begin styles
+        let styles: [(&str, &dyn GroupBoxStyle); 3] = [
+            ("Plain", &group_box_styles::Plain),
+            ("Fill", &group_box_styles::Fill),
+            ("Outline", &group_box_styles::Outline),
+        ];
+        for (name, style) in styles {
+            ui.vertical(|ui| {
+                ui.set_width(160.0);
+                GroupBox::new().title(name).style(style).show(ui, |ui| {
+                    ui.label("Sync over Wi-Fi only");
+                });
+            });
+        }
+        // docs:end
+    });
+
+    section(ui, "A style for a whole area", |ui| {
+        column(ui, |ui| {
+            // docs:begin environment
+            // Every group box inside takes the style, unless it picks its
+            // own; a Settings view's groups do too.
+            ui.group_box_style(group_box_styles::Fill, |ui| {
+                GroupBox::new().title("Privacy").show(ui, |ui| {
+                    ui.label("Hide my activity from the team");
+                });
+                ui.add_space(12.0);
+                GroupBox::new()
+                    .title("Danger zone")
+                    .outline()
+                    .show(ui, |ui| {
+                        ui.add(Button::destructive("Delete account"));
+                    });
+            });
+            // docs:end
+        });
+    });
+
+    section(ui, "Your own style", |ui| {
+        // docs:begin your-own
+        // TonePush's fact cards.
+        for (caption, strong, quiet, folder) in [
+            (
+                "Your backup",
+                "Backup 14 March.tpb",
+                "1,024 presets, 3.2 MB",
+                true,
+            ),
+            ("Firmware", "Version 4.2.0", "Released 2 weeks ago", false),
+        ] {
+            ui.vertical(|ui| {
+                ui.set_width(220.0);
+                GroupBox::new().title(caption).style(&Card).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 4.0;
+                    ui.strong(strong);
+                    ui.weak(quiet);
+                    if folder {
+                        ui.add(Button::ghost("Show in folder").small());
+                    }
+                });
+            });
+        }
+        // docs:end
+    });
 }
+
+// docs:begin custom-style
+/// A card on the page's background with a hairline and round corners.
+struct Card;
+
+impl GroupBoxStyle for Card {
+    fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
+        let theme = theme(ui.ctx());
+        group.paint_behind(egui::epaint::RectShape::new(
+            group.rect,
+            12.0,
+            theme.background,
+            egui::Stroke::new(1.0, theme.border),
+            egui::StrokeKind::Inside,
+        ));
+    }
+
+    fn padding(&self) -> f32 {
+        15.0
+    }
+
+    fn title_gap(&self) -> f32 {
+        8.0
+    }
+}
+// docs:end

@@ -1,23 +1,156 @@
-//! Group boxes: related controls under a muted title, on a filled or
-//! outlined surface, as gpui-kit's `GroupBox`.
+//! Group boxes: related controls under a muted title, on a surface a
+//! [`GroupBoxStyle`] draws, as SwiftUI's `GroupBox` and gpui-kit's.
 
+use std::sync::Arc;
+
+use egui::layers::ShapeIdx;
 use egui::{
-    Color32, CornerRadius, Frame, InnerResponse, Margin, Role, Sense, Stroke, Ui, WidgetInfo,
-    WidgetText,
+    Color32, Frame, InnerResponse, Margin, Painter, Rect, Role, Sense, Shape, Stroke, Ui,
+    WidgetInfo, WidgetText,
 };
 
-use crate::{Theme, theme};
+use crate::{environment, theme};
 
-/// How a group box draws its surface.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum GroupBoxVariant {
-    /// No surface: the content sits under the title. The default.
-    #[default]
-    Normal,
-    /// A filled surface with padding.
-    Fill,
-    /// An outlined surface with padding.
-    Outline,
+/// Draws the surface of a [`GroupBox`], like SwiftUI's `GroupBoxStyle`.
+///
+/// The group box lays out its title, its content and its footer; the style
+/// says how far the content sits inside the surface and under the title,
+/// and paints the surface.
+///
+/// ```
+/// use egui::Stroke;
+/// use fastframe_ui::{GroupBoxConfiguration, GroupBoxStyle};
+///
+/// /// A card with a hairline and rounder corners.
+/// struct Card;
+///
+/// impl GroupBoxStyle for Card {
+///     fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         group.paint_behind(egui::epaint::RectShape::new(
+///             group.rect,
+///             12.0,
+///             theme.background,
+///             Stroke::new(1.0, theme.border),
+///             egui::StrokeKind::Inside,
+///         ));
+///     }
+///
+///     fn padding(&self) -> f32 {
+///         15.0
+///     }
+/// }
+/// ```
+pub trait GroupBoxStyle: Send + Sync {
+    /// Paints the surface, usually with
+    /// [`GroupBoxConfiguration::paint_behind`] so it sits under the
+    /// content.
+    fn paint(&self, ui: &Ui, group: &GroupBoxConfiguration<'_>);
+
+    /// The space between the surface's edge and the content, its border
+    /// included, in points.
+    fn padding(&self) -> f32 {
+        16.0
+    }
+
+    /// The space between the title and the surface, in points.
+    fn title_gap(&self) -> f32 {
+        12.0
+    }
+}
+
+/// Everything a [`GroupBoxStyle`] needs to draw one surface.
+pub struct GroupBoxConfiguration<'a> {
+    /// The surface, around the content, not the title or footer.
+    pub rect: Rect,
+    /// Whether a title shows above it.
+    pub titled: bool,
+    painter: &'a Painter,
+    behind: ShapeIdx,
+}
+
+impl GroupBoxConfiguration<'_> {
+    /// A painter for anything drawn over the content.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// Paints `shape` under the content. Calling it again replaces what it
+    /// painted; pass a [`Shape::Vec`] for several shapes.
+    pub fn paint_behind(&self, shape: impl Into<Shape>) {
+        self.painter.set(self.behind, shape);
+    }
+
+    /// Fills the surface with the theme's corner radius and, with
+    /// `border`, a one-point line inside its edge.
+    pub fn paint_surface(&self, ui: &Ui, fill: Color32, border: Option<Color32>) {
+        let radius = theme(ui.ctx()).radius;
+        let stroke = border.map_or(Stroke::NONE, |color| Stroke::new(1.0, color));
+        self.paint_behind(egui::epaint::RectShape::new(
+            self.rect,
+            radius,
+            fill,
+            stroke,
+            egui::StrokeKind::Inside,
+        ));
+    }
+}
+
+/// gpui-kit's group box surfaces.
+pub mod group_box_styles {
+    use super::{GroupBoxConfiguration, GroupBoxStyle};
+    use crate::theme;
+
+    /// No surface: the content sits 16 points under the title. The default.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Plain;
+
+    /// A filled surface with 16 points of padding.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Fill;
+
+    /// An outlined surface with 16 points of padding inside its border.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Outline;
+
+    impl GroupBoxStyle for Plain {
+        fn paint(&self, _: &egui::Ui, _: &GroupBoxConfiguration<'_>) {}
+
+        fn padding(&self) -> f32 {
+            0.0
+        }
+
+        fn title_gap(&self) -> f32 {
+            16.0
+        }
+    }
+
+    impl GroupBoxStyle for Fill {
+        fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
+            group.paint_surface(ui, theme(ui.ctx()).group_box, None);
+        }
+    }
+
+    impl GroupBoxStyle for Outline {
+        fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
+            let theme = theme(ui.ctx());
+            group.paint_surface(ui, egui::Color32::TRANSPARENT, Some(theme.border));
+        }
+
+        fn padding(&self) -> f32 {
+            17.0
+        }
+    }
+}
+
+/// The environment key for
+/// [`UiExt::group_box_style`](crate::UiExt::group_box_style).
+pub(crate) struct GroupBoxStyleKey;
+
+impl environment::Key for GroupBoxStyleKey {
+    type Value = Arc<dyn GroupBoxStyle>;
+    const NAME: &'static str = "fastframe-ui-env-group-box-style";
 }
 
 /// A container that groups related content under an optional title, with
@@ -25,33 +158,40 @@ pub enum GroupBoxVariant {
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::GroupBox;
+/// use fastframe_ui::{GroupBox, UiExt, group_box_styles};
 ///
 /// GroupBox::new().title("Appearance").outline().show(ui, |ui| {
 ///     ui.label("Light, dark or system");
 /// });
+///
+/// // Every group box in here, unless it picks its own style.
+/// ui.group_box_style(group_box_styles::Fill, |ui| {
+///     GroupBox::new().title("Privacy").show(ui, |ui| {
+///         ui.label("Hide my activity");
+///     });
+/// });
 /// # }
 /// ```
 #[must_use = "show it with `group_box.show(ui, |ui| ...)`"]
-pub struct GroupBox {
+pub struct GroupBox<'a> {
     title: Option<WidgetText>,
     footer: Option<WidgetText>,
-    variant: GroupBoxVariant,
+    style: Option<&'a dyn GroupBoxStyle>,
 }
 
-impl Default for GroupBox {
+impl Default for GroupBox<'_> {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl GroupBox {
-    /// A group box with no title and no surface.
+impl<'a> GroupBox<'a> {
+    /// A group box with no title, drawn in the style set around it.
     pub fn new() -> Self {
         Self {
             title: None,
             footer: None,
-            variant: GroupBoxVariant::Normal,
+            style: None,
         }
     }
 
@@ -68,27 +208,36 @@ impl GroupBox {
         self
     }
 
-    /// How the surface draws.
-    pub fn variant(mut self, variant: GroupBoxVariant) -> Self {
-        self.variant = variant;
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn GroupBoxStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
-    /// Shorthand for [`GroupBoxVariant::Fill`].
+    /// Shorthand for [`group_box_styles::Fill`].
     pub fn fill(self) -> Self {
-        self.variant(GroupBoxVariant::Fill)
+        self.style(&group_box_styles::Fill)
     }
 
-    /// Shorthand for [`GroupBoxVariant::Outline`].
+    /// Shorthand for [`group_box_styles::Outline`].
     pub fn outline(self) -> Self {
-        self.variant(GroupBoxVariant::Outline)
+        self.style(&group_box_styles::Outline)
     }
 
     /// Shows the group box with `add_contents` on its surface, 16 points
     /// between each item.
     pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let theme = theme(ui.ctx());
-        let look = look(&theme, self.variant);
+        let shared = if self.style.is_none() {
+            environment::get::<GroupBoxStyleKey>(ui.ctx())
+        } else {
+            None
+        };
+        let style: &dyn GroupBoxStyle = self
+            .style
+            .or(shared.as_deref())
+            .unwrap_or(&group_box_styles::Plain);
+        let titled = self.title.is_some();
         let title_text = self.title.as_ref().map(|title| title.text().to_owned());
         let id = ui.next_auto_id();
         let shown = ui.vertical(|ui| {
@@ -97,21 +246,31 @@ impl GroupBox {
             ui.spacing_mut().item_spacing.y = 0.0;
             if let Some(title) = self.title {
                 ui.add(egui::Label::new(title.color(theme.muted_foreground)).wrap());
-                ui.add_space(look.title_gap);
+                ui.add_space(style.title_gap());
             }
-            let padding = look.padding as i8;
-            let inner = Frame::new()
-                .fill(look.fill)
-                .stroke(look.stroke)
-                .corner_radius(CornerRadius::from(theme.radius))
+            let behind = ui.painter().add(Shape::Noop);
+            let padding = style.padding().round() as i8;
+            let frame = Frame::new()
                 .inner_margin(Margin::same(padding))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     ui.spacing_mut().item_spacing = egui::vec2(item_spacing.x, 16.0);
                     ui.visuals_mut().override_text_color = Some(theme.group_box_foreground);
                     add_contents(ui)
-                })
-                .inner;
+                });
+            let rect = frame.response.rect;
+            if ui.is_rect_visible(rect) {
+                style.paint(
+                    ui,
+                    &GroupBoxConfiguration {
+                        rect,
+                        titled,
+                        painter: ui.painter(),
+                        behind,
+                    },
+                );
+            }
+            let inner = frame.inner;
             if let Some(footer) = self.footer {
                 ui.add_space(8.0);
                 ui.scope(|ui| {
@@ -133,66 +292,22 @@ impl GroupBox {
     }
 }
 
-/// How a group box variant draws: its surface, padding and the gap under
-/// the title.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Look {
-    pub(crate) fill: Color32,
-    pub(crate) stroke: Stroke,
-    pub(crate) padding: f32,
-    pub(crate) title_gap: f32,
-}
-
-/// gpui-kit's variants: a plain group sits 16 points under its title with
-/// no padding; a filled or outlined one has 16 points of padding and sits
-/// 12 points under its title.
-pub(crate) fn look(theme: &Theme, variant: GroupBoxVariant) -> Look {
-    match variant {
-        GroupBoxVariant::Normal => Look {
-            fill: Color32::TRANSPARENT,
-            stroke: Stroke::NONE,
-            padding: 0.0,
-            title_gap: 16.0,
-        },
-        GroupBoxVariant::Fill => Look {
-            fill: theme.group_box,
-            stroke: Stroke::NONE,
-            padding: 16.0,
-            title_gap: 12.0,
-        },
-        GroupBoxVariant::Outline => Look {
-            fill: Color32::TRANSPARENT,
-            stroke: Stroke::new(1.0, theme.border),
-            padding: 16.0,
-            title_gap: 12.0,
-        },
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn each_variant_draws_its_own_surface() {
-        let theme = Theme::light();
-        assert_eq!(look(&theme, GroupBoxVariant::Fill).fill, theme.group_box);
-        assert_eq!(
-            look(&theme, GroupBoxVariant::Outline).stroke,
-            Stroke::new(1.0, theme.border)
-        );
-        let normal = look(&theme, GroupBoxVariant::Normal);
-        assert_eq!(normal.fill, Color32::TRANSPARENT);
-        assert_eq!(normal.padding, 0.0);
-    }
-
-    #[test]
     fn a_surface_pads_its_content() {
         let mut sizes = Vec::new();
         crate::test_ui(|ui| {
-            for variant in [GroupBoxVariant::Normal, GroupBoxVariant::Outline] {
+            let styles: [&dyn GroupBoxStyle; 3] = [
+                &group_box_styles::Plain,
+                &group_box_styles::Outline,
+                &group_box_styles::Fill,
+            ];
+            for style in styles {
                 let response = GroupBox::new()
-                    .variant(variant)
+                    .style(style)
                     .show(ui, |ui| ui.add_space(20.0));
                 sizes.push(response.response.rect.height());
             }
@@ -200,5 +315,22 @@ mod tests {
         assert_eq!(sizes[0], 20.0);
         // 16 points of padding and a 1-point border on each side.
         assert_eq!(sizes[1], 20.0 + 2.0 * 17.0);
+        assert_eq!(sizes[2], 20.0 + 2.0 * 16.0);
+    }
+
+    #[test]
+    fn the_style_around_a_group_box_reaches_it() {
+        use crate::UiExt;
+        let mut heights = Vec::new();
+        crate::test_ui(|ui| {
+            ui.group_box_style(group_box_styles::Outline, |ui| {
+                let around = GroupBox::new().show(ui, |ui| ui.add_space(20.0));
+                let own = GroupBox::new()
+                    .style(&group_box_styles::Plain)
+                    .show(ui, |ui| ui.add_space(20.0));
+                heights.push((around.response.rect.height(), own.response.rect.height()));
+            });
+        });
+        assert_eq!(heights[0], (54.0, 20.0));
     }
 }

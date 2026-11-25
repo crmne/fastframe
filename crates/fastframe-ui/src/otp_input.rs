@@ -3,12 +3,13 @@
 use std::time::Duration;
 
 use egui::{
-    CornerRadius, Event, FontId, Key, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2,
+    CornerRadius, Event, FontId, Key, Rect, Response, Role, Sense, Shape, Ui, Vec2, WidgetInfo,
+    pos2, vec2,
 };
 
 use crate::color::with_opacity;
-use crate::input::{FieldLook, FieldState, field_look, field_shape, glyphs};
-use crate::{Size, spinner, theme};
+use crate::input::{InputKind, InputState, InputStyle, glyphs, paint_frame, resolve_style};
+use crate::{Size, environment, spinner, theme};
 
 /// How long the caret stays shown, then hidden, in seconds.
 const BLINK: f64 = 0.5;
@@ -118,7 +119,8 @@ pub struct OtpInput<'a> {
     length: usize,
     groups: usize,
     masked: bool,
-    size: Size,
+    size: Option<Size>,
+    style: Option<&'a dyn InputStyle>,
     disabled: bool,
     focus_ring: bool,
     id_salt: Option<egui::IdSalt>,
@@ -133,7 +135,8 @@ impl<'a> OtpInput<'a> {
             length: length.max(1),
             groups: 1,
             masked: false,
-            size: Size::Medium,
+            size: None,
+            style: None,
             disabled: false,
             focus_ring: true,
             id_salt: None,
@@ -153,9 +156,17 @@ impl<'a> OtpInput<'a> {
         self
     }
 
-    /// The size of the boxes.
+    /// The size of the boxes, instead of the one set around it with
+    /// [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
+        self
+    }
+
+    /// Draws each box with `style` instead of the
+    /// [`InputStyle`] set around it.
+    pub fn style(mut self, style: &'a dyn InputStyle) -> Self {
+        self.style = Some(style);
         self
     }
 
@@ -188,7 +199,11 @@ impl egui::Widget for OtpInput<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
         let enabled = ui.is_enabled() && !self.disabled;
-        let side = cell_side(self.size);
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        let side = cell_side(size);
         let groups = resolved_groups(self.length, self.groups);
         let origin = ui.cursor().min;
         let cells = cell_rects(origin, self.length, groups, side);
@@ -246,11 +261,13 @@ impl egui::Widget for OtpInput<'_> {
         }
         let cursor = self.value.chars().count().min(self.length - 1);
         let radius = theme.radius;
-        let font = FontId::proportional(match self.size {
+        let font = FontId::proportional(match size {
             Size::XSmall => 12.0,
             Size::Small | Size::Medium => 14.0,
             Size::Large => 16.0,
         });
+        let mut shared = None;
+        let style = resolve_style(self.style, &mut shared, ui.ctx());
         let still = spinner::reduced_motion(ui);
         let time = ui.input(|input| input.time);
         let caret_shown = still || (time / BLINK) as i64 % 2 == 0;
@@ -261,31 +278,27 @@ impl egui::Widget for OtpInput<'_> {
             .enumerate()
         {
             let current = focused && index == cursor;
-            let look = field_look(
-                &theme,
-                FieldState {
-                    focused: current && self.focus_ring,
-                    disabled: !enabled,
-                    invalid: false,
-                },
-                false,
-            );
-            // gpui-kit's `input_style` when disabled: the input colour at
-            // 80%, and the whole box at half opacity.
-            let look = if enabled {
-                look
-            } else {
-                FieldLook {
-                    background: with_opacity(theme.input, 0.4),
-                    border: with_opacity(theme.input, 0.5),
-                    ..look
-                }
+            let behind = painter.add(Shape::Noop);
+            let state = InputState {
+                hovered: enabled && ui.rect_contains_pointer(*cell),
+                focused: current && self.focus_ring,
+                enabled,
+                invalid: false,
             };
-            painter.add(field_shape(*cell, radius, look, self.focus_ring));
+            paint_frame(
+                ui,
+                style,
+                behind,
+                *cell,
+                InputKind::Code,
+                size,
+                state,
+                radius,
+                self.focus_ring,
+            );
             match c {
                 Some(_) if self.masked => {
-                    let icon =
-                        Rect::from_center_size(cell.center(), Vec2::splat(self.size.icon_size()));
+                    let icon = Rect::from_center_size(cell.center(), Vec2::splat(size.icon_size()));
                     let color = if enabled {
                         theme.secondary.foreground
                     } else {

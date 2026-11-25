@@ -1,19 +1,150 @@
-//! A count, dot or icon pinned to the corner of another element, as
-//! gpui-kit's `Badge` draws it.
+//! A count, dot or icon pinned to the corner of another element, drawn by
+//! a [`BadgeStyle`]: gpui-kit's look by default.
+
+use std::sync::Arc;
 
 use egui::emath::GuiRounding as _;
 use egui::{
-    Align2, Color32, CornerRadius, FontId, Image, Rect, Response, Role, Sense, Stroke, StrokeKind,
-    Ui, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Color32, FontId, Galley, Image, Painter, Rect, Response, Role, Sense, Ui, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
-use crate::{Size, theme};
+use crate::{Size, environment, theme};
 
 /// What a badge shows.
 enum Mark<'a> {
     Count,
     Dot,
     Icon(Image<'a>),
+}
+
+/// What a badge shows, for its style to draw.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BadgeMark {
+    /// A count, such as "3" or "99+".
+    Count,
+    /// A small dot.
+    Dot,
+    /// An icon on the bottom corner.
+    Icon,
+}
+
+/// Draws a [`Badge`], as SwiftUI's views take styles.
+///
+/// The badge places itself on its element's corner and tells screen
+/// readers what it says; the style paints it in the rect it was given.
+///
+/// ```
+/// use egui::Stroke;
+/// use fastframe_ui::{BadgeConfiguration, BadgeMark, BadgeStyle};
+///
+/// /// A ring of the badge's colour around a white centre.
+/// struct Ring;
+///
+/// impl BadgeStyle for Ring {
+///     fn paint(&self, ui: &egui::Ui, badge: &BadgeConfiguration<'_>) {
+///         let radius = badge.rect.height() / 2.0;
+///         badge.painter().rect(
+///             badge.rect,
+///             radius,
+///             egui::Color32::WHITE,
+///             Stroke::new(1.5, badge.color),
+///             egui::StrokeKind::Inside,
+///         );
+///         if badge.mark != BadgeMark::Dot {
+///             badge.paint_content(ui, badge.color);
+///         }
+///     }
+/// }
+/// ```
+pub trait BadgeStyle: Send + Sync {
+    /// Paints the badge: its shape and its content (usually with
+    /// [`BadgeConfiguration::paint_content`]).
+    fn paint(&self, ui: &Ui, badge: &BadgeConfiguration<'_>);
+}
+
+/// Everything a [`BadgeStyle`] needs to draw one badge.
+pub struct BadgeConfiguration<'a> {
+    /// Where the badge is.
+    pub rect: Rect,
+    /// What it shows.
+    pub mark: BadgeMark,
+    /// Its colour: the one it was given, or the theme's red.
+    pub color: Color32,
+    /// Its size.
+    pub size: Size,
+    painter: &'a Painter,
+    count: Option<Arc<Galley>>,
+    icon: Option<Image<'a>>,
+    icon_side: f32,
+}
+
+impl BadgeConfiguration<'_> {
+    /// A painter for the badge.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// Paints the count or the icon, centred, in `color`. A dot has none.
+    pub fn paint_content(&self, ui: &Ui, color: Color32) {
+        if let Some(galley) = &self.count {
+            let position = (self.rect.center() - galley.size() / 2.0).round();
+            self.painter
+                .galley_with_override_text_color(position, galley.clone(), color);
+        }
+        if let Some(icon) = &self.icon {
+            let icon_rect = Align2::CENTER_CENTER
+                .align_size_within_rect(Vec2::splat(self.icon_side), self.rect);
+            icon.clone().tint(color).paint_at(ui, icon_rect);
+        }
+    }
+}
+
+/// gpui-kit's badge.
+pub mod badge_styles {
+    use egui::{Color32, CornerRadius, Stroke, StrokeKind};
+
+    use super::{BadgeConfiguration, BadgeMark, BadgeStyle};
+    use crate::theme;
+
+    /// A filled pill for a count, a dot, or a disc ringed in the
+    /// background colour for an icon, with white content. The default.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Standard;
+
+    impl BadgeStyle for Standard {
+        fn paint(&self, ui: &egui::Ui, badge: &BadgeConfiguration<'_>) {
+            let rect = badge.rect;
+            let painter = badge.painter();
+            match badge.mark {
+                BadgeMark::Count => {
+                    painter.rect_filled(rect, CornerRadius::from(rect.height() / 2.0), badge.color);
+                }
+                BadgeMark::Dot => {
+                    painter.circle_filled(rect.center(), 3.0, badge.color);
+                }
+                BadgeMark::Icon => {
+                    painter.rect(
+                        rect,
+                        CornerRadius::from(rect.width() / 2.0),
+                        badge.color,
+                        Stroke::new(1.0, theme(ui.ctx()).background),
+                        StrokeKind::Inside,
+                    );
+                }
+            }
+            badge.paint_content(ui, Color32::WHITE);
+        }
+    }
+}
+
+/// The environment key for [`UiExt::badge_style`](crate::UiExt::badge_style).
+pub(crate) struct BadgeStyleKey;
+
+impl environment::Key for BadgeStyleKey {
+    type Value = Arc<dyn BadgeStyle>;
+    const NAME: &'static str = "fastframe-ui-env-badge-style";
 }
 
 /// A count, a dot or an icon on the corner of whatever it wraps: unread
@@ -36,7 +167,8 @@ pub struct Badge<'a> {
     count: usize,
     max: usize,
     color: Option<Color32>,
-    size: Size,
+    style: Option<&'a dyn BadgeStyle>,
+    size: Option<Size>,
     label: Option<String>,
 }
 
@@ -54,7 +186,8 @@ impl<'a> Badge<'a> {
             count: 0,
             max: 99,
             color: None,
-            size: Size::Medium,
+            style: None,
+            size: None,
             label: None,
         }
     }
@@ -89,10 +222,18 @@ impl<'a> Badge<'a> {
         self
     }
 
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn BadgeStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
     /// The size. It sets the icon disc (10, 16 or 24 points across); counts
     /// stay 10-point text, and sit closer to the corner when large.
+    /// Without it, the size set around it with
+    /// [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -120,10 +261,14 @@ impl<'a> Badge<'a> {
         let content = inner.rect;
         let theme = theme(ui.ctx());
         let fill = self.color.unwrap_or(theme.hues.red);
+        let size = self
+            .size
+            .or_else(|| environment::control_size(ui.ctx()))
+            .unwrap_or_default();
         let ppp = ui.pixels_per_point();
         let painter = ui.painter();
 
-        let (rect, spoken) = match self.mark {
+        let (rect, spoken, mark, count, icon, icon_side) = match self.mark {
             Mark::Count => {
                 let Some(text) = count_text(self.count, self.max) else {
                     return inner;
@@ -133,20 +278,15 @@ impl<'a> Badge<'a> {
                     FontId::proportional(10.0),
                     Color32::WHITE,
                 );
-                let size = vec2((galley.size().x + 4.0).max(14.0).round(), 14.0);
-                let (top, right) = count_offset(self.size, text.len());
+                let badge_size = vec2((galley.size().x + 4.0).max(14.0).round(), 14.0);
+                let (top, right) = count_offset(size, text.len());
                 let rect = Rect::from_min_size(
-                    pos2(content.right() + right - size.x, content.top() + top),
-                    size,
+                    pos2(content.right() + right - badge_size.x, content.top() + top),
+                    badge_size,
                 )
                 .round_to_pixels(ppp);
-                painter.rect_filled(rect, CornerRadius::from(rect.height() / 2.0), fill);
-                let position = (rect.center() - galley.size() / 2.0).round();
-                painter.galley_with_override_text_color(position, galley, Color32::WHITE);
-                (
-                    rect,
-                    Some(self.label.unwrap_or_else(|| self.count.to_string())),
-                )
+                let spoken = Some(self.label.unwrap_or_else(|| self.count.to_string()));
+                (rect, spoken, BadgeMark::Count, Some(galley), None, 0.0)
             }
             Mark::Dot => {
                 let rect = Rect::from_min_size(
@@ -154,29 +294,49 @@ impl<'a> Badge<'a> {
                     Vec2::splat(6.0),
                 )
                 .round_to_pixels(ppp);
-                painter.circle_filled(rect.center(), 3.0, fill);
-                (rect, self.label)
+                (rect, self.label, BadgeMark::Dot, None, None, 0.0)
             }
             Mark::Icon(icon) => {
-                let (side, icon_side) = icon_sizes(self.size);
+                let (side, icon_side) = icon_sizes(size);
                 let rect = Rect::from_min_size(
                     content.right_bottom() - Vec2::splat(side),
                     Vec2::splat(side),
                 )
                 .round_to_pixels(ppp);
-                painter.rect(
+                (
                     rect,
-                    CornerRadius::from(side / 2.0),
-                    fill,
-                    Stroke::new(1.0, theme.background),
-                    StrokeKind::Inside,
-                );
-                let icon_rect =
-                    Align2::CENTER_CENTER.align_size_within_rect(Vec2::splat(icon_side), rect);
-                icon.tint(Color32::WHITE).paint_at(ui, icon_rect);
-                (rect, self.label)
+                    self.label,
+                    BadgeMark::Icon,
+                    None,
+                    Some(icon),
+                    icon_side,
+                )
             }
         };
+        if ui.is_rect_visible(rect) {
+            let shared = if self.style.is_none() {
+                environment::get::<BadgeStyleKey>(ui.ctx())
+            } else {
+                None
+            };
+            let style: &dyn BadgeStyle = self
+                .style
+                .or(shared.as_deref())
+                .unwrap_or(&badge_styles::Standard);
+            style.paint(
+                ui,
+                &BadgeConfiguration {
+                    rect,
+                    mark,
+                    color: fill,
+                    size,
+                    painter,
+                    count,
+                    icon,
+                    icon_side,
+                },
+            );
+        }
 
         if let Some(spoken) = spoken {
             let id = inner.id.with("badge");
