@@ -1,6 +1,6 @@
 //! List: selectable rows with sections, search, loading and empty states.
 use eframe::egui;
-use fastframe_ui::{List, ListSection, ListState, Switch, theme};
+use fastframe_ui::{List, ListSection, ListState, Toggle, theme};
 
 use super::{Story, section};
 
@@ -122,7 +122,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin loading
         ui.vertical(|ui| {
             ui.set_width(320.0);
-            ui.add(Switch::new(&mut state.loading).label("Loading"));
+            ui.add(Toggle::new(&mut state.loading, "Loading"));
             List::new(&mut state.loading_list, 3)
                 .id_salt("loading")
                 .loading(state.loading)

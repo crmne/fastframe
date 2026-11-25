@@ -29,7 +29,6 @@
 //! An app with its own palette builds a theme from fastframe's shared
 //! colour names with [`Theme::from_base_colors`].
 
-mod accordion;
 mod alert;
 mod attachment;
 mod avatar;
@@ -42,7 +41,6 @@ mod calendar;
 mod carousel;
 mod checkbox;
 mod clipboard;
-mod collapsible;
 mod color;
 mod color_picker;
 mod combobox;
@@ -50,6 +48,7 @@ mod command;
 mod date_picker;
 mod description_list;
 mod dialog;
+mod disclosure;
 mod dropdown_button;
 mod empty;
 mod environment;
@@ -93,7 +92,6 @@ mod speech;
 mod spinner;
 mod status_bar;
 mod stepper;
-mod switch;
 mod table;
 mod tabs;
 mod tag;
@@ -114,12 +112,12 @@ pub use button::{
 };
 pub use environment::UiExt;
 // Form controls:
-pub use checkbox::Checkbox;
 pub use radio::{Radio, RadioGroup};
 pub use rating::Rating;
 pub use slider::Slider;
-pub use switch::Switch;
-pub use toggle::{Toggle, ToggleGroup, ToggleVariant};
+pub use toggle::{
+    Toggle, ToggleConfiguration, ToggleLayout, ToggleState, ToggleStyle, toggle_styles,
+};
 // Display:
 pub use avatar::{Avatar, AvatarGroup};
 pub use badge::Badge;
@@ -131,11 +129,13 @@ pub use skeleton::Skeleton;
 pub use spinner::Spinner;
 pub use tag::{Tag, TagColor, TagVariant};
 // Layout and feedback:
-pub use accordion::{Accordion, AccordionItem, AccordionUi};
 pub use alert::{Alert, AlertResponse, AlertVariant};
 pub use button_group::{ButtonGroup, ButtonGroupResponse};
-pub use collapsible::{Collapsible, CollapsibleResponse, CollapsibleTrigger};
 pub use description_list::DescriptionList;
+pub use disclosure::{
+    Disclosure, DisclosureBody, DisclosureConfiguration, DisclosureGroup, DisclosureGroupUi,
+    DisclosureHeader, DisclosureResponse, DisclosureState, DisclosureStyle, disclosure_styles,
+};
 pub use group_box::{GroupBox, GroupBoxVariant};
 pub use link::Link;
 pub use pagination::Pagination;

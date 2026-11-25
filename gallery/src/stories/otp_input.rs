@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{OtpInput, Size, Switch};
+use fastframe_ui::{OtpInput, Size, Toggle};
 
 use super::{Story, section};
 
@@ -39,7 +39,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.vertical(|ui| {
             // docs:begin default
             ui.add(OtpInput::new(&mut state.code, 6).masked(state.masked));
-            ui.add(Switch::new(&mut state.masked).label("Masked"));
+            ui.add(Toggle::new(&mut state.masked, "Masked"));
             // docs:end
             ui.label(format!("Value: {}", state.code));
         });

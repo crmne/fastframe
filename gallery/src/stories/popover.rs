@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, Checkbox, Popover, PopoverPlacement, Separator, theme};
+use fastframe_ui::{Button, Popover, PopoverPlacement, Separator, Toggle, theme, toggle_styles};
 
 use super::{Story, section};
 
@@ -125,7 +125,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Placement", |ui| {
         ui.vertical(|ui| {
-            ui.add(Checkbox::new(&mut state.arrow, "Arrow"));
+            ui.add(Toggle::new(&mut state.arrow, "Arrow").style(&toggle_styles::Checkbox));
             // docs:begin placement
             for row in [
                 [

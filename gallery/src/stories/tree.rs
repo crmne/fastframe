@@ -1,6 +1,6 @@
 //! Tree: expandable items with indent guides, icons and lazy children.
 use eframe::egui;
-use fastframe_ui::{Button, Switch, Tree, TreeItem, TreeState, theme};
+use fastframe_ui::{Button, Toggle, Tree, TreeItem, TreeState, theme};
 
 use super::{Story, section};
 
@@ -66,8 +66,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.vertical(|ui| {
             ui.set_width(360.0);
             ui.horizontal(|ui| {
-                ui.add(Switch::new(&mut state.guides).label("Indent guides"));
-                ui.add(Switch::new(&mut state.icons).label("Icons"));
+                ui.add(Toggle::new(&mut state.guides, "Indent guides"));
+                ui.add(Toggle::new(&mut state.icons, "Icons"));
                 if ui.add(Button::new("Reveal tree.rs").small()).clicked() {
                     state.files.reveal(&state.items, "src/ui/tree.rs");
                 }

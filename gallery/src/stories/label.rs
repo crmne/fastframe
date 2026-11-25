@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Input, Label, Switch};
+use fastframe_ui::{Input, Label, Toggle};
 
 use super::{Story, section};
 
@@ -72,7 +72,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.vertical(|ui| {
             // docs:begin masked
             ui.add(Label::new("sk-live-12345").masked(state.masked));
-            ui.add(Switch::new(&mut state.masked).label("Masked"));
+            ui.add(Toggle::new(&mut state.masked, "Masked"));
             // docs:end
         });
     });

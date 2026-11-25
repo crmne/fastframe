@@ -8,7 +8,6 @@
 use eframe::egui;
 use fastframe_ui::theme;
 
-mod accordion;
 mod alert;
 mod attachment;
 mod avatar;
@@ -19,15 +18,14 @@ mod button;
 mod button_group;
 mod calendar;
 mod carousel;
-mod checkbox;
 mod clipboard;
-mod collapsible;
 mod color_picker;
 mod combobox;
 mod command;
 mod date_picker;
 mod description_list;
 mod dialog;
+mod disclosure;
 mod dropdown_button;
 mod empty;
 mod form;
@@ -69,7 +67,6 @@ mod speech;
 mod spinner;
 mod status_bar;
 mod stepper;
-mod switch;
 mod table;
 mod tabs;
 mod tag;
@@ -97,7 +94,6 @@ pub(crate) struct Story {
 
 /// Every story, in the gallery's order.
 pub(crate) const ALL: &[Story] = &[
-    accordion::STORY,
     alert::STORY,
     attachment::STORY,
     avatar::STORY,
@@ -108,15 +104,14 @@ pub(crate) const ALL: &[Story] = &[
     button_group::STORY,
     calendar::STORY,
     carousel::STORY,
-    checkbox::STORY,
     clipboard::STORY,
-    collapsible::STORY,
     color_picker::STORY,
     combobox::STORY,
     command::STORY,
     date_picker::STORY,
     description_list::STORY,
     dialog::STORY,
+    disclosure::STORY,
     dropdown_button::STORY,
     empty::STORY,
     form::STORY,
@@ -157,7 +152,6 @@ pub(crate) const ALL: &[Story] = &[
     spinner::STORY,
     status_bar::STORY,
     stepper::STORY,
-    switch::STORY,
     table::STORY,
     tabs::STORY,
     tag::STORY,
@@ -176,7 +170,6 @@ pub(crate) const ALL: &[Story] = &[
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) specimens: specimens::State,
-    pub(crate) accordion: accordion::State,
     pub(crate) alert: alert::State,
     pub(crate) attachment: attachment::State,
     pub(crate) avatar: avatar::State,
@@ -187,15 +180,14 @@ pub(crate) struct State {
     pub(crate) button_group: button_group::State,
     pub(crate) calendar: calendar::State,
     pub(crate) carousel: carousel::State,
-    pub(crate) checkbox: checkbox::State,
     pub(crate) clipboard: clipboard::State,
-    pub(crate) collapsible: collapsible::State,
     pub(crate) color_picker: color_picker::State,
     pub(crate) combobox: combobox::State,
     pub(crate) command: command::State,
     pub(crate) date_picker: date_picker::State,
     pub(crate) description_list: description_list::State,
     pub(crate) dialog: dialog::State,
+    pub(crate) disclosure: disclosure::State,
     pub(crate) dropdown_button: dropdown_button::State,
     pub(crate) empty: empty::State,
     pub(crate) form: form::State,
@@ -233,7 +225,6 @@ pub(crate) struct State {
     pub(crate) spinner: spinner::State,
     pub(crate) status_bar: status_bar::State,
     pub(crate) stepper: stepper::State,
-    pub(crate) switch: switch::State,
     pub(crate) table: table::State,
     pub(crate) tabs: tabs::State,
     pub(crate) tag: tag::State,

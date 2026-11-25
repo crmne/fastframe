@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, Checkbox, Field, Form, Input, Size, Switch, Textarea};
+use fastframe_ui::{Button, Field, Form, Input, Size, Textarea, Toggle, toggle_styles};
 
 use super::{Story, section};
 
@@ -38,8 +38,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     let state = &mut state.form;
 
     section(ui, "Options", |ui| {
-        ui.add(Switch::new(&mut state.horizontal).label("Horizontal"));
-        ui.add(Switch::new(&mut state.two_columns).label("Two columns"));
+        ui.add(Toggle::new(&mut state.horizontal, "Horizontal"));
+        ui.add(Toggle::new(&mut state.two_columns, "Two columns"));
     });
 
     section(ui, "Form", |ui| {
@@ -81,12 +81,16 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         ui.label("This is a full width form field.");
                     });
                     form.field(Field::new(), |ui| {
-                        ui.add(
-                            Switch::new(&mut state.subscribe).label("Subscribe to our newsletter"),
-                        );
+                        ui.add(Toggle::new(
+                            &mut state.subscribe,
+                            "Subscribe to our newsletter",
+                        ));
                     });
                     form.field(Field::new(), |ui| {
-                        ui.add(Checkbox::new(&mut state.remember, "Remember me"));
+                        ui.add(
+                            Toggle::new(&mut state.remember, "Remember me")
+                                .style(&toggle_styles::Checkbox),
+                        );
                     });
                     form.footer(|ui| {
                         ui.add(Button::primary("Save"));

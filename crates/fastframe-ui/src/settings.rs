@@ -459,7 +459,7 @@ pub struct SettingsResponse {
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, dark: &mut bool) {
-/// use fastframe_ui::{SettingItem, Settings, Switch};
+/// use fastframe_ui::{SettingItem, Settings, Toggle};
 ///
 /// Settings::new("settings").show(ui, |settings| {
 ///     settings.page("General", |page| {
@@ -467,7 +467,7 @@ pub struct SettingsResponse {
 ///             group.item(
 ///                 SettingItem::new("Dark mode").description("Use the dark theme."),
 ///                 |ui| {
-///                     ui.add(Switch::new(dark));
+///                     ui.add(Toggle::without_label(dark));
 ///                 },
 ///             );
 ///         });

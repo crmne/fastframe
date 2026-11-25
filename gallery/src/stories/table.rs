@@ -1,8 +1,8 @@
 //! Table: a data table with sortable, resizable and fixed columns.
 use eframe::egui;
 use fastframe_ui::{
-    Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Size, SortKey, StableOrder, Switch,
-    Table, TableCell, TableDelegate, TableState, sort_rows,
+    Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Size, SortKey, StableOrder, Table,
+    TableCell, TableDelegate, TableState, Toggle, sort_rows,
 };
 
 use super::{Story, section};
@@ -334,7 +334,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin loading
         ui.vertical(|ui| {
             ui.set_width(420.0);
-            ui.add(Switch::new(&mut state.loading).label("Loading"));
+            ui.add(Toggle::new(&mut state.loading, "Loading"));
             let columns = [
                 Column::new("name", "Name").width(200.0),
                 Column::new("size", "Size").width(100.0).text_right(),

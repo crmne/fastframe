@@ -1,198 +1,564 @@
-//! Toggle buttons and toggle groups in gpui-kit's look: a quiet button
-//! that stays washed with the accent colour while it is on.
+//! One toggle, drawn by a style, as in SwiftUI.
+//!
+//! A [`Toggle`] says what it is: the `bool` it turns on and off, its label,
+//! whether it is mixed, its [`Tint`] and its [`Size`]. A [`ToggleStyle`]
+//! decides how it looks. The built-in styles in [`toggle_styles`] draw
+//! gpui-kit's switch, checkbox and toggle button; an app can write its own
+//! and set it for one toggle with [`Toggle::style`] or for every toggle in a
+//! part of the window with [`UiExt::toggle_style`](crate::UiExt::toggle_style).
 
 use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, FontId, Galley, Image, Rect, Response, Role, Sense, Stroke, StrokeKind,
-    TextWrapMode, Ui, Vec2, WidgetInfo, WidgetText, pos2, vec2,
+    Color32, FontId, Galley, Image, Painter, Pos2, Rect, Response, Role, Sense, TextWrapMode, Ui,
+    Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
-use crate::color::with_opacity;
-use crate::{Size, Theme, paint, theme};
+use crate::checkbox::{RowLayout, allocate_row, indicator_size, toggled};
+use crate::environment::{self, Key};
+use crate::{Size, Theme, Tint, paint, theme};
 
-/// How a toggle is drawn when off.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum ToggleVariant {
-    /// No fill or border until hovered or on. The default.
-    #[default]
-    Ghost,
-    /// A border on the background.
-    Outline,
+/// Draws a [`Toggle`], like SwiftUI's `ToggleStyle`.
+///
+/// The toggle does everything else: it lays out its label beside the
+/// space [`ToggleStyle::layout`] asks for, takes that space, flips its
+/// value when clicked or when Space or Enter is pressed while it has
+/// focus, animates, and tells screen readers what it is. The style is
+/// handed all of that in a [`ToggleConfiguration`] and paints it.
+///
+/// ```
+/// use egui::Stroke;
+/// use fastframe_ui::{ToggleConfiguration, ToggleStyle};
+///
+/// /// A round dot that fills in while on.
+/// struct Dot;
+///
+/// impl ToggleStyle for Dot {
+///     fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
+///         let theme = fastframe_ui::theme(ui.ctx());
+///         let centre = toggle.indicator.center();
+///         let radius = toggle.indicator.width() / 2.0;
+///         let painter = toggle.painter();
+///         painter.circle_stroke(centre, radius - 0.5, Stroke::new(1.0, theme.input));
+///         painter.circle_filled(centre, radius * 0.6 * toggle.progress, theme.primary.background);
+///         toggle.paint_label(ui, theme.foreground);
+///         toggle.paint_focus_ring(&theme, toggle.indicator, radius);
+///     }
+/// }
+/// ```
+pub trait ToggleStyle: Send + Sync {
+    /// Paints the toggle: its indicator or background, its label (usually
+    /// with [`ToggleConfiguration::paint_label`]) and its focus ring.
+    fn paint(&self, ui: &Ui, toggle: &ToggleConfiguration<'_>);
+
+    /// The space the style draws in and where the label goes. A square
+    /// indicator as big as a checkbox's by default.
+    fn layout(&self, size: Size) -> ToggleLayout {
+        ToggleLayout::Indicator {
+            size: Vec2::splat(indicator_size(size)),
+            line_height: None,
+        }
+    }
+
+    /// What screen readers call the toggle. A checkbox by default.
+    fn role(&self) -> Role {
+        Role::CheckBox
+    }
 }
 
-/// What a toggle shows: a label, an icon, or both.
-struct Content<'a> {
-    label: Option<WidgetText>,
-    icon: Option<Image<'a>>,
-    /// The name an icon-only toggle gives assistive technology.
-    name: String,
+/// How a [`ToggleStyle`] lays a toggle out, from its
+/// [`ToggleStyle::layout`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum ToggleLayout {
+    /// An indicator, such as a box or a track, with the label and any
+    /// description eight points after it (or before it, with
+    /// [`Toggle::label_first`]). The whole row is clickable, and the
+    /// label wraps to the width it is given.
+    Indicator {
+        /// The indicator's size.
+        size: Vec2,
+        /// The height of the label's first line, which the indicator
+        /// centres on. `None` takes the text's own line height.
+        line_height: Option<f32>,
+    },
+    /// The icon and label centred in a button, at least as wide as it is
+    /// tall. A description is not shown.
+    Button {
+        /// The button's height.
+        height: f32,
+        /// The space left and right of its content.
+        padding: f32,
+        /// The label's text size.
+        text_size: f32,
+    },
 }
 
-/// The side of a toggle's icon, in points. gpui-kit's toggle keeps the
-/// icon's default size whatever the toggle's size.
-const ICON_SIZE: f32 = 16.0;
+/// What a toggle is doing, for its style to draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ToggleState {
+    /// The pointer is over it.
+    pub hovered: bool,
+    /// It is being pressed.
+    pub pressed: bool,
+    /// It can be clicked. A disabled toggle is faded.
+    pub enabled: bool,
+    /// It has keyboard focus.
+    pub focused: bool,
+}
 
-/// The gap between a toggle's icon and its label.
-const ICON_GAP: f32 = 6.0;
+/// Everything a [`ToggleStyle`] needs to draw one toggle.
+pub struct ToggleConfiguration<'a> {
+    /// The whole toggle, label included.
+    pub rect: Rect,
+    /// The indicator the style asked for with
+    /// [`ToggleLayout::Indicator`], or the whole button.
+    pub indicator: Rect,
+    /// Whether it is on.
+    pub is_on: bool,
+    /// Whether it shows the mixed state, for a toggle over a group whose
+    /// items are only partly on.
+    pub mixed: bool,
+    /// How far it has moved towards on (or mixed), from 0 to 1, over
+    /// egui's animation time.
+    pub progress: f32,
+    /// The colour it asks to be drawn in while on, if any.
+    pub tint: Option<Tint>,
+    /// Its size.
+    pub size: Size,
+    /// What it is doing.
+    pub state: ToggleState,
+    painter: Painter,
+    label: Option<(Pos2, Arc<Galley>)>,
+    description: Option<(Pos2, Arc<Galley>)>,
+    icon: Option<(Rect, Image<'a>)>,
+}
 
-/// A toggle's height (and least width), horizontal padding and text size,
-/// from gpui-kit. `Large` is 36 points tall, taller than a button.
-pub(crate) fn metrics(size: Size) -> (f32, f32, f32) {
+impl ToggleConfiguration<'_> {
+    /// A painter clipped to the toggle, with room for a focus ring.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        &self.painter
+    }
+
+    /// The label, laid out where it goes.
+    #[must_use]
+    pub fn label(&self) -> Option<&Arc<Galley>> {
+        self.label.as_ref().map(|(_, galley)| galley)
+    }
+
+    /// The colours of `tint`, or of the primary colour when the toggle
+    /// names none.
+    #[must_use]
+    pub fn fill(&self, theme: &Theme) -> crate::Fill {
+        self.tint.map_or(theme.primary, |tint| tint.fill(theme))
+    }
+
+    /// Paints the icon and label in `color`, and the description under the
+    /// label in the muted colour.
+    pub fn paint_label(&self, ui: &Ui, color: Color32) {
+        if let Some((rect, icon)) = &self.icon {
+            icon.clone().tint(color).paint_at(ui, *rect);
+        }
+        if let Some((pos, galley)) = &self.label {
+            self.painter
+                .galley_with_override_text_color(*pos, galley.clone(), color);
+        }
+        if let Some((pos, galley)) = &self.description {
+            let muted = theme(ui.ctx()).muted_foreground;
+            self.painter
+                .galley_with_override_text_color(*pos, galley.clone(), muted);
+        }
+    }
+
+    /// The theme's focus ring around `rect`, while the toggle has focus.
+    pub fn paint_focus_ring(&self, theme: &Theme, rect: Rect, radius: f32) {
+        if self.state.focused {
+            paint::focus_ring(&self.painter, rect, radius, theme);
+        }
+    }
+}
+
+/// The styles that draw gpui-kit's toggles.
+pub mod toggle_styles {
+    use egui::{CornerRadius, Rect, Role, Stroke, StrokeKind, Vec2, pos2};
+
+    use super::{ToggleConfiguration, ToggleLayout, ToggleStyle, button_look, switch_look};
+    use crate::checkbox::{Mark, indicator_size, mark_size, paint_mark};
+    use crate::color::with_opacity;
+    use crate::{Size, theme};
+
+    /// gpui-kit's switch, and the default: a pill track whose thumb slides
+    /// across when it turns on, in the primary colour or the toggle's
+    /// tint. A 28 by 16, 36 by 20 or 44 by 24 point track; `XSmall` draws
+    /// as `Small`.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Switch;
+
+    /// gpui-kit's checkbox: a small square that fills with the primary
+    /// colour (or the toggle's tint) and shows a check mark, or a dash
+    /// when mixed. A 12, 14, 16 or 18 point box.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Checkbox;
+
+    /// gpui-kit's toggle button: no fill or border until hovered, and
+    /// washed with the accent colour while on. 20, 24, 32 or 36 points
+    /// tall.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Button;
+
+    /// [`Button`] with a border on the background while off.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct OutlineButton;
+
+    impl ToggleStyle for Switch {
+        fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
+            let theme = theme(ui.ctx());
+            let (track, thumb) = super::switch_metrics(toggle.size);
+            let tint = toggle.tint.map(|tint| tint.fill(&theme).background);
+            let look = switch_look(&theme, toggle.is_on, tint, !toggle.state.enabled);
+            let painter = toggle.painter();
+            let radius = super::track_radius(&theme, track.y);
+            painter.rect(
+                toggle.indicator,
+                CornerRadius::from(radius),
+                look.track,
+                Stroke::NONE,
+                StrokeKind::Inside,
+            );
+            let thumb_rect = Rect::from_min_size(
+                pos2(
+                    toggle.indicator.left() + super::thumb_offset(toggle.size, toggle.progress),
+                    toggle.indicator.center().y - thumb / 2.0,
+                ),
+                Vec2::splat(thumb),
+            );
+            painter.rect_filled(
+                thumb_rect,
+                CornerRadius::from(radius.min(thumb / 2.0)),
+                look.thumb,
+            );
+            toggle.paint_label(ui, look.label);
+            // The ring hugs the track, so the label stays outside it.
+            toggle.paint_focus_ring(&theme, toggle.indicator, radius);
+        }
+
+        fn layout(&self, size: Size) -> ToggleLayout {
+            let (track, _) = super::switch_metrics(size);
+            ToggleLayout::Indicator {
+                size: track,
+                line_height: Some(track.y),
+            }
+        }
+
+        fn role(&self) -> Role {
+            Role::Switch
+        }
+    }
+
+    impl ToggleStyle for Checkbox {
+        fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
+            let theme = theme(ui.ctx());
+            let filled = toggle.is_on || toggle.mixed;
+            let look =
+                crate::checkbox::look(&theme, toggle.fill(&theme), filled, !toggle.state.enabled);
+            let painter = toggle.painter();
+            let radius = theme.radius.min(4.0);
+            painter.rect(
+                toggle.indicator,
+                CornerRadius::from(radius),
+                look.background,
+                Stroke::new(1.0, look.border),
+                StrokeKind::Inside,
+            );
+            if toggle.progress > 0.0 {
+                let mark = if toggle.mixed {
+                    Mark::Dash
+                } else {
+                    Mark::Check
+                };
+                let mark_rect = Rect::from_center_size(
+                    toggle.indicator.center(),
+                    Vec2::splat(mark_size(toggle.size)),
+                );
+                paint_mark(
+                    painter,
+                    mark_rect,
+                    mark,
+                    with_opacity(look.mark, toggle.progress),
+                );
+            }
+            toggle.paint_label(ui, look.label);
+            toggle.paint_focus_ring(&theme, toggle.rect, theme.radius * 0.5);
+        }
+
+        fn layout(&self, size: Size) -> ToggleLayout {
+            ToggleLayout::Indicator {
+                size: Vec2::splat(indicator_size(size)),
+                line_height: None,
+            }
+        }
+    }
+
+    /// Paints [`Button`] or, when `outline`, [`OutlineButton`].
+    fn paint_button(ui: &egui::Ui, toggle: &ToggleConfiguration<'_>, outline: bool) {
+        let theme = theme(ui.ctx());
+        let look = button_look(
+            &theme,
+            outline,
+            toggle.is_on,
+            toggle.tint.map(|tint| tint.fill(&theme)),
+            toggle.state.hovered,
+            !toggle.state.enabled,
+        );
+        toggle.painter().rect(
+            toggle.rect,
+            CornerRadius::from(theme.radius),
+            look.background,
+            if outline {
+                Stroke::new(1.0, look.border)
+            } else {
+                Stroke::NONE
+            },
+            StrokeKind::Inside,
+        );
+        toggle.paint_label(ui, look.foreground);
+        toggle.paint_focus_ring(&theme, toggle.rect, theme.radius);
+    }
+
+    impl ToggleStyle for Button {
+        fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
+            paint_button(ui, toggle, false);
+        }
+
+        fn layout(&self, size: Size) -> ToggleLayout {
+            super::button_layout(size)
+        }
+
+        fn role(&self) -> Role {
+            Role::Button
+        }
+    }
+
+    impl ToggleStyle for OutlineButton {
+        fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
+            paint_button(ui, toggle, true);
+        }
+
+        fn layout(&self, size: Size) -> ToggleLayout {
+            super::button_layout(size)
+        }
+
+        fn role(&self) -> Role {
+            Role::Button
+        }
+    }
+}
+
+/// A switch's track size and thumb side, in points, from gpui-kit.
+pub(crate) fn switch_metrics(size: Size) -> (Vec2, f32) {
     match size {
+        Size::XSmall | Size::Small => (vec2(28.0, 16.0), 12.0),
+        Size::Medium => (vec2(36.0, 20.0), 16.0),
+        Size::Large => (vec2(44.0, 24.0), 20.0),
+    }
+}
+
+/// The gap between a switch's thumb and its track's edge.
+const SWITCH_INSET: f32 = 2.0;
+
+/// The colours a switch draws with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct SwitchLook {
+    pub(crate) track: Color32,
+    pub(crate) thumb: Color32,
+    pub(crate) label: Color32,
+}
+
+/// The colours of a switch, following gpui-kit's `Switch`: `tint` in place
+/// of the primary colour while on. Disabled, only the track fades: the
+/// thumb keeps its colour.
+pub(crate) fn switch_look(
+    theme: &Theme,
+    on: bool,
+    tint: Option<Color32>,
+    disabled: bool,
+) -> SwitchLook {
+    let track = if on {
+        tint.unwrap_or(theme.primary.background)
+    } else {
+        theme.switch
+    };
+    SwitchLook {
+        track: if disabled {
+            crate::color::with_opacity(track, 0.5)
+        } else {
+            track
+        },
+        thumb: theme.switch_thumb,
+        label: if disabled {
+            theme.muted_foreground
+        } else {
+            theme.foreground
+        },
+    }
+}
+
+/// A switch track's corner radius: a pill unless the theme's corners are
+/// sharper than four points, then the theme's radius.
+pub(crate) fn track_radius(theme: &Theme, height: f32) -> f32 {
+    if theme.radius >= 4.0 {
+        height / 2.0
+    } else {
+        theme.radius
+    }
+}
+
+/// How far a switch's thumb sits from the track's left edge at progress
+/// `t` (0 off, 1 on).
+pub(crate) fn thumb_offset(size: Size, t: f32) -> f32 {
+    let (track, thumb) = switch_metrics(size);
+    SWITCH_INSET + (track.x - thumb - 2.0 * SWITCH_INSET) * t.clamp(0.0, 1.0)
+}
+
+/// A toggle button's layout from gpui-kit: 20, 24, 32 or 36 points tall,
+/// `Large` taller than a button.
+pub(crate) fn button_layout(size: Size) -> ToggleLayout {
+    let (height, padding, text_size) = match size {
         Size::XSmall => (20.0, 2.0, 12.0),
         Size::Small => (24.0, 4.0, 14.0),
         Size::Medium => (32.0, 8.0, 14.0),
         Size::Large => (36.0, 12.0, 16.0),
+    };
+    ToggleLayout::Button {
+        height,
+        padding,
+        text_size,
     }
 }
 
-/// The colours a toggle draws with in one state.
+/// The colours a toggle button draws with in one state.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Look {
+pub(crate) struct ButtonLook {
     pub(crate) background: Color32,
     pub(crate) border: Color32,
     pub(crate) foreground: Color32,
 }
 
-/// The colours of a toggle, following gpui-kit's `Toggle`: the accent wash
-/// when on or hovered, and the background with a border when outlined.
-/// Disabled, the content fades by half (shadcn/ui's `opacity-50`) and the
-/// hover goes away.
-pub(crate) fn look(
+/// The colours of a toggle button, following gpui-kit's `Toggle`: the
+/// accent wash when on or hovered (the tint's colours when on, if it has
+/// one), and the background with a border when outlined. Disabled, the
+/// content fades by half (shadcn/ui's `opacity-50`) and the hover goes
+/// away.
+pub(crate) fn button_look(
     theme: &Theme,
-    variant: ToggleVariant,
+    outline: bool,
     on: bool,
+    tint: Option<crate::Fill>,
     hovered: bool,
     disabled: bool,
-) -> Look {
-    let outline = variant == ToggleVariant::Outline;
+) -> ButtonLook {
     let border = if outline {
         theme.border
     } else {
         Color32::TRANSPARENT
     };
-    let (background, foreground) = if on || (hovered && !disabled) {
-        (theme.accent, theme.accent_foreground)
-    } else if outline {
-        (theme.background, theme.foreground)
-    } else {
-        (Color32::TRANSPARENT, theme.foreground)
+    let (background, foreground) = match tint {
+        Some(fill) if on => (fill.background, fill.foreground),
+        _ if on || (hovered && !disabled) => (theme.accent, theme.accent_foreground),
+        _ if outline => (theme.background, theme.foreground),
+        _ => (Color32::TRANSPARENT, theme.foreground),
     };
-    if disabled {
-        Look {
-            background,
-            border,
-            foreground: with_opacity(foreground, 0.5),
-        }
-    } else {
-        Look {
-            background,
-            border,
-            foreground,
-        }
-    }
-}
-
-/// A content laid out for one size.
-struct Laid<'a> {
-    galley: Option<Arc<Galley>>,
-    icon: Option<Image<'a>>,
-    width: f32,
-    content_width: f32,
-}
-
-impl<'a> Content<'a> {
-    fn lay_out(self, ui: &Ui, size: Size) -> (Laid<'a>, String) {
-        let (height, padding, text_size) = metrics(size);
-        let galley = self.label.map(|label| {
-            label.into_galley(
-                ui,
-                Some(TextWrapMode::Extend),
-                f32::INFINITY,
-                FontId::proportional(text_size),
-            )
-        });
-        let name = galley
-            .as_ref()
-            .map_or(self.name, |galley| galley.text().to_owned());
-        let text_width = galley.as_ref().map_or(0.0, |galley| galley.size().x);
-        let icon_width = if self.icon.is_some() { ICON_SIZE } else { 0.0 };
-        let gap = if galley.is_some() && self.icon.is_some() {
-            ICON_GAP
+    ButtonLook {
+        background,
+        border,
+        foreground: if disabled {
+            crate::color::with_opacity(foreground, 0.5)
         } else {
-            0.0
-        };
-        let content_width = text_width + icon_width + gap;
-        let laid = Laid {
-            galley,
-            icon: self.icon,
-            width: (content_width + 2.0 * padding).max(height),
-            content_width,
-        };
-        (laid, name)
-    }
-}
-
-/// Paints a toggle's background, border and content in `rect`.
-fn paint_toggle(
-    ui: &Ui,
-    rect: Rect,
-    laid: Laid<'_>,
-    look: Look,
-    corners: CornerRadius,
-    border: bool,
-) {
-    let painter = ui.painter();
-    painter.rect(
-        rect,
-        corners,
-        look.background,
-        if border {
-            Stroke::new(1.0, look.border)
-        } else {
-            Stroke::NONE
+            foreground
         },
-        StrokeKind::Inside,
-    );
-    let mut x = rect.center().x - laid.content_width / 2.0;
-    if let Some(icon) = laid.icon {
-        let icon_rect = Rect::from_min_size(
-            pos2(x, rect.center().y - ICON_SIZE / 2.0),
-            Vec2::splat(ICON_SIZE),
-        );
-        icon.tint(look.foreground).paint_at(ui, icon_rect);
-        x += ICON_SIZE + ICON_GAP;
-    }
-    if let Some(galley) = laid.galley {
-        let pos = pos2(
-            x,
-            crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
-        );
-        painter.galley_with_override_text_color(pos, galley, look.foreground);
     }
 }
 
-/// A button that stays pressed while on, bound to a `bool`.
+/// The side of a toggle button's icon, in points. gpui-kit's toggle keeps
+/// the icon's default size whatever the toggle's size.
+const ICON_SIZE: f32 = 16.0;
+
+/// The gap between a toggle button's icon and its label.
+const ICON_GAP: f32 = 6.0;
+
+struct ToggleStyleKey;
+
+impl Key for ToggleStyleKey {
+    type Value = Arc<dyn ToggleStyle>;
+    const NAME: &'static str = "fastframe-ui-env-toggle-style";
+}
+
+/// Draws every toggle `add_contents` draws with `style`, for
+/// [`UiExt::toggle_style`](crate::UiExt::toggle_style).
+pub(crate) fn with_style<R>(
+    ui: &mut Ui,
+    style: Arc<dyn ToggleStyle>,
+    add_contents: impl FnOnce(&mut Ui) -> R,
+) -> R {
+    environment::with::<ToggleStyleKey, R>(ui, style, add_contents)
+}
+
+/// The style a toggle draws with: its own, or the one around it.
+enum ResolvedStyle<'a> {
+    Own(&'a dyn ToggleStyle),
+    Shared(Arc<dyn ToggleStyle>),
+}
+
+impl<'a> std::ops::Deref for ResolvedStyle<'a> {
+    type Target = dyn ToggleStyle + 'a;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Own(style) => *style,
+            Self::Shared(style) => style.as_ref(),
+        }
+    }
+}
+
+/// A control that turns something on and off, bound to a `bool`, like
+/// SwiftUI's `Toggle`.
+///
+/// Clicking it, or pressing Space or Enter while it has focus, flips the
+/// value and marks the response changed. Its style draws it: a switch
+/// unless it or the area around it chooses another of [`toggle_styles`]
+/// or a style of your own.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, star: egui::ImageSource<'static>) {
-/// use fastframe_ui::Toggle;
+/// use fastframe_ui::{Toggle, toggle_styles};
 ///
-/// let mut preview = false;
-/// if ui.add(Toggle::new(&mut preview, "Preview")).changed() {
-///     // show or hide the preview
+/// let mut airplane = false;
+/// if ui.add(Toggle::new(&mut airplane, "Airplane mode")).changed() {
+///     // apply the setting
 /// }
+/// let mut updates = true;
+/// ui.add(
+///     Toggle::new(&mut updates, "Automatic updates")
+///         .description("Download updates when the application is idle.")
+///         .style(&toggle_styles::Checkbox),
+/// );
 /// let mut favourite = false;
-/// ui.add(Toggle::icon_only(&mut favourite, star, "Favourite").outline());
+/// ui.add(Toggle::icon_only(&mut favourite, star, "Favourite").style(&toggle_styles::Button));
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(toggle)`"]
 pub struct Toggle<'a> {
     on: &'a mut bool,
-    content: Content<'a>,
-    variant: ToggleVariant,
-    size: Size,
+    label: Option<WidgetText>,
+    description: Option<WidgetText>,
+    icon: Option<Image<'a>>,
+    /// The name an unlabelled toggle gives assistive technology.
+    name: String,
+    mixed: bool,
+    label_first: bool,
+    tint: Option<Tint>,
+    style: Option<&'a dyn ToggleStyle>,
+    size: Option<Size>,
     disabled: bool,
 }
 
@@ -200,58 +566,86 @@ impl<'a> Toggle<'a> {
     /// A toggle with a label.
     pub fn new(on: &'a mut bool, label: impl Into<WidgetText>) -> Self {
         Self {
+            label: Some(label.into()),
+            ..Self::without_label(on)
+        }
+    }
+
+    /// A toggle with no visible label, for when the content around it
+    /// names it. Give it a [`Response::on_hover_text`] or a nearby label.
+    pub fn without_label(on: &'a mut bool) -> Self {
+        Self {
             on,
-            content: Content {
-                label: Some(label.into()),
-                icon: None,
-                name: String::new(),
-            },
-            variant: ToggleVariant::Ghost,
-            size: Size::Medium,
+            label: None,
+            description: None,
+            icon: None,
+            name: String::new(),
+            mixed: false,
+            label_first: false,
+            tint: None,
+            style: None,
+            size: None,
             disabled: false,
         }
     }
 
-    /// A square toggle showing only an icon. `name` is what assistive
-    /// technology announces.
+    /// A toggle showing only an icon, for the button styles. `name` is what
+    /// assistive technology announces.
     pub fn icon_only(
         on: &'a mut bool,
         icon: impl Into<Image<'a>>,
         name: impl Into<String>,
     ) -> Self {
         Self {
-            on,
-            content: Content {
-                label: None,
-                icon: Some(icon.into()),
-                name: name.into(),
-            },
-            variant: ToggleVariant::Ghost,
-            size: Size::Medium,
-            disabled: false,
+            icon: Some(icon.into()),
+            name: name.into(),
+            ..Self::without_label(on)
         }
     }
 
-    /// An icon before the label.
+    /// An icon before the label, which the button styles show.
     pub fn icon(mut self, icon: impl Into<Image<'a>>) -> Self {
-        self.content.icon = Some(icon.into());
+        self.icon = Some(icon.into());
         self
     }
 
-    /// How the toggle is drawn when off.
-    pub fn variant(mut self, variant: ToggleVariant) -> Self {
-        self.variant = variant;
+    /// Supporting text under the label, in the muted colour, which the
+    /// indicator styles show.
+    pub fn description(mut self, description: impl Into<WidgetText>) -> Self {
+        self.description = Some(description.into());
         self
     }
 
-    /// Shorthand for [`ToggleVariant::Outline`].
-    pub fn outline(self) -> Self {
-        self.variant(ToggleVariant::Outline)
+    /// Shows the mixed state whatever the value: a checkbox shows a dash.
+    /// For a toggle over a group whose items are only partly on. Clicking
+    /// it turns it on.
+    pub fn mixed(mut self, mixed: bool) -> Self {
+        self.mixed = mixed;
+        self
     }
 
-    /// The size: 20, 24, 32 or 36 points tall.
+    /// Puts the label before the indicator instead of after it.
+    pub fn label_first(mut self) -> Self {
+        self.label_first = true;
+        self
+    }
+
+    /// The colour to draw it in while on, instead of the primary colour.
+    pub fn tint(mut self, tint: Tint) -> Self {
+        self.tint = Some(tint);
+        self
+    }
+
+    /// Draws it with `style` instead of the style set around it.
+    pub fn style(mut self, style: &'a dyn ToggleStyle) -> Self {
+        self.style = Some(style);
+        self
+    }
+
+    /// The size, instead of the one set around it with
+    /// [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
+        self.size = Some(size);
         self
     }
 
@@ -270,386 +664,432 @@ impl<'a> Toggle<'a> {
         self.size(Size::Large)
     }
 
-    /// Fades the toggle and ignores clicks.
+    /// Fades the toggle and ignores clicks, keeping the value visible.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
+    }
+
+    fn resolved_size(&self, ctx: &egui::Context) -> Size {
+        self.size
+            .or_else(|| environment::control_size(ctx))
+            .unwrap_or_default()
+    }
+
+    /// The style it draws with: its own, the one set around it, or
+    /// [`toggle_styles::Switch`].
+    fn resolved_style(&self, ctx: &egui::Context) -> ResolvedStyle<'a> {
+        if let Some(style) = self.style {
+            return ResolvedStyle::Own(style);
+        }
+        environment::get::<ToggleStyleKey>(ctx).map_or(
+            ResolvedStyle::Own(&toggle_styles::Switch),
+            ResolvedStyle::Shared,
+        )
+    }
+}
+
+/// A toggle laid out and allocated, before its style paints it.
+struct Placed<'a> {
+    response: Response,
+    indicator: Rect,
+    label: Option<(Pos2, Arc<Galley>)>,
+    description: Option<(Pos2, Arc<Galley>)>,
+    icon: Option<(Rect, Image<'a>)>,
+}
+
+impl<'a> Toggle<'a> {
+    /// Lays the toggle out as `layout` asks and takes its space.
+    fn place(
+        ui: &mut Ui,
+        layout: ToggleLayout,
+        size: Size,
+        parts: (Option<WidgetText>, Option<WidgetText>, Option<Image<'a>>),
+        label_first: bool,
+        sense: Sense,
+    ) -> Placed<'a> {
+        let (label, description, icon) = parts;
+        match layout {
+            ToggleLayout::Indicator {
+                size: indicator,
+                line_height,
+            } => {
+                let row_layout = RowLayout {
+                    indicator,
+                    text_size: size.text_size(),
+                    gap: 8.0,
+                    label_first,
+                    line_height,
+                };
+                let row = allocate_row(ui, &row_layout, label, description, None, sense);
+                Placed {
+                    response: row.response,
+                    indicator: row.indicator,
+                    label: row.label,
+                    description: row.description,
+                    icon: None,
+                }
+            }
+            ToggleLayout::Button {
+                height,
+                padding,
+                text_size,
+            } => {
+                let galley = label.map(|label| {
+                    label.into_galley(
+                        ui,
+                        Some(TextWrapMode::Extend),
+                        f32::INFINITY,
+                        FontId::proportional(text_size),
+                    )
+                });
+                let text_width = galley.as_ref().map_or(0.0, |galley| galley.size().x);
+                let icon_width = if icon.is_some() { ICON_SIZE } else { 0.0 };
+                let gap = if galley.is_some() && icon.is_some() {
+                    ICON_GAP
+                } else {
+                    0.0
+                };
+                let content_width = text_width + icon_width + gap;
+                let width = (content_width + 2.0 * padding).max(height);
+                let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
+                let mut x = rect.center().x - content_width / 2.0;
+                let icon = icon.map(|icon| {
+                    let icon_rect = Rect::from_min_size(
+                        pos2(x, rect.center().y - ICON_SIZE / 2.0),
+                        Vec2::splat(ICON_SIZE),
+                    );
+                    x += ICON_SIZE + ICON_GAP;
+                    (icon_rect, icon)
+                });
+                let label = galley.map(|galley| {
+                    let y = paint::text_top(ui.ctx(), rect.center().y, &galley);
+                    (pos2(x, y), galley)
+                });
+                Placed {
+                    response,
+                    indicator: rect,
+                    label,
+                    description: None,
+                    icon,
+                }
+            }
+        }
     }
 }
 
 impl egui::Widget for Toggle<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
-        let (height, _, _) = metrics(self.size);
+        let size = self.resolved_size(ui.ctx());
+        let style = self.resolved_style(ui.ctx());
+        let layout = style.layout(size);
+        let role = style.role();
         let enabled = ui.is_enabled() && !self.disabled;
-        let (laid, name) = self.content.lay_out(ui, self.size);
+        let name = self
+            .label
+            .as_ref()
+            .map_or(self.name, |label| label.text().to_owned());
         let sense = if enabled {
             Sense::click()
         } else {
             Sense::hover()
         };
-        let (rect, mut response) = ui.allocate_exact_size(vec2(laid.width, height), sense);
+        let mut placed = Self::place(
+            ui,
+            layout,
+            size,
+            (self.label, self.description, self.icon),
+            self.label_first,
+            sense,
+        );
+        let response = &mut placed.response;
         if response.clicked() {
-            *self.on = !*self.on;
+            *self.on = toggled(*self.on, self.mixed);
             response.mark_changed();
         }
         let on = *self.on;
-        response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, on, &name));
-        if ui.is_rect_visible(rect) {
-            let look = look(&theme, self.variant, on, response.hovered(), !enabled);
-            let border = self.variant == ToggleVariant::Outline;
-            paint_toggle(
-                ui,
-                rect,
-                laid,
-                look,
-                CornerRadius::from(theme.radius),
-                border,
-            );
-            if response.has_focus() {
-                paint::focus_ring(ui.painter(), rect, theme.radius, &theme);
+        let mixed = self.mixed;
+        // Without `selected`, egui reports a checkbox as mixed.
+        response.widget_info(|| {
+            if mixed && role == Role::CheckBox {
+                WidgetInfo::labeled(role, enabled, &name)
+            } else {
+                WidgetInfo::selected(role, enabled, on, &name)
             }
-        }
-        response
-    }
-}
-
-/// What a toggle group's toggles are bound to.
-enum Binding<'a> {
-    /// Each toggle turns on and off by itself.
-    Multiple(&'a mut [bool]),
-    /// At most one toggle is on.
-    Single(&'a mut Option<usize>),
-}
-
-/// A row of toggles: any number on at once, or at most one.
-///
-/// Segmented, the toggles join into one bar; otherwise they sit eight
-/// points apart.
-///
-/// ```
-/// # fn ui(ui: &mut egui::Ui) {
-/// use fastframe_ui::ToggleGroup;
-///
-/// let mut styles = [true, false, false];
-/// ui.add(ToggleGroup::new(&mut styles).label("Bold").label("Italic").label("Code").segmented().outline());
-///
-/// let mut period = Some(0);
-/// let response = ui.add(ToggleGroup::single(&mut period).label("Day").label("Week").label("Month"));
-/// if response.changed() {
-///     // reload for the new period
-/// }
-/// # }
-/// ```
-#[must_use = "add it with `ui.add(group)`"]
-pub struct ToggleGroup<'a> {
-    binding: Binding<'a>,
-    items: Vec<Content<'a>>,
-    variant: ToggleVariant,
-    size: Size,
-    segmented: bool,
-    disabled: bool,
-}
-
-impl<'a> ToggleGroup<'a> {
-    /// A group whose toggles turn on and off independently, the `n`th bound
-    /// to `on[n]`. Items past the end of `on` show as off and do nothing.
-    pub fn new(on: &'a mut [bool]) -> Self {
-        Self::with_binding(Binding::Multiple(on))
-    }
-
-    /// A group where at most one toggle is on: `selected` holds its index.
-    /// Clicking the one that is on turns it off.
-    pub fn single(selected: &'a mut Option<usize>) -> Self {
-        Self::with_binding(Binding::Single(selected))
-    }
-
-    fn with_binding(binding: Binding<'a>) -> Self {
-        Self {
-            binding,
-            items: Vec::new(),
-            variant: ToggleVariant::Ghost,
-            size: Size::Medium,
-            segmented: false,
-            disabled: false,
-        }
-    }
-
-    /// Adds a toggle with a label.
-    pub fn label(mut self, label: impl Into<WidgetText>) -> Self {
-        self.items.push(Content {
-            label: Some(label.into()),
-            icon: None,
-            name: String::new(),
         });
-        self
-    }
 
-    /// Adds a toggle showing an icon. `name` is what assistive technology
-    /// announces.
-    pub fn icon(mut self, icon: impl Into<Image<'a>>, name: impl Into<String>) -> Self {
-        self.items.push(Content {
-            label: None,
-            icon: Some(icon.into()),
-            name: name.into(),
-        });
-        self
-    }
-
-    /// How every toggle is drawn when off.
-    pub fn variant(mut self, variant: ToggleVariant) -> Self {
-        self.variant = variant;
-        self
-    }
-
-    /// Shorthand for [`ToggleVariant::Outline`].
-    pub fn outline(self) -> Self {
-        self.variant(ToggleVariant::Outline)
-    }
-
-    /// Joins the toggles into one bar, rounding only its outer corners.
-    pub fn segmented(mut self) -> Self {
-        self.segmented = true;
-        self
-    }
-
-    /// The size of every toggle.
-    pub fn size(mut self, size: Size) -> Self {
-        self.size = size;
-        self
-    }
-
-    /// Shorthand for [`Size::Small`].
-    pub fn small(self) -> Self {
-        self.size(Size::Small)
-    }
-
-    /// Shorthand for [`Size::XSmall`].
-    pub fn xsmall(self) -> Self {
-        self.size(Size::XSmall)
-    }
-
-    /// Shorthand for [`Size::Large`].
-    pub fn large(self) -> Self {
-        self.size(Size::Large)
-    }
-
-    /// Fades every toggle and ignores clicks.
-    pub fn disabled(mut self, disabled: bool) -> Self {
-        self.disabled = disabled;
-        self
-    }
-}
-
-/// Which corners of item `index` of `count` are rounded in a segmented
-/// group: the outer ones only.
-pub(crate) fn segment_corners(index: usize, count: usize, radius: f32) -> CornerRadius {
-    let radius = radius.round().clamp(0.0, 255.0) as u8;
-    let first = index == 0;
-    let last = index + 1 == count;
-    CornerRadius {
-        nw: if first { radius } else { 0 },
-        sw: if first { radius } else { 0 },
-        ne: if last { radius } else { 0 },
-        se: if last { radius } else { 0 },
-    }
-}
-
-/// The states after clicking item `index`: a single group clears every
-/// other item, and clicking the one that is on turns it off.
-pub(crate) fn single_after_click(selected: Option<usize>, index: usize) -> Option<usize> {
-    if selected == Some(index) {
-        None
-    } else {
-        Some(index)
-    }
-}
-
-impl egui::Widget for ToggleGroup<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
-        let (height, _, _) = metrics(self.size);
-        let enabled = ui.is_enabled() && !self.disabled;
-        let count = self.items.len();
-        let mut binding = self.binding;
-        let is_on = |binding: &Binding<'_>, index: usize| match binding {
-            Binding::Multiple(on) => on.get(index).copied().unwrap_or(false),
-            Binding::Single(selected) => **selected == Some(index),
+        let rect = response.rect;
+        if !ui.is_rect_visible(rect) {
+            return placed.response;
+        }
+        let progress = ui
+            .ctx()
+            .animate_bool_responsive(response.id.with("toggle"), on || mixed);
+        let configuration = ToggleConfiguration {
+            rect,
+            indicator: placed.indicator,
+            is_on: on,
+            mixed,
+            progress,
+            tint: self.tint,
+            size,
+            state: ToggleState {
+                hovered: response.hovered(),
+                pressed: response.is_pointer_button_down_on(),
+                enabled,
+                focused: response.has_focus(),
+            },
+            painter: ui.painter_at(rect.expand(4.0)),
+            label: placed.label,
+            description: placed.description,
+            icon: placed.icon,
         };
-        let gap = if self.segmented { 0.0 } else { 8.0 };
-        let border = self.variant == ToggleVariant::Outline;
-        let size = self.size;
-        let variant = self.variant;
-        let segmented = self.segmented;
-
-        let inner = ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing = vec2(gap, gap);
-            let mut rects = Vec::with_capacity(count);
-            let mut changed = false;
-            let mut response: Option<Response> = None;
-            for (index, content) in self.items.into_iter().enumerate() {
-                let (laid, name) = content.lay_out(ui, size);
-                let sense = if enabled {
-                    Sense::click()
-                } else {
-                    Sense::hover()
-                };
-                let (rect, mut item) = ui.allocate_exact_size(vec2(laid.width, height), sense);
-                if item.clicked() {
-                    match &mut binding {
-                        Binding::Multiple(on) => {
-                            if let Some(on) = on.get_mut(index) {
-                                *on = !*on;
-                                item.mark_changed();
-                            }
-                        }
-                        Binding::Single(selected) => {
-                            **selected = single_after_click(**selected, index);
-                            item.mark_changed();
-                        }
-                    }
-                }
-                changed |= item.changed();
-                let on = is_on(&binding, index);
-                item.widget_info(|| WidgetInfo::selected(Role::Button, enabled, on, &name));
-                if ui.is_rect_visible(rect) {
-                    let look = look(&theme, variant, on, item.hovered(), !enabled);
-                    let corners = if segmented {
-                        segment_corners(index, count, theme.radius)
-                    } else {
-                        CornerRadius::from(theme.radius)
-                    };
-                    // A segmented bar draws one outline round the whole.
-                    paint_toggle(ui, rect, laid, look, corners, border && !segmented);
-                    if item.has_focus() {
-                        paint::focus_ring(ui.painter(), rect, theme.radius, &theme);
-                    }
-                }
-                rects.push(rect);
-                response = Some(match response {
-                    Some(all) => all | item,
-                    None => item,
-                });
-            }
-            if segmented
-                && border
-                && let (Some(first), Some(last)) = (rects.first(), rects.last())
-            {
-                let bar = first.union(*last);
-                let stroke = Stroke::new(
-                    1.0,
-                    with_opacity(theme.border, if enabled { 1.0 } else { 0.5 }),
-                );
-                for rect in &rects[1..] {
-                    ui.painter().vline(rect.left() + 0.5, bar.y_range(), stroke);
-                }
-                ui.painter().rect_stroke(
-                    bar,
-                    CornerRadius::from(theme.radius),
-                    stroke,
-                    StrokeKind::Inside,
-                );
-            }
-            (response, changed)
-        });
-        let (items, changed) = inner.inner;
-        let mut response = match items {
-            Some(items) => inner.response | items,
-            None => inner.response,
-        };
-        if changed {
-            response.mark_changed();
-        }
-        response
+        style.paint(ui, &configuration);
+        placed.response
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::UiExt;
+    use crate::color::with_opacity;
 
     #[test]
-    fn a_toggle_washes_with_the_accent_when_on_or_hovered() {
+    fn an_off_switch_uses_the_switch_colour_and_an_on_one_the_primary() {
         let theme = Theme::light();
-        let off = look(&theme, ToggleVariant::Ghost, false, false, false);
-        assert_eq!(off.background, Color32::TRANSPARENT);
-        assert_eq!(off.foreground, theme.foreground);
-        for (on, hovered) in [(true, false), (false, true), (true, true)] {
-            let look = look(&theme, ToggleVariant::Ghost, on, hovered, false);
-            assert_eq!(look.background, theme.accent);
-            assert_eq!(look.foreground, theme.accent_foreground);
-        }
+        assert_eq!(switch_look(&theme, false, None, false).track, theme.switch);
+        assert_eq!(
+            switch_look(&theme, true, None, false).track,
+            theme.primary.background
+        );
+        assert_eq!(
+            switch_look(&theme, true, None, false).thumb,
+            theme.switch_thumb
+        );
     }
 
     #[test]
-    fn an_outline_toggle_sits_on_the_background_with_a_border() {
+    fn a_tint_replaces_the_primary_only_when_on() {
         let theme = Theme::dark();
-        let off = look(&theme, ToggleVariant::Outline, false, false, false);
+        let green = theme.success.background;
+        assert_eq!(switch_look(&theme, true, Some(green), false).track, green);
+        assert_eq!(
+            switch_look(&theme, false, Some(green), false).track,
+            theme.switch
+        );
+    }
+
+    #[test]
+    fn a_disabled_switch_fades_only_its_track() {
+        let theme = Theme::light();
+        let disabled = switch_look(&theme, true, None, true);
+        assert_eq!(disabled.track, with_opacity(theme.primary.background, 0.5));
+        assert_eq!(disabled.thumb, theme.switch_thumb);
+        assert_eq!(disabled.label, theme.muted_foreground);
+    }
+
+    #[test]
+    fn the_thumb_travels_from_inset_to_inset() {
+        assert_eq!(thumb_offset(Size::Medium, 0.0), 2.0);
+        assert_eq!(thumb_offset(Size::Medium, 1.0), 36.0 - 16.0 - 2.0);
+        assert_eq!(thumb_offset(Size::Small, 1.0), 28.0 - 12.0 - 2.0);
+        assert_eq!(thumb_offset(Size::Large, 2.0), 44.0 - 20.0 - 2.0);
+    }
+
+    #[test]
+    fn the_track_is_a_pill_unless_the_theme_is_square() {
+        let mut theme = Theme::light();
+        theme.radius = 6.0;
+        assert_eq!(track_radius(&theme, 20.0), 10.0);
+        theme.radius = 2.0;
+        assert_eq!(track_radius(&theme, 20.0), 2.0);
+    }
+
+    #[test]
+    fn a_toggle_button_washes_with_the_accent_when_on_or_hovered() {
+        let theme = Theme::light();
+        let off = button_look(&theme, false, false, None, false, false);
+        assert_eq!(off.background, Color32::TRANSPARENT);
+        assert_eq!(off.foreground, theme.foreground);
+        for (on, hovered) in [(true, false), (false, true), (true, true)] {
+            let look = button_look(&theme, false, on, None, hovered, false);
+            assert_eq!(look.background, theme.accent);
+            assert_eq!(look.foreground, theme.accent_foreground);
+        }
+        let tinted = button_look(&theme, false, true, Some(theme.success), false, false);
+        assert_eq!(tinted.background, theme.success.background);
+    }
+
+    #[test]
+    fn an_outline_button_sits_on_the_background_with_a_border() {
+        let theme = Theme::dark();
+        let off = button_look(&theme, true, false, None, false, false);
         assert_eq!(off.background, theme.background);
         assert_eq!(off.border, theme.border);
     }
 
     #[test]
-    fn a_disabled_toggle_ignores_hover_and_fades() {
+    fn a_disabled_button_ignores_hover_and_fades() {
         let theme = Theme::light();
-        let disabled = look(&theme, ToggleVariant::Ghost, false, true, true);
+        let disabled = button_look(&theme, false, false, None, true, true);
         assert_eq!(disabled.background, Color32::TRANSPARENT);
         assert_eq!(disabled.foreground, with_opacity(theme.foreground, 0.5));
     }
 
     #[test]
-    fn a_single_group_turns_one_on_and_the_same_one_off() {
-        assert_eq!(single_after_click(None, 1), Some(1));
-        assert_eq!(single_after_click(Some(0), 2), Some(2));
-        assert_eq!(single_after_click(Some(2), 2), None);
+    fn an_unlabelled_switch_is_its_track_and_a_checkbox_its_box() {
+        let mut sizes = Vec::new();
+        let mut checkbox = Vec2::ZERO;
+        crate::test_ui(|ui| {
+            let mut on = false;
+            for size in [Size::Small, Size::Medium, Size::Large] {
+                sizes.push(
+                    ui.add(Toggle::without_label(&mut on).size(size))
+                        .rect
+                        .size(),
+                );
+            }
+            checkbox = ui
+                .add(Toggle::without_label(&mut on).style(&toggle_styles::Checkbox))
+                .rect
+                .size();
+        });
+        assert_eq!(
+            sizes,
+            vec![vec2(28.0, 16.0), vec2(36.0, 20.0), vec2(44.0, 24.0)]
+        );
+        assert_eq!(checkbox, Vec2::splat(16.0));
     }
 
     #[test]
-    fn a_segmented_bar_rounds_only_its_outer_corners() {
-        let first = segment_corners(0, 3, 6.0);
-        assert_eq!((first.nw, first.sw, first.ne, first.se), (6, 6, 0, 0));
-        let middle = segment_corners(1, 3, 6.0);
-        assert_eq!(middle, CornerRadius::ZERO);
-        let last = segment_corners(2, 3, 6.0);
-        assert_eq!((last.nw, last.sw, last.ne, last.se), (0, 0, 6, 6));
-        assert_eq!(segment_corners(0, 1, 6.0), CornerRadius::same(6));
+    fn a_label_first_switch_puts_its_track_at_the_end() {
+        let mut row = Rect::NOTHING;
+        crate::test_ui(|ui| {
+            let mut on = true;
+            row = ui.add(Toggle::new(&mut on, "Wi-Fi").label_first()).rect;
+        });
+        assert!(row.width() > 36.0 + 8.0);
+        assert_eq!(row.height(), 20.0);
     }
 
     #[test]
-    fn a_toggle_is_as_tall_as_its_size_and_at_least_square() {
+    fn a_checkbox_label_sits_eight_points_after_the_box() {
+        let mut row_width = 0.0;
+        let mut text_width = 0.0;
+        let mut on = false;
+        crate::test_ui(|ui| {
+            row_width = ui
+                .add(
+                    Toggle::new(&mut on, "Remember me")
+                        .style(&toggle_styles::Checkbox)
+                        .small(),
+                )
+                .rect
+                .width();
+            text_width = WidgetText::from("Remember me")
+                .into_galley(
+                    ui,
+                    Some(TextWrapMode::Extend),
+                    f32::INFINITY,
+                    FontId::proportional(14.0),
+                )
+                .size()
+                .x;
+        });
+        assert_eq!(row_width, 14.0 + 8.0 + text_width);
+    }
+
+    #[test]
+    fn a_description_adds_a_line_under_the_label() {
+        let mut plain = 0.0;
+        let mut described = 0.0;
+        let mut on = false;
+        crate::test_ui(|ui| {
+            ui.toggle_style(toggle_styles::Checkbox, |ui| {
+                plain = ui.add(Toggle::new(&mut on, "Updates")).rect.height();
+                described = ui
+                    .add(Toggle::new(&mut on, "Updates").description("When idle."))
+                    .rect
+                    .height();
+            });
+        });
+        assert!(described > plain + 12.0, "{described} vs {plain}");
+    }
+
+    #[test]
+    fn a_long_label_wraps_in_a_narrow_column() {
+        let mut height = 0.0;
+        let mut on = false;
+        crate::test_ui(|ui| {
+            ui.vertical(|ui| {
+                ui.set_max_width(120.0);
+                height = ui
+                    .add(Toggle::new(
+                        &mut on,
+                        "Notify me when a new device signs in to my account",
+                    ))
+                    .rect
+                    .height();
+            });
+        });
+        assert!(height > 40.0, "{height}");
+    }
+
+    #[test]
+    fn a_toggle_button_is_as_tall_as_its_size_and_at_least_square() {
         let mut rects = Vec::new();
         crate::test_ui(|ui| {
             let mut on = false;
-            for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
-                rects.push(ui.add(Toggle::new(&mut on, "B").size(size)).rect);
-            }
+            ui.toggle_style(toggle_styles::OutlineButton, |ui| {
+                for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
+                    rects.push(ui.add(Toggle::new(&mut on, "B").size(size)).rect);
+                }
+            });
         });
         let heights: Vec<f32> = rects.iter().map(Rect::height).collect();
         assert_eq!(heights, vec![20.0, 24.0, 32.0, 36.0]);
         assert!(rects.iter().all(|rect| rect.width() >= rect.height()));
     }
 
+    /// Records the configurations it is asked to paint.
+    struct Recorder(std::sync::Mutex<Vec<(bool, Size)>>);
+
+    impl ToggleStyle for &'static Recorder {
+        fn paint(&self, _: &Ui, toggle: &ToggleConfiguration<'_>) {
+            self.0.lock().unwrap().push((toggle.is_on, toggle.size));
+        }
+    }
+
     #[test]
-    fn a_segmented_group_has_no_gaps() {
-        let mut joined = 0.0;
-        let mut apart = 0.0;
+    fn the_style_and_size_around_a_toggle_reach_it_and_its_own_win() {
+        static AROUND: Recorder = Recorder(std::sync::Mutex::new(Vec::new()));
+        static OWN: Recorder = Recorder(std::sync::Mutex::new(Vec::new()));
+        let own: &'static Recorder = &OWN;
         crate::test_ui(|ui| {
-            let mut on = [false; 3];
-            joined = ui
-                .add(
-                    ToggleGroup::new(&mut on)
-                        .label("A")
-                        .label("B")
-                        .label("C")
-                        .segmented(),
-                )
-                .rect
-                .width();
-            apart = ui
-                .add(ToggleGroup::new(&mut on).label("A").label("B").label("C"))
-                .rect
-                .width();
+            ui.control_size(Size::Small, |ui| {
+                ui.toggle_style(&AROUND, |ui| {
+                    ui.add(Toggle::new(&mut true, "Around"));
+                    ui.add(
+                        Toggle::new(&mut false, "Mine")
+                            .style(&own)
+                            .size(Size::Large),
+                    );
+                });
+            });
+            ui.add(Toggle::new(&mut false, "Outside").style(&own));
         });
-        assert_eq!(apart - joined, 16.0);
+        assert_eq!(*AROUND.0.lock().unwrap(), vec![(true, Size::Small)]);
+        assert_eq!(
+            *OWN.0.lock().unwrap(),
+            vec![(false, Size::Large), (false, Size::Medium)]
+        );
+    }
+
+    #[test]
+    fn clicking_a_mixed_toggle_turns_it_on() {
+        assert!(toggled(false, true));
+        assert!(toggled(true, true));
+        assert!(!toggled(true, false));
     }
 }

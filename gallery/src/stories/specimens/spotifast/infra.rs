@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use eframe::egui;
 use egui::{CornerRadius, Rect, Sense, Ui, pos2, vec2};
-use fastframe_ui::{Icon, Switch};
+use fastframe_ui::{Icon, Toggle};
 
 use super::kit::{self, Palette, RADIUS, regular, semibold};
 use crate::stories::{Story, section};
@@ -109,7 +109,7 @@ fn show_reduced_motion(ui: &mut Ui, all: &mut crate::stories::State) {
     let palette = Palette::of(ui);
     let state = state(all);
     section(ui, "Reduce motion", |ui| {
-        ui.add(Switch::new(&mut state.reduced));
+        ui.add(Toggle::without_label(&mut state.reduced));
         kit::text(
             ui,
             "Stands in for the desktop's setting, for the examples below.",

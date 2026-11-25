@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Separator, Sidebar, SidebarCollapsible, SidebarFold, SidebarHeader, SidebarMenuItem,
-    SidebarSide, SidebarToggleButton, Switch, theme,
+    SidebarSide, SidebarToggleButton, Toggle, theme,
 };
 
 use super::empty::glyph;
@@ -167,7 +167,7 @@ fn sidebar(ui: &mut egui::Ui, state: &mut State) {
                                 if child == "History" {
                                     let synced = &mut state.synced;
                                     item = item.suffix(move |ui| {
-                                        ui.add(Switch::new(synced).xsmall());
+                                        ui.add(Toggle::without_label(synced).xsmall());
                                     });
                                 }
                                 if nav.item(item).clicked() {

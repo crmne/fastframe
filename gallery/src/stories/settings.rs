@@ -1,6 +1,6 @@
 use eframe::egui;
 use fastframe_ui::{
-    Button, Checkbox, GroupBoxVariant, SettingItem, Settings, Slider, Switch, theme,
+    Button, GroupBoxVariant, SettingItem, Settings, Slider, Toggle, theme, toggle_styles,
 };
 
 use super::empty::glyph;
@@ -84,14 +84,17 @@ fn settings(ui: &mut egui::Ui, state: &mut State) {
                             .description("Switch between light and dark themes.")
                             .keywords(["theme"]),
                         |ui| {
-                            ui.add(Switch::new(&mut state.dark));
+                            ui.add(Toggle::without_label(&mut state.dark));
                         },
                     );
                     group.item(
                         SettingItem::new("Follow the system")
                             .description("Switch theme with the system's setting."),
                         |ui| {
-                            ui.add(Checkbox::new(&mut state.follow_system, ""));
+                            ui.add(
+                                Toggle::new(&mut state.follow_system, "")
+                                    .style(&toggle_styles::Checkbox),
+                            );
                         },
                     );
                 });
@@ -117,7 +120,7 @@ fn settings(ui: &mut egui::Ui, state: &mut State) {
                         SettingItem::new("Lock settings")
                             .description("Keep the settings below from changing."),
                         |ui| {
-                            ui.add(Switch::new(&mut state.locked));
+                            ui.add(Toggle::without_label(&mut state.locked));
                         },
                     );
                     group.item(

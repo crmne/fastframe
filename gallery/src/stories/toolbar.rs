@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, Size, Toggle, Toolbar};
+use fastframe_ui::{Button, Size, Toggle, Toolbar, toggle_styles};
 
 use super::avatar::size_toolbar;
 use super::empty::glyph;
@@ -75,9 +75,9 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     bar.separator();
                     bar.group("Formatting", |bar| {
                         let [bold, italic, underline] = &mut state.formats;
-                        bar.add(Toggle::new(bold, "B"));
-                        bar.add(Toggle::new(italic, "I"));
-                        bar.add(Toggle::new(underline, "U"));
+                        bar.add(Toggle::new(bold, "B").style(&toggle_styles::Button));
+                        bar.add(Toggle::new(italic, "I").style(&toggle_styles::Button));
+                        bar.add(Toggle::new(underline, "U").style(&toggle_styles::Button));
                     });
                 });
             // docs:end

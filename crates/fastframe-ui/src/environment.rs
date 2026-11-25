@@ -101,6 +101,25 @@ pub trait UiExt {
     /// Gives every control inside `add_contents` that does not choose a
     /// size of its own this size, like SwiftUI's `.controlSize(_:)`.
     fn control_size<R>(&mut self, size: Size, add_contents: impl FnOnce(&mut Ui) -> R) -> R;
+
+    /// Draws every [`Toggle`](crate::Toggle) inside `add_contents` that
+    /// does not choose a style of its own with `style`, like SwiftUI's
+    /// `.toggleStyle(_:)`.
+    fn toggle_style<R>(
+        &mut self,
+        style: impl crate::ToggleStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
+    /// Draws every [`Disclosure`](crate::Disclosure) and
+    /// [`DisclosureGroup`](crate::DisclosureGroup) inside `add_contents`
+    /// that does not choose a style of its own with `style`, like
+    /// SwiftUI's `.disclosureGroupStyle(_:)`.
+    fn disclosure_style<R>(
+        &mut self,
+        style: impl crate::DisclosureStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
 }
 
 impl UiExt for Ui {
@@ -114,6 +133,22 @@ impl UiExt for Ui {
 
     fn control_size<R>(&mut self, size: Size, add_contents: impl FnOnce(&mut Ui) -> R) -> R {
         with::<ControlSizeKey, R>(self, size, add_contents)
+    }
+
+    fn toggle_style<R>(
+        &mut self,
+        style: impl crate::ToggleStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        crate::toggle::with_style(self, Arc::new(style), add_contents)
+    }
+
+    fn disclosure_style<R>(
+        &mut self,
+        style: impl crate::DisclosureStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        crate::disclosure::with_style(self, Arc::new(style), add_contents)
     }
 }
 
