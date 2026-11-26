@@ -1,11 +1,11 @@
-//! Fastframe's editable text: plain until hovered, a well while renaming.
+//! fastframe's editable text: plain until hovered, a well while renaming.
 
 use egui::{CornerRadius, Stroke, StrokeKind, Ui, Vec2};
 
 use crate::color::with_opacity;
 use crate::{EditableTextConfiguration, EditableTextStyle, editable_text_styles, theme};
 
-/// Fastframe's editable text, for what the
+/// fastframe's editable text, for what the
 /// [`editable_text_styles`](crate::editable_text_styles) style of the
 /// same name asks for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

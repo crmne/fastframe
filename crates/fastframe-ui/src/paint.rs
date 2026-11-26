@@ -2,12 +2,12 @@
 
 use egui::{Color32, CornerRadius, Painter, Rect, Stroke, StrokeKind, Ui, pos2};
 
-use crate::Theme;
+use crate::Tokens;
 use crate::color::with_opacity;
 
 /// The focus ring around a focused control: two points of the theme's ring
 /// colour, just outside its edge.
-pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Theme) {
+pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
     painter.rect_stroke(
         rect.expand(1.0),
         CornerRadius::from(radius + 1.0),

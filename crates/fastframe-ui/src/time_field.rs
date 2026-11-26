@@ -10,7 +10,7 @@ use egui::{
 
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Tokens, paint, theme};
 
 /// A time of day, to the second.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -277,13 +277,13 @@ impl Editor {
 
 /// An input field's height for `size`: gpui-kit's `input_h`, 20, 24 and
 /// 32 points, and 44 when large.
-pub(crate) fn field_height(theme: &Theme, size: Size) -> f32 {
-    theme.controls.field_height(size)
+pub(crate) fn field_height(theme: &Tokens, size: Size) -> f32 {
+    theme.shape.controls.field_height(size)
 }
 
 /// The text size inside an input field.
-pub(crate) fn field_text_size(theme: &Theme, size: Size) -> f32 {
-    theme.controls.text_size(size)
+pub(crate) fn field_text_size(theme: &Tokens, size: Size) -> f32 {
+    theme.shape.controls.text_size(size)
 }
 
 /// How an input field is drawn this frame.
@@ -296,7 +296,7 @@ pub(crate) struct FieldState {
 
 /// An input field's fill, border and text colours, as gpui-kit's
 /// `input_style`.
-pub(crate) fn field_look(theme: &Theme, state: FieldState) -> (Color32, Color32, Color32) {
+pub(crate) fn field_look(theme: &Tokens, state: FieldState) -> (Color32, Color32, Color32) {
     let (background, foreground) = if state.disabled {
         (with_opacity(theme.input, 0.8), theme.muted_foreground)
     } else {
@@ -313,18 +313,18 @@ pub(crate) fn field_look(theme: &Theme, state: FieldState) -> (Color32, Color32,
 }
 
 /// Paints an input field's box and, when focused, its ring.
-pub(crate) fn paint_field(painter: &Painter, rect: Rect, theme: &Theme, state: FieldState) {
+pub(crate) fn paint_field(painter: &Painter, rect: Rect, theme: &Tokens, state: FieldState) {
     let (background, border, _) = field_look(theme, state);
     let opacity = if state.disabled { 0.5 } else { 1.0 };
     painter.rect(
         rect,
-        CornerRadius::from(theme.radius),
+        CornerRadius::from(theme.shape.radius),
         with_opacity(background, opacity),
         Stroke::new(1.0, with_opacity(border, opacity)),
         StrokeKind::Inside,
     );
     if state.focused && !state.disabled {
-        paint::focus_ring(painter, rect, theme.radius, theme);
+        paint::focus_ring(painter, rect, theme.shape.radius, theme);
     }
 }
 
@@ -652,7 +652,11 @@ impl egui::Widget for TimeField<'_> {
                     );
                 }
                 if focused && segment == editor.segment {
-                    painter.rect_filled(r, CornerRadius::from(theme.radius / 2.0), theme.selection);
+                    painter.rect_filled(
+                        r,
+                        CornerRadius::from(theme.shape.radius / 2.0),
+                        theme.selection,
+                    );
                 }
                 painter.text(
                     r.center(),
@@ -809,7 +813,7 @@ mod tests {
 
     #[test]
     fn invalid_and_focused_fields_change_the_border() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let plain = field_look(&theme, FieldState::default());
         assert_eq!(plain.1, theme.input);
         let focused = field_look(

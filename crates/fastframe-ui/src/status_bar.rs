@@ -297,7 +297,7 @@ impl StatusBar {
         );
         let content = rect.shrink2(PADDING);
         let slots = SlotBar::new(ui, id, content, GAP).text_style(
-            theme.text_styles.caption.font_id(ui.ctx()),
+            theme.shape.text_styles.caption.font_id(ui.ctx()),
             theme.muted_foreground,
         );
         let mut bar = StatusBarUi { ui, slots };

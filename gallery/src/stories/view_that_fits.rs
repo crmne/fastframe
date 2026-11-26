@@ -37,7 +37,7 @@ fn bounded<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> 
     let theme = theme(ui.ctx());
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, theme.border))
-        .corner_radius(theme.radius)
+        .corner_radius(theme.shape.radius)
         .inner_margin(8.0)
         .show(ui, |ui| {
             ui.set_width(width);
@@ -472,7 +472,7 @@ fn tiles(ui: &mut egui::Ui, tier: &Tier) {
             let painter = ui.painter();
             painter.rect(
                 rect,
-                theme.radius_lg,
+                theme.shape.radius_lg,
                 theme.muted,
                 egui::Stroke::new(1.0, theme.border),
                 egui::StrokeKind::Inside,

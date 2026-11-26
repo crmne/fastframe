@@ -11,7 +11,7 @@ use egui::{
 use crate::alert::icons;
 use crate::button::GlyphFn;
 use crate::progress::cubic_bezier;
-use crate::{Button, Theme, theme};
+use crate::{Button, Tokens, theme};
 
 /// How long a toast takes to come in, in seconds (gpui-kit's 400 ms).
 const ENTER_TIME: f32 = 0.4;
@@ -409,7 +409,7 @@ impl Notifications {
             // Leaving is standard, gpui-kit's 200 ms.
             (
                 ENTER_TIME,
-                theme(ctx).motion.seconds(crate::Speed::Standard),
+                theme(ctx).shape.motion.seconds(crate::Speed::Standard),
             )
         } else {
             (0.0, 0.0)
@@ -781,8 +781,8 @@ struct Laid {
 
 fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
     let theme = crate::theme(ctx);
-    let padding = theme.metrics.notification.padding;
-    let styles = theme.text_styles;
+    let padding = theme.shape.metrics.notification.padding;
+    let styles = theme.shape.text_styles;
     let title_font = styles.headline.font_id(ctx);
     let font = styles.body.font_id(ctx);
     let action = notification.action.as_ref().map(|label| {
@@ -794,7 +794,7 @@ fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
         });
         (
             label.clone(),
-            (text + 2.0 * theme.controls.padding(crate::Size::Small)).ceil(),
+            (text + 2.0 * theme.shape.controls.padding(crate::Size::Small)).ceil(),
         )
     });
     let wrap = text_width(
@@ -834,7 +834,7 @@ struct Shown {
 
 fn show_stack(
     ctx: &Context,
-    theme: &Theme,
+    theme: &Tokens,
     settings: &NotificationSettings,
     placement: NotificationPlacement,
     entries: &[&Entry],
@@ -987,7 +987,7 @@ struct Outcome {
 /// text, action and the close button that shows on hover.
 fn toast(
     ui: &mut Ui,
-    theme: &Theme,
+    theme: &Tokens,
     entry: &Entry,
     laid: &Laid,
     rect: Rect,
@@ -1014,10 +1014,10 @@ fn toast(
         |ui| {
             ui.set_opacity(opacity);
             let painter = ui.painter().clone();
-            let metrics = theme.metrics.notification;
+            let metrics = theme.shape.metrics.notification;
             let padding = metrics.padding;
             let radius = CornerRadius::from(metrics.radius.resolve(theme, rect.height()));
-            if theme.shadow {
+            if theme.shape.shadow {
                 let mut shadow = theme.popover_shadow(Shadow {
                     offset: [0, 6],
                     blur: 12,

@@ -17,7 +17,7 @@ pub(crate) struct State {
 
 fn show(ui: &mut egui::Ui, state: &mut super::State) {
     let state = &mut state.skeleton;
-    let radius = theme(ui.ctx()).radius;
+    let radius = theme(ui.ctx()).shape.radius;
 
     section(ui, "Text", |ui| {
         ui.set_max_width(360.0);

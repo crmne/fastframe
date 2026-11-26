@@ -53,7 +53,7 @@ pub(crate) struct State {
 }
 
 /// ZapFast's palette, read off fastframe-ui's theme as
-/// `Theme::from_base_colors` maps the app's names onto it, plus the few
+/// `Colors::from_base_colors` maps the app's names onto it, plus the few
 /// derived colours and shadows the specimens use (`theme.rs:61`, `:400`).
 #[derive(Clone, Copy)]
 pub(super) struct Palette {

@@ -279,7 +279,7 @@ exits, including the window behind a macOS status item. The icon can remain
 visible but stop accepting clicks. Apps need the fix in
 [rust-windowing/winit#4754](https://github.com/rust-windowing/winit/pull/4754)
 (backported in [crmne/winit#2](https://github.com/crmne/winit/pull/2)).
-Fastframe cannot fix that ownership error by keeping the tray object alive;
+fastframe cannot fix that ownership error by keeping the tray object alive;
 its native window must survive the event loop too. Keep the application's
 winit patch when running this example to verify the same dependency versions.
 

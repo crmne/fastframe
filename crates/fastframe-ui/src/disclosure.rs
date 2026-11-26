@@ -21,7 +21,7 @@ use egui::{
 };
 
 use crate::environment;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Tokens, paint, theme};
 
 /// Draws a [`Disclosure`]'s header, like SwiftUI's `DisclosureGroupStyle`.
 ///
@@ -68,7 +68,7 @@ pub trait DisclosureStyle: Send + Sync + std::any::Any {
     /// beside the title. A plain title in the body size by default.
     fn header(&self, ctx: &Context, size: Size) -> DisclosureHeader {
         let _ = size;
-        DisclosureHeader::new(crate::theme(ctx).text_styles.body.font_id(ctx))
+        DisclosureHeader::new(crate::theme(ctx).shape.text_styles.body.font_id(ctx))
     }
 
     /// How the content is inset under the header. Not at all by default.
@@ -182,7 +182,7 @@ impl DisclosureConfiguration<'_> {
     }
 
     /// The theme's focus ring around `rect`, while the header has focus.
-    pub fn paint_focus_ring(&self, theme: &Theme, rect: Rect, radius: f32) {
+    pub fn paint_focus_ring(&self, theme: &Tokens, rect: Rect, radius: f32) {
         if self.state.focused {
             paint::focus_ring(&self.painter, rect, radius, theme);
         }
@@ -226,9 +226,9 @@ pub mod disclosure_styles {
             let painter = disclosure.painter();
             let enabled = disclosure.state.enabled;
             if enabled && disclosure.state.hovered {
-                painter.rect_filled(rect, CornerRadius::from(theme.radius), theme.accent);
+                painter.rect_filled(rect, CornerRadius::from(theme.shape.radius), theme.accent);
             }
-            disclosure.paint_focus_ring(&theme, rect, theme.radius);
+            disclosure.paint_focus_ring(&theme, rect, theme.shape.radius);
             let chevron_rect = Rect::from_center_size(
                 pos2(rect.left() + ROW_PADDING + CHEVRON / 2.0, rect.center().y),
                 Vec2::splat(CHEVRON),
@@ -248,7 +248,7 @@ pub mod disclosure_styles {
                 min_height: 28.0,
                 wrap: TextWrapMode::Truncate,
                 leading: CHEVRON + ROW_GAP,
-                ..DisclosureHeader::new(crate::theme(ctx).text_styles.body.font_id(ctx))
+                ..DisclosureHeader::new(crate::theme(ctx).shape.text_styles.body.font_id(ctx))
             }
         }
     }
@@ -281,7 +281,7 @@ pub mod disclosure_styles {
             let theme = theme(ui.ctx());
             let rect = disclosure.rect;
             let enabled = disclosure.state.enabled;
-            disclosure.paint_focus_ring(&theme, rect.shrink(3.0), theme.radius);
+            disclosure.paint_focus_ring(&theme, rect.shrink(3.0), theme.shape.radius);
             let color = if enabled {
                 theme.foreground
             } else {
@@ -878,7 +878,7 @@ impl<'a> DisclosureGroup<'a> {
                 Stroke::NONE
             })
             .corner_radius(CornerRadius::from(if self.bordered {
-                theme.radius_lg
+                theme.shape.radius_lg
             } else {
                 0.0
             }));
@@ -921,7 +921,7 @@ impl<'a> DisclosureGroup<'a> {
 /// Adds items to a [`DisclosureGroup`].
 pub struct DisclosureGroupUi<'u, 'a> {
     ui: &'u mut Ui,
-    theme: Arc<Theme>,
+    theme: Arc<Tokens>,
     style: ResolvedStyle<'a>,
     id: Id,
     index: usize,

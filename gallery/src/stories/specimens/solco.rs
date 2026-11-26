@@ -1,7 +1,7 @@
 //! Specimens from Solco: its general components that gpui-kit has no
 //! counterpart for, copied from `~/Code/solco` onto a made-up library and
 //! fastframe-ui's theme (Solco's palette roles read from the theme fields
-//! `Theme::from_base_colors` maps them to).
+//! `Colors::from_base_colors` maps them to).
 
 use super::super::Story;
 

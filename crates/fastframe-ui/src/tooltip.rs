@@ -9,7 +9,7 @@ use egui::{
     Stroke, WidgetText, vec2,
 };
 
-use crate::{Theme, theme};
+use crate::{Tokens, theme};
 
 /// How long the pointer rests on a control before its tooltip shows,
 /// unless another tooltip showed moments ago (500 ms, as gpui-kit).
@@ -163,12 +163,13 @@ impl Tooltip {
         tooltip.show(|ui| {
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 12.0;
-                ui.style_mut().override_font_id = Some(theme.text_styles.body.font_id(ui.ctx()));
+                ui.style_mut().override_font_id =
+                    Some(theme.shape.text_styles.body.font_id(ui.ctx()));
                 ui.add(egui::Label::new(text.color(theme.popover_foreground)));
                 if let Some(shortcut) = shortcut {
                     ui.label(
                         egui::RichText::new(shortcut)
-                            .font(theme.text_styles.caption.font_id(ui.ctx()))
+                            .font(theme.shape.text_styles.caption.font_id(ui.ctx()))
                             .color(theme.muted_foreground),
                     );
                 }
@@ -187,8 +188,8 @@ impl Tooltip {
 /// The popover frame: popover fill, a hairline border, the theme's
 /// [`tooltip`](crate::Metrics::tooltip) corners and padding (the radius,
 /// 8 by 2 points, in gpui-kit's) and a medium shadow.
-fn frame(theme: &Theme) -> Frame {
-    let metrics = theme.metrics.tooltip;
+fn frame(theme: &Tokens) -> Frame {
+    let metrics = theme.shape.metrics.tooltip;
     Frame::new()
         .fill(theme.popover)
         .stroke(Stroke::new(1.0, theme.border))

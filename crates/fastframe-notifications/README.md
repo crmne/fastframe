@@ -72,7 +72,7 @@ again once per process; macOS does not prompt for that, and the answer stays
 the user's.
 
 Use the installed application's identity, not another program's identity.
-On Windows, `App::new`'s ID must match the shortcut's AppUserModelID. Fastframe
+On Windows, `App::new`'s ID must match the shortcut's AppUserModelID. fastframe
 registers its display name for portable builds. Such an ID has no
 notification settings until Windows has shown its toasts, so it reports
 `Permission::NotDetermined` and toasts are still shown. Linux uses the desktop

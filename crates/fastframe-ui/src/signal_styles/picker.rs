@@ -9,7 +9,7 @@ use crate::color::with_opacity;
 use crate::picker::{list, menu};
 use crate::typography::Weight;
 use crate::{
-    PickerConfiguration, PickerGroupConfiguration, PickerLayout, PickerStyle, Size, Theme, paint,
+    PickerConfiguration, PickerGroupConfiguration, PickerLayout, PickerStyle, Size, Tokens, paint,
     picker_styles, theme,
 };
 
@@ -82,7 +82,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let state = trigger.state;
     let size = trigger.size;
     let painter = ui.painter_at(rect.expand(4.0));
-    let radius = CornerRadius::from(theme.radius);
+    let radius = CornerRadius::from(theme.shape.radius);
     let fade = if state.enabled { 1.0 } else { 0.45 };
     let mut colors = neutral_key(&theme, state.enabled && state.hovered && !state.open);
     colors.face = with_opacity(colors.face, fade);
@@ -115,7 +115,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let galley = list::label_galley(
         ui,
         trigger.label,
-        theme.controls.text_size(size),
+        theme.shape.controls.text_size(size),
         ink,
         &[],
         ink,
@@ -144,7 +144,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
         }
     }
     if state.focused {
-        focus_ring(&painter, rect, theme.radius, &theme);
+        focus_ring(&painter, rect, theme.shape.radius, &theme);
     }
 }
 
@@ -251,17 +251,21 @@ fn segment_padding(size: Size) -> f32 {
     }
 }
 
-fn segment_font(ui: &Ui, theme: &Theme, size: Size) -> FontId {
-    font(ui.ctx(), theme.controls.text_size(size), Weight::Medium)
+fn segment_font(ui: &Ui, theme: &Tokens, size: Size) -> FontId {
+    font(
+        ui.ctx(),
+        theme.shape.controls.text_size(size),
+        Weight::Medium,
+    )
 }
 
 /// The sunken tray: darker than the page in dark themes, a step under
 /// bone in light ones.
-fn track(theme: &Theme) -> Color32 {
+fn track(theme: &Tokens) -> Color32 {
     theme.tab_bar_segmented
 }
 
-fn track_edge(theme: &Theme) -> Color32 {
+fn track_edge(theme: &Tokens) -> Color32 {
     with_opacity(theme.foreground, if theme.dark { 0.08 } else { 0.07 })
 }
 

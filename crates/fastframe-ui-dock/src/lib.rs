@@ -51,7 +51,7 @@ use std::sync::Arc;
 
 use egui::Ui;
 use fastframe_ui::environment::{self, Key};
-use fastframe_ui::{Size, Theme, theme};
+use fastframe_ui::{Size, Tokens, theme};
 
 pub use egui_dock;
 pub use egui_dock::{DockArea, DockState, NodeIndex, SurfaceIndex, TabIndex, TabViewer};
@@ -65,14 +65,14 @@ pub use egui_dock::{DockArea, DockState, NodeIndex, SurfaceIndex, TabIndex, TabV
 /// style's and change what you need:
 ///
 /// ```
-/// use fastframe_ui::{Size, Theme};
+/// use fastframe_ui::{Size, Tokens};
 /// use fastframe_ui_dock::{DockStyle, dock_styles, egui_dock};
 ///
 /// /// The standard look with the panels' lines in the primary colour.
 /// struct Wired;
 ///
 /// impl DockStyle for Wired {
-///     fn dock_style(&self, theme: &Theme, size: Size) -> egui_dock::Style {
+///     fn dock_style(&self, theme: &Tokens, size: Size) -> egui_dock::Style {
 ///         let mut style = dock_styles::Standard.dock_style(theme, size);
 ///         style.separator.color_idle = theme.primary.background;
 ///         style.separator.width = 2.0;
@@ -82,7 +82,7 @@ pub use egui_dock::{DockArea, DockState, NodeIndex, SurfaceIndex, TabIndex, TabV
 /// ```
 pub trait DockStyle: Send + Sync + std::any::Any {
     /// egui_dock's style for this theme, with tab bars as tall as `size`.
-    fn dock_style(&self, theme: &Theme, size: Size) -> egui_dock::Style;
+    fn dock_style(&self, theme: &Tokens, size: Size) -> egui_dock::Style;
 }
 
 /// The dock styles that come with the crate.
@@ -92,7 +92,7 @@ pub mod dock_styles {
         ButtonsStyle, LeafHighlighting, OverlayStyle, SeparatorStyle, Style, TabBarStyle,
         TabBodyStyle, TabInteractionStyle, TabStyle,
     };
-    use fastframe_ui::{Size, Theme};
+    use fastframe_ui::{Size, Tokens};
 
     use super::DockStyle;
 
@@ -108,7 +108,7 @@ pub mod dock_styles {
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Pill;
 
-    /// The Fastframe look's dock (`Look::fastframe`): the tab bar on the
+    /// The fastframe look's dock (`Look::fastframe`): the tab bar on the
     /// panel colour at the look's control height, the chosen tab lifted
     /// onto the page's colour with its name in the ink, the rest in the
     /// secondary colour, and hairlines between panes. An app sets it for
@@ -136,7 +136,7 @@ pub mod dock_styles {
 
     /// The parts both styles share: the lines between panels, the drop
     /// targets, the close and add buttons and the panels' bodies.
-    fn base(theme: &Theme, size: Size) -> Style {
+    fn base(theme: &Tokens, size: Size) -> Style {
         let quiet = theme.muted_foreground;
         let strong = theme.foreground;
         let hover = theme.accent;
@@ -192,7 +192,7 @@ pub mod dock_styles {
                 button_border_stroke: Stroke::new(1.0, theme.border),
                 hovered_leaf_highlight: LeafHighlighting {
                     color: theme.primary.background.gamma_multiply(0.08),
-                    corner_radius: CornerRadius::same(radius(theme.radius)),
+                    corner_radius: CornerRadius::same(radius(theme.shape.radius)),
                     stroke: Stroke::new(1.0, theme.primary.background.gamma_multiply(0.5)),
                     expansion: 0.0,
                 },
@@ -201,7 +201,7 @@ pub mod dock_styles {
         }
     }
 
-    fn body(theme: &Theme) -> TabBodyStyle {
+    fn body(theme: &Tokens) -> TabBodyStyle {
         TabBodyStyle {
             inner_margin: Margin::same(8),
             stroke: Stroke::NONE,
@@ -222,7 +222,7 @@ pub mod dock_styles {
     }
 
     impl DockStyle for Standard {
-        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+        fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
             let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
                 outline_color,
@@ -259,14 +259,14 @@ pub mod dock_styles {
     }
 
     impl DockStyle for Fastframe {
-        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+        fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
-            style.tab_bar.height = theme.controls.height(size) + 6.0;
+            style.tab_bar.height = theme.shape.controls.height(size) + 6.0;
             style.tab_bar.bg_fill = theme.sidebar;
             style.tab_bar.hline_color = theme.border;
             let round = CornerRadius {
-                nw: radius(theme.radius),
-                ne: radius(theme.radius),
+                nw: radius(theme.shape.radius),
+                ne: radius(theme.shape.radius),
                 sw: 0,
                 se: 0,
             };
@@ -296,14 +296,14 @@ pub mod dock_styles {
     }
 
     impl DockStyle for Signal {
-        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+        fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
-            style.tab_bar.height = theme.controls.height(size) + 6.0;
+            style.tab_bar.height = theme.shape.controls.height(size) + 6.0;
             style.tab_bar.bg_fill = theme.tab_bar_segmented;
             style.tab_bar.hline_color = theme.border;
             let round = CornerRadius {
-                nw: radius(theme.radius),
-                ne: radius(theme.radius),
+                nw: radius(theme.shape.radius),
+                ne: radius(theme.shape.radius),
                 sw: 0,
                 se: 0,
             };
@@ -333,9 +333,9 @@ pub mod dock_styles {
     }
 
     impl DockStyle for Studio {
-        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+        fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
-            style.tab_bar.height = theme.controls.height(size) + 2.0;
+            style.tab_bar.height = theme.shape.controls.height(size) + 2.0;
             style.tab_bar.bg_fill = theme.sidebar;
             style.tab_bar.hline_color = theme.border;
             style.tab_bar.corner_radius = CornerRadius::ZERO;
@@ -365,12 +365,12 @@ pub mod dock_styles {
     }
 
     impl DockStyle for Pill {
-        fn dock_style(&self, theme: &Theme, size: Size) -> Style {
+        fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
             style.tab_bar.bg_fill = theme.background;
             style.tab_bar.hline_color = egui::Color32::TRANSPARENT;
             style.tab_bar.inner_margin = Margin::symmetric(4, 3);
-            let round = CornerRadius::same(radius(theme.radius));
+            let round = CornerRadius::same(radius(theme.shape.radius));
             let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
                 outline_color,
                 corner_radius: round,
@@ -589,7 +589,7 @@ mod tests {
 
     #[test]
     fn built_in_styles_use_the_theme_and_size() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let standard = dock_styles::Standard.dock_style(&theme, Size::Small);
         assert_eq!(standard.tab_bar.height, Size::Small.height());
         assert_eq!(standard.tab_bar.bg_fill, theme.tab_bar);
@@ -608,7 +608,7 @@ mod tests {
         static SIZE: std::sync::Mutex<Option<Size>> = std::sync::Mutex::new(None);
         struct Counting(&'static AtomicUsize);
         impl DockStyle for Counting {
-            fn dock_style(&self, theme: &Theme, size: Size) -> egui_dock::Style {
+            fn dock_style(&self, theme: &Tokens, size: Size) -> egui_dock::Style {
                 self.0.fetch_add(1, Ordering::Relaxed);
                 if let Ok(mut seen) = SIZE.lock() {
                     *seen = Some(size);

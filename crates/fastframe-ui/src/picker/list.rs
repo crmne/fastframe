@@ -15,7 +15,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Theme};
+use crate::{Size, Tokens};
 
 /// The inset between a dropdown surface and its rows (gpui-kit's
 /// `DROPDOWN_LIST_PADDING`).
@@ -29,20 +29,20 @@ const ENTER_SLIDE: f32 = 8.0;
 
 /// The height of an input-like trigger: 20, 24, 32 and 44 points.
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).controls.field_height(size)
+    crate::theme(ctx).shape.controls.field_height(size)
 }
 
 /// The horizontal padding inside an input-like trigger: the theme's
 /// [`field_paddings`](crate::Metrics::field_paddings) (4, 8, 10 and 12
 /// points in gpui-kit's).
 pub(crate) fn input_padding(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).metrics.field_paddings[size as usize]
+    crate::theme(ctx).shape.metrics.field_paddings[size as usize]
 }
 
-/// The text size of an input and its rows: the theme's control text size
+/// The text size of an input and its rows: the look's control text size
 /// (12, 14, 14 and 16 points in gpui-kit's).
 pub(crate) fn text_size(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).controls.text_size(size)
+    crate::theme(ctx).shape.controls.text_size(size)
 }
 
 /// Tailwind's line height for a text size: 16 for 12, 20 for 14, 24 for 16.
@@ -76,19 +76,19 @@ impl Metrics {
     /// The rows of an input's dropdown, whose text lines up with the
     /// trigger's: both sit a 1-point border plus the input's padding in
     /// from their edge, the surface's padding taking its share.
-    pub(crate) fn dropdown(theme: &Theme, size: Size) -> Self {
+    pub(crate) fn dropdown(theme: &Tokens, size: Size) -> Self {
         let padding_y = match size {
             Size::Large => 8.0,
             Size::Medium | Size::XSmall => 4.0,
             Size::Small => 2.0,
         };
-        let text_size = theme.controls.text_size(size);
+        let text_size = theme.shape.controls.text_size(size);
         Self {
             height: line_height(text_size) + 2.0 * padding_y,
-            padding_x: theme.metrics.field_paddings[size as usize] - PADDING,
+            padding_x: theme.shape.metrics.field_paddings[size as usize] - PADDING,
             gap: 4.0,
             text_size,
-            radius: theme.radius,
+            radius: theme.shape.radius,
             hover_fill: true,
             // gpui-kit's section header: the rows' own size and padding.
             heading_text: text_size,
@@ -99,8 +99,8 @@ impl Metrics {
 }
 
 /// The popover surface: popover fill, shadcn's hairline ring (the
-/// foreground at 10 %), the theme's radius and a medium shadow.
-pub(crate) fn surface(theme: &Theme, radius: f32, padding: f32) -> Frame {
+/// foreground at 10 %), the look's radius and a medium shadow.
+pub(crate) fn surface(theme: &Tokens, radius: f32, padding: f32) -> Frame {
     Frame::new()
         .fill(theme.popover)
         .stroke(Stroke::new(1.0, ring(theme)))
@@ -116,7 +116,7 @@ pub(crate) fn surface(theme: &Theme, radius: f32, padding: f32) -> Frame {
 
 /// The hairline that stands in for a popover's border: black in light
 /// themes and white in dark ones, at 10 %.
-pub(crate) fn ring(theme: &Theme) -> Color32 {
+pub(crate) fn ring(theme: &Tokens) -> Color32 {
     with_opacity(theme.foreground, 0.1)
 }
 
@@ -164,7 +164,7 @@ pub(crate) fn show<R>(ui: &Ui, dropdown: &Dropdown, add: impl FnOnce(&mut Ui) ->
         .align_alternatives(&[RectAlign::BOTTOM_START, RectAlign::TOP_START])
         .gap(OFFSET)
         .width(dropdown.width)
-        .frame(surface(&theme, theme.radius, dropdown.padding));
+        .frame(surface(&theme, theme.shape.radius, dropdown.padding));
     let above = popup.get_best_align() == RectAlign::TOP_START;
     let width = dropdown.width - 2.0 * dropdown.padding - 2.0;
     let inner = popup.show(|ui| {
@@ -312,7 +312,7 @@ fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
     };
     // A look that sets its section captions in capitals sets a group's
     // heading so too.
-    let section = theme.text_styles.section;
+    let section = theme.shape.text_styles.section;
     let galley = if section.uppercase {
         section.layout(ui.ctx(), text, theme.muted_foreground)
     } else {
@@ -351,7 +351,12 @@ pub(crate) struct RowLook {
 /// The colours of a row, as gpui-kit's list items: the accent when
 /// highlighted, a faint accent when only hovered, and muted text when
 /// disabled.
-pub(crate) fn row_look(theme: &Theme, highlighted: bool, hovered: bool, disabled: bool) -> RowLook {
+pub(crate) fn row_look(
+    theme: &Tokens,
+    highlighted: bool,
+    hovered: bool,
+    disabled: bool,
+) -> RowLook {
     if disabled {
         return RowLook {
             background: Color32::TRANSPARENT,
@@ -478,10 +483,10 @@ fn paint_row(ui: &mut Ui, list: Id, row: &Row<'_>, metrics: Metrics, lit: bool) 
 }
 
 /// The keycap text of a shortcut in a row, as `Kbd` draws it.
-fn keycap_galley(painter: &Painter, text: &str, theme: &Theme) -> Arc<Galley> {
+fn keycap_galley(painter: &Painter, text: &str, theme: &Tokens) -> Arc<Galley> {
     painter.layout_no_wrap(
         text.to_owned(),
-        theme.text_styles.caption.font_id(painter.ctx()),
+        theme.shape.text_styles.caption.font_id(painter.ctx()),
         theme.muted_foreground,
     )
 }
@@ -491,8 +496,12 @@ fn keycap_size(galley: &Galley) -> Vec2 {
     vec2((galley.size().x + 8.0).max(20.0).ceil(), 16.0)
 }
 
-fn paint_keycap(painter: &Painter, rect: Rect, galley: Arc<Galley>, theme: &Theme) {
-    painter.rect_filled(rect, CornerRadius::from(theme.radius / 2.0), theme.muted);
+fn paint_keycap(painter: &Painter, rect: Rect, galley: Arc<Galley>, theme: &Tokens) {
+    painter.rect_filled(
+        rect,
+        CornerRadius::from(theme.shape.radius / 2.0),
+        theme.muted,
+    );
     let position = (rect.center() - galley.size() / 2.0).round();
     painter.galley_with_override_text_color(position, galley, theme.muted_foreground);
 }
@@ -546,7 +555,7 @@ pub(crate) fn empty(ui: &mut Ui, text: Option<&str>) {
     let galley = text.map(|text| {
         ui.painter().layout(
             text.to_owned(),
-            theme.text_styles.body.font_id(ui.ctx()),
+            theme.shape.text_styles.body.font_id(ui.ctx()),
             theme.muted_foreground,
             ui.available_width(),
         )
@@ -934,12 +943,12 @@ mod tests {
 
     #[test]
     fn dropdown_rows_line_up_with_the_trigger_text() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let medium = Metrics::dropdown(&theme, Size::Medium);
         assert_eq!(medium.height, 28.0);
         assert_eq!(
             1.0 + PADDING + medium.padding_x,
-            1.0 + theme.metrics.field_paddings[Size::Medium as usize]
+            1.0 + theme.shape.metrics.field_paddings[Size::Medium as usize]
         );
         assert_eq!(Metrics::dropdown(&theme, Size::Small).height, 24.0);
         assert_eq!(Metrics::dropdown(&theme, Size::Large).height, 40.0);
@@ -948,7 +957,7 @@ mod tests {
 
     #[test]
     fn rows_fill_with_the_accent_when_highlighted() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let lit = row_look(&theme, true, false, false);
         assert_eq!(lit.background, theme.accent);
         assert_eq!(lit.foreground, theme.accent_foreground);

@@ -20,7 +20,7 @@ use egui::{
 use crate::alert::{icons, weighted_font};
 use crate::color::with_opacity;
 use crate::resizable::yield_width;
-use crate::{Button, Theme, Tooltip, TooltipPlacement, paint, theme};
+use crate::{Button, Tokens, Tooltip, TooltipPlacement, paint, theme};
 
 /// Something an item draws into its own row, such as a suffix.
 type AddContents<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
@@ -168,7 +168,7 @@ struct Shared {
     /// The footer's height, from the last frame.
     footer: f32,
     footer_drawn: Option<f32>,
-    theme: std::sync::Arc<Theme>,
+    theme: std::sync::Arc<Tokens>,
 }
 
 /// The regions and items of a [`Sidebar`] being shown.
@@ -406,7 +406,7 @@ impl SidebarUi<'_> {
         if self.shared.collapsed {
             8.0
         } else {
-            self.shared.theme.metrics.sidebar_row.inset
+            self.shared.theme.shape.metrics.sidebar_row.inset
         }
     }
 
@@ -525,7 +525,7 @@ impl SidebarUi<'_> {
                     );
                     let label: WidgetText = label.into();
                     let color = with_opacity(theme.sidebar_foreground, 0.7);
-                    let section = theme.text_styles.section;
+                    let section = theme.shape.text_styles.section;
                     if section.uppercase {
                         // A look that sets its section captions in
                         // capitals sets the sidebar's group labels so too.
@@ -535,7 +535,7 @@ impl SidebarUi<'_> {
                         row.add(
                             egui::Label::new(
                                 egui::RichText::new(label.text())
-                                    .font(theme.text_styles.caption.font_id(row.ctx()))
+                                    .font(theme.shape.text_styles.caption.font_id(row.ctx()))
                                     .color(color),
                             )
                             .selectable(false)
@@ -776,12 +776,12 @@ impl<'a> SidebarMenuItem<'a> {
         self,
         ui: &mut Ui,
         collapsed: bool,
-        theme: &Theme,
+        theme: &Tokens,
         open: Option<bool>,
     ) -> (Response, bool) {
         let enabled = ui.is_enabled() && !self.disabled;
         let width = ui.available_width();
-        let row = theme.metrics.sidebar_row;
+        let row = theme.shape.metrics.sidebar_row;
         let height = if collapsed { 32.0 } else { row.height };
         let size = if collapsed {
             vec2(height, height)
@@ -872,7 +872,7 @@ impl<'a> SidebarMenuItem<'a> {
             if caret.hovered() {
                 ui.painter().rect_filled(
                     caret_rect,
-                    CornerRadius::from(theme.radius),
+                    CornerRadius::from(theme.shape.radius),
                     if theme.dark {
                         with_opacity(theme.accent, 0.5)
                     } else {
@@ -911,7 +911,7 @@ impl<'a> SidebarMenuItem<'a> {
             );
             right -= width + 8.0;
         }
-        let body = crate::theme(ui.ctx()).text_styles.body.size;
+        let body = crate::theme(ui.ctx()).shape.text_styles.body.size;
         let font = if active {
             weighted_font(ui.ctx(), body, "inter-medium")
         } else {
@@ -945,7 +945,7 @@ fn truncated(
     color: Color32,
     medium: bool,
 ) -> std::sync::Arc<egui::Galley> {
-    let body = crate::theme(ui.ctx()).text_styles.body.size;
+    let body = crate::theme(ui.ctx()).shape.text_styles.body.size;
     let font = if medium {
         weighted_font(ui.ctx(), body, "inter-medium")
     } else {
@@ -965,7 +965,7 @@ pub(crate) struct ItemLook {
 
 /// gpui-kit's sidebar item: the accent fill when active, 80 % of it under
 /// the pointer, muted text when disabled.
-pub(crate) fn item_look(theme: &Theme, active: bool, enabled: bool, hovered: bool) -> ItemLook {
+pub(crate) fn item_look(theme: &Tokens, active: bool, enabled: bool, hovered: bool) -> ItemLook {
     if !enabled {
         ItemLook {
             background: if active {
@@ -1098,7 +1098,7 @@ impl<'a> SidebarHeader<'a> {
         self
     }
 
-    fn show(self, ui: &mut Ui, collapsed: bool, theme: &Theme) -> Response {
+    fn show(self, ui: &mut Ui, collapsed: bool, theme: &Tokens) -> Response {
         let enabled = ui.is_enabled();
         let has_tile = self.tile.is_some();
         let row_height = if has_tile || self.subtitle.is_some() {
@@ -1130,10 +1130,14 @@ impl<'a> SidebarHeader<'a> {
         };
         let painter = ui.painter();
         if lit {
-            painter.rect_filled(rect, CornerRadius::from(theme.radius), theme.sidebar_accent);
+            painter.rect_filled(
+                rect,
+                CornerRadius::from(theme.shape.radius),
+                theme.sidebar_accent,
+            );
         }
         if response.has_focus() {
-            paint::focus_ring(painter, rect, theme.radius, theme);
+            paint::focus_ring(painter, rect, theme.shape.radius, theme);
         }
         if collapsed {
             if let Some(icon) = self.icon {
@@ -1149,7 +1153,7 @@ impl<'a> SidebarHeader<'a> {
             let tile = Rect::from_min_size(pos2(x, rect.center().y - 16.0), Vec2::splat(32.0));
             let tint = match self.tile {
                 Some(color) => {
-                    painter.rect_filled(tile, CornerRadius::from(theme.radius), color);
+                    painter.rect_filled(tile, CornerRadius::from(theme.shape.radius), color);
                     Color32::WHITE
                 }
                 None => foreground,
@@ -1166,7 +1170,7 @@ impl<'a> SidebarHeader<'a> {
             chevrons_up_down(ui.painter(), chevron, foreground);
             right = chevron.left() - 8.0;
         }
-        let title_font = theme.text_styles.body.font_id(ui.ctx());
+        let title_font = theme.shape.text_styles.body.font_id(ui.ctx());
         let title_galley = {
             let mut job = egui::text::LayoutJob::simple_singleline(title, title_font, foreground);
             job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(0.0));
@@ -1175,7 +1179,7 @@ impl<'a> SidebarHeader<'a> {
         let subtitle_galley = self.subtitle.map(|subtitle| {
             let mut job = egui::text::LayoutJob::simple_singleline(
                 subtitle.text().to_owned(),
-                theme.text_styles.subheadline.font_id(ui.ctx()),
+                theme.shape.text_styles.subheadline.font_id(ui.ctx()),
                 foreground,
             );
             job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(0.0));
@@ -1369,7 +1373,7 @@ mod tests {
 
     #[test]
     fn items_follow_gpui_kits_colours() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let active = item_look(&theme, true, true, false);
         assert_eq!(active.background, theme.sidebar_accent);
         assert_eq!(active.foreground, theme.sidebar_accent_foreground);

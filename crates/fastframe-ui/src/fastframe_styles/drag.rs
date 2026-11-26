@@ -1,11 +1,11 @@
-//! Fastframe's drag ghosts and drop targets.
+//! fastframe's drag ghosts and drop targets.
 
 use egui::{CornerRadius, Frame, Margin, Stroke, Ui, Vec2};
 
 use crate::color::with_opacity;
-use crate::{DragStyle, DropConfiguration, Theme, drag_styles, theme};
+use crate::{DragStyle, DropConfiguration, Tokens, drag_styles, theme};
 
-/// Fastframe's drag and drop, for what the
+/// fastframe's drag and drop, for what the
 /// [`drag_styles`](crate::drag_styles) style of the same name asks for.
 /// The row style came from the apps already and keeps its drawing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -19,10 +19,10 @@ pub enum Drag {
 }
 
 impl DragStyle for Drag {
-    fn ghost_frame(&self, theme: &Theme) -> Frame {
+    fn ghost_frame(&self, theme: &Tokens) -> Frame {
         let frame = Frame::new()
             .fill(theme.popover)
-            .corner_radius(CornerRadius::from(theme.radius_lg))
+            .corner_radius(CornerRadius::from(theme.shape.radius_lg))
             .inner_margin(Margin::symmetric(10, 6));
         match self {
             Self::Standard => frame
@@ -49,7 +49,7 @@ impl DragStyle for Drag {
             return;
         }
         let accent = theme.primary.background;
-        let radius = theme.radius_lg;
+        let radius = theme.shape.radius_lg;
         if target.state.hovered {
             target.painter().rect_filled(
                 target.rect,

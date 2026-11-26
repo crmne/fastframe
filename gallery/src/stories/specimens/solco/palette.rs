@@ -1,5 +1,5 @@
 //! Solco's palette roles (`theme::Palette`, theme.rs:333) read from
-//! fastframe-ui's theme, as `Theme::from_base_colors` maps them, plus the
+//! fastframe-ui's theme, as `Colors::from_base_colors` maps them, plus the
 //! font roles and the menu row every Solco menu draws with.
 
 use eframe::egui::{self, Color32, Response, Sense, Stroke, Vec2};
@@ -45,7 +45,7 @@ impl Pal {
         Self::from_theme(&fastframe_ui::theme(ui.ctx()))
     }
 
-    pub(crate) fn from_theme(theme: &fastframe_ui::Theme) -> Self {
+    pub(crate) fn from_theme(theme: &fastframe_ui::Colors) -> Self {
         let background = theme.background;
         let accent = theme.primary.background;
         Self {

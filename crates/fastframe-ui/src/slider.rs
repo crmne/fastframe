@@ -10,7 +10,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Theme, theme};
+use crate::{Tokens, theme};
 
 /// What a slider is bound to.
 enum Value<'a> {
@@ -319,7 +319,7 @@ pub(crate) struct Look {
 /// colour at a fifth for the track (two fifths while pressed), in full for
 /// the fill, and at half for the thumb's edge.
 pub(crate) fn look(
-    theme: &Theme,
+    theme: &Tokens,
     bar: Option<Color32>,
     thumb: Option<Color32>,
     pressed: bool,
@@ -355,12 +355,12 @@ impl egui::Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
         // The track's thickness across the bar (gpui-kit's `h_6`), the bar's
-        // and the thumb's diameter, from the theme's slider metrics.
+        // and the thumb's diameter, from the look's slider metrics.
         let crate::metrics::SliderMetrics {
             track,
             bar: thickness,
             thumb,
-        } = theme.metrics.slider;
+        } = theme.shape.metrics.slider;
         let scale = Scale::new(&self.bounds, self.logarithmic);
         let enabled = ui.is_enabled() && !self.disabled;
         let is_range = matches!(self.value, Value::Range(_));
@@ -524,7 +524,7 @@ impl egui::Widget for Slider<'_> {
         let pressed = response.is_pointer_button_down_on();
         let look = look(&theme, self.bar_color, self.thumb_color, pressed);
         let painter = ui.painter();
-        let radius = if theme.radius > 0.0 {
+        let radius = if theme.shape.radius > 0.0 {
             thickness / 2.0
         } else {
             0.0
@@ -583,7 +583,7 @@ fn paint_thumb(
     thumb: f32,
     look: &Look,
     ring: f32,
-    theme: &crate::Theme,
+    theme: &crate::Tokens,
 ) {
     if ring > 0.0 {
         let width = RING * ring;
@@ -593,8 +593,8 @@ fn paint_thumb(
             Stroke::new(width, with_opacity(look.ring, ring)),
         );
     }
-    if theme.shadow
-        && let Some(elevation) = theme.elevation
+    if theme.shape.shadow
+        && let Some(elevation) = theme.shape.elevation
     {
         let rect = Rect::from_center_size(center, egui::Vec2::splat(thumb));
         painter.add(
@@ -625,7 +625,7 @@ mod tests {
 
     #[test]
     fn the_track_is_the_bar_colour_at_a_fifth() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let resting = look(&theme, None, None, false);
         assert_eq!(resting.track, with_opacity(theme.slider_bar, 0.2));
         assert_eq!(resting.fill, theme.slider_bar);
@@ -639,7 +639,7 @@ mod tests {
 
     #[test]
     fn custom_colours_replace_the_bar_and_thumb() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let custom = look(&theme, Some(Color32::RED), Some(Color32::BLUE), false);
         assert_eq!(custom.fill, Color32::RED);
         assert_eq!(custom.thumb, Color32::BLUE);

@@ -134,7 +134,7 @@ impl<'a> Empty<'a> {
         let theme = theme(ui.ctx());
         let id = ui.next_auto_id().with("fastframe_empty");
         let width = ui.available_width();
-        let padding = theme.metrics.empty.padding;
+        let padding = theme.shape.metrics.empty.padding;
         let inner_width = (width - 2.0 * padding.x).max(0.0);
         let text_width = inner_width.min(MAX_WIDTH);
         let measured: Option<f32> = ui.data(|data| data.get_temp(id.with("height")));
@@ -159,7 +159,7 @@ impl<'a> Empty<'a> {
                                 ui.allocate_exact_size(Vec2::splat(32.0), Sense::hover());
                             ui.painter().rect_filled(
                                 tile,
-                                CornerRadius::from(theme.radius_lg),
+                                CornerRadius::from(theme.shape.radius_lg),
                                 theme.muted,
                             );
                             let glyph = Rect::from_center_size(tile.center(), Vec2::splat(16.0));
@@ -179,7 +179,7 @@ impl<'a> Empty<'a> {
                     }
                     let font = crate::TextStyle {
                         weight: crate::Weight::Medium,
-                        ..theme.text_styles.body
+                        ..theme.shape.text_styles.body
                     }
                     .font_id(ui.ctx());
                     let galley = centred_text(ui, title, font, text_width, None);
@@ -193,10 +193,10 @@ impl<'a> Empty<'a> {
                     let galley = centred_text(
                         ui,
                         description,
-                        theme.text_styles.body.font_id(ui.ctx()),
+                        theme.shape.text_styles.body.font_id(ui.ctx()),
                         text_width,
                         // Tailwind's relaxed leading.
-                        Some(theme.text_styles.body.size * 1.625),
+                        Some(theme.shape.text_styles.body.size * 1.625),
                     );
                     paint_text(ui, galley, theme.muted_foreground);
                     header = true;
@@ -222,7 +222,12 @@ impl<'a> Empty<'a> {
             });
 
         let rect = inner.response.rect;
-        let radius = theme.metrics.empty.radius.resolve(&theme, rect.height());
+        let radius = theme
+            .shape
+            .metrics
+            .empty
+            .radius
+            .resolve(&theme, rect.height());
         if let Some(fill) = self.fill {
             ui.painter().set(
                 background,

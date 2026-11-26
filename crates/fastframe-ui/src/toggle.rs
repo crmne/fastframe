@@ -16,7 +16,7 @@ use egui::{
 
 use crate::checkbox::{RowLayout, allocate_row, indicator_size, toggled};
 use crate::environment;
-use crate::{Size, Theme, Tint, paint, theme};
+use crate::{Size, Tint, Tokens, paint, theme};
 
 /// Draws a [`Toggle`], like SwiftUI's `ToggleStyle`.
 ///
@@ -149,7 +149,7 @@ impl ToggleConfiguration<'_> {
     /// The colours of `tint`, or of the primary colour when the toggle
     /// names none.
     #[must_use]
-    pub fn fill(&self, theme: &Theme) -> crate::Fill {
+    pub fn fill(&self, theme: &Tokens) -> crate::Fill {
         self.tint.map_or(theme.primary, |tint| tint.fill(theme))
     }
 
@@ -179,7 +179,7 @@ impl ToggleConfiguration<'_> {
     }
 
     /// The theme's focus ring around `rect`, while the toggle has focus.
-    pub fn paint_focus_ring(&self, theme: &Theme, rect: Rect, radius: f32) {
+    pub fn paint_focus_ring(&self, theme: &Tokens, rect: Rect, radius: f32) {
         if self.state.focused {
             paint::focus_ring(&self.painter, rect, radius, theme);
         }
@@ -270,7 +270,7 @@ pub mod toggle_styles {
             let look =
                 crate::checkbox::look(&theme, toggle.fill(&theme), filled, !toggle.state.enabled);
             let painter = toggle.painter();
-            let radius = theme.radius.min(4.0);
+            let radius = theme.shape.radius.min(4.0);
             painter.rect(
                 toggle.indicator,
                 CornerRadius::from(radius),
@@ -296,7 +296,7 @@ pub mod toggle_styles {
                 );
             }
             toggle.paint_label(ui, look.label);
-            toggle.paint_focus_ring(&theme, toggle.rect, theme.radius * 0.5);
+            toggle.paint_focus_ring(&theme, toggle.rect, theme.shape.radius * 0.5);
         }
 
         fn layout(&self, size: Size) -> ToggleLayout {
@@ -320,7 +320,7 @@ pub mod toggle_styles {
         );
         toggle.painter().rect(
             toggle.rect,
-            CornerRadius::from(theme.radius),
+            CornerRadius::from(theme.shape.radius),
             look.background,
             if outline {
                 Stroke::new(1.0, look.border)
@@ -330,7 +330,7 @@ pub mod toggle_styles {
             StrokeKind::Inside,
         );
         toggle.paint_label(ui, look.foreground);
-        toggle.paint_focus_ring(&theme, toggle.rect, theme.radius);
+        toggle.paint_focus_ring(&theme, toggle.rect, theme.shape.radius);
     }
 
     impl ToggleStyle for Button {
@@ -386,7 +386,7 @@ pub(crate) struct SwitchLook {
 /// of the primary colour while on. Disabled, only the track fades: the
 /// thumb keeps its colour.
 pub(crate) fn switch_look(
-    theme: &Theme,
+    theme: &Tokens,
     on: bool,
     tint: Option<Color32>,
     disabled: bool,
@@ -411,13 +411,13 @@ pub(crate) fn switch_look(
     }
 }
 
-/// A switch track's corner radius: a pill unless the theme's corners are
-/// sharper than four points, then the theme's radius.
-pub(crate) fn track_radius(theme: &Theme, height: f32) -> f32 {
-    if theme.radius >= 4.0 {
+/// A switch track's corner radius: a pill unless the look's corners are
+/// sharper than four points, then the look's radius.
+pub(crate) fn track_radius(theme: &Tokens, height: f32) -> f32 {
+    if theme.shape.radius >= 4.0 {
         height / 2.0
     } else {
-        theme.radius
+        theme.shape.radius
     }
 }
 
@@ -458,7 +458,7 @@ pub(crate) struct ButtonLook {
 /// content fades by half (shadcn/ui's `opacity-50`) and the hover goes
 /// away.
 pub(crate) fn button_look(
-    theme: &Theme,
+    theme: &Tokens,
     outline: bool,
     on: bool,
     tint: Option<crate::Fill>,
@@ -705,7 +705,7 @@ impl<'a> Toggle<'a> {
             } => {
                 let row_layout = RowLayout {
                     indicator,
-                    text_size: theme(ui.ctx()).controls.text_size(size),
+                    text_size: theme(ui.ctx()).shape.controls.text_size(size),
                     gap: 8.0,
                     label_first,
                     line_height,
@@ -846,7 +846,7 @@ mod tests {
 
     #[test]
     fn an_off_switch_uses_the_switch_colour_and_an_on_one_the_primary() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(switch_look(&theme, false, None, false).track, theme.switch);
         assert_eq!(
             switch_look(&theme, true, None, false).track,
@@ -860,7 +860,7 @@ mod tests {
 
     #[test]
     fn a_tint_replaces_the_primary_only_when_on() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let green = theme.success.background;
         assert_eq!(switch_look(&theme, true, Some(green), false).track, green);
         assert_eq!(
@@ -871,7 +871,7 @@ mod tests {
 
     #[test]
     fn a_disabled_switch_fades_only_its_track() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let disabled = switch_look(&theme, true, None, true);
         assert_eq!(disabled.track, with_opacity(theme.primary.background, 0.5));
         assert_eq!(disabled.thumb, theme.switch_thumb);
@@ -888,16 +888,16 @@ mod tests {
 
     #[test]
     fn the_track_is_a_pill_unless_the_theme_is_square() {
-        let mut theme = Theme::light();
-        theme.radius = 6.0;
+        let mut theme = Tokens::light();
+        theme.shape.radius = 6.0;
         assert_eq!(track_radius(&theme, 20.0), 10.0);
-        theme.radius = 2.0;
+        theme.shape.radius = 2.0;
         assert_eq!(track_radius(&theme, 20.0), 2.0);
     }
 
     #[test]
     fn a_toggle_button_washes_with_the_accent_when_on_or_hovered() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let off = button_look(&theme, false, false, None, false, false);
         assert_eq!(off.background, Color32::TRANSPARENT);
         assert_eq!(off.foreground, theme.foreground);
@@ -912,7 +912,7 @@ mod tests {
 
     #[test]
     fn an_outline_button_sits_on_the_background_with_a_border() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let off = button_look(&theme, true, false, None, false, false);
         assert_eq!(off.background, theme.background);
         assert_eq!(off.border, theme.border);
@@ -920,7 +920,7 @@ mod tests {
 
     #[test]
     fn a_disabled_button_ignores_hover_and_fades() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let disabled = button_look(&theme, false, false, None, true, true);
         assert_eq!(disabled.background, Color32::TRANSPARENT);
         assert_eq!(disabled.foreground, with_opacity(theme.foreground, 0.5));

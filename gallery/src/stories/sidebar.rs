@@ -109,7 +109,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         let height = 560.0;
         egui::Frame::new()
             .stroke(egui::Stroke::new(1.0, theme.border))
-            .corner_radius(theme.radius)
+            .corner_radius(theme.shape.radius)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_height(height);

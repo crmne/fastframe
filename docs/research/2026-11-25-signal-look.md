@@ -1,6 +1,8 @@
 # The Signal look
 
-A third candidate for fastframe-ui's own look, beside **Fastframe** (refined, desktop-dense, pills, one orange accent, fastframe's own; `docs/research/2026-11-25-fastframe-look.md`, which also explains the `Look` mechanism) and **Studio** (a dense dark pro tool). Fastframe is the safe candidate; Signal is the bold one. It uses the same mechanism: `fastframe_ui::set_look(ctx, Look::signal())`, styles in `crates/fastframe-ui/src/signal_styles/`, the palette in `crates/fastframe-ui/themes/signal.json`, `?look=signal` in the gallery.
+A third candidate for fastframe-ui's own look, beside **fastframe** (refined, desktop-dense, pills, ink with the logo's orange on focus, fastframe's own; `docs/research/2026-11-25-fastframe-look.md`, which also explains the `Look` mechanism) and **Studio** (a dense dark pro tool). fastframe is the safe candidate; Signal is the bold one. It uses the same mechanism: `fastframe_ui::set_look(ctx, Look::signal())`, styles in `crates/fastframe-ui/src/signal_styles/`, its greys in `crates/fastframe-ui/themes/signal.json`, `?look=signal` in the gallery.
+
+Since 2026-11-26 Signal is drawn by default in the Signal theme: its own greys with ink as the signal colour, so keys, LEDs and lit bars light in ink. The hot orange described below is the "Signal orange" theme (`Look::signal().with_theme(Theme::signal_orange())`, gallery `?look=signal&theme=signal-orange`).
 
 ## The idea
 
@@ -14,7 +16,7 @@ The point is recognition at a glance: a lip under every button, an orange-lit cu
 2. **Wells are sunken.** Text fields, checkboxes, radios, switch slots, segmented trays and tab trays are wells: a fill with a one-point shade along the top, curving into the corners. Light wells are white on bone, dark wells darker than the page.
 3. **One signal, for what is lit.** The signal orange (`#ff5f1a` light, `#ff6a26` dark) marks only state: the primary action, a switch or checkbox that is on, the chosen segment, the current tab, the row the keyboard is on, focus, progress. On a filled signal surface the ink is dark (`#171615`), not white, which is both bolder and more legible than white on orange. In dark themes everything lit glows with a soft halo of its colour, as an LED does.
 4. **The lit bar marks the current thing.** A short rounded bar of the signal sits under the current tab, at the leading edge of the selected sidebar row and of the highlighted menu row, under the label of a latched key or a chosen toolbar button. One mark, everywhere something is "here".
-5. **Machined corners.** Controls have 5-point corners, plates and menus 8, tags 3; nothing is a pill unless it asks (counts and tags that ask for full rounding). This is the clearest silhouette difference from Fastframe's pills.
+5. **Machined corners.** Controls have 5-point corners, plates and menus 8, tags 3; nothing is a pill unless it asks (counts and tags that ask for full rounding). This is the clearest silhouette difference from fastframe's pills.
 6. **Silkscreen captions, confident titles.** Group and sidebar captions are 10.5-point bold capitals tracked 1.3 points in the secondary colour, like a label printed on hardware (Solco's and TonePush's captions, spaced further). Titles are bold and set tight (-0.2 to -0.6 points), the voice of ZapFast's and Spotifast's bold titles. Body text is Inter at 13.
 7. **Meters, not bars.** Progress is drawn in segments that light, as the level meters on a mixer: a row of small segments for linear progress, a ring of ticks for a ring, a dial of eight ticks stepping round for a spinner.
 8. **Marks that say the state.** A switch shows an I while on and an O while off, as hardware switches do, so on and off differ by mark as well as colour (WCAG 1.4.1). A disclosure's pointer is a solid triangle that lights as it opens; an accordion's plus folds into a minus.
@@ -97,7 +99,7 @@ All in `crates/fastframe-ui/src/signal_styles/`, public as `fastframe_ui::signal
 | Editable text | `EditableText::{Field, Underline}` | A soft fill on hover and the lit well while renaming; TonePush's underline in the signal. |
 | Dock (fastframe-ui-dock) | `dock_styles::Signal` | The tab bar as a sunken tray at the look's control height, the chosen tab on the page colour. |
 
-Components without styles (lists, tables, sidebars, settings, dialogs, popovers, tooltips) take the look through its theme: colours, radii, the body text size, the popover and dialog shadows, and the sidebar's captions.
+Components without styles (lists, tables, sidebars, settings, dialogs, popovers, tooltips) take the look through its shape and theme: colours, radii, the body text size, the popover and dialog shadows, and the sidebar's captions.
 
 ## Where it comes from
 
@@ -110,7 +112,7 @@ Components without styles (lists, tables, sidebars, settings, dialogs, popovers,
 | Bold, tight titles | ZapFast's and Spotifast's bold page titles (`zapfast-page-head`, `zapfast-section-title`) |
 | Segment meters | Solco's waveforms and readouts, the level meters on a mixer |
 | Orange signal | TonePush's amber, pushed hotter so it reads as none of the four apps' own accents |
-| 28-point density, Inter at 13 | all four apps, as in Fastframe |
+| 28-point density, Inter at 13 | all four apps, as in fastframe |
 
 ## Open questions for Carmine
 

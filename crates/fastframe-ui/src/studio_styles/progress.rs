@@ -4,7 +4,7 @@ use egui::{CornerRadius, Rect, Stroke, StrokeKind, Ui, Vec2, vec2};
 
 use crate::color::with_opacity;
 use crate::progress::{LOADING_SECONDS, STILL_LOADING, arc, chasing_arc, sliding_segment};
-use crate::{ProgressConfiguration, ProgressStyle, Size, Theme, theme};
+use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, theme};
 
 /// Studio's progress indicators, for what the
 /// [`progress_styles`](crate::progress_styles) style of the same name asks
@@ -58,7 +58,7 @@ fn ring_side(size: Size) -> f32 {
 }
 
 /// A meter's sunken track.
-fn track(theme: &Theme) -> egui::Color32 {
+fn track(theme: &Tokens) -> egui::Color32 {
     if theme.dark {
         super::well(theme)
     } else {
@@ -68,7 +68,7 @@ fn track(theme: &Theme) -> egui::Color32 {
 
 /// A gauge's track: thin enough that a well would vanish, so a faint
 /// line of the ink instead.
-fn gauge_track(theme: &Theme) -> egui::Color32 {
+fn gauge_track(theme: &Tokens) -> egui::Color32 {
     with_opacity(theme.foreground, if theme.dark { 0.13 } else { 0.11 })
 }
 

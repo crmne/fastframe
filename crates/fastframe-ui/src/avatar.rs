@@ -6,7 +6,7 @@ use egui::{
     Sense, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, vec2,
 };
 
-use crate::{Size, Theme, theme};
+use crate::{Size, Tokens, theme};
 
 /// The family fastframe-fonts registers for Inter SemiBold. Avatars use it
 /// for large initials when the app has it, and the regular face otherwise.
@@ -139,7 +139,7 @@ impl<'a> Avatar<'a> {
     }
 
     /// Draws the avatar filling `rect`.
-    fn paint(&self, ui: &Ui, theme: &Theme, rect: Rect) {
+    fn paint(&self, ui: &Ui, theme: &Tokens, rect: Rect) {
         let side = rect.width();
         let radius = self.radius.unwrap_or(side / 2.0).min(side / 2.0);
         let painter = ui.painter();
@@ -216,11 +216,11 @@ fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontI
         }
         // The body and caption sizes, 14 and 12 points in gpui-kit's, and
         // gpui-kit's 10.4 in the caption's proportion when extra small.
-        Size::Medium => FontId::proportional(crate::theme(ui.ctx()).text_styles.body.size),
-        Size::Small => FontId::proportional(crate::theme(ui.ctx()).text_styles.caption.size),
-        Size::XSmall => {
-            FontId::proportional(crate::theme(ui.ctx()).text_styles.caption.size * (10.4 / 12.0))
-        }
+        Size::Medium => FontId::proportional(crate::theme(ui.ctx()).shape.text_styles.body.size),
+        Size::Small => FontId::proportional(crate::theme(ui.ctx()).shape.text_styles.caption.size),
+        Size::XSmall => FontId::proportional(
+            crate::theme(ui.ctx()).shape.text_styles.caption.size * (10.4 / 12.0),
+        ),
     }
 }
 

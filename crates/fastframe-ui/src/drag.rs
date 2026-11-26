@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use egui::{Color32, Frame, Id, Painter, Rect, Response, Shadow, Stroke, Ui, Vec2, vec2};
 
-use crate::{Theme, environment, theme};
+use crate::{Tokens, environment, theme};
 
 /// Draws the ghost of a drag and the highlight on its drop targets.
 ///
@@ -23,16 +23,16 @@ use crate::{Theme, environment, theme};
 ///
 /// ```
 /// use egui::{Frame, Stroke, StrokeKind};
-/// use fastframe_ui::{DragStyle, DropConfiguration, Theme};
+/// use fastframe_ui::{DragStyle, DropConfiguration, Tokens};
 ///
 /// /// A plain card for the ghost, and a ring on the target under the pointer.
 /// struct Ring;
 ///
 /// impl DragStyle for Ring {
-///     fn ghost_frame(&self, theme: &Theme) -> Frame {
+///     fn ghost_frame(&self, theme: &Tokens) -> Frame {
 ///         Frame::new()
 ///             .fill(theme.popover)
-///             .corner_radius(theme.radius)
+///             .corner_radius(theme.shape.radius)
 ///             .inner_margin(8)
 ///     }
 ///
@@ -41,7 +41,7 @@ use crate::{Theme, environment, theme};
 ///             let theme = fastframe_ui::theme(ui.ctx());
 ///             target.painter().rect_stroke(
 ///                 target.rect,
-///                 theme.radius,
+///                 theme.shape.radius,
 ///                 Stroke::new(2.0, theme.ring),
 ///                 StrokeKind::Inside,
 ///             );
@@ -52,7 +52,7 @@ use crate::{Theme, environment, theme};
 pub trait DragStyle: Send + Sync + std::any::Any {
     /// The frame the ghost's preview is drawn in: its fill, border,
     /// corners, padding and shadow.
-    fn ghost_frame(&self, theme: &Theme) -> Frame;
+    fn ghost_frame(&self, theme: &Tokens) -> Frame;
 
     /// How opaque the ghost is, from 0 to 1.
     fn ghost_opacity(&self) -> f32 {
@@ -118,7 +118,7 @@ pub mod drag_styles {
     use egui::{CornerRadius, Frame, Margin, Stroke, StrokeKind, Ui};
 
     use super::{DragStyle, DropConfiguration, shadow};
-    use crate::Theme;
+    use crate::Tokens;
     use crate::color::with_opacity;
 
     /// The default: Spotifast's ghost, a popover card with a soft shadow,
@@ -138,11 +138,11 @@ pub mod drag_styles {
     pub struct Row;
 
     impl DragStyle for Standard {
-        fn ghost_frame(&self, theme: &Theme) -> Frame {
+        fn ghost_frame(&self, theme: &Tokens) -> Frame {
             Frame::new()
                 .fill(theme.popover)
                 .stroke(Stroke::new(1.0, theme.border))
-                .corner_radius(CornerRadius::from(theme.radius_lg))
+                .corner_radius(CornerRadius::from(theme.shape.radius_lg))
                 .inner_margin(Margin::symmetric(10, 6))
                 .shadow(shadow(theme, 4, 16, 60))
         }
@@ -153,7 +153,7 @@ pub mod drag_styles {
             if target.state.refused {
                 return;
             }
-            let radius = theme.radius_lg;
+            let radius = theme.shape.radius_lg;
             let alpha = if target.state.hovered {
                 target
                     .painter()
@@ -172,11 +172,11 @@ pub mod drag_styles {
     }
 
     impl DragStyle for Outline {
-        fn ghost_frame(&self, theme: &Theme) -> Frame {
+        fn ghost_frame(&self, theme: &Tokens) -> Frame {
             Frame::new()
                 .fill(theme.popover)
                 .stroke(Stroke::new(2.0, theme.primary.background))
-                .corner_radius(CornerRadius::from(theme.radius_lg + 4.0))
+                .corner_radius(CornerRadius::from(theme.shape.radius_lg + 4.0))
                 .inner_margin(Margin::symmetric(14, 8))
         }
 
@@ -196,7 +196,7 @@ pub mod drag_styles {
             };
             target.painter().rect_stroke(
                 target.rect,
-                CornerRadius::from(theme.radius_lg + 4.0),
+                CornerRadius::from(theme.shape.radius_lg + 4.0),
                 Stroke::new(width, color),
                 StrokeKind::Inside,
             );
@@ -204,11 +204,11 @@ pub mod drag_styles {
     }
 
     impl DragStyle for Row {
-        fn ghost_frame(&self, theme: &Theme) -> Frame {
+        fn ghost_frame(&self, theme: &Tokens) -> Frame {
             Frame::new()
                 .fill(theme.popover)
                 .stroke(Stroke::new(1.0, theme.border))
-                .corner_radius(CornerRadius::from(theme.radius / 2.0))
+                .corner_radius(CornerRadius::from(theme.shape.radius / 2.0))
                 .inner_margin(Margin::symmetric(8, 4))
                 .shadow(shadow(theme, 2, 8, 40))
         }
@@ -220,7 +220,7 @@ pub mod drag_styles {
         fn paint_drop(&self, ui: &Ui, target: &DropConfiguration) {
             let theme = crate::theme(ui.ctx());
             if target.state.hovered && !target.state.refused {
-                let radius = CornerRadius::from(theme.radius / 2.0);
+                let radius = CornerRadius::from(theme.shape.radius / 2.0);
                 target
                     .painter()
                     .rect_filled(target.rect, radius, theme.list_active);
@@ -235,9 +235,9 @@ pub mod drag_styles {
     }
 }
 
-/// A floating surface's shadow, when the theme draws shadows.
-fn shadow(theme: &Theme, offset: i8, blur: u8, alpha: u8) -> Shadow {
-    if theme.shadow {
+/// A floating surface's shadow, when the look draws shadows.
+fn shadow(theme: &Tokens, offset: i8, blur: u8, alpha: u8) -> Shadow {
+    if theme.shape.shadow {
         Shadow {
             offset: [0, offset],
             blur,
@@ -358,7 +358,7 @@ pub(crate) const PARTING: f32 = 4.0;
 pub(crate) const PARTING_SECONDS: f32 = 0.12;
 
 /// The line marking where a dragged row would land.
-pub(crate) fn paint_drop_line(painter: &Painter, theme: &Theme, rect: Rect, y: f32) {
+pub(crate) fn paint_drop_line(painter: &Painter, theme: &Tokens, rect: Rect, y: f32) {
     painter.hline(
         rect.x_range().shrink(8.0),
         y,

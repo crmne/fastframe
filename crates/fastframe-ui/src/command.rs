@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
-use crate::{Kbd, Theme, theme};
+use crate::{Kbd, Tokens, theme};
 
 /// A command in a [`Command`] palette.
 #[must_use = "add it to a palette with `.item(item)` or to a group"]
@@ -444,7 +444,7 @@ impl<'a> Command<'a> {
     fn show_top_down(self, ui: &mut Ui) -> CommandResponse {
         let theme = theme(ui.ctx());
         let width = self.width.unwrap_or_else(|| ui.available_width());
-        let corner = theme.metrics.command_row.radius.resolve(&theme, 0.0);
+        let corner = theme.shape.metrics.command_row.radius.resolve(&theme, 0.0);
         let radius = if self.bordered { corner } else { 0.0 };
         let frame = Frame::new()
             .fill(theme.popover)
@@ -537,7 +537,7 @@ impl<'a> Command<'a> {
         }
         memory.highlighted = memory.highlighted.filter(|at| *at < matched.len());
 
-        let row = theme.metrics.command_row;
+        let row = theme.shape.metrics.command_row;
         let corner = row.radius.resolve(&theme, row.height);
         let item_radius = if self.bordered {
             corner - list::PADDING - 1.0
@@ -549,10 +549,10 @@ impl<'a> Command<'a> {
             height: row.height,
             padding_x: row.padding.x,
             gap: 8.0,
-            text_size: theme.text_styles.body.size,
+            text_size: theme.shape.text_styles.body.size,
             radius: item_radius,
             hover_fill: false,
-            heading_text: theme.text_styles.caption.size,
+            heading_text: theme.shape.text_styles.caption.size,
             heading_height: 28.0,
             heading_medium: true,
         };
@@ -650,7 +650,7 @@ impl<'a> Command<'a> {
             crate::paint::focus_ring(
                 ui.painter(),
                 rect.shrink(1.0),
-                theme.metrics.command_row.radius.resolve(&theme, 0.0),
+                theme.shape.metrics.command_row.radius.resolve(&theme, 0.0),
                 &theme,
             );
         }
@@ -680,11 +680,11 @@ fn search_row(
     query: &mut String,
     placeholder: &str,
     focus: bool,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
-    let height = theme.controls.field_height(crate::Size::Medium);
+    let height = theme.shape.controls.field_height(crate::Size::Medium);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    let font = theme.text_styles.body.font_id(ui.ctx());
+    let font = theme.shape.text_styles.body.font_id(ui.ctx());
     let icon = Rect::from_center_size(
         pos2(rect.left() + 12.0 + 8.0, rect.center().y),
         Vec2::splat(16.0),
@@ -847,7 +847,7 @@ impl<'a> CommandDialog<'a> {
                     .fill(theme.background)
                     .stroke(Stroke::new(1.0, theme.border))
                     .corner_radius(CornerRadius::from(
-                        theme.metrics.command_row.radius.resolve(&theme, 0.0),
+                        theme.shape.metrics.command_row.radius.resolve(&theme, 0.0),
                     ))
                     .shadow(theme.dialog_shadow(Shadow {
                         offset: [0, 12],
@@ -878,7 +878,7 @@ impl<'a> CommandDialog<'a> {
 }
 
 /// The dialog's backdrop: the theme's overlay colour.
-fn overlay(theme: &Theme) -> Color32 {
+fn overlay(theme: &Tokens) -> Color32 {
     theme.overlay
 }
 

@@ -233,7 +233,7 @@ fn paint_button(ui: &Ui, toggle: &ToggleConfiguration<'_>, outline: bool) {
     let theme = theme(ui.ctx());
     let painter = toggle.painter();
     let rect = toggle.rect;
-    let radius = CornerRadius::from(theme.radius);
+    let radius = CornerRadius::from(theme.shape.radius);
     let accent = toggle.fill(&theme);
     let s = toggle.state;
     let live = s.enabled;
@@ -282,6 +282,6 @@ fn paint_button(ui: &Ui, toggle: &ToggleConfiguration<'_>, outline: bool) {
     };
     toggle.paint_label(ui, with_opacity(ink, fade));
     if s.focused {
-        focus_ring(painter, rect, theme.radius, &theme);
+        focus_ring(painter, rect, theme.shape.radius, &theme);
     }
 }

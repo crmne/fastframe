@@ -15,7 +15,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Theme, environment, paint, theme};
+use crate::{Size, Tokens, environment, paint, theme};
 
 /// What pressing a button does, which its style may show and dialogs act
 /// on, like SwiftUI's `ButtonRole`.
@@ -67,7 +67,7 @@ impl Tint {
     /// The theme's colours for this tint: its background, hover, active and
     /// foreground, for a style of your own.
     #[must_use]
-    pub fn fill(self, theme: &Theme) -> crate::Fill {
+    pub fn fill(self, theme: &Tokens) -> crate::Fill {
         match self {
             Self::Primary => theme.primary,
             Self::Secondary => theme.secondary,
@@ -79,17 +79,17 @@ impl Tint {
     }
 }
 
-/// How round a button's corners are, from the theme's radius.
+/// How round a button's corners are, from the look's radius.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub enum Rounded {
     /// Square corners.
     None,
-    /// Half the theme's radius.
+    /// Half the look's radius.
     Small,
-    /// The theme's radius. The default.
+    /// The look's radius. The default.
     #[default]
     Medium,
-    /// Twice the theme's radius.
+    /// Twice the look's radius.
     Large,
     /// Fully round: a pill, or a circle for an icon-only button.
     Full,
@@ -153,22 +153,22 @@ pub trait ButtonStyle: Send + Sync + std::any::Any {
     }
 
     /// The font the label is measured and laid out in, for a button of
-    /// `size` drawn in `tint`. The theme's text size for `size`, regular,
+    /// `size` drawn in `tint`. The look's text size for `size`, regular,
     /// by default.
     fn font(
         &self,
         ctx: &egui::Context,
-        theme: &Theme,
+        theme: &Tokens,
         size: Size,
         tint: Option<Tint>,
     ) -> egui::FontId {
         let _ = (ctx, tint);
-        egui::FontId::proportional(theme.controls.text_size(size))
+        egui::FontId::proportional(theme.shape.controls.text_size(size))
     }
 
     /// The line between the halves of a split
     /// [`DropdownButton`](crate::DropdownButton), if the style draws one.
-    fn split_divider(&self, theme: &Theme, button: &ButtonConfiguration<'_>) -> Option<Color32> {
+    fn split_divider(&self, theme: &Tokens, button: &ButtonConfiguration<'_>) -> Option<Color32> {
         let _ = (theme, button);
         None
     }
@@ -270,7 +270,7 @@ impl ButtonConfiguration<'_> {
     }
 
     /// The theme's focus ring around the button, while it has focus.
-    pub fn paint_focus_ring(&self, theme: &Theme, radius: f32) {
+    pub fn paint_focus_ring(&self, theme: &Tokens, radius: f32) {
         if self.state.focused {
             paint::focus_ring(&self.painter, self.rect, radius, theme);
         }
@@ -287,7 +287,7 @@ impl ButtonConfiguration<'_> {
     pub fn paint_content_offset(&self, ui: &Ui, color: Color32, underline: bool, offset: Vec2) {
         let rect = self.rect.translate(offset);
         let painter = &self.painter;
-        let icon_size = Vec2::splat(crate::theme(ui.ctx()).controls.icon_size(self.size));
+        let icon_size = Vec2::splat(crate::theme(ui.ctx()).shape.controls.icon_size(self.size));
         let mut x = rect.center().x - self.content_width / 2.0;
         if self.has_icon() {
             let icon_rect = Rect::from_min_size(
@@ -334,7 +334,7 @@ pub mod button_styles {
     use egui::Color32;
 
     use super::{ButtonConfiguration, ButtonStyle, Scheme, Tint, paint_scheme, split_divider};
-    use crate::{Size, Theme};
+    use crate::{Size, Tokens};
 
     /// gpui-kit's standard button, and the default: outlined, or filled
     /// with its tint.
@@ -369,7 +369,7 @@ pub mod button_styles {
 
         fn split_divider(
             &self,
-            theme: &Theme,
+            theme: &Tokens,
             button: &ButtonConfiguration<'_>,
         ) -> Option<Color32> {
             split_divider(theme, tinted(button.tint), button.state.enabled)
@@ -490,7 +490,7 @@ fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outli
 /// destructive, as a destructive borderless button does in SwiftUI. `None`
 /// keeps the scheme's own colour.
 fn tinted_text(
-    theme: &Theme,
+    theme: &Tokens,
     scheme: Scheme,
     tint: Option<Tint>,
     state: ButtonState,
@@ -511,7 +511,7 @@ fn tinted_text(
 /// The line between a filled split button's halves, which share one fill
 /// and no border: the text colour at 35% (Solco). Bordered and plain
 /// schemes have none.
-pub(crate) fn split_divider(theme: &Theme, scheme: Scheme, enabled: bool) -> Option<Color32> {
+pub(crate) fn split_divider(theme: &Tokens, scheme: Scheme, enabled: bool) -> Option<Color32> {
     if matches!(
         scheme,
         Scheme::Default | Scheme::Ghost | Scheme::Link | Scheme::Text
@@ -849,7 +849,7 @@ impl<'a> Button<'a> {
     pub(crate) fn desired_size(&self, ui: &Ui) -> Vec2 {
         let size = self.resolved_size(ui.ctx());
         let theme = theme(ui.ctx());
-        let controls = theme.controls;
+        let controls = theme.shape.controls;
         let style = self.resolved_style(ui.ctx());
         let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
         let width = self.label.as_ref().map(|label| {
@@ -880,7 +880,7 @@ impl<'a> Button<'a> {
             },
             corner_radius: {
                 let theme = theme(ui.ctx());
-                corner_radius(&theme, self.rounded, theme.controls.height(size))
+                corner_radius(&theme, self.rounded, theme.shape.controls.height(size))
             },
             painter: ui.painter().clone(),
             label: None,
@@ -953,7 +953,7 @@ pub(crate) enum State {
 
 /// The colours of `variant` in `state`, following gpui-kit's
 /// `Scheme` styles.
-pub(crate) fn look(theme: &Theme, variant: Scheme, outline: bool, state: State) -> Look {
+pub(crate) fn look(theme: &Tokens, variant: Scheme, outline: bool, state: State) -> Look {
     use Scheme as V;
     let transparent = Color32::TRANSPARENT;
     let fills = &theme.button;
@@ -1130,12 +1130,12 @@ pub(crate) fn look(theme: &Theme, variant: Scheme, outline: bool, state: State) 
     }
 }
 
-fn corner_radius(theme: &Theme, rounded: Rounded, height: f32) -> f32 {
+fn corner_radius(theme: &Tokens, rounded: Rounded, height: f32) -> f32 {
     match rounded {
         Rounded::None => 0.0,
-        Rounded::Small => theme.radius * 0.5,
-        Rounded::Medium => theme.radius,
-        Rounded::Large => theme.radius * 2.0,
+        Rounded::Small => theme.shape.radius * 0.5,
+        Rounded::Medium => theme.shape.radius,
+        Rounded::Large => theme.shape.radius * 2.0,
         Rounded::Full => height / 2.0,
         Rounded::Points(points) => points,
     }
@@ -1146,7 +1146,7 @@ impl egui::Widget for Button<'_> {
         let theme = theme(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let style = self.resolved_style(ui.ctx());
-        let height = theme.controls.height(size);
+        let height = theme.shape.controls.height(size);
         let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
 
         let galley = self.label.as_ref().map(|label| {
@@ -1226,7 +1226,7 @@ mod tests {
 
     #[test]
     fn a_primary_button_uses_the_primary_fill() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let normal = look(&theme, Scheme::Primary, false, State::Normal);
         assert_eq!(normal.background, theme.button.primary.background);
         assert_eq!(normal.foreground, theme.button.primary.foreground);
@@ -1238,7 +1238,7 @@ mod tests {
 
     #[test]
     fn an_outlined_status_button_tints_faintly() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let normal = look(&theme, Scheme::Danger, true, State::Normal);
         assert_eq!(
             normal.background,
@@ -1250,7 +1250,7 @@ mod tests {
 
     #[test]
     fn a_ghost_button_fills_only_when_hovered() {
-        let light = Theme::light();
+        let light = Tokens::light();
         assert_eq!(
             look(&light, Scheme::Ghost, false, State::Normal).background,
             Color32::TRANSPARENT
@@ -1259,7 +1259,7 @@ mod tests {
             look(&light, Scheme::Ghost, false, State::Hovered).background,
             light.accent
         );
-        let dark = Theme::dark();
+        let dark = Tokens::dark();
         assert_eq!(
             look(&dark, Scheme::Ghost, false, State::Hovered).background,
             with_opacity(dark.accent, 0.5)
@@ -1268,7 +1268,7 @@ mod tests {
 
     #[test]
     fn a_disabled_button_greys_its_text() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         for scheme in [Scheme::Default, Scheme::Primary, Scheme::Ghost] {
             let disabled = look(&theme, scheme, false, State::Disabled);
             assert_eq!(
@@ -1280,15 +1280,18 @@ mod tests {
 
     #[test]
     fn only_links_underline() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert!(look(&theme, Scheme::Link, false, State::Normal).underline);
         assert!(!look(&theme, Scheme::Text, false, State::Normal).underline);
     }
 
     #[test]
     fn corner_radius_follows_the_theme() {
-        let theme = Theme::light();
-        assert_eq!(corner_radius(&theme, Rounded::Medium, 32.0), theme.radius);
+        let theme = Tokens::light();
+        assert_eq!(
+            corner_radius(&theme, Rounded::Medium, 32.0),
+            theme.shape.radius
+        );
         assert_eq!(corner_radius(&theme, Rounded::Full, 32.0), 16.0);
         assert_eq!(corner_radius(&theme, Rounded::None, 32.0), 0.0);
     }
@@ -1361,7 +1364,7 @@ mod tests {
 
     #[test]
     fn a_tinted_text_only_button_takes_its_tints_colour() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let enabled = ButtonState {
             enabled: true,
             ..ButtonState::default()

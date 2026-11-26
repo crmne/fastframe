@@ -1,7 +1,7 @@
 use eframe::egui;
 use egui::{Key, KeyboardShortcut, Modifiers};
 use fastframe_ui::{
-    Button, Menu, MenuItem, MenuItemConfiguration, MenuStyle, Size, Theme, UiExt, theme,
+    Button, Menu, MenuItem, MenuItemConfiguration, MenuStyle, Size, Tokens, UiExt, theme,
 };
 
 use super::empty::glyph;
@@ -127,7 +127,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ] {
                 let area = egui::Frame::new()
                     .stroke(egui::Stroke::new(1.0, theme.border))
-                    .corner_radius(theme.radius_lg)
+                    .corner_radius(theme.shape.radius_lg)
                     .inner_margin(24.0)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
@@ -251,7 +251,7 @@ impl MenuStyle for Square {
         item.paint_content(ui, color, color.gamma_multiply(0.7));
     }
 
-    fn foreground(&self, theme: &Theme, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
+    fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
         if !item.state.enabled {
             theme.muted_foreground
         } else if item.state.highlighted {
@@ -261,7 +261,7 @@ impl MenuStyle for Square {
         }
     }
 
-    fn frame(&self, theme: &Theme) -> egui::Frame {
+    fn frame(&self, theme: &Tokens) -> egui::Frame {
         egui::Frame::new()
             .fill(theme.popover)
             .stroke(egui::Stroke::new(1.0, theme.border))

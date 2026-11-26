@@ -256,7 +256,7 @@ impl SettingPageUi<'_, '_> {
                     return;
                 }
                 let title: String = title.into();
-                let margin = theme(ui.ctx()).metrics.settings.margin();
+                let margin = theme(ui.ctx()).shape.metrics.settings.margin();
                 let shown = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let mut group = GroupBox::new();
@@ -333,7 +333,7 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
         ui.add(
             egui::Label::new(
                 egui::RichText::new(&item.title)
-                    .font(FontId::proportional(theme.text_styles.body.size))
+                    .font(FontId::proportional(theme.shape.text_styles.body.size))
                     .color(theme.foreground),
             )
             .wrap(),
@@ -342,7 +342,7 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(description)
-                        .font(FontId::proportional(theme.text_styles.body.size))
+                        .font(FontId::proportional(theme.shape.text_styles.body.size))
                         .color(theme.muted_foreground),
                 )
                 .wrap(),
@@ -404,7 +404,7 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
 fn page_header(ui: &mut Ui, page: &PageInfo) {
     let theme = theme(ui.ctx());
     let shown = egui::Frame::new()
-        .inner_margin(theme.metrics.settings.margin())
+        .inner_margin(theme.shape.metrics.settings.margin())
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.spacing_mut().item_spacing.y = 12.0;
@@ -414,7 +414,7 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
                         .font(
                             crate::TextStyle {
                                 weight: crate::Weight::Medium,
-                                ..theme.text_styles.title3
+                                ..theme.shape.text_styles.title3
                             }
                             .font_id(ui.ctx()),
                         )
@@ -426,7 +426,7 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(description)
-                            .font(FontId::proportional(theme.text_styles.body.size))
+                            .font(FontId::proportional(theme.shape.text_styles.body.size))
                             .color(theme.muted_foreground),
                     )
                     .wrap(),
@@ -690,11 +690,11 @@ fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeh
 /// Escape clears a query; on an empty one it lets go of the field.
 fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
     let theme = theme(ui.ctx());
-    let height = theme.controls.field_height(crate::Size::Medium);
+    let height = theme.shape.controls.field_height(crate::Size::Medium);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let id = ui.scope_id().with("settings-search");
     let focused = ui.memory(|memory| memory.has_focus(id));
-    let radius = theme.metrics.settings.radius.resolve(&theme, height);
+    let radius = theme.shape.metrics.settings.radius.resolve(&theme, height);
     ui.painter().rect(
         rect,
         CornerRadius::from(radius),
@@ -718,7 +718,10 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
     // Centred on the capitals, not egui's text box (`paint::cap_offset`).
     let field = field.translate(vec2(
         0.0,
-        -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(theme.text_styles.body.size)),
+        -crate::paint::cap_lift(
+            ui.ctx(),
+            &FontId::proportional(theme.shape.text_styles.body.size),
+        ),
     ));
     let mut child = ui.new_child(
         UiBuilder::new()
@@ -732,7 +735,7 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
             .margin(egui::Margin::ZERO)
             .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground))
             .text_color(theme.foreground)
-            .font(FontId::proportional(theme.text_styles.body.size))
+            .font(FontId::proportional(theme.shape.text_styles.body.size))
             .desired_width(field.width()),
     );
     if response.has_focus() {

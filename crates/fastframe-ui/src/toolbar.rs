@@ -133,7 +133,7 @@ impl Toolbar {
         self
     }
 
-    /// A one-point border in the theme's border colour with the theme's
+    /// A one-point border in the theme's border colour with the look's
     /// radius, as gpui-kit's stories draw a toolbar.
     pub fn bordered(mut self) -> Self {
         self.bordered = true;
@@ -169,7 +169,7 @@ impl Toolbar {
         if self.bordered {
             ui.painter().rect_stroke(
                 rect,
-                CornerRadius::from(theme.radius),
+                CornerRadius::from(theme.shape.radius),
                 Stroke::new(1.0, theme.border),
                 StrokeKind::Inside,
             );

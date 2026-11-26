@@ -1,6 +1,6 @@
 //! Dock: tabbed panels to drag, split and float, from fastframe-ui-dock.
 use eframe::egui;
-use fastframe_ui::{Size, Theme, UiExt, theme};
+use fastframe_ui::{Size, Tokens, UiExt, theme};
 use fastframe_ui_dock::{
     Dock, DockState, DockStyle, DockUiExt, NodeIndex, TabViewer, dock_styles, egui_dock,
 };
@@ -88,7 +88,7 @@ fn two_panels() -> DockState<String> {
 struct Wired;
 
 impl DockStyle for Wired {
-    fn dock_style(&self, theme: &Theme, size: Size) -> egui_dock::Style {
+    fn dock_style(&self, theme: &Tokens, size: Size) -> egui_dock::Style {
         let mut style = dock_styles::Standard.dock_style(theme, size);
         style.separator.color_idle = theme.primary.background;
         style.separator.width = 2.0;
@@ -105,7 +105,7 @@ fn area(ui: &mut egui::Ui, height: f32, add: impl FnOnce(&mut egui::Ui)) {
     let theme = theme(ui.ctx());
     ui.painter().rect_stroke(
         rect,
-        theme.radius,
+        theme.shape.radius,
         egui::Stroke::new(1.0, theme.border),
         egui::StrokeKind::Outside,
     );

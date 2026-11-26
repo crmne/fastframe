@@ -1,4 +1,4 @@
-//! Fastframe's disclosures: a quiet row with a turning chevron.
+//! fastframe's disclosures: a quiet row with a turning chevron.
 
 use std::f32::consts::FRAC_PI_2;
 
@@ -11,7 +11,7 @@ use crate::{
     DisclosureBody, DisclosureConfiguration, DisclosureHeader, DisclosureStyle, Size, theme,
 };
 
-/// Fastframe's disclosures, for what the
+/// fastframe's disclosures, for what the
 /// [`disclosure_styles`](crate::disclosure_styles) style of the same name
 /// asks for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -28,7 +28,11 @@ pub enum Disclosure {
 const CHEVRON: f32 = 12.0;
 
 fn header_font(ctx: &Context, size: Size) -> FontId {
-    font(ctx, theme(ctx).controls.text_size(size), Weight::Medium)
+    font(
+        ctx,
+        theme(ctx).shape.controls.text_size(size),
+        Weight::Medium,
+    )
 }
 
 fn padding(size: Size) -> Vec2 {

@@ -1,19 +1,20 @@
 //! A look: everything that makes an app look like itself, in one value set
 //! once.
 //!
-//! A [`Look`] holds a light and a dark [`Theme`] (colours, radii, density,
-//! the type scale and motion) and the style every styled component draws
-//! with when neither it nor the area around it chooses one. Its accent
-//! colours are a [`Palette`], an axis of their own: any look takes any
-//! palette with [`Look::with_palette`]. It can also
-//! replace the built-in styles a component names, so a button that asks
-//! for [`button_styles::Outline`](crate::button_styles::Outline) draws the
+//! A [`Look`] decides shape: a light and a dark [`Shape`] (corners,
+//! density, the type scale, motion and depth) and the style every styled
+//! component draws with when neither it nor the area around it chooses
+//! one. Colour is a [`Theme`]'s: every look comes with its own and takes
+//! any other with [`Look::with_theme`], or later with [`set_theme`]. A
+//! look can also replace the built-in styles a component names, so a
+//! button that asks for
+//! [`button_styles::Outline`](crate::button_styles::Outline) draws the
 //! look's outline button.
 //!
 //! ```
 //! use std::sync::Arc;
 //! use fastframe_ui::environment::ButtonStyleKey;
-//! use fastframe_ui::{ButtonConfiguration, ButtonStyle, Look, Theme, button_styles};
+//! use fastframe_ui::{ButtonConfiguration, ButtonStyle, Look, Shape, Theme, button_styles};
 //!
 //! struct Square;
 //!
@@ -26,7 +27,8 @@
 //! }
 //!
 //! fn setup(ctx: &egui::Context) {
-//!     let look = Look::new("Square", Theme::light(), Theme::dark())
+//!     let look = Look::new("Square", Shape::default(), Shape::default())
+//!         .with_theme(Theme::green())
 //!         // Every button that names no style...
 //!         .style::<ButtonStyleKey>(Arc::new(Square))
 //!         // ...and every one that asks for an outline.
@@ -55,90 +57,79 @@ use std::sync::{Arc, OnceLock};
 use egui::{Context, Id};
 
 use crate::environment::{self, Key, StyleKey};
-use crate::{Palette, Theme};
+use crate::{Shape, Theme, Tokens};
 
-/// Everything that makes an app look like itself: its light and dark
-/// themes and its components' styles. Set it once with [`set_look`].
+/// Everything that makes an app look like itself: its shape in light and
+/// dark, the [`Theme`] it is drawn in and its components' styles. Set it
+/// once with [`set_look`].
+#[derive(Clone)]
 pub struct Look {
     /// The look's name, as a switcher shows it.
     pub name: String,
-    /// The theme in a light appearance.
-    pub light: Theme,
-    /// The theme in a dark appearance.
-    pub dark: Theme,
-    /// The palette the themes draw their accent in: the look's own unless
-    /// [`with_palette`](Self::with_palette) chose another.
-    pub palette: Palette,
+    /// The shape in a light appearance.
+    pub light: Shape,
+    /// The shape in a dark appearance.
+    pub dark: Shape,
+    /// The colours it is drawn in: the look's own unless
+    /// [`with_theme`](Self::with_theme) chose another.
+    pub theme: Theme,
     entries: Vec<Box<dyn Entry>>,
 }
 
 impl Look {
-    /// A look with these themes and the built-in styles. Its palette is
-    /// the themes' own, named after the look.
+    /// A look of these shapes, in the [`Theme::neutral`] theme until
+    /// [`with_theme`](Self::with_theme) chooses another, with the built-in
+    /// styles.
     #[must_use]
-    pub fn new(name: impl Into<String>, light: Theme, dark: Theme) -> Self {
-        let name = name.into();
+    pub fn new(name: impl Into<String>, light: Shape, dark: Shape) -> Self {
         Self {
-            palette: Palette::from_themes(name.clone(), &light, &dark),
-            name,
+            name: name.into(),
             light,
             dark,
+            theme: Theme::neutral(),
             entries: Vec::new(),
         }
     }
 
-    /// The shadcn look, shadcn/ui's as gpui-kit ports it: its default
-    /// themes, the [`Palette::neutral`] palette and every component's
-    /// built-in default style. What an app gets with no look set.
+    /// The shadcn look, shadcn/ui's as gpui-kit ports it: gpui-kit's shape,
+    /// every component's built-in default style and the
+    /// [`Theme::neutral`] theme. What an app gets with no look set.
     #[must_use]
     pub fn shadcn() -> Self {
-        Self::new("shadcn", Theme::light(), Theme::dark()).with_palette(Palette::neutral())
+        Self::new("shadcn", Shape::default(), Shape::default())
     }
 
-    /// This look in `palette`'s accent colours: its shapes, styles,
-    /// neutrals and state colours kept. Applied once, here, so it costs
+    /// This look drawn in `theme`: its shapes and styles kept, its colours
+    /// all `theme`'s. Resolved once, when the look is set, so it costs
     /// nothing per frame.
     ///
     /// ```
-    /// use fastframe_ui::{Look, Palette};
+    /// use fastframe_ui::{Look, Theme};
     ///
     /// # let ctx = egui::Context::default();
-    /// fastframe_ui::set_look(&ctx, Look::shadcn().with_palette(Palette::rose()));
-    /// assert_eq!(fastframe_ui::look(&ctx).palette.name, "Rose");
+    /// fastframe_ui::set_look(&ctx, Look::shadcn().with_theme(Theme::rose()));
+    /// assert_eq!(fastframe_ui::look(&ctx).theme.name, "Rose");
+    /// let dark = fastframe_ui::theme(&ctx).dark;
+    /// assert_eq!(fastframe_ui::theme(&ctx).primary, Theme::rose().colors(dark).primary);
     /// ```
     #[must_use]
-    pub fn with_palette(mut self, palette: Palette) -> Self {
-        self.light = self.light.with_palette(&palette);
-        self.dark = self.dark.with_palette(&palette);
-        self.palette = palette;
+    pub fn with_theme(mut self, theme: Theme) -> Self {
+        self.theme = theme;
         self
     }
 
-    /// The theme for a dark (`true`) or light appearance.
+    /// The shape for a dark (`true`) or light appearance.
     #[must_use]
-    pub fn theme(&self, dark: bool) -> &Theme {
+    pub fn shape(&self, dark: bool) -> &Shape {
         if dark { &self.dark } else { &self.light }
     }
 
-    /// `colors`' colours with this look's everything else: its radii,
-    /// type scale, density, motion and depth, from its theme of the same
-    /// appearance. For drawing a look in another theme's colours, such as
-    /// one of the [`presets`](crate::presets).
+    /// What components draw with in a dark (`true`) or light appearance:
+    /// the theme's colours in the look's shape. Built when the look or
+    /// theme is set or the appearance changes, never per frame.
     #[must_use]
-    pub fn themed(&self, colors: Theme) -> Theme {
-        let own = self.theme(colors.dark);
-        Theme {
-            radius: own.radius,
-            radius_lg: own.radius_lg,
-            shadow: own.shadow,
-            font_size: own.font_size,
-            text_styles: own.text_styles,
-            motion: own.motion,
-            controls: own.controls,
-            elevation: own.elevation,
-            metrics: own.metrics,
-            ..colors
-        }
+    pub fn tokens(&self, dark: bool) -> Tokens {
+        Tokens::new(self.theme.colors(dark).clone(), self.shape(dark).clone())
     }
 
     /// Draws every component that reads `K` with `style` when neither it
@@ -183,7 +174,7 @@ impl std::fmt::Debug for Look {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Look")
             .field("name", &self.name)
-            .field("palette", &self.palette.name)
+            .field("theme", &self.theme.name)
             .field("keys", &self.entries.len())
             .finish_non_exhaustive()
     }
@@ -192,6 +183,7 @@ impl std::fmt::Debug for Look {
 /// One key's values in a look, type-erased so a look holds any crate's
 /// keys.
 trait Entry: Send + Sync {
+    fn boxed_clone(&self) -> Box<dyn Entry>;
     fn install(&self, ctx: &Context);
     fn clear(&self, ctx: &Context);
     fn as_any(&self) -> &dyn Any;
@@ -203,7 +195,20 @@ struct Entries<K: Key> {
     replacements: Vec<(TypeId, K::Value)>,
 }
 
+impl Clone for Box<dyn Entry> {
+    fn clone(&self) -> Self {
+        self.boxed_clone()
+    }
+}
+
 impl<K: Key> Entry for Entries<K> {
+    fn boxed_clone(&self) -> Box<dyn Entry> {
+        Box::new(Self {
+            default: self.default.clone(),
+            replacements: self.replacements.clone(),
+        })
+    }
+
     fn install(&self, ctx: &Context) {
         environment::set_look_value::<K>(ctx, self.default.clone(), self.replacements.clone());
     }
@@ -226,11 +231,11 @@ fn look_id() -> Id {
 }
 
 /// Draws the whole interface in `look`: its styles for every component,
-/// and its theme for egui's current appearance ([`apply`](crate::apply)).
-/// Replaces the look set before.
+/// and its theme in its shape for egui's current appearance
+/// ([`apply`](crate::apply)). Replaces the look set before.
 ///
 /// To follow a change of appearance afterwards, apply the look's other
-/// theme: `fastframe_ui::apply(ctx, look(ctx).theme(dark).clone())`.
+/// tokens: `fastframe_ui::apply(ctx, fastframe_ui::look(ctx).tokens(dark))`.
 pub fn set_look(ctx: &Context, look: Look) {
     let look = Arc::new(look);
     let previous = ctx.data_mut(|data| data.get_temp::<Arc<Look>>(look_id()));
@@ -244,7 +249,25 @@ pub fn set_look(ctx: &Context, look: Look) {
     }
     ctx.data_mut(|data| data.insert_temp(look_id(), Arc::clone(&look)));
     let dark = ctx.global_style().visuals.dark_mode;
-    crate::apply(ctx, look.theme(dark).clone());
+    crate::apply(ctx, look.tokens(dark));
+}
+
+/// Draws the current look in `theme`, keeping its shape and styles: the
+/// same as setting the look again [`with_theme`](Look::with_theme).
+///
+/// ```
+/// use fastframe_ui::{Look, Theme};
+///
+/// # let ctx = egui::Context::default();
+/// fastframe_ui::set_look(&ctx, Look::studio());
+/// fastframe_ui::set_theme(&ctx, Theme::cyan());
+/// assert_eq!(fastframe_ui::look(&ctx).name, "Studio");
+/// let dark = fastframe_ui::theme(&ctx).dark;
+/// assert_eq!(fastframe_ui::theme(&ctx).ring, Theme::cyan().colors(dark).ring);
+/// ```
+pub fn set_theme(ctx: &Context, theme: Theme) {
+    let look = Look::clone(&look(ctx)).with_theme(theme);
+    set_look(ctx, look);
 }
 
 /// The look set with [`set_look`], or shadcn's when none is.
@@ -330,39 +353,59 @@ mod tests {
     fn with_no_look_set_the_reader_gives_shadcns() {
         let ctx = Context::default();
         assert_eq!(look(&ctx).name, "shadcn");
-        assert_eq!(look(&ctx).palette, Palette::neutral());
-        set_look(&ctx, Look::new("Mine", Theme::light(), Theme::dark()));
+        assert_eq!(look(&ctx).theme, Theme::neutral());
+        assert_eq!(
+            *crate::theme(&ctx),
+            Tokens::for_dark(ctx.global_style().visuals.dark_mode)
+        );
+        set_look(&ctx, Look::new("Mine", Shape::default(), Shape::default()));
         assert_eq!(look(&ctx).name, "Mine");
     }
 
     #[test]
-    fn any_look_takes_any_palette_and_keeps_its_shapes() {
+    fn any_look_takes_any_theme_and_keeps_its_shapes() {
         for look in [Look::shadcn, Look::fastframe, Look::signal, Look::studio] {
             let own = look();
-            let blue = look().with_palette(Palette::blue());
-            assert_eq!(blue.palette.name, "Blue");
-            assert_eq!(
-                blue.light.primary.background,
-                Palette::blue().light.primary.background
-            );
-            assert_eq!(blue.dark.ring, Palette::blue().dark.ring);
-            assert_eq!(blue.light.background, own.light.background);
-            assert_eq!(blue.dark.radius, own.dark.radius);
-            assert_eq!(blue.dark.controls, own.dark.controls);
-            // Back to its own palette, it is itself again.
+            for theme in [Theme::blue(), Theme::named("Catppuccin").expect("bundled")] {
+                let themed = look().with_theme(theme.clone());
+                for dark in [false, true] {
+                    let tokens = themed.tokens(dark);
+                    assert_eq!(tokens.colors, *theme.colors(dark));
+                    assert_eq!(tokens.shape, *own.shape(dark));
+                }
+            }
+            // Back to its own theme, it is itself again.
             let back = look()
-                .with_palette(Palette::blue())
-                .with_palette(own.palette.clone());
-            assert_eq!(back.light, own.light, "{}", own.name);
-            assert_eq!(back.dark, own.dark, "{}", own.name);
+                .with_theme(Theme::blue())
+                .with_theme(own.theme.clone());
+            assert_eq!(back.tokens(false), own.tokens(false), "{}", own.name);
+            assert_eq!(back.tokens(true), own.tokens(true), "{}", own.name);
         }
     }
 
     #[test]
-    fn each_look_has_its_palette() {
-        assert_eq!(Look::shadcn().palette, Palette::neutral());
-        assert_eq!(Look::fastframe().palette.name, "Neutral, orange focus");
-        assert_eq!(Look::studio().palette, Palette::cyan());
-        assert_eq!(Look::signal().palette.name, "Signal");
+    fn setting_a_theme_keeps_the_look_and_its_styles() {
+        let ctx = Context::default();
+        set_look(
+            &ctx,
+            Look::shadcn().style::<environment::ButtonStyleKey>(Arc::new(Mine)),
+        );
+        set_theme(&ctx, Theme::violet());
+        assert_eq!(look(&ctx).name, "shadcn");
+        assert_eq!(look(&ctx).theme.name, "Violet");
+        assert_eq!(resolved(&ctx, None), TypeId::of::<Mine>());
+        let dark = crate::theme(&ctx).dark;
+        assert_eq!(
+            crate::theme(&ctx).primary,
+            Theme::violet().colors(dark).primary
+        );
+    }
+
+    #[test]
+    fn each_look_has_its_theme() {
+        assert_eq!(Look::shadcn().theme, Theme::neutral());
+        assert_eq!(Look::fastframe().theme, Theme::fastframe());
+        assert_eq!(Look::studio().theme, Theme::studio());
+        assert_eq!(Look::signal().theme, Theme::signal());
     }
 }

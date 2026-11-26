@@ -559,7 +559,7 @@ fn labels_fill_in_the_progress() {
 
 #[test]
 fn a_selected_choice_is_muted_with_a_primary_border() {
-    let theme = Theme::light();
+    let theme = Tokens::light();
     let selected = choice_look(&theme, true, false, false, false);
     assert_eq!(selected.background, theme.muted);
     assert_eq!(selected.border, with_opacity(theme.primary.background, 0.4));
@@ -571,8 +571,8 @@ fn a_selected_choice_is_muted_with_a_primary_border() {
     assert_eq!(invalid.border, theme.danger.background);
     let hovered = choice_look(&theme, false, true, false, false);
     assert_eq!(hovered.background, with_opacity(theme.muted, 0.5));
-    let dark = choice_look(&Theme::dark(), false, false, false, false);
-    assert_eq!(dark.background, with_opacity(Theme::dark().input, 0.2));
+    let dark = choice_look(&Tokens::dark(), false, false, false, false);
+    assert_eq!(dark.background, with_opacity(Tokens::dark().input, 0.2));
     let disabled = choice_look(&theme, false, true, true, false);
     assert_eq!(disabled.label, with_opacity(theme.foreground, 0.5));
     assert_eq!(disabled.background, Color32::TRANSPARENT);
@@ -580,12 +580,12 @@ fn a_selected_choice_is_muted_with_a_primary_border() {
 
 #[test]
 fn metrics_grow_with_size() {
-    let theme = Theme::light();
+    let theme = Tokens::light();
     let medium = metrics(Size::Medium, &theme);
     assert_eq!(medium.choice_min_height, 44.0);
     assert_eq!(medium.choice_padding, vec2(12.0, 10.0));
     assert_eq!(medium.answer_text, (16.0, 24.0));
-    assert_eq!(medium.choice_radius, theme.radius_lg);
+    assert_eq!(medium.choice_radius, theme.shape.radius_lg);
     let heights: Vec<f32> = [Size::XSmall, Size::Small, Size::Medium, Size::Large]
         .into_iter()
         .map(|size| metrics(size, &theme).choice_min_height)
@@ -600,7 +600,7 @@ fn a_choice_card_is_at_least_its_minimum_height() {
     crate::test_ui(|ui| {
         ui.set_width(400.0);
         let ids = Ids(Id::unique("q"));
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let metrics = metrics(Size::Medium, &theme);
         rects.push(show_choice(ui, &state, 0, 0, ids, &metrics, &theme).rect);
     });

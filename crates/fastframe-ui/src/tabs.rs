@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Theme, environment, paint, theme};
+use crate::{Size, Tokens, environment, paint, theme};
 
 /// gpui-kit's tab variants, which the built-in styles draw.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -131,19 +131,19 @@ impl TabVariant {
     }
 
     /// The bar's corner radius; only the segmented track is rounded.
-    pub(crate) fn bar_radius(self, size: Size, theme: &Theme) -> f32 {
+    pub(crate) fn bar_radius(self, size: Size, theme: &Tokens) -> f32 {
         if self != Self::Segmented {
             return 0.0;
         }
         match size {
-            Size::XSmall | Size::Small => theme.radius,
-            Size::Medium | Size::Large => theme.radius_lg,
+            Size::XSmall | Size::Small => theme.shape.radius,
+            Size::Medium | Size::Large => theme.shape.radius_lg,
         }
     }
 
     /// The radius of a chosen segment: the track's, less the inset, so the
     /// two curves stay concentric.
-    pub(crate) fn inner_radius(self, size: Size, theme: &Theme) -> f32 {
+    pub(crate) fn inner_radius(self, size: Size, theme: &Tokens) -> f32 {
         if self != Self::Segmented {
             return 0.0;
         }
@@ -405,7 +405,7 @@ impl TabConfiguration<'_> {
     /// Paints the icon, label, suffix and close button where they go, in
     /// `color`; the suffix in `color` at 60 percent unless the tab is
     /// disabled.
-    pub fn paint_content(&self, ui: &Ui, theme: &Theme, color: Color32) {
+    pub fn paint_content(&self, ui: &Ui, theme: &Tokens, color: Color32) {
         let rect = self.rect;
         let painter = self.painter;
         let center_y = rect.center().y;
@@ -449,7 +449,7 @@ impl TabConfiguration<'_> {
             if hovered {
                 painter.rect_filled(
                     close,
-                    CornerRadius::from(theme.radius / 2.0),
+                    CornerRadius::from(theme.shape.radius / 2.0),
                     if theme.dark {
                         with_opacity(theme.accent, 0.5)
                     } else {
@@ -462,7 +462,7 @@ impl TabConfiguration<'_> {
     }
 
     /// The theme's focus ring inside `rect`, while the tab has focus.
-    pub fn paint_focus_ring(&self, theme: &Theme, rect: Rect, radius: f32) {
+    pub fn paint_focus_ring(&self, theme: &Tokens, rect: Rect, radius: f32) {
         if self.state.focused {
             paint::focus_ring(self.painter, rect.shrink(3.0), radius.max(2.0), theme);
         }
@@ -582,7 +582,7 @@ pub(crate) struct TabLook {
 /// The colours of a tab in `variant` and `state`, following gpui-kit's
 /// `TabVariant` styles. A sliding variant's chosen fill is the indicator's,
 /// not the tab's.
-pub(crate) fn tab_look(theme: &Theme, variant: TabVariant, state: TabState) -> TabLook {
+pub(crate) fn tab_look(theme: &Tokens, variant: TabVariant, state: TabState) -> TabLook {
     use TabVariant as V;
     let clear = Color32::TRANSPARENT;
     let look = |background, foreground, border| TabLook {
@@ -651,7 +651,7 @@ pub(crate) fn tab_look(theme: &Theme, variant: TabVariant, state: TabState) -> T
 }
 
 /// The bar behind the tabs: its fill and whether a line runs under it.
-pub(crate) fn bar_fill(theme: &Theme, variant: TabVariant) -> (Color32, bool) {
+pub(crate) fn bar_fill(theme: &Tokens, variant: TabVariant) -> (Color32, bool) {
     match variant {
         TabVariant::Tab => (theme.tab_bar, true),
         TabVariant::Segmented => (theme.tab_bar_segmented, false),
@@ -889,7 +889,7 @@ impl<'a> TabBar<'a> {
             gap,
             bar_padding,
         } = metrics;
-        let font = FontId::proportional(theme(ui.ctx()).controls.text_size(size));
+        let font = FontId::proportional(theme(ui.ctx()).shape.controls.text_size(size));
         let icon_side = icon_size(size);
         let close_side = 16.0;
         let enabled = ui.is_enabled();
@@ -1296,7 +1296,7 @@ fn paint_indicator(
     rect: Rect,
     variant: TabVariant,
     size: Size,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     match variant {
         TabVariant::Segmented => {
@@ -1305,7 +1305,7 @@ fn paint_indicator(
                 vec2(rect.width(), variant.inner_height(size)),
             );
             let radius = CornerRadius::from(variant.inner_radius(size, theme));
-            if theme.shadow {
+            if theme.shape.shadow {
                 let shadow = Shadow {
                     offset: [0, 1],
                     blur: 3,
@@ -1351,17 +1351,17 @@ mod tests {
         assert_eq!(TabVariant::Underline.height(Size::Medium), 36.0);
         assert_eq!(TabVariant::Underline.height(Size::Large), 44.0);
         assert_eq!(TabVariant::Segmented.inner_height(Size::Medium), 24.0);
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(
             TabVariant::Segmented.inner_radius(Size::Medium, &theme),
-            (theme.radius_lg - 2.0).max(0.0)
+            (theme.shape.radius_lg - 2.0).max(0.0)
         );
         assert_eq!(TabVariant::Pill.bar_radius(Size::Medium, &theme), 0.0);
     }
 
     #[test]
     fn a_chosen_tab_takes_its_variant_colours() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let chosen = TabState {
             selected: true,
             ..TabState::default()
@@ -1401,7 +1401,7 @@ mod tests {
 
     #[test]
     fn the_bars_fill_as_their_variant() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         assert_eq!(bar_fill(&theme, TabVariant::Tab), (theme.tab_bar, true));
         assert_eq!(
             bar_fill(&theme, TabVariant::Segmented),

@@ -25,7 +25,7 @@ fn main() {
 fn exercise() -> Result<(), fastframe_notifications::Error> {
     let id = std::env::var("FASTFRAME_NOTIFICATION_APP_ID")
         .unwrap_or_else(|_| "org.fastframe.notification-example".into());
-    let mut app = App::new(id, "Fastframe notification example").desktop_entry("fastframe-example");
+    let mut app = App::new(id, "fastframe notification example").desktop_entry("fastframe-example");
     // A PNG of a logo, to check the app icon.
     if let Some(logo) = std::env::var_os("FASTFRAME_NOTIFICATION_LOGO") {
         let png = std::fs::read(logo).map_err(|_| fastframe_notifications::Error::InvalidInput)?;
@@ -39,7 +39,7 @@ fn exercise() -> Result<(), fastframe_notifications::Error> {
     let client = Client::new(app)?;
     println!("Permission: {:?}", client.request_permission_blocking()?);
     let handle = client.show_with(
-        Notification::new("Fastframe notification test")
+        Notification::new("fastframe notification test")
             .body("Plain text: <tag> & café")
             .key("synthetic-test")
             .sound(Sound::Silent),
@@ -48,7 +48,7 @@ fn exercise() -> Result<(), fastframe_notifications::Error> {
     std::thread::sleep(std::time::Duration::from_secs(3));
     if client.capabilities().progress {
         handle.update(
-            Notification::new("Fastframe notification test")
+            Notification::new("fastframe notification test")
                 .body("Halfway complete")
                 .progress(50)
                 .sound(Sound::Silent),

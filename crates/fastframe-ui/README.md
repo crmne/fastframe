@@ -41,101 +41,94 @@ button with `.style(&MyStyle)` or for everything inside a closure with
 does the same for sizes.
 
 Text works the same way. A `TextRole` (title, headline, body, caption...)
-says what a piece of text is, and the theme's type scale says how large
+says what a piece of text is, and the look's type scale says how large
 and heavy that is: `Label::new("12 items").font(TextRole::Caption)` for one
 label, `ui.text_style(TextRole::Caption, |ui| ...)` for everything inside.
 Transitions name a `Speed` (quick, standard, slow) rather than seconds, and
-`fastframe_ui::motion` animates with the theme's durations and curves,
+`fastframe_ui::motion` animates with the look's durations and curves,
 holding still when the app asks for reduced motion. `ViewThatFits` draws
 the first of several layouts that fits the width, measuring each once.
 
-With no theme set they draw in gpui-kit's default light or dark theme,
-following egui's appearance. To choose one, apply it once at startup or when
-the user picks another:
+## Looks and themes
+
+How the components look is two choices, made apart: a **look** decides
+shape, a **theme** decides colour. Any look takes any theme.
 
 ```rust
-fn use_catppuccin(ctx: &egui::Context, dark: bool) {
-    let families = fastframe_ui::presets::families();
-    let theme = families
-        .iter()
-        .find(|family| family.name == "Catppuccin")
-        .and_then(|family| family.for_dark(dark))
-        .cloned()
-        .unwrap_or_else(|| fastframe_ui::Theme::for_dark(dark));
-    fastframe_ui::apply(ctx, theme);
-}
-```
+use fastframe_ui::{Look, Theme};
 
-`apply` also gives egui's own widgets the theme's colours. Use `set_theme`
-instead to theme only the components and keep your own egui visuals.
-
-## Looks
-
-A `Look` is everything that makes an app look like itself, set once: a
-light and a dark theme (colours, radii, density, type scale, motion,
-shadows) and a style for every component. Components draw with their own
-style, else the one set around them, else the look's.
-
-```rust
 fn setup(ctx: &egui::Context) {
-    fastframe_ui::set_look(ctx, fastframe_ui::Look::fastframe());
+    // fastframe's look in its own theme...
+    fastframe_ui::set_look(ctx, Look::fastframe());
+    // ...or in another, chosen with it or later.
+    fastframe_ui::set_look(ctx, Look::fastframe().with_theme(Theme::blue()));
+    fastframe_ui::set_theme(ctx, Theme::named("Catppuccin").unwrap_or_else(Theme::neutral));
 }
 ```
+
+With nothing set, components draw the shadcn look in the Neutral theme,
+following egui's appearance. To follow a change of appearance, apply the
+look's other tokens: `fastframe_ui::apply(ctx, fastframe_ui::look(ctx).tokens(dark))`.
+`apply` also gives egui's own widgets the theme's colours; `set_tokens`
+sets only the components' and keeps your own egui visuals.
+
+### Looks
+
+A `Look` is everything but colour, set once: a light and a dark `Shape`
+(corners, density, type scale, motion, shadows) and a style for every
+component. Components draw with their own style, else the one set around
+them, else the look's.
 
 - `Look::shadcn()`: shadcn/ui's look as gpui-kit ports it, and the
-  default.
+  default. Its theme is Neutral.
 - `Look::fastframe()`: fastframe-ui's own, from the desktop look its apps
   share: 28-point controls, pill buttons, raised surfaces, tracked
-  captions, an ink primary. Its styles are in `fastframe_styles`; the
-  design note is `docs/research/2026-11-25-fastframe-look.md`.
+  captions. Its theme is fastframe. Its styles are in `fastframe_styles`;
+  the design note is `docs/research/2026-11-25-fastframe-look.md`.
 - `Look::signal()` and `Look::studio()`: two more of fastframe-ui's own,
-  in `signal_styles` and `studio_styles`.
+  in `signal_styles` and `studio_styles`, in the Signal and Studio themes.
 - `Look::new(name, light, dark).style::<Key>(..).replace::<Key, BuiltIn>(..)`:
   your own, giving a default style for a component or replacing one of its
   built-in styles wherever it is drawn.
 
-### Palettes
-
-Colour is an axis of its own. A `Palette` holds the colours that carry the
-accent (primary fills, the focus ring, the caret, links, text selection,
-selected rows, the chart ramp) and any look takes any palette; neutrals
-and state colours stay the look's:
-
-```rust
-use fastframe_ui::{Look, Palette};
-
-fn setup(ctx: &egui::Context) {
-    fastframe_ui::set_look(ctx, Look::fastframe().with_palette(Palette::blue()));
-}
-```
-
-The built-in palettes, after shadcn/ui's colour themes: `Palette::neutral()`
-(ink as the primary, shadcn's default; Fastframe's adds the logo's orange to focus, the caret and selected text with `with_focus_from`), `orange()`
-(fastframe's logo), `blue()`, `green()`, `violet()`, `rose()` and `cyan()`
-(Studio's). `Theme::with_palette` does the same for a single theme, and
-`Palette::from_themes` reads one out of any theme file.
-
 Components without a style of their own (lists, tables, trees, sidebars,
 dialogs, sheets, popovers, tooltips, notifications, calendars, settings and
-the rest) take the look through its theme: colours, the type scale,
-`ControlSizes`, `Elevation`, and `Theme::metrics` (`fastframe_ui::metrics`)
+the rest) take the look through its shape: the type scale,
+`ControlSizes`, `Elevation`, and `Shape::metrics` (`fastframe_ui::metrics`)
 for their row heights, padding and corners.
 
-## Themes
+### Themes
 
-- `Theme::light()` and `Theme::dark()`: gpui-kit's defaults (shadcn/ui's
-  neutral palette).
-- `presets::families()`: the bundled themes, one family per file, each with
-  its light and dark forms.
-- `Theme::parse_file(json)`: any gpui-kit theme file. Colours a theme leaves
+A `Theme` is an app's colours in a light and a dark appearance (`Colors`,
+every colour by gpui-kit's names). Each look's own:
+
+- `Theme::fastframe()`: warm paper and graphite, ink as the primary, and
+  the logo's orange only on the focus ring, the caret and selected text.
+- `Theme::neutral()`: shadcn/ui's neutral theme, ink as the primary.
+- `Theme::signal()` and `Theme::studio()`: their looks' greys, ink as the
+  primary.
+
+Then shadcn/ui's colour themes on the neutral greys: `orange()` (the
+logo's), `blue()`, `green()`, `violet()`, `rose()` and `cyan()`; and the
+colours Signal and Studio had before turning neutral, `signal_orange()` and
+`studio_cyan()`. Each keeps text on its primary at WCAG AA, and every
+look's own keeps its focus ring at 3:1 against the page.
+
+- `Theme::built_in()`, `Theme::all()` (with the presets) and
+  `Theme::named("Gruvbox")`: the themes a switcher lists.
+- `presets::themes()`: the gpui-kit themes bundled with the crate, one per
+  file, each with its light and dark forms.
+- `Theme::from_file(json)` and `Colors::parse_file(json)`: any gpui-kit
+  theme file, whole or one appearance at a time. Colours a theme leaves
   out derive from the ones it sets, as gpui-kit derives them.
-- `Theme::from_base_colors(name, dark, lookup)`: a theme from the sixteen
-  colour names every fastframe app's palette understands (see
+- `Colors::from_base_colors(name, dark, lookup)`: colours from the sixteen
+  names every fastframe app's palette understands (see
   [fastframe-theme](../fastframe-theme)), so an app's own palette drives the
   components.
 
-Every colour is a public field, named as in gpui-kit, so an app can adjust a
-theme after loading it.
+Every colour is a public field, so an app can adjust a theme after loading
+it. Components read the result, `Tokens` (the theme's `Colors` and the
+look's `Shape` for one appearance), with `fastframe_ui::theme(ctx)`.
 
 ## Licence
 

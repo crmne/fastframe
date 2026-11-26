@@ -1,13 +1,13 @@
-//! Fastframe's buttons: pills, raised when they are the thing to press.
+//! fastframe's buttons: pills, raised when they are the thing to press.
 
 use egui::{Color32, CornerRadius, FontId, Stroke, Ui};
 
 use super::{edge, focus_ring, font, raised, selection_wash};
 use crate::color::with_opacity;
 use crate::typography::Weight;
-use crate::{ButtonConfiguration, ButtonStyle, Size, Theme, Tint, theme};
+use crate::{ButtonConfiguration, ButtonStyle, Size, Tint, Tokens, theme};
 
-/// Fastframe's buttons. Each variant draws what the
+/// fastframe's buttons. Each variant draws what the
 /// [`button_styles`](crate::button_styles) style of the same name asks
 /// for.
 ///
@@ -66,17 +66,17 @@ impl ButtonStyle for Button {
         matches!(self, Self::Link | Self::Plain).then_some(egui::CursorIcon::PointingHand)
     }
 
-    fn font(&self, ctx: &egui::Context, theme: &Theme, size: Size, tint: Option<Tint>) -> FontId {
+    fn font(&self, ctx: &egui::Context, theme: &Tokens, size: Size, tint: Option<Tint>) -> FontId {
         let prominent = *self == Self::Standard && tint.is_some_and(|tint| tint != Tint::Secondary);
         let weight = if prominent {
             Weight::SemiBold
         } else {
             Weight::Medium
         };
-        font(ctx, theme.controls.text_size(size), weight)
+        font(ctx, theme.shape.controls.text_size(size), weight)
     }
 
-    fn split_divider(&self, theme: &Theme, button: &ButtonConfiguration<'_>) -> Option<Color32> {
+    fn split_divider(&self, theme: &Tokens, button: &ButtonConfiguration<'_>) -> Option<Color32> {
         match (self, button.tint) {
             (Self::Standard, Some(tint)) if tint != Tint::Secondary => {
                 Some(with_opacity(tint.fill(theme).foreground, 0.3))
@@ -88,8 +88,8 @@ impl ButtonStyle for Button {
 }
 
 /// A pill, unless the button names corners of its own.
-fn radius(theme: &Theme, button: &ButtonConfiguration<'_>) -> f32 {
-    if (button.corner_radius - theme.radius).abs() >= f32::EPSILON {
+fn radius(theme: &Tokens, button: &ButtonConfiguration<'_>) -> f32 {
+    if (button.corner_radius - theme.shape.radius).abs() >= f32::EPSILON {
         return button.corner_radius;
     }
     // In a vertical group the outer corners are a top or a bottom edge's,
@@ -97,7 +97,7 @@ fn radius(theme: &Theme, button: &ButtonConfiguration<'_>) -> f32 {
     let c = button.corners(1.0);
     let vertical = (c.nw > 0 && c.ne > 0 && c.sw == 0) || (c.sw > 0 && c.se > 0 && c.nw == 0);
     if vertical {
-        theme.radius_lg
+        theme.shape.radius_lg
     } else {
         button.rect.height() / 2.0
     }
@@ -121,7 +121,13 @@ fn fade(button: &ButtonConfiguration<'_>) -> f32 {
     }
 }
 
-fn paint_filled(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, tint: Tint, radius: f32) {
+fn paint_filled(
+    ui: &Ui,
+    theme: &Tokens,
+    button: &ButtonConfiguration<'_>,
+    tint: Tint,
+    radius: f32,
+) {
     let fill = tint.fill(theme);
     let s = button.state;
     let live = s.enabled && !s.loading;
@@ -157,7 +163,7 @@ fn paint_filled(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, tint: 
     button.paint_content(ui, with_opacity(fill.foreground, opacity), false);
 }
 
-fn paint_neutral(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_neutral(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let live = s.enabled && !s.loading;
     let surface = if theme.dark {
@@ -187,7 +193,7 @@ fn paint_neutral(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radiu
     button.paint_content(ui, with_opacity(theme.foreground, opacity), false);
 }
 
-fn paint_outline(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_outline(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let live = s.enabled && !s.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
@@ -209,7 +215,7 @@ fn paint_outline(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radiu
     button.paint_content(ui, with_opacity(ink, opacity), false);
 }
 
-fn paint_ghost(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_ghost(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let live = s.enabled && !s.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
@@ -229,7 +235,7 @@ fn paint_ghost(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius:
     button.paint_content(ui, with_opacity(ink, opacity), false);
 }
 
-fn paint_text(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, link: bool) {
+fn paint_text(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, link: bool) {
     let s = button.state;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
     let mut ink = match (tint, link) {
@@ -250,7 +256,7 @@ fn paint_text(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, link: bo
 
 /// A selected filled button keeps its fill, with a ring of its own ink
 /// inside, so the state reads by shape as well as colour.
-fn paint_selected_edge(theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_selected_edge(theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     if button.state.selected {
         let ink = with_opacity(theme.background, 0.6);
         button.painter().rect_stroke(
@@ -262,7 +268,7 @@ fn paint_selected_edge(theme: &Theme, button: &ButtonConfiguration<'_>, radius: 
     }
 }
 
-fn focus(theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn focus(theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     if button.state.focused {
         focus_ring(button.painter(), button.rect, radius, theme);
     }

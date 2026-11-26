@@ -7,14 +7,14 @@ use super::{
 };
 use crate::color::with_opacity;
 use crate::typography::Weight;
-use crate::{ButtonConfiguration, ButtonStyle, Size, Theme, Tint, theme};
+use crate::{ButtonConfiguration, ButtonStyle, Size, Tint, Tokens, theme};
 
 /// Signal's buttons. Each variant draws what the
 /// [`button_styles`](crate::button_styles) style of the same name asks
 /// for.
 ///
 /// A standard button is a key: a face standing on a two-point lip, with
-/// machined corners (the theme's radius, 5 points). Neutral keys are
+/// machined corners (the look's radius, 5 points). Neutral keys are
 /// white on bone in light and graphite on black in dark; a tinted key (a
 /// primary or destructive role) is filled with its tint, the primary one
 /// the signal orange with dark ink on it. Pressing one sinks its face
@@ -65,17 +65,17 @@ impl ButtonStyle for Button {
         matches!(self, Self::Link | Self::Plain).then_some(egui::CursorIcon::PointingHand)
     }
 
-    fn font(&self, ctx: &egui::Context, theme: &Theme, size: Size, tint: Option<Tint>) -> FontId {
+    fn font(&self, ctx: &egui::Context, theme: &Tokens, size: Size, tint: Option<Tint>) -> FontId {
         let prominent = *self == Self::Standard && tint.is_some_and(|tint| tint != Tint::Secondary);
         let weight = if prominent {
             Weight::SemiBold
         } else {
             Weight::Medium
         };
-        font(ctx, theme.controls.text_size(size), weight)
+        font(ctx, theme.shape.controls.text_size(size), weight)
     }
 
-    fn split_divider(&self, theme: &Theme, button: &ButtonConfiguration<'_>) -> Option<Color32> {
+    fn split_divider(&self, theme: &Tokens, button: &ButtonConfiguration<'_>) -> Option<Color32> {
         match (self, button.tint) {
             (Self::Standard, Some(tint)) if tint != Tint::Secondary => {
                 Some(with_opacity(tint.fill(theme).foreground, 0.25))
@@ -86,13 +86,13 @@ impl ButtonStyle for Button {
     }
 }
 
-/// The theme's radius, unless the button names corners of its own.
-fn radius(theme: &Theme, button: &ButtonConfiguration<'_>) -> f32 {
-    if (button.corner_radius - theme.radius).abs() >= f32::EPSILON {
+/// The look's radius, unless the button names corners of its own.
+fn radius(theme: &Tokens, button: &ButtonConfiguration<'_>) -> f32 {
+    if (button.corner_radius - theme.shape.radius).abs() >= f32::EPSILON {
         // A pill asked for by name keeps its round ends.
         return button.corner_radius.min(button.rect.height() / 2.0);
     }
-    theme.radius
+    theme.shape.radius
 }
 
 /// How much a disabled or busy button fades.
@@ -106,7 +106,7 @@ fn fade(button: &ButtonConfiguration<'_>) -> f32 {
     }
 }
 
-fn paint_key(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_key(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let live = s.enabled && !s.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
@@ -164,7 +164,7 @@ fn paint_key(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f
     button.paint_content_offset(ui, with_opacity(ink, opacity), false, offset);
 }
 
-fn paint_outline(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_outline(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let live = s.enabled && !s.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
@@ -188,7 +188,7 @@ fn paint_outline(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radiu
     button.paint_content(ui, with_opacity(ink, opacity), false);
 }
 
-fn paint_ghost(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_ghost(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let live = s.enabled && !s.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
@@ -222,7 +222,7 @@ fn paint_ghost(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius:
     button.paint_content(ui, with_opacity(ink, opacity), false);
 }
 
-fn paint_text(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, link: bool) {
+fn paint_text(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, link: bool) {
     let s = button.state;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
     let mut ink = match (tint, link) {
@@ -241,7 +241,7 @@ fn paint_text(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, link: bo
     button.paint_content(ui, ink, link && s.hovered && s.enabled);
 }
 
-fn focus(theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn focus(theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     if button.state.focused {
         focus_ring(button.painter(), button.rect, radius, theme);
     }

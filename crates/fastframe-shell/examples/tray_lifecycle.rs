@@ -100,7 +100,7 @@ fn main() -> eframe::Result {
     let Some(tray) = Tray::spawn(
         Config {
             id: "fastframe-lifecycle",
-            title: "Fastframe lifecycle".into(),
+            title: "fastframe lifecycle".into(),
             icon: |size| [0x40, 0x90, 0xe0, 0xff].repeat(size * size),
             template_icon: None,
             themed_icon: false,
@@ -137,7 +137,7 @@ fn main() -> eframe::Result {
                 ..Default::default()
             };
             eframe::run_native(
-                "Fastframe lifecycle",
+                "fastframe lifecycle",
                 options,
                 Box::new(move |cc| {
                     let mut app = lease.take(&cc.egui_ctx);

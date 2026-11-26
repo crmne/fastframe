@@ -34,93 +34,55 @@ pub const FILES: &[(&str, &str)] = &[
     ("twilight.json", include_str!("../themes/twilight.json")),
 ];
 
-/// The themes of one theme file: a family such as Catppuccin, with its
-/// light and dark (or several dark) themes.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Family {
-    /// The family's name, as its file gives it (`Catppuccin`, `Tokyo Night`).
-    pub name: String,
-    /// Its themes, in the file's order.
-    pub themes: Vec<Theme>,
-}
-
-impl Family {
-    /// The family's theme for a dark (`true`) or light appearance, or its
-    /// first theme when it has none in that appearance.
-    #[must_use]
-    pub fn for_dark(&self, dark: bool) -> Option<&Theme> {
-        self.themes
-            .iter()
-            .find(|theme| theme.dark == dark)
-            .or_else(|| self.themes.first())
-    }
-}
-
-#[derive(serde::Deserialize)]
-struct FileName {
-    name: String,
-}
-
-/// The default family, then every bundled family, in file order.
+/// The bundled theme file called `name` (`"catppuccin.json"`), for
+/// reading its themes one by one with
+/// [`Colors::parse_file`](crate::Colors::parse_file).
 #[must_use]
-pub fn families() -> Vec<Family> {
-    let mut families = vec![Family {
-        name: "Default".to_owned(),
-        themes: vec![Theme::light(), Theme::dark()],
-    }];
-    for (file, json) in FILES {
-        let name = serde_json::from_str::<FileName>(json).map(|file| file.name);
-        match (name, Theme::parse_file(json)) {
-            (Ok(name), Ok(themes)) => families.push(Family { name, themes }),
-            (Err(error), _) => log::warn!("bundled theme {file} does not parse: {error}"),
-            (_, Err(error)) => log::warn!("bundled theme {file} does not parse: {error}"),
-        }
-    }
-    families
+pub fn file(name: &str) -> Option<&'static str> {
+    FILES
+        .iter()
+        .find(|(file, _)| *file == name)
+        .map(|(_, json)| *json)
 }
 
-/// The default light and dark themes, then every bundled theme, in file
-/// order.
+/// Every bundled theme, one per file, in file order: each file's first
+/// light and first dark theme ([`Theme::from_file`]).
 #[must_use]
 pub fn themes() -> Vec<Theme> {
-    families()
-        .into_iter()
-        .flat_map(|family| family.themes)
+    FILES
+        .iter()
+        .filter_map(|(file, json)| match Theme::from_file(json) {
+            Ok(theme) => Some(theme),
+            Err(error) => {
+                log::warn!("bundled theme {file} does not parse: {error}");
+                None
+            }
+        })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Colors;
 
     #[test]
     fn every_bundled_theme_parses() {
         for (name, json) in FILES {
-            let themes = Theme::parse_file(json).unwrap_or_else(|error| panic!("{name}: {error}"));
-            assert!(!themes.is_empty(), "{name} has themes");
+            let colors = Colors::parse_file(json).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert!(!colors.is_empty(), "{name} has themes");
         }
-        assert!(themes().len() > 30);
-        assert_eq!(families().len(), FILES.len() + 1);
+        assert_eq!(themes().len(), FILES.len());
     }
 
     #[test]
-    fn a_family_picks_its_theme_by_appearance() {
-        let families = families();
-        let catppuccin = families
-            .iter()
-            .find(|family| family.name == "Catppuccin")
+    fn a_theme_takes_its_files_light_and_dark() {
+        let catppuccin = themes()
+            .into_iter()
+            .find(|theme| theme.name == "Catppuccin")
             .expect("bundled");
-        assert!(catppuccin.for_dark(true).is_some_and(|theme| theme.dark));
-        assert!(catppuccin.for_dark(false).is_some_and(|theme| !theme.dark));
-    }
-
-    #[test]
-    fn theme_names_are_unique() {
-        let themes = themes();
-        let mut names: Vec<_> = themes.iter().map(|theme| theme.name.as_str()).collect();
-        names.sort_unstable();
-        let count = names.len();
-        names.dedup();
-        assert_eq!(names.len(), count);
+        assert_eq!(catppuccin.light.name, "Catppuccin Latte");
+        assert_eq!(catppuccin.dark.name, "Catppuccin Frappe");
+        assert!(file("catppuccin.json").is_some());
     }
 }

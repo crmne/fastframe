@@ -1,4 +1,4 @@
-//! Fastframe's text field: a well set into the surface.
+//! fastframe's text field: a well set into the surface.
 
 use egui::epaint::RectShape;
 use egui::{Color32, CornerRadius, Shape, Stroke, StrokeKind, Ui};
@@ -6,7 +6,7 @@ use egui::{Color32, CornerRadius, Shape, Stroke, StrokeKind, Ui};
 use crate::color::with_opacity;
 use crate::{InputConfiguration, InputStyle, Size, theme};
 
-/// Fastframe's text field frame, for what
+/// fastframe's text field frame, for what
 /// [`input_styles::Bordered`](crate::input_styles::Bordered) asks for. The
 /// field is a well (TonePush's): white on paper in light, darker than the
 /// page in dark, under a hairline that turns to the accent with a soft

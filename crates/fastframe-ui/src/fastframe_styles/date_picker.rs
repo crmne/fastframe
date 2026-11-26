@@ -1,16 +1,16 @@
-//! Fastframe's date pickers: the field drawn as the look's well.
+//! fastframe's date pickers: the field drawn as the look's well.
 
 use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::color::with_opacity;
 use crate::{DatePickerConfiguration, DatePickerStyle, theme};
 
-/// Fastframe's date pickers, for what the
+/// fastframe's date pickers, for what the
 /// [`date_picker_styles`](crate::date_picker_styles) style of the same
 /// name asks for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum DatePicker {
-    /// The date in a field drawn as Fastframe's
+    /// The date in a field drawn as fastframe's
     /// [`Input`](super::Input) well, opening the calendar in a popover.
     #[default]
     Field,
@@ -40,7 +40,7 @@ impl DatePickerStyle for DatePicker {
                     } else {
                         theme.input
                     };
-                    let radius = CornerRadius::from(theme.radius);
+                    let radius = CornerRadius::from(theme.shape.radius);
                     let painter = picker.painter();
                     painter.rect(
                         picker.rect,
@@ -52,7 +52,7 @@ impl DatePickerStyle for DatePicker {
                     if s.focused && s.enabled {
                         painter.rect_stroke(
                             picker.rect,
-                            CornerRadius::from(theme.radius + 1.5),
+                            CornerRadius::from(theme.shape.radius + 1.5),
                             Stroke::new(
                                 3.0,
                                 with_opacity(theme.ring, if theme.dark { 0.35 } else { 0.22 }),
@@ -68,7 +68,7 @@ impl DatePickerStyle for DatePicker {
                 let rect = super::snap(picker.painter(), picker.rect);
                 picker.painter().rect(
                     rect,
-                    CornerRadius::from(theme.radius_lg),
+                    CornerRadius::from(theme.shape.radius_lg),
                     theme.group_box,
                     Stroke::new(super::hairline(picker.painter()), theme.border),
                     StrokeKind::Inside,

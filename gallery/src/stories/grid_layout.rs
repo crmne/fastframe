@@ -77,7 +77,7 @@ fn card(ui: &mut egui::Ui, area: &GridArea) {
     let rect = ui.max_rect();
     ui.painter().rect(
         rect,
-        theme.radius_lg,
+        theme.shape.radius_lg,
         theme.background,
         egui::Stroke::new(1.0, theme.border),
         egui::StrokeKind::Inside,

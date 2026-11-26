@@ -1,12 +1,12 @@
-//! Fastframe's tab bars: underlined tabs, a lifted segment, pills.
+//! fastframe's tab bars: underlined tabs, a lifted segment, pills.
 
 use egui::{Color32, CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2};
 
 use super::{focus_ring, raised, selection_wash};
 use crate::color::with_opacity;
-use crate::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, Theme, theme};
+use crate::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, Tokens, theme};
 
-/// Fastframe's tab bars, for what the
+/// fastframe's tab bars, for what the
 /// [`tab_bar_styles`](crate::tab_bar_styles) style of the same name asks
 /// for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -212,7 +212,7 @@ impl TabBarStyle for TabBar {
 
 /// A tab's text colour: the ink when chosen (the accent's for a pill),
 /// the secondary colour otherwise, brightening under the pointer.
-fn ink(theme: &Theme, bar: TabBar, selected: bool, hovered: bool) -> Color32 {
+fn ink(theme: &Tokens, bar: TabBar, selected: bool, hovered: bool) -> Color32 {
     match (bar, selected) {
         (TabBar::Pill, true) => {
             if theme.dark {

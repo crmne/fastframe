@@ -75,7 +75,7 @@ const GAP: f32 = 8.0;
 /// The icon slot (`size_4`).
 const ICON: f32 = 16.0;
 /// The line height of gpui-kit's body text (`text_sm`, 1.5), for tests:
-/// a marker's text is in the theme's body size.
+/// a marker's text is in the look's body size.
 #[cfg(test)]
 const LINE_HEIGHT: f32 = 21.0;
 /// How long one shimmer sweep takes (gpui-kit's 2 s).
@@ -276,7 +276,7 @@ impl egui::Widget for Marker<'_> {
 }
 
 fn marker_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32) -> Arc<Galley> {
-    let size = crate::theme(ui.ctx()).text_styles.body.size;
+    let size = crate::theme(ui.ctx()).shape.text_styles.body.size;
     let mut job = text.clone().into_layout_job(
         ui.style(),
         egui::FontSelection::FontId(FontId::proportional(size)),

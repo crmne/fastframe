@@ -97,7 +97,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin upload
         egui::Frame::new()
             .stroke(egui::Stroke::new(1.0, theme.border))
-            .corner_radius(theme.radius_lg)
+            .corner_radius(theme.shape.radius_lg)
             .inner_margin(16.0)
             .show(ui, |ui| {
                 ui.vertical(|ui| {
@@ -136,7 +136,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin circular
         egui::Frame::new()
             .fill(theme.muted.gamma_multiply(0.4))
-            .corner_radius(theme.radius_lg)
+            .corner_radius(theme.shape.radius_lg)
             .inner_margin(16.0)
             .show(ui, |ui| {
                 ui.vertical(|ui| {

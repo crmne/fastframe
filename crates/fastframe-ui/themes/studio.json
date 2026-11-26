@@ -5,10 +5,6 @@
     {
       "name": "Studio Light",
       "mode": "light",
-      "radius": 3,
-      "radius.lg": 4,
-      "shadow": true,
-      "font.size": 12,
       "colors": {
         "background": "#e9eaec",
         "foreground": "#1b1c1f",
@@ -115,10 +111,6 @@
     {
       "name": "Studio Dark",
       "mode": "dark",
-      "radius": 3,
-      "radius.lg": 4,
-      "shadow": true,
-      "font.size": 12,
       "colors": {
         "background": "#1d1e21",
         "foreground": "#d6d7da",

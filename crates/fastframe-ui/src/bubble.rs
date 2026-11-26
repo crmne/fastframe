@@ -15,7 +15,7 @@ use egui::emath::GuiRounding as _;
 use self::shape::Side;
 use crate::color::{blend, with_opacity};
 use crate::message::{MessageAlignment, MessageStatus};
-use crate::{Theme, theme};
+use crate::{Tokens, theme};
 
 /// A bubble's colour scheme, as gpui-kit's `BubbleVariant`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -605,7 +605,7 @@ struct Metrics {
 }
 
 impl Metrics {
-    fn new(theme: &Theme, variant: BubbleVariant, tail: BubbleTail) -> Self {
+    fn new(theme: &Tokens, variant: BubbleVariant, tail: BubbleTail) -> Self {
         if variant == BubbleVariant::Ghost {
             return Self {
                 padding: Vec2::ZERO,
@@ -616,7 +616,7 @@ impl Metrics {
         // gpui-kit's `px_3 py_2` inside a one-point (transparent) border.
         Self {
             padding: vec2(13.0, 9.0),
-            radius: theme.radius * 2.5,
+            radius: theme.shape.radius * 2.5,
             tail_room: match tail {
                 BubbleTail::None => 0.0,
                 BubbleTail::Top => shape::TOP_TAIL_WIDTH,
@@ -641,7 +641,7 @@ pub(crate) struct Look {
 }
 
 /// The colours of `variant`, following gpui-kit's `BubbleContent`.
-pub(crate) fn look(theme: &Theme, variant: BubbleVariant) -> Look {
+pub(crate) fn look(theme: &Tokens, variant: BubbleVariant) -> Look {
     use BubbleVariant as V;
     let (background, border, foreground) = match variant {
         V::Filled => (
@@ -750,7 +750,7 @@ fn surface(
 }
 
 fn text_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32, rtl: bool) -> Arc<Galley> {
-    let size = crate::theme(ui.ctx()).text_styles.body.size;
+    let size = crate::theme(ui.ctx()).shape.text_styles.body.size;
     let mut job = text.clone().into_layout_job(
         ui.style(),
         egui::FontSelection::FontId(FontId::proportional(size)),
@@ -776,7 +776,7 @@ fn footer_galley(ui: &Ui, time: &str, color: Color32) -> Arc<Galley> {
 }
 
 fn status_color(
-    theme: &Theme,
+    theme: &Tokens,
     variant: BubbleVariant,
     status: MessageStatus,
     meta: Color32,
@@ -818,7 +818,7 @@ struct Pill {
 fn paint_reactions(
     ui: &mut Ui,
     id: Id,
-    theme: &Theme,
+    theme: &Tokens,
     body: Rect,
     reactions: &[String],
     side: BubbleReactionSide,
@@ -832,7 +832,7 @@ fn paint_reactions(
         .map(|text| {
             ui.painter().layout_no_wrap(
                 text.clone(),
-                theme.text_styles.body.font_id(ui.ctx()),
+                theme.shape.text_styles.body.font_id(ui.ctx()),
                 theme.foreground,
             )
         })
@@ -913,7 +913,7 @@ mod tests {
 
     #[test]
     fn variants_use_gpui_kits_colours() {
-        let light = Theme::light();
+        let light = Tokens::light();
         let filled = look(&light, BubbleVariant::Filled);
         assert_eq!(filled.background, light.primary.background);
         assert_eq!(filled.foreground, light.primary.foreground);
@@ -930,7 +930,7 @@ mod tests {
             look(&light, BubbleVariant::Ghost).background,
             Color32::TRANSPARENT
         );
-        let dark = Theme::dark();
+        let dark = Tokens::dark();
         assert_eq!(
             look(&dark, BubbleVariant::Destructive).background,
             with_opacity(dark.danger.background, 0.2)

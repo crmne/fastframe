@@ -9,7 +9,7 @@ use crate::color::with_opacity;
 use crate::picker::{list, menu};
 use crate::typography::Weight;
 use crate::{
-    PickerConfiguration, PickerGroupConfiguration, PickerLayout, PickerStyle, Size, Theme, paint,
+    PickerConfiguration, PickerGroupConfiguration, PickerLayout, PickerStyle, Size, Tokens, paint,
     picker_styles, theme,
 };
 
@@ -62,7 +62,7 @@ impl PickerStyle for Picker {
             let theme = theme(ui.ctx());
             ui.painter().rect_stroke(
                 group.rect,
-                CornerRadius::from(theme.radius),
+                CornerRadius::from(theme.shape.radius),
                 Stroke::new(
                     1.0,
                     with_opacity(edge(&theme), if group.enabled { 1.0 } else { 0.5 }),
@@ -81,7 +81,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let state = trigger.state;
     let size = trigger.size;
     let painter = ui.painter_at(rect.expand(4.0));
-    let radius = CornerRadius::from(theme.radius);
+    let radius = CornerRadius::from(theme.shape.radius);
     let fade = if state.enabled { 1.0 } else { 0.4 };
     let fill = if state.enabled && (state.pressed || state.open) {
         theme.secondary.active
@@ -108,7 +108,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let galley = list::label_galley(
         ui,
         trigger.label,
-        theme.controls.text_size(size),
+        theme.shape.controls.text_size(size),
         ink,
         &[],
         ink,
@@ -141,7 +141,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
         }
     }
     if state.focused {
-        focus_ring(&painter, rect, theme.radius, &theme);
+        focus_ring(&painter, rect, theme.shape.radius, &theme);
     }
 }
 
@@ -219,8 +219,12 @@ fn segment_padding(size: Size) -> f32 {
     }
 }
 
-fn segment_font(ui: &Ui, theme: &Theme, size: Size) -> FontId {
-    font(ui.ctx(), theme.controls.text_size(size), Weight::Medium)
+fn segment_font(ui: &Ui, theme: &Tokens, size: Size) -> FontId {
+    font(
+        ui.ctx(),
+        theme.shape.controls.text_size(size),
+        Weight::Medium,
+    )
 }
 
 fn segment_size(ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
@@ -252,7 +256,7 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
     let rect = option.rect;
     let state = option.state;
     let painter = ui.painter_at(rect.expand(4.0));
-    let corners = picker_styles::segment_corners(option.index, option.count, theme.radius);
+    let corners = picker_styles::segment_corners(option.index, option.count, theme.shape.radius);
     // Each segment paints its slice of the well, so the slices join into
     // one strip.
     ui.painter().rect_filled(rect, corners, well(&theme));
@@ -297,6 +301,6 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
         painter.galley_with_override_text_color(at.round(), galley, ink);
     }
     if state.focused {
-        focus_ring(&painter, rect.shrink(1.0), theme.radius - 1.0, &theme);
+        focus_ring(&painter, rect.shrink(1.0), theme.shape.radius - 1.0, &theme);
     }
 }

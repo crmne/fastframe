@@ -212,7 +212,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         }
         let (swatch, _) = ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
         ui.painter()
-            .rect_filled(swatch, theme.radius, egui::Color32::from(color));
+            .rect_filled(swatch, theme.shape.radius, egui::Color32::from(color));
         // docs:end
     });
 

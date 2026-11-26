@@ -4,7 +4,7 @@ use egui::{CornerRadius, Rect, Stroke, Ui, Vec2, pos2, vec2};
 
 use crate::color::with_opacity;
 use crate::progress::{LOADING_SECONDS, STILL_LOADING, chasing_arc, sliding_segment};
-use crate::{ProgressConfiguration, ProgressStyle, Size, Theme, progress_styles, theme};
+use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, progress_styles, theme};
 
 /// Signal's progress indicators, for what the
 /// [`progress_styles`](crate::progress_styles) style of the same name asks
@@ -50,7 +50,7 @@ fn spinner_side(size: Size) -> f32 {
     }
 }
 
-fn track(theme: &Theme) -> egui::Color32 {
+fn track(theme: &Tokens) -> egui::Color32 {
     with_opacity(theme.foreground, if theme.dark { 0.13 } else { 0.11 })
 }
 

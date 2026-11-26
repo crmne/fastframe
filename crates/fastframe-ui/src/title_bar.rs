@@ -218,13 +218,15 @@ impl<'a> TitleBar<'a> {
                 rect.bottom(),
             ),
         );
-        let slots = SlotBar::new(ui, id, content, GAP)
-            .text_style(theme.text_styles.body.font_id(ui.ctx()), theme.foreground);
+        let slots = SlotBar::new(ui, id, content, GAP).text_style(
+            theme.shape.text_styles.body.font_id(ui.ctx()),
+            theme.foreground,
+        );
         let mut bar = TitleBarUi { ui, slots, rect };
         if let Some(title) = self.title {
             let font = crate::TextStyle {
                 weight: crate::Weight::Medium,
-                ..theme.text_styles.body
+                ..theme.shape.text_styles.body
             }
             .font_id(bar.ui.ctx());
             bar.left(|ui| {
@@ -249,7 +251,7 @@ impl<'a> TitleBar<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Theme;
+    use crate::Tokens;
 
     #[test]
     fn the_gradient_starts_mixed_with_the_background() {
@@ -259,7 +261,7 @@ mod tests {
         );
         assert_eq!(top, Color32::from_rgb(110, 100, 90));
         assert_eq!(bottom, Color32::from_rgb(200, 100, 0));
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         assert_eq!(
             gradient(theme.title_bar, theme.background).1,
             theme.title_bar

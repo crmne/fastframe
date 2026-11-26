@@ -9,7 +9,10 @@
 //! Spotifast's accent bar), on warm bone in light and near-black in dark,
 //! under captions set in tracked capitals like silkscreen labels.
 //!
-//! Set it once with `fastframe_ui::set_look(ctx, Look::signal())`. The
+//! Set it once with `fastframe_ui::set_look(ctx, Look::signal())`. It is
+//! drawn in the [`Theme::signal`] theme, its warm greys with ink as the
+//! signal colour, so keys and LEDs light in ink; [`Theme::signal_orange`]
+//! gives it its hot orange back. The
 //! design note in `docs/research/2026-11-25-fastframe-look.md` lists the
 //! tokens and what each style does. Each style is an enum whose variants
 //! stand for the built-in styles it replaces, as in
@@ -31,7 +34,7 @@ mod tabs;
 mod tag;
 mod toggle;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use egui::{
     Color32, CornerRadius, Painter, Pos2, Rect, Shadow, Shape, Stroke, StrokeKind, Vec2, vec2,
@@ -67,61 +70,51 @@ use crate::metrics::{
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
 use crate::{
-    ControlSizes, Elevation, Look, Size, Theme, alert_styles, badge_styles, button_styles,
+    ControlSizes, Elevation, Look, Size, Theme, Tokens, alert_styles, badge_styles, button_styles,
     date_picker_styles, disclosure_styles, drag_styles, editable_text_styles, group_box_styles,
     input_styles, menu_styles, picker_styles, progress_styles, tab_bar_styles, tag_styles,
     toggle_styles,
 };
 
-/// The Signal palette as a gpui-kit theme file: light, then dark.
-const THEMES: &str = include_str!("../../themes/signal.json");
-
 /// The control heights, `[XSmall, Small, Medium, Large]`: desktop
 /// density, 28 points at the default size, the lip included.
 pub(crate) const HEIGHTS: [f32; 4] = [20.0, 24.0, 28.0, 32.0];
 
-/// The Signal themes, light and dark, parsed once.
-fn themes() -> &'static (Theme, Theme) {
-    static THEMES_PARSED: OnceLock<(Theme, Theme)> = OnceLock::new();
-    THEMES_PARSED.get_or_init(|| {
-        let mut themes = Theme::parse_file(THEMES)
-            .unwrap_or_else(|error| panic!("the Signal theme parses: {error}"))
-            .into_iter();
-        let (Some(light), Some(dark)) = (themes.next(), themes.next()) else {
-            unreachable!("the Signal theme file holds a light and a dark theme")
-        };
-        (dress(light), dress(dark))
-    })
-}
-
-/// Gives a theme Signal's sizes, type, motion and depth, which a gpui-kit
-/// theme file cannot hold.
-fn dress(mut theme: Theme) -> Theme {
-    theme.controls = ControlSizes {
+/// The Signal shape for a dark (`true`) or light appearance: its
+/// corners, sizes, type, motion and depth.
+fn shape(dark: bool) -> crate::Shape {
+    let mut shape = crate::Shape {
+        radius: 5.0,
+        radius_lg: 8.0,
+        shadow: true,
+        font_size: 13.0,
+        ..crate::Shape::default()
+    };
+    shape.controls = ControlSizes {
         heights: HEIGHTS,
         paddings: [8.0, 10.0, 12.0, 14.0],
         text_sizes: [11.0, 12.0, 13.0, 14.0],
         icon_sizes: [12.0, 14.0, 15.0, 16.0],
         field_heights: HEIGHTS,
     };
-    theme.text_styles = text_styles();
-    theme.metrics = metrics();
+    shape.text_styles = text_styles();
+    shape.metrics = metrics();
     // Mechanical: quick and decisive, no settle.
-    theme.motion = Motion {
+    shape.motion = Motion {
         quick: 0.08,
         standard: 0.15,
         slow: 0.26,
         curve: Curve::EaseOut,
     };
     let ink = |alpha: u8| Color32::from_black_alpha(alpha);
-    let (raised, popover, dialog) = if theme.dark {
+    let (raised, popover, dialog) = if dark {
         (ink(150), ink(150), ink(180))
     } else {
         (ink(40), ink(40), ink(56))
     };
     // Tight shadows: depth comes from the keys' lips, so what floats only
     // needs to clear the page.
-    theme.elevation = Some(Elevation {
+    shape.elevation = Some(Elevation {
         raised: Shadow {
             offset: [0, 1],
             blur: 2,
@@ -141,10 +134,10 @@ fn dress(mut theme: Theme) -> Theme {
             color: dialog,
         },
     });
-    theme
+    shape
 }
 
-/// Signal's rows and surfaces: Fastframe's density with Signal's corners,
+/// Signal's rows and surfaces: fastframe's density with Signal's corners,
 /// 5 points on rows and keys, 8 on panels, never round.
 fn metrics() -> Metrics {
     let row = |padding: Vec2, inset: f32| RowMetrics {
@@ -228,8 +221,8 @@ impl Look {
     /// [`signal_styles`](crate::signal_styles).
     #[must_use]
     pub fn signal() -> Self {
-        let (light, dark) = themes().clone();
-        Self::new("Signal", light, dark)
+        Self::new("Signal", shape(false), shape(true))
+            .with_theme(Theme::signal())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
             .replace::<ButtonStyleKey, button_styles::Ghost>(Arc::new(Button::Ghost))
@@ -287,7 +280,7 @@ impl Look {
 // Drawing every style shares -------------------------------------------------
 
 /// The look's elevation, which every Signal theme has.
-pub(crate) fn elevation(theme: &Theme) -> Elevation {
+pub(crate) fn elevation(theme: &Tokens) -> Elevation {
     crate::fastframe_styles::elevation(theme)
 }
 
@@ -316,7 +309,7 @@ pub(crate) struct KeyColors {
 
 /// A neutral key's colours: a white face on a grey lip in light, a
 /// graphite face on a black lip in dark.
-pub(crate) fn neutral_key(theme: &Theme, hovered: bool) -> KeyColors {
+pub(crate) fn neutral_key(theme: &Tokens, hovered: bool) -> KeyColors {
     if theme.dark {
         let face = if hovered {
             theme.secondary.hover
@@ -344,7 +337,7 @@ pub(crate) fn neutral_key(theme: &Theme, hovered: bool) -> KeyColors {
 }
 
 /// A key filled with `fill`, on a lip of the same colour darkened.
-pub(crate) fn tinted_key(theme: &Theme, fill: Color32) -> KeyColors {
+pub(crate) fn tinted_key(theme: &Tokens, fill: Color32) -> KeyColors {
     KeyColors {
         face: fill,
         lip: blend(fill, Color32::BLACK, if theme.dark { 0.5 } else { 0.28 }),
@@ -362,7 +355,7 @@ pub(crate) fn key(
     colors: KeyColors,
     lip: f32,
     pressed: f32,
-    theme: &Theme,
+    theme: &Tokens,
 ) -> Rect {
     let drop = lip * pressed.clamp(0.0, 1.0);
     let face = Rect::from_min_max(rect.min + vec2(0.0, drop), rect.max - vec2(0.0, lip - drop));
@@ -393,7 +386,7 @@ pub(crate) fn well(
     radius: CornerRadius,
     fill: Color32,
     edge: Color32,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     painter.add(Shape::Vec(
         well_shapes(rect, radius, fill, edge, theme).to_vec(),
@@ -407,7 +400,7 @@ pub(crate) fn well_shapes(
     radius: CornerRadius,
     fill: Color32,
     edge: Color32,
-    theme: &Theme,
+    theme: &Tokens,
 ) -> [Shape; 3] {
     // The shade: the well in a darker fill, its face one point lower over
     // it, so the shade shows only along the top, curving into the corners.
@@ -422,7 +415,7 @@ pub(crate) fn well_shapes(
 
 /// The fill of a well: white on bone in light, darker than the page in
 /// dark.
-pub(crate) fn well_fill(theme: &Theme) -> Color32 {
+pub(crate) fn well_fill(theme: &Tokens) -> Color32 {
     if theme.dark {
         blend(theme.background, Color32::BLACK, 0.45)
     } else {
@@ -437,13 +430,18 @@ pub(crate) fn glow(
     rect: Rect,
     radius: CornerRadius,
     color: Color32,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     painter.add(glow_shape(rect, radius, color, theme));
 }
 
 /// The shape of a [`glow`].
-pub(crate) fn glow_shape(rect: Rect, radius: CornerRadius, color: Color32, theme: &Theme) -> Shape {
+pub(crate) fn glow_shape(
+    rect: Rect,
+    radius: CornerRadius,
+    color: Color32,
+    theme: &Tokens,
+) -> Shape {
     let shadow = Shadow {
         offset: [0, 0],
         blur: if theme.dark { 10 } else { 6 },
@@ -460,7 +458,7 @@ pub(crate) fn led(
     centre: Pos2,
     radius: f32,
     color: Option<Color32>,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     match color {
         Some(color) => {
@@ -485,7 +483,7 @@ pub(crate) fn led(
 
 /// The lit bar that marks the current thing: a short bar of the signal
 /// with rounded ends, glowing in dark themes.
-pub(crate) fn lit_bar(painter: &Painter, rect: Rect, color: Color32, theme: &Theme) {
+pub(crate) fn lit_bar(painter: &Painter, rect: Rect, color: Color32, theme: &Tokens) {
     let radius = CornerRadius::from(rect.width().min(rect.height()) / 2.0);
     if theme.dark {
         glow(painter, rect, radius, color, theme);
@@ -495,7 +493,7 @@ pub(crate) fn lit_bar(painter: &Painter, rect: Rect, color: Color32, theme: &The
 
 /// The keyboard focus ring: two points of the signal hugging the control
 /// one point clear, with its glow, so the focused thing reads as lit.
-pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Theme) {
+pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
     let ring = rect.expand(1.0);
     let corners = CornerRadius::from(radius + 1.0);
     if theme.dark {
@@ -517,19 +515,19 @@ pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &The
 }
 
 /// The hairline round a light surface: the ink at 14 %.
-pub(crate) fn edge(theme: &Theme) -> Color32 {
+pub(crate) fn edge(theme: &Tokens) -> Color32 {
     with_opacity(theme.foreground, if theme.dark { 0.1 } else { 0.14 })
 }
 
 /// The wash that marks a selection: the signal at 14 % in light, 18 % in
 /// dark.
-pub(crate) fn selection_wash(theme: &Theme, accent: Color32) -> Color32 {
+pub(crate) fn selection_wash(theme: &Tokens, accent: Color32) -> Color32 {
     with_opacity(accent, if theme.dark { 0.18 } else { 0.14 })
 }
 
 /// Text in the signal colour that reads on the page: the signal itself
 /// in dark, the link colour (a deeper orange) in light.
-pub(crate) fn signal_ink(theme: &Theme, accent: Color32) -> Color32 {
+pub(crate) fn signal_ink(theme: &Tokens, accent: Color32) -> Color32 {
     if theme.dark || accent != theme.primary.background {
         accent
     } else {
@@ -546,8 +544,8 @@ mod tests {
     #[test]
     fn the_look_is_dense_and_has_both_appearances() {
         let look = Look::signal();
-        assert!(!look.light.dark);
-        assert!(look.dark.dark);
+        assert!(!look.tokens(false).dark);
+        assert!(look.tokens(true).dark);
         assert_eq!(look.light.controls.height(Size::Medium), 28.0);
         assert!(look.light.text_styles.section.uppercase);
         assert!(look.dark.text_styles.title.tracking < 0.0);
@@ -573,7 +571,7 @@ mod tests {
     fn a_pressed_key_sinks_by_its_lip() {
         let ctx = egui::Context::default();
         let painter = Painter::new(ctx, egui::LayerId::background(), Rect::EVERYTHING);
-        let theme = Look::signal().light;
+        let theme = Look::signal().tokens(false);
         let rect = Rect::from_min_size(Pos2::ZERO, vec2(80.0, 28.0));
         let colors = neutral_key(&theme, false);
         let up = key(&painter, rect, CornerRadius::ZERO, colors, 2.0, 0.0, &theme);

@@ -1,8 +1,8 @@
 //! Motion tokens: how long the components' transitions take and the curve
-//! they follow, in the [`Theme`](crate::Theme), and the helpers that
+//! they follow, in a look's [`Shape`](crate::Shape), and the helpers that
 //! animate with them.
 //!
-//! A component names a [`Speed`], not a number of seconds, so a theme can
+//! A component names a [`Speed`], not a number of seconds, so a look can
 //! make the whole interface quicker or calmer at once. Every helper holds
 //! still when the app asks for reduced motion: egui has no setting of its
 //! own for it, so an app asks by setting [`egui::Style::animation_time`] to
@@ -13,7 +13,7 @@
 //! use fastframe_ui::{Curve, Speed, motion};
 //!
 //! let id = ui.id().with("panel");
-//! // 0 to 1 over the theme's quick duration, eased out.
+//! // 0 to 1 over the look's quick duration, eased out.
 //! let shown = motion::animate_bool(ui, id.with("shown"), open, Speed::Quick, Curve::EaseOut);
 //! // A value gliding to where it is going, as egui's `animate_value_with_time`.
 //! let x = motion::animate(ui, id.with("x"), left, Speed::Standard);
@@ -49,7 +49,7 @@ impl Speed {
         if reduced_motion(ui) {
             0.0
         } else {
-            crate::theme(ui.ctx()).motion.seconds(self)
+            crate::theme(ui.ctx()).shape.motion.seconds(self)
         }
     }
 
@@ -61,7 +61,7 @@ impl Speed {
         if ctx.global_style().animation_time <= 0.0 {
             0.0
         } else {
-            crate::theme(ctx).motion.seconds(self)
+            crate::theme(ctx).shape.motion.seconds(self)
         }
     }
 }
@@ -120,7 +120,7 @@ fn spring(t: f32) -> f32 {
     1.0 - envelope * ((FREQUENCY * t).cos() + DECAY / FREQUENCY * (FREQUENCY * t).sin())
 }
 
-/// The theme's motion tokens: the duration of each [`Speed`], in seconds,
+/// The look's motion tokens: the duration of each [`Speed`], in seconds,
 /// and the curve components follow when they have no reason to pick one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Motion {
@@ -165,7 +165,7 @@ pub fn reduced_motion(ui: &Ui) -> bool {
 }
 
 /// `target`, reached over `speed`'s duration from wherever the value
-/// stood: egui's `animate_value_with_time` with the theme's duration, and
+/// stood: egui's `animate_value_with_time` with the look's duration, and
 /// at once under reduced motion. It asks for frames while it moves.
 pub fn animate(ui: &Ui, id: Id, target: f32, speed: Speed) -> f32 {
     ui.ctx()
@@ -174,7 +174,7 @@ pub fn animate(ui: &Ui, id: Id, target: f32, speed: Speed) -> f32 {
 
 /// From 0 to 1 while `on` (and back while not) over `speed`'s duration,
 /// along `curve`: egui's `animate_bool_with_time_and_easing` with the
-/// theme's duration, and at once under reduced motion. It asks for frames
+/// look's duration, and at once under reduced motion. It asks for frames
 /// while it moves.
 pub fn animate_bool(ui: &Ui, id: Id, on: bool, speed: Speed, curve: Curve) -> f32 {
     ui.ctx()

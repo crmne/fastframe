@@ -18,7 +18,7 @@ pub use date::{Date, Weekday, days_in_month, is_leap_year};
 pub(crate) use date::{add_months, month_weeks};
 
 use crate::color::with_opacity;
-use crate::{Icon, Size, Theme, paint, theme};
+use crate::{Icon, Size, Tokens, paint, theme};
 
 /// A range of dates, either end still open while it is being picked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -205,7 +205,7 @@ pub(crate) struct ItemState {
 /// The fill and text colours of a calendar item, in gpui-kit's order: a
 /// range's accent, the secondary hover, the primary fill when active, and
 /// the accent for today.
-pub(crate) fn item_look(theme: &Theme, state: ItemState) -> (Color32, Color32) {
+pub(crate) fn item_look(theme: &Tokens, state: ItemState) -> (Color32, Color32) {
     let mut background = Color32::TRANSPARENT;
     let mut foreground = theme.foreground;
     if state.muted {
@@ -289,14 +289,14 @@ pub(crate) struct Metrics {
 }
 
 /// A calendar's sizes in `theme`: its day cells and their corners from the
-/// theme's [`calendar`](crate::Metrics::calendar) metrics, the days in the
+/// look's [`calendar`](crate::Metrics::calendar) metrics, the days in the
 /// caption size when small and the body size otherwise.
-pub(crate) fn metrics(theme: &Theme, size: Size) -> Metrics {
-    let calendar = theme.metrics.calendar;
+pub(crate) fn metrics(theme: &Tokens, size: Size) -> Metrics {
+    let calendar = theme.shape.metrics.calendar;
     let cell = calendar.cells[size as usize];
     let text = match size {
-        Size::Small | Size::XSmall => theme.text_styles.caption.size,
-        Size::Medium | Size::Large => theme.text_styles.body.size,
+        Size::Small | Size::XSmall => theme.shape.text_styles.caption.size,
+        Size::Medium | Size::Large => theme.shape.text_styles.body.size,
     };
     Metrics {
         cell,
@@ -669,7 +669,7 @@ impl Calendar<'_> {
         &self,
         ui: &mut Ui,
         painter: &Painter,
-        theme: &Theme,
+        theme: &Tokens,
         m: Metrics,
         labels: &CalendarLabels,
         layout: &Layout,
@@ -748,7 +748,7 @@ impl Calendar<'_> {
 
         let font = crate::TextStyle {
             weight: crate::Weight::Medium,
-            ..theme.text_styles.body
+            ..theme.shape.text_styles.body
         }
         .font_id(ui.ctx());
         if self.months > 1 && state.view == View::Day {
@@ -842,7 +842,7 @@ impl Calendar<'_> {
         &self,
         ui: &mut Ui,
         painter: &Painter,
-        theme: &Theme,
+        theme: &Tokens,
         m: Metrics,
         labels: &CalendarLabels,
         layout: &Layout,
@@ -904,7 +904,7 @@ impl Calendar<'_> {
         let day_font = FontId::proportional(m.text);
         // Days drawn round (a look's pill corners) join a range into a band.
         let joined = m.radius * 2.0 >= m.cell - 0.5;
-        let weekday_font = theme.text_styles.caption.font_id(ui.ctx());
+        let weekday_font = theme.shape.text_styles.caption.font_id(ui.ctx());
         for offset in 0..self.months {
             let (year, month) = add_months(state.year, state.month, offset as i32);
             let left = layout.body.left() + offset as f32 * (layout.month_width + MONTH_GAP);
@@ -1010,7 +1010,7 @@ impl Calendar<'_> {
         &self,
         ui: &mut Ui,
         painter: &Painter,
-        theme: &Theme,
+        theme: &Tokens,
         m: Metrics,
         labels: &CalendarLabels,
         layout: &Layout,
@@ -1061,7 +1061,7 @@ impl Calendar<'_> {
         &self,
         ui: &mut Ui,
         painter: &Painter,
-        theme: &Theme,
+        theme: &Tokens,
         m: Metrics,
         layout: &Layout,
         years: &RangeInclusive<i32>,
@@ -1148,7 +1148,7 @@ fn picker_keys(ui: &Ui, columns: i32) -> (i32, bool) {
 fn picker_grid(
     ui: &mut Ui,
     painter: &Painter,
-    theme: &Theme,
+    theme: &Tokens,
     m: Metrics,
     body: Rect,
     columns: usize,
@@ -1159,7 +1159,7 @@ fn picker_grid(
 ) -> Option<i32> {
     let enabled = ui.is_enabled();
     let width = (body.width() - PICKER_GAP * (columns as f32 - 1.0)) / columns as f32;
-    let font = theme.text_styles.caption.font_id(ui.ctx());
+    let font = theme.shape.text_styles.caption.font_id(ui.ctx());
     let mut clicked = None;
     for (index, (value, text)) in items.iter().enumerate() {
         let (row, column) = (index / columns, index % columns);
@@ -1277,7 +1277,7 @@ mod tests {
 
     #[test]
     fn items_take_gpui_kits_colours() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let plain = item_look(&theme, ItemState::default());
         assert_eq!(plain, (Color32::TRANSPARENT, theme.foreground));
         let active = item_look(

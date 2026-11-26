@@ -23,7 +23,7 @@ use egui::{
     Vec2, WidgetInfo, WidgetText, vec2,
 };
 
-use crate::{Size, Theme, Tint, environment, paint};
+use crate::{Size, Tint, Tokens, environment, paint};
 
 pub(crate) mod list;
 pub(crate) mod menu;
@@ -255,9 +255,9 @@ pub type PicturePainter<'a> = &'a dyn Fn(&Ui, usize, Rect) -> PickerPicture;
 ///         } else {
 ///             (Color32::TRANSPARENT, theme.foreground)
 ///         };
-///         ui.painter().rect_filled(option.rect, theme.radius, fill);
+///         ui.painter().rect_filled(option.rect, theme.shape.radius, fill);
 ///         option.paint_label(ui, FontId::proportional(14.0), text);
-///         option.paint_focus_ring(ui, theme.radius);
+///         option.paint_focus_ring(ui, theme.shape.radius);
 ///     }
 /// }
 /// ```
@@ -352,7 +352,7 @@ impl PickerConfiguration<'_> {
     /// The colour that marks the choice: the tint's, or the theme's
     /// primary colour.
     #[must_use]
-    pub fn accent(&self, theme: &Theme) -> Color32 {
+    pub fn accent(&self, theme: &Tokens) -> Color32 {
         self.tint.unwrap_or(Tint::Primary).fill(theme).background
     }
 

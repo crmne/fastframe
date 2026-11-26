@@ -2,12 +2,21 @@
 //! [gpui-kit](https://gpui-kit.com/): the same colour names, sizes and
 //! variants, drawn with egui.
 //!
-//! Every component reads the [`Theme`] set on the context. With none set,
-//! it uses gpui-kit's default light or dark theme, following egui's own
-//! appearance:
+//! How the components look comes from two choices, made apart:
+//!
+//! - a [`Look`] decides shape: each component's style, corners, density,
+//!   the type scale, motion and depth. [`Look::shadcn`] (the default) is
+//!   shadcn/ui's as gpui-kit draws it; [`Look::fastframe`] is
+//!   fastframe-ui's own, from the desktop look its apps share
+//!   ([`fastframe_styles`]); [`Look::signal`] and [`Look::studio`] are two
+//!   more.
+//! - a [`Theme`] decides colour, in a light and a dark appearance. Every
+//!   look has its own, and takes any other: the built-in ones
+//!   ([`Theme::built_in`]) or any gpui-kit theme file
+//!   ([`presets`], [`Theme::from_file`]).
 //!
 //! ```
-//! use fastframe_ui::{Button, Theme};
+//! use fastframe_ui::{Button, Look, Theme};
 //!
 //! fn ui(ui: &mut egui::Ui) {
 //!     if ui.add(Button::primary("Save")).clicked() {
@@ -17,30 +26,19 @@
 //! }
 //!
 //! fn setup(ctx: &egui::Context) {
-//!     // Any gpui-kit theme file loads as is.
-//!     let themes = fastframe_ui::presets::themes();
-//!     let mocha = themes.into_iter().find(|t| t.name == "Catppuccin Mocha");
-//!     fastframe_ui::set_theme(ctx, mocha.unwrap_or_else(Theme::dark));
+//!     // fastframe's look in Catppuccin, a gpui-kit theme file.
+//!     let catppuccin = Theme::named("Catppuccin").unwrap_or_else(Theme::neutral);
+//!     fastframe_ui::set_look(ctx, Look::fastframe().with_theme(catppuccin));
 //! }
 //! # let ctx = egui::Context::default();
 //! # setup(&ctx);
 //! ```
 //!
-//! An app with its own palette builds a theme from fastframe's shared
-//! colour names with [`Theme::from_base_colors`].
-//!
-//! A [`Look`] goes further: a light and a dark theme and a style for every
-//! component, set once. [`Look::shadcn`] is the look above and the
-//! default; [`Look::fastframe`] is fastframe-ui's own, from the desktop
-//! look its apps share ([`fastframe_styles`]). A [`Palette`] picks the
-//! accent colour apart from the look:
-//!
-//! ```
-//! use fastframe_ui::{Look, Palette};
-//!
-//! # let ctx = egui::Context::default();
-//! fastframe_ui::set_look(&ctx, Look::fastframe().with_palette(Palette::orange()));
-//! ```
+//! Components read the result, the [`Tokens`] for the current appearance,
+//! with [`theme`]. With nothing set they draw the shadcn look in the
+//! Neutral theme, following egui's own appearance. An app with its own
+//! palette builds colours from fastframe's shared colour names with
+//! [`Colors::from_base_colors`].
 
 mod alert;
 mod attachment;
@@ -87,7 +85,6 @@ mod number_input;
 mod otp_input;
 mod pagination;
 mod paint;
-mod palette;
 mod picker;
 mod popover;
 pub mod presets;
@@ -116,6 +113,7 @@ mod tailwind;
 mod text_view;
 mod textarea;
 mod theme;
+mod themes;
 mod time_field;
 mod title_bar;
 mod toggle;
@@ -252,12 +250,11 @@ pub use attachment::{
 pub use bubble::{
     Bubble, BubblePosition, BubbleReactionSide, BubbleResponse, BubbleTail, BubbleVariant,
 };
-pub use look::{Look, look, set_look};
+pub use look::{Look, look, set_look, set_theme};
 pub use marker::{Marker, MarkerAlignment, MarkerChip, MarkerLoadingStyle, MarkerVariant};
 pub use message::{Message, MessageAlignment, MessageResponse, MessageStatus};
 pub use message_scroller::{MessageScroller, MessageScrollerResponse, MessageScrollerState};
 pub use metrics::Metrics;
-pub use palette::{Palette, PaletteColors};
 pub use questionnaire::{
     Questionnaire, QuestionnaireAnswer, QuestionnaireChoice, QuestionnaireError,
     QuestionnaireEvent, QuestionnaireInput, QuestionnaireItem, QuestionnaireLabels,
@@ -270,7 +267,11 @@ pub use speech::{
     waveform_peaks,
 };
 pub use text_view::{TextView, TextViewResponse};
-pub use theme::{ButtonFills, ControlSizes, Elevation, Fill, Hues, Theme, apply, set_theme, theme};
+pub use theme::{
+    ButtonFills, Colors, ControlSizes, Elevation, Fill, Hues, Shape, Tokens, apply, set_tokens,
+    theme,
+};
+pub use themes::Theme;
 pub use tooltip::{Tooltip, TooltipPlacement};
 // Foundations:
 pub use motion::{Curve, Motion, Speed};

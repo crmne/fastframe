@@ -1,6 +1,7 @@
-//! The colours, radii and sizes every component reads.
+//! The colours, radii and sizes every component reads: a theme's
+//! [`Colors`] and a look's [`Shape`], resolved together into [`Tokens`].
 //!
-//! A [`Theme`] uses gpui-kit's colour names and resolves a theme file the
+//! [`Colors`] use gpui-kit's colour names and resolve a theme file the
 //! way gpui-kit does: a colour the file sets is used as is, and a colour it
 //! leaves out is derived from the ones it sets (a hover from its base, a
 //! button tint from its status colour), so gpui-kit's theme files load
@@ -37,13 +38,13 @@ pub struct ButtonFills {
     pub primary: Fill,
     /// The secondary button.
     pub secondary: Fill,
-    /// The danger button: a tint of [`Theme::danger`].
+    /// The danger button: a tint of [`Colors::danger`].
     pub danger: Fill,
-    /// The success button: a tint of [`Theme::success`].
+    /// The success button: a tint of [`Colors::success`].
     pub success: Fill,
-    /// The warning button: a tint of [`Theme::warning`].
+    /// The warning button: a tint of [`Colors::warning`].
     pub warning: Fill,
-    /// The info button: a tint of [`Theme::info`].
+    /// The info button: a tint of [`Colors::info`].
     pub info: Fill,
 }
 
@@ -76,41 +77,17 @@ pub struct Hues {
     pub cyan_light: Color32,
 }
 
-/// Everything components read to draw themselves: colours by gpui-kit's
-/// names, corner radii, shadows and the base font size.
+/// One appearance of a [`Theme`](crate::Theme): every colour components
+/// read, by gpui-kit's names. A theme file's light or dark theme loads
+/// into one ([`Colors::parse_file`]).
 ///
-/// Fields are public so an app can adjust a theme after loading it.
+/// Fields are public so an app can adjust colours after loading them.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Theme {
-    /// The theme's name, such as `Default Dark` or `Catppuccin Mocha`.
+pub struct Colors {
+    /// The appearance's name, such as `Neutral Dark` or `Catppuccin Mocha`.
     pub name: String,
-    /// Whether this is a dark theme.
+    /// Whether these are dark colours.
     pub dark: bool,
-    /// Corner radius of buttons, inputs and other small elements (6).
-    pub radius: f32,
-    /// Corner radius of dialogs, notifications and other large elements (8).
-    pub radius_lg: f32,
-    /// Whether buttons, inputs and popovers cast a shadow.
-    pub shadow: bool,
-    /// The base font size, in points (14). [`text_styles`](Self::text_styles)
-    /// is sized off it when the theme is made: after changing it, rebuild
-    /// the scale with [`TextStyles::for_base_size`].
-    pub font_size: f32,
-    /// The type scale: each [`TextRole`](crate::TextRole)'s size, weight
-    /// and line height.
-    pub text_styles: TextStyles,
-    /// The motion tokens: transition durations and the default curve.
-    pub motion: Motion,
-    /// The look's own shadows for popups and dialogs. `None` draws each
-    /// surface with gpui-kit's shadow for it, which differ a little from
-    /// one to the next.
-    pub elevation: Option<Elevation>,
-    /// How tall each control [`Size`](crate::Size) is, how wide its
-    /// padding and how large its text and icons: the look's density.
-    pub controls: ControlSizes,
-    /// The geometry of the components without a style of their own: row
-    /// heights, surface padding, corners ([`Metrics`](crate::Metrics)).
-    pub metrics: crate::Metrics,
 
     /// The window background.
     pub background: Color32,
@@ -134,7 +111,7 @@ pub struct Theme {
     pub muted_foreground: Color32,
     /// A hovered or highlighted row or item.
     pub accent: Color32,
-    /// Text on [`Theme::accent`].
+    /// Text on [`Colors::accent`].
     pub accent_foreground: Color32,
     /// Popovers, menus and tooltips.
     pub popover: Color32,
@@ -244,11 +221,11 @@ pub struct Theme {
     pub sidebar_border: Color32,
     /// A hovered or selected sidebar item.
     pub sidebar_accent: Color32,
-    /// Text on [`Theme::sidebar_accent`].
+    /// Text on [`Colors::sidebar_accent`].
     pub sidebar_accent_foreground: Color32,
     /// Sidebar primary items.
     pub sidebar_primary: Color32,
-    /// Text on [`Theme::sidebar_primary`].
+    /// Text on [`Colors::sidebar_primary`].
     pub sidebar_primary_foreground: Color32,
 
     /// Title bar background.
@@ -281,6 +258,100 @@ pub struct Theme {
     pub hues: Hues,
 }
 
+/// A look's shape in one appearance: corners, depth, type, density and
+/// motion, everything but colour. A [`Look`](crate::Look) holds one for
+/// light and one for dark; [`Shape::default`] is shadcn's.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Shape {
+    /// Corner radius of buttons, inputs and other small elements (6).
+    pub radius: f32,
+    /// Corner radius of dialogs, notifications and other large elements (8).
+    pub radius_lg: f32,
+    /// Whether buttons, inputs and popovers cast a shadow.
+    pub shadow: bool,
+    /// The base font size, in points (14). [`text_styles`](Self::text_styles)
+    /// is sized off it: after changing it, rebuild the scale with
+    /// [`TextStyles::for_base_size`].
+    pub font_size: f32,
+    /// The type scale: each [`TextRole`](crate::TextRole)'s size, weight
+    /// and line height.
+    pub text_styles: TextStyles,
+    /// The motion tokens: transition durations and the default curve.
+    pub motion: Motion,
+    /// The look's own shadows for popups and dialogs. `None` draws each
+    /// surface with gpui-kit's shadow for it, which differ a little from
+    /// one to the next.
+    pub elevation: Option<Elevation>,
+    /// How tall each control [`Size`](crate::Size) is, how wide its
+    /// padding and how large its text and icons: the look's density.
+    pub controls: ControlSizes,
+    /// The geometry of the components without a style of their own: row
+    /// heights, surface padding, corners ([`Metrics`](crate::Metrics)).
+    pub metrics: crate::Metrics,
+}
+
+impl Default for Shape {
+    /// shadcn's shape, as gpui-kit draws it: 6 and 8 point corners,
+    /// shadows, 14-point text and gpui-kit's control sizes.
+    fn default() -> Self {
+        Self {
+            radius: 6.0,
+            radius_lg: 8.0,
+            shadow: true,
+            font_size: 14.0,
+            text_styles: TextStyles::for_base_size(14.0),
+            motion: Motion::default(),
+            elevation: None,
+            controls: ControlSizes::default(),
+            metrics: crate::Metrics::default(),
+        }
+    }
+}
+
+/// Everything components read to draw themselves: a theme's [`Colors`]
+/// and a look's [`Shape`] for one appearance, resolved once when the look
+/// or theme is set. [`theme`] returns the current one.
+///
+/// It dereferences to its colours, so `tokens.primary` reads a colour and
+/// `tokens.shape.radius` a corner:
+///
+/// ```
+/// use fastframe_ui::{Look, Theme};
+///
+/// let tokens = Look::fastframe().with_theme(Theme::blue()).tokens(false);
+/// assert_eq!(tokens.primary, Theme::blue().light.primary);
+/// assert_eq!(tokens.shape.radius, Look::fastframe().light.radius);
+/// ```
+#[derive(Clone, Debug, PartialEq)]
+pub struct Tokens {
+    /// The theme's colours for this appearance.
+    pub colors: Colors,
+    /// The look's shape for this appearance.
+    pub shape: Shape,
+}
+
+impl Tokens {
+    /// `colors` drawn in `shape`.
+    #[must_use]
+    pub fn new(colors: Colors, shape: Shape) -> Self {
+        Self { colors, shape }
+    }
+}
+
+impl std::ops::Deref for Tokens {
+    type Target = Colors;
+
+    fn deref(&self) -> &Colors {
+        &self.colors
+    }
+}
+
+impl std::ops::DerefMut for Tokens {
+    fn deref_mut(&mut self) -> &mut Colors {
+        &mut self.colors
+    }
+}
+
 /// How far surfaces stand off the window, as their shadows: a look's
 /// depth in one place.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -294,13 +365,13 @@ pub struct Elevation {
     pub dialog: egui::Shadow,
 }
 
-impl Theme {
+impl Tokens {
     /// The shadow of a popup over the window: the look's
     /// [`Elevation::popover`], else `gpui_kit`, the surface's own, or none
     /// in a theme without shadows.
     #[must_use]
     pub fn popover_shadow(&self, gpui_kit: egui::Shadow) -> egui::Shadow {
-        match (self.shadow, self.elevation) {
+        match (self.shape.shadow, self.shape.elevation) {
             (false, _) => egui::Shadow::NONE,
             (true, Some(elevation)) => elevation.popover,
             (true, None) => gpui_kit,
@@ -311,7 +382,7 @@ impl Theme {
     /// `gpui_kit`, or none in a theme without shadows.
     #[must_use]
     pub fn dialog_shadow(&self, gpui_kit: egui::Shadow) -> egui::Shadow {
-        match (self.shadow, self.elevation) {
+        match (self.shape.shadow, self.shape.elevation) {
             (false, _) => egui::Shadow::NONE,
             (true, Some(elevation)) => elevation.dialog,
             (true, None) => gpui_kit,
@@ -384,9 +455,9 @@ impl Default for ControlSizes {
     }
 }
 
-/// The default themes, shadcn/ui's neutral theme as gpui-kit ships it: the
-/// shadcn look's.
-const DEFAULT_THEMES: &str = include_str!("../themes/shadcn.json");
+/// The Neutral theme, shadcn/ui's neutral theme as gpui-kit ships it: the
+/// colours a theme file's left-out colours come from.
+pub(crate) const NEUTRAL_THEMES: &str = include_str!("../themes/neutral.json");
 
 #[derive(serde::Deserialize)]
 struct ThemeFile {
@@ -400,12 +471,6 @@ struct ThemeEntry {
     mode: Mode,
     #[serde(default)]
     colors: BTreeMap<String, String>,
-    radius: Option<f32>,
-    #[serde(rename = "radius.lg")]
-    radius_lg: Option<f32>,
-    shadow: Option<bool>,
-    #[serde(rename = "font.size")]
-    font_size: Option<f32>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
@@ -418,27 +483,31 @@ enum Mode {
 
 /// A theme file's colours by gpui-kit field name (`primary_hover`), with
 /// the values that did not parse left out.
-type Colors = BTreeMap<String, Color32>;
+type RawColors = BTreeMap<String, Color32>;
 
-impl Theme {
-    /// gpui-kit's Default Light theme (shadcn/ui's neutral palette).
+impl Tokens {
+    /// The default tokens in a light appearance: the shadcn look in the
+    /// Neutral theme, what components draw with when nothing is set.
     #[must_use]
     pub fn light() -> Self {
-        defaults().1.clone()
+        (*defaults().1).clone()
     }
 
-    /// gpui-kit's Default Dark theme (shadcn/ui's neutral palette).
+    /// The default tokens in a dark appearance: the shadcn look in the
+    /// Neutral theme.
     #[must_use]
     pub fn dark() -> Self {
-        defaults().0.clone()
+        (*defaults().0).clone()
     }
 
-    /// The default theme for a dark (`true`) or light appearance.
+    /// The default tokens for a dark (`true`) or light appearance.
     #[must_use]
     pub fn for_dark(dark: bool) -> Self {
         if dark { Self::dark() } else { Self::light() }
     }
+}
 
+impl Colors {
     /// Reads every theme in a gpui-kit theme file, in the file's order.
     ///
     /// A theme file holds a `themes` list, each with a `name`, a `mode`
@@ -446,8 +515,8 @@ impl Theme {
     /// `primary.background` or `button.primary.hover.background`. Colours are
     /// `#RRGGBB`, `#RRGGBBAA`, a named colour such as `neutral-200` or
     /// `blue-500/60`, or a gradient (drawn as its first colour). Colours a
-    /// theme leaves out come from those it sets, then from the default theme
-    /// of its mode. A colour that does not parse is treated as left out, as
+    /// theme leaves out come from those it sets, then from the Neutral
+    /// theme of its mode. A colour that does not parse is treated as left out, as
     /// gpui-kit does.
     ///
     /// # Errors
@@ -458,13 +527,13 @@ impl Theme {
         Ok(file.themes.into_iter().map(Self::from_entry).collect())
     }
 
-    /// A theme built from the sixteen colour names every fastframe app's
+    /// Colours built from the sixteen colour names every fastframe app's
     /// palette understands ([`fastframe-theme`'s `BASE_COLORS`]), so an
     /// app's own palette drives the components.
     ///
     /// `lookup` returns the app's colour for a name (`window`, `surface`,
     /// `accent` and so on) or `None` when the app has none; everything else
-    /// derives from those, then from the default theme of that appearance.
+    /// derives from those, then from the Neutral theme of that appearance.
     ///
     /// [`fastframe-theme`'s `BASE_COLORS`]: https://fastframe.dev/fastframe-theme/
     #[must_use]
@@ -473,7 +542,7 @@ impl Theme {
         dark: bool,
         lookup: impl Fn(&str) -> Option<Color32>,
     ) -> Self {
-        let mut colors = Colors::new();
+        let mut colors = RawColors::new();
         let mut map = |base: &str, fields: &[&str]| {
             if let Some(color) = lookup(base) {
                 for field in fields {
@@ -514,34 +583,16 @@ impl Theme {
         map("warning", &["warning"]);
         map("overlay", &["overlay"]);
         let mode = if dark { Mode::Dark } else { Mode::Light };
-        resolve(
-            name.into(),
-            mode,
-            &colors,
-            base_colors(mode),
-            Sizes::default(),
-        )
+        resolve(name.into(), mode, &colors, base_colors(mode))
     }
 
     fn from_entry(entry: ThemeEntry) -> Self {
         let colors = parse_colors(&entry.colors);
-        let sizes = Sizes {
-            radius: entry.radius,
-            radius_lg: entry.radius_lg,
-            shadow: entry.shadow,
-            font_size: entry.font_size,
-        };
-        resolve(
-            entry.name,
-            entry.mode,
-            &colors,
-            base_colors(entry.mode),
-            sizes,
-        )
+        resolve(entry.name, entry.mode, &colors, base_colors(entry.mode))
     }
 }
 
-impl Theme {
+impl Tokens {
     /// egui's own visuals in this theme's colours, so stock egui widgets
     /// (labels, text fields, combo boxes, scroll bars) sit well beside the
     /// components: `ctx.set_visuals(theme.visuals())`.
@@ -552,12 +603,12 @@ impl Theme {
         } else {
             egui::Visuals::light()
         };
-        let radius = egui::CornerRadius::from(self.radius);
+        let radius = egui::CornerRadius::from(self.shape.radius);
         let stroke = |color| egui::Stroke::new(1.0, color);
         visuals.panel_fill = self.background;
         visuals.window_fill = self.popover;
         visuals.window_stroke = stroke(self.border);
-        visuals.window_corner_radius = egui::CornerRadius::from(self.radius_lg);
+        visuals.window_corner_radius = egui::CornerRadius::from(self.shape.radius_lg);
         visuals.menu_corner_radius = radius;
         visuals.faint_bg_color = self.list_even;
         visuals.extreme_bg_color = self.background;
@@ -608,35 +659,40 @@ impl Theme {
     }
 }
 
-impl Default for Theme {
+impl Default for Tokens {
     fn default() -> Self {
         Self::light()
     }
 }
 
-/// The theme the components in `ctx` draw with: the one given to
-/// [`set_theme`], or the default theme matching egui's current appearance.
+/// The tokens the components in `ctx` draw with: the current look in its
+/// theme, for the appearance last applied ([`set_look`](crate::set_look),
+/// [`set_theme`](crate::set_theme), [`apply`]), or the default tokens
+/// matching egui's current appearance. Cheap enough for every component
+/// to call every frame: it clones an [`Arc`].
 #[must_use]
-pub fn theme(ctx: &Context) -> Arc<Theme> {
-    if let Some(theme) = ctx.data(|data| data.get_temp::<Arc<Theme>>(theme_id())) {
-        return theme;
+pub fn theme(ctx: &Context) -> Arc<Tokens> {
+    if let Some(tokens) = ctx.data(|data| data.get_temp::<Arc<Tokens>>(theme_id())) {
+        return tokens;
     }
     let dark = ctx.global_style().visuals.dark_mode;
-    let theme = if dark { &defaults().0 } else { &defaults().1 };
-    Arc::new(theme.clone())
+    let (dark_tokens, light_tokens) = defaults();
+    Arc::clone(if dark { dark_tokens } else { light_tokens })
 }
 
-/// Sets the theme the components in `ctx` draw with, from the next frame
-/// on (or this one, for components not yet drawn).
-pub fn set_theme(ctx: &Context, theme: Theme) {
-    ctx.data_mut(|data| data.insert_temp(theme_id(), Arc::new(theme)));
+/// Sets the tokens the components in `ctx` draw with, from the next frame
+/// on (or this one, for components not yet drawn), leaving egui's own
+/// visuals alone. [`apply`] also sets those.
+pub fn set_tokens(ctx: &Context, tokens: Tokens) {
+    ctx.data_mut(|data| data.insert_temp(theme_id(), Arc::new(tokens)));
 }
 
-/// Draws the whole interface in `theme`: sets it for the components
-/// ([`set_theme`]), gives stock egui widgets matching colours
-/// ([`Theme::visuals`]) and switches egui to the theme's appearance, so the
-/// system appearance does not override it.
-pub fn apply(ctx: &Context, theme: Theme) {
+/// Draws the whole interface in `tokens`: sets them for the components
+/// ([`set_tokens`]), gives stock egui widgets matching colours
+/// ([`Tokens::visuals`]) and switches egui to their appearance, so the
+/// system appearance does not override it. To follow a change of
+/// appearance: `fastframe_ui::apply(ctx, fastframe_ui::look(ctx).tokens(dark))`.
+pub fn apply(ctx: &Context, theme: Tokens) {
     let appearance = if theme.dark {
         egui::Theme::Dark
     } else {
@@ -644,51 +700,36 @@ pub fn apply(ctx: &Context, theme: Theme) {
     };
     ctx.set_visuals_of(appearance, theme.visuals());
     ctx.set_theme(appearance);
-    set_theme(ctx, theme);
+    set_tokens(ctx, theme);
 }
 
 fn theme_id() -> Id {
     Id::unique("fastframe_ui::theme")
 }
 
-/// The default dark and light themes, parsed once.
-fn defaults() -> &'static (Theme, Theme) {
-    static DEFAULTS: OnceLock<(Theme, Theme)> = OnceLock::new();
+/// The default dark and light tokens, the shadcn look in Neutral, built
+/// once.
+fn defaults() -> &'static (Arc<Tokens>, Arc<Tokens>) {
+    static DEFAULTS: OnceLock<(Arc<Tokens>, Arc<Tokens>)> = OnceLock::new();
     DEFAULTS.get_or_init(|| {
-        let file: ThemeFile = serde_json::from_str(DEFAULT_THEMES)
-            .unwrap_or_else(|error| panic!("the bundled default theme parses: {error}"));
-        let mut dark = None;
-        let mut light = None;
-        for entry in file.themes {
-            let colors = parse_colors(&entry.colors);
-            let sizes = Sizes {
-                radius: entry.radius,
-                radius_lg: entry.radius_lg,
-                shadow: entry.shadow,
-                font_size: entry.font_size,
-            };
-            let theme = resolve(entry.name, entry.mode, &colors, &colors, sizes);
-            match entry.mode {
-                Mode::Dark => dark = Some(theme),
-                Mode::Light => light = Some(theme),
-            }
-        }
-        match (dark, light) {
-            (Some(dark), Some(light)) => (dark, light),
-            _ => panic!("the bundled default theme has a dark and a light theme"),
-        }
+        let neutral = crate::Theme::neutral();
+        let shape = Shape::default();
+        (
+            Arc::new(Tokens::new(neutral.dark, shape.clone())),
+            Arc::new(Tokens::new(neutral.light, shape)),
+        )
     })
 }
 
-/// The default theme's colours for a mode, which fill what a theme file
+/// The Neutral theme's colours for a mode, which fill what a theme file
 /// leaves out and has no rule to derive.
-fn base_colors(mode: Mode) -> &'static Colors {
-    static BASE: OnceLock<(Colors, Colors)> = OnceLock::new();
+fn base_colors(mode: Mode) -> &'static RawColors {
+    static BASE: OnceLock<(RawColors, RawColors)> = OnceLock::new();
     let (dark, light) = BASE.get_or_init(|| {
-        let file: ThemeFile = serde_json::from_str(DEFAULT_THEMES)
+        let file: ThemeFile = serde_json::from_str(NEUTRAL_THEMES)
             .unwrap_or_else(|error| panic!("the bundled default theme parses: {error}"));
-        let mut dark = Colors::new();
-        let mut light = Colors::new();
+        let mut dark = RawColors::new();
+        let mut light = RawColors::new();
         for entry in &file.themes {
             let colors = parse_colors(&entry.colors);
             match entry.mode {
@@ -705,7 +746,7 @@ fn base_colors(mode: Mode) -> &'static Colors {
 }
 
 /// A theme file's colours, keyed by gpui-kit's field names.
-fn parse_colors(raw: &BTreeMap<String, String>) -> Colors {
+fn parse_colors(raw: &BTreeMap<String, String>) -> RawColors {
     raw.iter()
         .filter_map(|(key, value)| Some((field_name(key), color::parse(value)?)))
         .collect()
@@ -730,14 +771,6 @@ fn field_name(key: &str) -> String {
     }
 }
 
-#[derive(Default)]
-struct Sizes {
-    radius: Option<f32>,
-    radius_lg: Option<f32>,
-    shadow: Option<bool>,
-    font_size: Option<f32>,
-}
-
 /// Resolves every colour the way gpui-kit's `ThemeColor::apply_config`
 /// does: the file's colour, else the rule deriving it from others, else
 /// (for colours with no rule) the default theme's.
@@ -745,7 +778,7 @@ struct Sizes {
     clippy::too_many_lines,
     reason = "one line per theme colour, in gpui-kit's order"
 )]
-fn resolve(name: String, mode: Mode, colors: &Colors, base: &Colors, sizes: Sizes) -> Theme {
+fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Colors {
     let dark = mode == Mode::Dark;
     let set = |key: &str| colors.get(key).copied();
     let or_base = |key: &str| {
@@ -897,18 +930,9 @@ fn resolve(name: String, mode: Mode, colors: &Colors, base: &Colors, sizes: Size
         }
     };
 
-    Theme {
+    Colors {
         name,
         dark,
-        radius: sizes.radius.unwrap_or(6.0),
-        radius_lg: sizes.radius_lg.unwrap_or(8.0),
-        shadow: sizes.shadow.unwrap_or(true),
-        font_size: sizes.font_size.unwrap_or(14.0),
-        text_styles: TextStyles::for_base_size(sizes.font_size.unwrap_or(14.0)),
-        motion: Motion::default(),
-        controls: ControlSizes::default(),
-        metrics: crate::Metrics::default(),
-        elevation: None,
         background,
         foreground,
         border,
@@ -1026,18 +1050,20 @@ mod tests {
 
     #[test]
     fn the_defaults_match_gpui_kits_default_theme() {
-        let light = Theme::light();
-        assert_eq!(light.name, "Default Light");
+        let light = Tokens::light();
+        assert_eq!(light.name, "Neutral Light");
         assert!(!light.dark);
         assert_eq!(light.background, Color32::WHITE);
         assert_eq!(light.border, from_rgb(0xe5e5e5));
         assert_eq!(light.primary.background, from_rgb(0x171717));
         assert_eq!(light.primary.hover, from_rgb(0x262626));
         assert_eq!(light.primary.foreground, from_rgb(0xfafafa));
-        assert_eq!(light.radius, 6.0);
+        assert_eq!(light.shape.radius, 6.0);
+        // Darker than shadcn's neutral-400, to stand 3:1 off the page.
+        assert_eq!(light.ring, from_rgb(0x737373));
 
-        let dark = Theme::dark();
-        assert_eq!(dark.name, "Default Dark");
+        let dark = Tokens::dark();
+        assert_eq!(dark.name, "Neutral Dark");
         assert!(dark.dark);
         assert_eq!(dark.background, from_rgb(0x0a0a0a));
         assert_eq!(dark.primary.background, from_rgb(0xfafafa));
@@ -1046,7 +1072,7 @@ mod tests {
 
     #[test]
     fn button_tints_derive_from_status_colours() {
-        let light = Theme::light();
+        let light = Tokens::light();
         assert_eq!(
             light.button.danger.background,
             with_opacity(light.danger.background, 0.2)
@@ -1057,15 +1083,14 @@ mod tests {
 
     #[test]
     fn a_theme_file_fills_what_it_leaves_out() {
-        let themes = Theme::parse_file(
-            r##"{"themes":[{"name":"Plum","mode":"dark","radius":2,
+        let themes = Colors::parse_file(
+            r##"{"themes":[{"name":"Plum","mode":"dark",
                 "colors":{"primary.background":"#7c3aed","background":"#000000","link.foreground":"nonsense"}}]}"##,
         )
         .expect("parses");
         let plum = &themes[0];
         assert_eq!(plum.name, "Plum");
         assert!(plum.dark);
-        assert_eq!(plum.radius, 2.0);
         assert_eq!(plum.primary.background, from_rgb(0x7c3aed));
         // Not set: derived from the colours that were.
         assert_eq!(
@@ -1077,13 +1102,13 @@ mod tests {
         // the primary colour.
         assert_eq!(plum.link, plum.primary.background);
         // No rule: from the default dark theme.
-        assert_eq!(plum.border, Theme::dark().border);
+        assert_eq!(plum.border, Tokens::dark().border);
     }
 
     #[test]
     fn a_file_that_is_not_a_theme_file_fails() {
-        assert!(Theme::parse_file("{}").is_err());
-        assert!(Theme::parse_file("not json").is_err());
+        assert!(Colors::parse_file("{}").is_err());
+        assert!(Colors::parse_file("not json").is_err());
     }
 
     #[test]
@@ -1104,7 +1129,7 @@ mod tests {
     #[test]
     fn base_colours_drive_the_theme() {
         let accent = from_rgb(0x1db954);
-        let theme = Theme::from_base_colors("Spotifast", true, |name| match name {
+        let theme = Colors::from_base_colors("Spotifast", true, |name| match name {
             "window" => Some(from_rgb(0x121212)),
             "accent" => Some(accent),
             "on_accent" => Some(Color32::BLACK),
@@ -1116,12 +1141,12 @@ mod tests {
         assert_eq!(theme.primary.foreground, Color32::BLACK);
         assert_eq!(theme.button.primary.background, accent);
         assert_eq!(theme.ring, accent);
-        assert_eq!(theme.border, Theme::dark().border);
+        assert_eq!(theme.border, Tokens::dark().border);
     }
 
     #[test]
     fn egui_visuals_take_the_theme_colours() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let visuals = theme.visuals();
         assert!(visuals.dark_mode);
         assert_eq!(visuals.panel_fill, theme.background);
@@ -1131,10 +1156,10 @@ mod tests {
 
     #[test]
     fn tables_follow_the_list_colours_unless_set() {
-        let light = Theme::light();
+        let light = Tokens::light();
         assert_eq!(light.table_head_foreground, from_rgb(0x737373));
         assert_eq!(light.table_hover, from_rgb(0xf5f5f5));
-        let dark = Theme::dark();
+        let dark = Tokens::dark();
         assert_eq!(dark.table_head, dark.list_head);
         assert_eq!(dark.table_head_foreground, from_rgb(0x525252));
         assert!(dark.table_active.a() <= 52);
@@ -1142,7 +1167,7 @@ mod tests {
 
     #[test]
     fn selections_stay_see_through() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert!(theme.list_active.a() <= 52);
         assert!(theme.selection.a() <= 77);
     }

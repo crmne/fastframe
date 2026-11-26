@@ -11,7 +11,7 @@ use egui::{
 use super::list::{self, Mark, Metrics, Trailing};
 use super::{Picker, PickerConfiguration, PickerState, PickerStyle};
 use crate::color::with_opacity;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Tokens, paint, theme};
 
 /// What only a menu needs: the settings for its trigger and list.
 pub(super) struct Settings<'a, T> {
@@ -75,7 +75,7 @@ pub(crate) struct TriggerLook {
 /// `input_style`: the input background with the input border, the ring's
 /// colour while open or focused, and everything at half strength when
 /// disabled.
-pub(crate) fn trigger_look(theme: &Theme, active: bool, disabled: bool) -> TriggerLook {
+pub(crate) fn trigger_look(theme: &Tokens, active: bool, disabled: bool) -> TriggerLook {
     let look = TriggerLook {
         background: crate::checkbox::input_background(theme),
         border: if active && !disabled {
@@ -110,18 +110,18 @@ pub(crate) fn paint_trigger_box(
     rect: Rect,
     look: &TriggerLook,
     focused: bool,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     let painter = ui.painter();
     painter.rect(
         rect,
-        CornerRadius::from(theme.radius),
+        CornerRadius::from(theme.shape.radius),
         look.background,
         Stroke::new(1.0, look.border),
         StrokeKind::Inside,
     );
     if focused {
-        paint::focus_ring(painter, rect, theme.radius, theme);
+        paint::focus_ring(painter, rect, theme.shape.radius, theme);
     }
 }
 
@@ -698,7 +698,7 @@ mod tests {
 
     #[test]
     fn a_focused_or_open_trigger_borders_with_the_ring() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(trigger_look(&theme, false, false).border, theme.input);
         assert_eq!(trigger_look(&theme, true, false).border, theme.ring);
         let disabled = trigger_look(&theme, true, true);

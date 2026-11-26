@@ -75,7 +75,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             let theme = theme(ui.ctx());
             let response = egui::Frame::new()
                 .stroke(egui::Stroke::new(1.0, theme.border))
-                .corner_radius(theme.radius)
+                .corner_radius(theme.shape.radius)
                 .inner_margin(4)
                 .show(ui, |ui| {
                     Tree::new(&mut state.files, &state.items)

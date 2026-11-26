@@ -109,7 +109,7 @@ pub mod editable_text_styles {
     impl EditableTextStyle for Field {
         fn paint(&self, ui: &egui::Ui, field: &EditableTextConfiguration) {
             let theme = crate::theme(ui.ctx());
-            let radius = CornerRadius::from(theme.radius / 2.0);
+            let radius = CornerRadius::from(theme.shape.radius / 2.0);
             let painter = field.painter();
             if field.state.editing {
                 painter.rect(
@@ -124,7 +124,7 @@ pub mod editable_text_styles {
                     painter.rect_filled(field.rect, radius, theme.list_hover);
                 }
                 if field.state.focused {
-                    paint::focus_ring(painter, field.rect, theme.radius / 2.0, &theme);
+                    paint::focus_ring(painter, field.rect, theme.shape.radius / 2.0, &theme);
                 }
             }
         }
@@ -418,7 +418,7 @@ impl<'a> EditableText<'a> {
         id: Id,
         font: FontId,
         margin: Vec2,
-        theme: &crate::Theme,
+        theme: &crate::Tokens,
     ) -> EditableTextResponse {
         let enabled = ui.is_enabled();
         let (shown, color) = if self.text.is_empty() {

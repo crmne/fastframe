@@ -552,7 +552,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                 let painter = ui.painter_at(rect);
                 painter.rect(
                     tag,
-                    CornerRadius::from(theme.radius / 2.0),
+                    CornerRadius::from(theme.shape.radius / 2.0),
                     tag_look.fill,
                     Stroke::new(1.0, theme.border),
                     StrokeKind::Inside,
@@ -585,7 +585,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                 if close_response.hovered() {
                     painter.rect_filled(
                         close_rect.shrink(1.0),
-                        CornerRadius::from(theme.radius / 2.0),
+                        CornerRadius::from(theme.shape.radius / 2.0),
                         theme.accent,
                     );
                 }
@@ -602,7 +602,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             if shown < values.len() {
                 let more = ui.painter().layout_no_wrap(
                     format!("+{}", values.len() - shown),
-                    theme.text_styles.caption.font_id(ui.ctx()),
+                    theme.shape.text_styles.caption.font_id(ui.ctx()),
                     theme.muted_foreground,
                 );
                 let position = pos2(left, rect.center().y - more.size().y / 2.0);

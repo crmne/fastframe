@@ -1,12 +1,11 @@
-//! The Fastframe look: fastframe-ui's own, distilled from the desktop look
+//! The fastframe look: fastframe-ui's own, distilled from the desktop look
 //! ZapFast, Spotifast, TonePush and Solco share.
 //!
 //! Set it once with `fastframe_ui::set_look(ctx, Look::fastframe())`. It
-//! gives the theme its neutrals (warm paper in light, graphite in dark)
-//! with ink as the primary and the logo's orange only on focus, the caret
-//! and selected text ([`Palette::neutral`] with
-//! [`Palette::with_focus_from`] [`Palette::orange`]; any other palette with
-//! [`Look::with_palette`]),
+//! is drawn in the [`Theme::fastframe`] theme (warm paper in light,
+//! graphite in dark, ink as the primary and the logo's orange only on
+//! focus, the caret and selected text; any other theme with
+//! [`Look::with_theme`]), with
 //! desktop density (28-point controls), Inter at 13 points
 //! with captions in tracked capitals, calm motion and real depth, and
 //! replaces every built-in shadcn style with one of the styles here.
@@ -34,7 +33,7 @@ mod tabs;
 mod tag;
 mod toggle;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use egui::{Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, Vec2, vec2};
 
@@ -66,81 +65,68 @@ use crate::metrics::{
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
 use crate::{
-    ControlSizes, Elevation, Look, Metrics, Palette, Theme, alert_styles, badge_styles,
+    ControlSizes, Elevation, Look, Metrics, Shape, Theme, Tokens, alert_styles, badge_styles,
     button_styles, date_picker_styles, disclosure_styles, drag_styles, editable_text_styles,
     group_box_styles, input_styles, menu_styles, picker_styles, progress_styles, tab_bar_styles,
     tag_styles, toggle_styles,
 };
-
-/// The Fastframe themes as a gpui-kit theme file: light, then dark. Its
-/// accent is the logo's orange ([`Palette::orange`]); the look draws in
-/// [`Palette::neutral`].
-const THEMES: &str = include_str!("../../themes/fastframe.json");
 
 /// The control heights, `[XSmall, Small, Medium, Large]`: 28 at the
 /// default size, as tall as a menu row in all four apps, so a toolbar
 /// button, a field and a sidebar row line up on one 4-point grid.
 pub(crate) const HEIGHTS: [f32; 4] = [20.0, 24.0, 28.0, 32.0];
 
-/// The Fastframe themes, light and dark, parsed once.
-fn themes() -> &'static (Theme, Theme) {
-    static THEMES_PARSED: OnceLock<(Theme, Theme)> = OnceLock::new();
-    THEMES_PARSED.get_or_init(|| {
-        let mut themes = Theme::parse_file(THEMES)
-            .unwrap_or_else(|error| panic!("the Fastframe theme parses: {error}"))
-            .into_iter();
-        let (Some(light), Some(dark)) = (themes.next(), themes.next()) else {
-            unreachable!("the Fastframe theme file holds a light and a dark theme")
-        };
-        (dress(light), dress(dark))
-    })
-}
-
-/// Gives a theme the Fastframe sizes, type scale, motion and depth, which
-/// a gpui-kit theme file cannot hold.
-fn dress(mut theme: Theme) -> Theme {
-    theme.controls = ControlSizes {
-        heights: HEIGHTS,
-        paddings: [8.0, 10.0, 14.0, 16.0],
-        text_sizes: [11.0, 12.0, 13.0, 14.0],
-        icon_sizes: [12.0, 14.0, 15.0, 16.0],
-        field_heights: HEIGHTS,
-    };
-    theme.text_styles = text_styles();
-    theme.metrics = metrics();
-    theme.motion = Motion {
-        quick: 0.12,
-        standard: 0.2,
-        slow: 0.32,
-        curve: Curve::EaseOut,
-    };
+/// The fastframe shape for a dark (`true`) or light appearance: 7 and 10
+/// point corners, desktop density, Inter at 13, calm motion and real
+/// depth, deeper in dark.
+fn shape(dark: bool) -> Shape {
     let ink = |alpha: u8| Color32::from_black_alpha(alpha);
-    let (raised, popover, dialog) = if theme.dark {
+    let (raised, popover, dialog) = if dark {
         (ink(110), ink(140), ink(170))
     } else {
         (ink(26), ink(36), ink(48))
     };
-    theme.elevation = Some(Elevation {
-        raised: Shadow {
-            offset: [0, 1],
-            blur: 3,
-            spread: 0,
-            color: raised,
+    Shape {
+        radius: 7.0,
+        radius_lg: 10.0,
+        shadow: true,
+        font_size: 13.0,
+        text_styles: text_styles(),
+        motion: Motion {
+            quick: 0.12,
+            standard: 0.2,
+            slow: 0.32,
+            curve: Curve::EaseOut,
         },
-        popover: Shadow {
-            offset: [0, 8],
-            blur: 24,
-            spread: 0,
-            color: popover,
+        elevation: Some(Elevation {
+            raised: Shadow {
+                offset: [0, 1],
+                blur: 3,
+                spread: 0,
+                color: raised,
+            },
+            popover: Shadow {
+                offset: [0, 8],
+                blur: 24,
+                spread: 0,
+                color: popover,
+            },
+            dialog: Shadow {
+                offset: [0, 16],
+                blur: 48,
+                spread: 0,
+                color: dialog,
+            },
+        }),
+        controls: ControlSizes {
+            heights: HEIGHTS,
+            paddings: [8.0, 10.0, 14.0, 16.0],
+            text_sizes: [11.0, 12.0, 13.0, 14.0],
+            icon_sizes: [12.0, 14.0, 15.0, 16.0],
+            field_heights: HEIGHTS,
         },
-        dialog: Shadow {
-            offset: [0, 16],
-            blur: 48,
-            spread: 0,
-            color: dialog,
-        },
-    });
-    theme
+        metrics: metrics(),
+    }
 }
 
 /// The geometry of the components without a style of their own, on the
@@ -244,15 +230,15 @@ fn text_styles() -> TextStyles {
 }
 
 impl Look {
-    /// The Fastframe look: fastframe-ui's own, from the desktop look the
-    /// four apps share: ink as the primary ([`Palette::neutral`]) with the
-    /// logo's orange kept for the focus ring, the caret and text
-    /// selection ([`Palette::with_focus_from`]). See
+    /// The fastframe look: fastframe-ui's own, from the desktop look the
+    /// four apps share, in its own [`Theme::fastframe`] theme: ink as the
+    /// primary with the logo's orange kept for the focus ring, the caret
+    /// and text selection. See
     /// [`fastframe_styles`](crate::fastframe_styles).
     #[must_use]
     pub fn fastframe() -> Self {
-        let (light, dark) = themes().clone();
-        Self::new("Fastframe", light, dark)
+        Self::new("fastframe", shape(false), shape(true))
+            .with_theme(Theme::fastframe())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
             .replace::<ButtonStyleKey, button_styles::Ghost>(Arc::new(Button::Ghost))
@@ -304,15 +290,14 @@ impl Look {
             .replace::<EditableTextStyleKey, editable_text_styles::Underline>(Arc::new(
                 EditableText::Underline,
             ))
-            .with_palette(Palette::neutral().with_focus_from(&Palette::orange()))
     }
 }
 
 // Drawing every style shares -------------------------------------------------
 
-/// The look's elevation, which every Fastframe theme has.
-pub(crate) fn elevation(theme: &Theme) -> Elevation {
-    theme.elevation.unwrap_or(Elevation {
+/// The look's elevation, which every fastframe shape has.
+pub(crate) fn elevation(theme: &Tokens) -> Elevation {
+    theme.shape.elevation.unwrap_or(Elevation {
         raised: Shadow::NONE,
         popover: Shadow::NONE,
         dialog: Shadow::NONE,
@@ -333,7 +318,7 @@ pub(crate) fn snap(painter: &Painter, rect: Rect) -> Rect {
 
 /// The keyboard focus ring: two points of the accent one point clear of
 /// the control, so it reads against an accent fill and on both themes.
-pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Theme) {
+pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
     painter.rect_stroke(
         rect.expand(1.0),
         CornerRadius::from(radius + 1.0),
@@ -350,7 +335,7 @@ pub(crate) fn raised(
     rect: Rect,
     radius: CornerRadius,
     fill: Color32,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     let shadow = elevation(theme).raised;
     painter.add(shadow.as_shape(rect, radius));
@@ -373,7 +358,7 @@ pub(crate) fn raised(
 
 /// The hairline round a raised surface in a light theme: the ink at 14 %,
 /// which reads as an edge on paper and on white alike.
-pub(crate) fn edge(theme: &Theme) -> Color32 {
+pub(crate) fn edge(theme: &Tokens) -> Color32 {
     with_opacity(theme.foreground, if theme.dark { 0.12 } else { 0.14 })
 }
 
@@ -390,7 +375,7 @@ pub(crate) fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
 
 /// The accent wash that marks a selection (ZapFast, Spotifast and Solco
 /// all wash the chosen thing with their accent).
-pub(crate) fn selection_wash(theme: &Theme, accent: Color32) -> Color32 {
+pub(crate) fn selection_wash(theme: &Tokens, accent: Color32) -> Color32 {
     with_opacity(accent, if theme.dark { 0.2 } else { 0.12 })
 }
 
@@ -412,30 +397,21 @@ mod tests {
     use crate::{Size, set_look};
 
     #[test]
-    fn orange_is_the_logos_palette_and_neutral_the_default() {
-        let (light, dark) = themes();
-        // The theme file holds the logo's orange, as `Palette::orange`
-        // does; only the dark pressed fill is lighter, so its text reads.
-        assert_eq!(light.clone().with_palette(&Palette::orange()), *light);
-        let mut pressed = dark.clone();
-        pressed.primary.active = Palette::orange().dark.primary.active;
-        pressed.button.primary.active = pressed.primary.active;
-        assert_eq!(dark.clone().with_palette(&Palette::orange()), pressed);
+    fn its_own_theme_is_main_branch_neutral_with_orange_focus() {
         let look = Look::fastframe();
-        assert_eq!(
-            look.palette,
-            Palette::neutral().with_focus_from(&Palette::orange())
-        );
-        assert_eq!(look.light.ring, light.ring);
-        assert_eq!(look.light.primary, Palette::neutral().light.primary);
-        assert_eq!(look.light.background, light.background);
+        assert_eq!(look.theme.name, "fastframe");
+        let light = look.tokens(false);
+        assert_eq!(light.background, crate::color::from_rgb(0xfcfbf9));
+        assert_eq!(light.primary, Theme::neutral().light.primary);
+        assert_eq!(light.ring, crate::color::from_rgb(0xd9412b));
+        assert_eq!(look.tokens(true).ring, crate::color::from_rgb(0xf4683a));
     }
 
     #[test]
     fn the_look_is_dense_and_has_both_appearances() {
         let look = Look::fastframe();
-        assert!(!look.light.dark);
-        assert!(look.dark.dark);
+        assert!(!look.tokens(false).dark);
+        assert!(look.tokens(true).dark);
         assert_eq!(look.light.controls.height(Size::Medium), 28.0);
         assert_eq!(look.dark.text_styles.body.size, 13.0);
         assert!(look.light.text_styles.section.uppercase);

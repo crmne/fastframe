@@ -20,12 +20,12 @@ use egui::{
 use crate::button::{self, GlyphFn, Rounded, Scheme};
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
-use crate::{Size, Theme, environment, paint, theme};
+use crate::{Size, Tokens, environment, paint, theme};
 
 /// The height of a text field, in points. gpui-kit's inputs are 20, 24 and
 /// 32 points tall, and 44 at [`Size::Large`], taller than a large button.
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
-    theme(ctx).controls.field_height(size)
+    theme(ctx).shape.controls.field_height(size)
 }
 
 /// The vertical padding of a multi-line field, in points.
@@ -366,7 +366,7 @@ pub(crate) struct FieldLook {
 /// input background, the input border, the ring colour when focused) and,
 /// when `group`, its `InputGroup` (a clear background in light themes, and
 /// a danger border and ring when invalid).
-pub(crate) fn field_look(theme: &Theme, state: FieldState, group: bool) -> FieldLook {
+pub(crate) fn field_look(theme: &Tokens, state: FieldState, group: bool) -> FieldLook {
     let background = if state.disabled {
         if group {
             with_opacity(theme.input, if theme.dark { 0.8 } else { 0.5 })
@@ -432,12 +432,12 @@ pub(crate) fn field_shape(rect: Rect, radius: f32, look: FieldLook, focus_ring: 
 }
 
 /// The corner radius of a field `height` points tall.
-pub(crate) fn field_radius(theme: &Theme, rounded: Rounded, height: f32) -> f32 {
+pub(crate) fn field_radius(theme: &Tokens, rounded: Rounded, height: f32) -> f32 {
     match rounded {
         Rounded::None => 0.0,
-        Rounded::Small => theme.radius * 0.5,
-        Rounded::Medium => theme.radius,
-        Rounded::Large => theme.radius * 2.0,
+        Rounded::Small => theme.shape.radius * 0.5,
+        Rounded::Medium => theme.shape.radius,
+        Rounded::Large => theme.shape.radius * 2.0,
         Rounded::Full => height / 2.0,
         Rounded::Points(points) => points,
     }
@@ -501,10 +501,10 @@ pub(crate) enum Action {
 
 impl Slot<'_> {
     /// Shows the slot, and returns the action of a field button clicked.
-    fn show(self, ui: &mut Ui, size: Size, theme: &Theme) -> Option<Action> {
+    fn show(self, ui: &mut Ui, size: Size, theme: &Tokens) -> Option<Action> {
         match self {
             Slot::Spinner => {
-                let side = theme.controls.icon_size(size);
+                let side = theme.shape.controls.icon_size(size);
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
                 paint::spinner(ui, ui.painter(), rect, theme.muted_foreground);
             }
@@ -514,7 +514,7 @@ impl Slot<'_> {
                 }
             }
             Slot::Text(text) => {
-                let font = egui::FontId::proportional(theme.controls.text_size(size));
+                let font = egui::FontId::proportional(theme.shape.controls.text_size(size));
                 let galley =
                     text.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, font);
                 let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
@@ -525,7 +525,7 @@ impl Slot<'_> {
                 );
             }
             Slot::Glyph(glyph) => {
-                let side = theme.controls.icon_size(size);
+                let side = theme.shape.controls.icon_size(size);
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
                 glyph(ui.painter(), rect, theme.muted_foreground);
             }
@@ -851,7 +851,7 @@ impl<'a> Input<'a> {
         let style = resolve_style(self.style, &mut shared, ui.ctx());
         let theme = theme(ui.ctx());
         let width = self.resolve_width(ui, style, &theme);
-        let height = theme.controls.field_height(size);
+        let height = theme.shape.controls.field_height(size);
         ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {
             self.show_inside(ui, width, style, &theme)
         })
@@ -863,16 +863,16 @@ impl<'a> Input<'a> {
         self.size.unwrap_or_default()
     }
 
-    fn resolve_width(&self, ui: &Ui, style: &dyn InputStyle, theme: &Theme) -> f32 {
+    fn resolve_width(&self, ui: &Ui, style: &dyn InputStyle, theme: &Tokens) -> f32 {
         let size = self.resolved_size();
-        let height = theme.controls.field_height(size);
+        let height = theme.shape.controls.field_height(size);
         if self.fit_width {
             let shown = if self.text.is_empty() {
                 self.placeholder.as_str()
             } else {
                 self.text.as_str()
             };
-            let font = FontId::proportional(theme.controls.text_size(size));
+            let font = FontId::proportional(theme.shape.controls.text_size(size));
             let text = ui
                 .painter()
                 .layout_no_wrap(shown.to_owned(), font, Color32::PLACEHOLDER)
@@ -891,14 +891,14 @@ impl<'a> Input<'a> {
         ui: &mut Ui,
         width: f32,
         style: &dyn InputStyle,
-        theme: &Theme,
+        theme: &Tokens,
     ) -> InputResponse {
         let size = self.resolved_size();
         let enabled = ui.is_enabled() && !self.disabled;
-        let height = theme.controls.field_height(size);
+        let height = theme.shape.controls.field_height(size);
         let padding = style.padding(size);
         let gap = slot_gap(size);
-        let font = FontId::proportional(theme.controls.text_size(size));
+        let font = FontId::proportional(theme.shape.controls.text_size(size));
         let row_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
         let ppp = ui.pixels_per_point();
 
@@ -1090,7 +1090,7 @@ impl<'a> Input<'a> {
                 let label = counter_text(count, self.char_limit);
                 let galley = ui.painter().layout_no_wrap(
                     label,
-                    theme.text_styles.caption.font_id(ui.ctx()),
+                    theme.shape.text_styles.caption.font_id(ui.ctx()),
                     theme.muted_foreground,
                 );
                 let pos = pos2(inner.right() - galley.size().x, bottom + 4.0).round_to_pixels(ppp);
@@ -1298,7 +1298,7 @@ impl<'a> Input<'a> {
         slots: Vec<Slot<'a>>,
         rect: Rect,
         layout: Layout,
-        theme: &Theme,
+        theme: &Tokens,
         enabled: bool,
         id: Id,
     ) -> (Rect, Option<Action>) {
@@ -1331,7 +1331,7 @@ pub(crate) fn test_frame(
 }
 
 /// Gives a field's text the theme's selection and caret colours.
-pub(crate) fn style_text(ui: &mut Ui, theme: &Theme) {
+pub(crate) fn style_text(ui: &mut Ui, theme: &Tokens) {
     let visuals = ui.visuals_mut();
     visuals.selection.bg_fill = theme.selection;
     visuals.text_cursor.stroke = Stroke::new(2.0, theme.caret);
@@ -1517,21 +1517,21 @@ mod tests {
 
     #[test]
     fn a_field_uses_the_input_colours() {
-        let light = Theme::light();
+        let light = Tokens::light();
         let normal = field_look(&light, FieldState::default(), false);
         assert_eq!(normal.background, light.background);
         assert_eq!(normal.border, light.input);
         assert_eq!(normal.ring, None);
         assert_eq!(normal.text, light.foreground);
 
-        let dark = Theme::dark();
+        let dark = Tokens::dark();
         let normal = field_look(&dark, FieldState::default(), false);
         assert_eq!(normal.background, with_opacity(dark.input, 0.3));
     }
 
     #[test]
     fn a_focused_field_borders_and_rings_in_the_ring_colour() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let focused = field_look(
             &theme,
             FieldState {
@@ -1546,7 +1546,7 @@ mod tests {
 
     #[test]
     fn an_invalid_field_is_drawn_in_the_danger_colour_even_when_focused() {
-        for theme in [Theme::light(), Theme::dark()] {
+        for theme in [Tokens::light(), Tokens::dark()] {
             let invalid = field_look(
                 &theme,
                 FieldState {
@@ -1567,7 +1567,7 @@ mod tests {
 
     #[test]
     fn a_disabled_field_mutes_its_text_and_drops_the_ring() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let disabled = field_look(
             &theme,
             FieldState {
@@ -1584,12 +1584,12 @@ mod tests {
 
     #[test]
     fn a_group_is_clear_in_light_themes_and_washed_in_dark_ones() {
-        let light = Theme::light();
+        let light = Tokens::light();
         assert_eq!(
             field_look(&light, FieldState::default(), true).background,
             Color32::TRANSPARENT
         );
-        let dark = Theme::dark();
+        let dark = Tokens::dark();
         assert_eq!(
             field_look(&dark, FieldState::default(), true).background,
             with_opacity(dark.input, 0.3)

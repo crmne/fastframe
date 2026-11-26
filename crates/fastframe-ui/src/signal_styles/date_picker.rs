@@ -33,7 +33,7 @@ impl DatePickerStyle for DatePicker {
                     };
                     let lit = (s.focused || s.open) && s.enabled;
                     let border = if lit { theme.ring } else { theme.input };
-                    let radius = CornerRadius::from(theme.radius);
+                    let radius = CornerRadius::from(theme.shape.radius);
                     let painter = picker.painter();
                     if lit && s.focused {
                         glow(painter, picker.rect, radius, theme.ring, &theme);
@@ -55,7 +55,7 @@ impl DatePickerStyle for DatePicker {
                 let rect = super::snap(picker.painter(), picker.rect);
                 picker.painter().rect(
                     rect,
-                    CornerRadius::from(theme.radius_lg),
+                    CornerRadius::from(theme.shape.radius_lg),
                     theme.group_box,
                     Stroke::new(super::hairline(picker.painter()), theme.border),
                     StrokeKind::Inside,

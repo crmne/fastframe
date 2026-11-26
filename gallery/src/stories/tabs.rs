@@ -272,7 +272,7 @@ impl TabBarStyle for Lamp {
             theme.muted_foreground
         };
         tab.paint_content(ui, &theme, color);
-        tab.paint_focus_ring(&theme, tab.rect, theme.radius);
+        tab.paint_focus_ring(&theme, tab.rect, theme.shape.radius);
     }
 
     fn slides(&self) -> bool {

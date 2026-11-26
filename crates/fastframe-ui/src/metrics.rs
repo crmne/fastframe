@@ -2,9 +2,9 @@
 //! own: how tall their rows are, how much padding their surfaces have and
 //! how round their corners are.
 //!
-//! [`Theme::metrics`](crate::Theme::metrics) holds them. The defaults are
-//! gpui-kit's, so a theme loaded from a gpui-kit file draws as gpui-kit
-//! does; a [`Look`](crate::Look) sets its own, as
+//! A look's [`Shape::metrics`](crate::Shape::metrics) holds them. The
+//! defaults are gpui-kit's, so the shadcn look draws as gpui-kit does; a
+//! [`Look`](crate::Look) sets its own, as
 //! [`Look::fastframe`](crate::Look::fastframe) does. Colours stay in the
 //! theme, shadows in [`Elevation`](crate::Elevation) and text in
 //! [`TextStyles`](crate::TextStyles); what is here is the geometry.
@@ -12,23 +12,24 @@
 //! ```
 //! use fastframe_ui::metrics::Corner;
 //!
-//! let mut theme = fastframe_ui::Theme::light();
+//! let mut shape = fastframe_ui::Shape::default();
 //! // Rounded list rows a few points in from the list's edges.
-//! theme.metrics.list_row.radius = Corner::Radius(1.0);
-//! theme.metrics.list_row.inset = 4.0;
+//! shape.metrics.list_row.radius = Corner::Radius(1.0);
+//! shape.metrics.list_row.inset = 4.0;
+//! let look = fastframe_ui::Look::new("Rounded rows", shape.clone(), shape);
 //! ```
 
 use egui::{Vec2, vec2};
 
-use crate::{Size, Theme};
+use crate::{Size, Tokens};
 
-/// A corner radius as a look sets it: relative to the theme's radii, so it
+/// A corner radius as a look sets it: relative to the look's radii, so it
 /// follows a theme file that changes them, or fixed.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Corner {
-    /// This many times the theme's [`radius`](Theme::radius).
+    /// This many times the look's [`radius`](crate::Shape::radius).
     Radius(f32),
-    /// This many times the theme's [`radius_lg`](Theme::radius_lg).
+    /// This many times the look's [`radius_lg`](crate::Shape::radius_lg).
     LargeRadius(f32),
     /// A fixed radius, in points.
     Points(f32),
@@ -43,10 +44,10 @@ impl Corner {
     /// The radius in points for a shape `height` points tall (its shorter
     /// side) in `theme`.
     #[must_use]
-    pub fn resolve(self, theme: &Theme, height: f32) -> f32 {
+    pub fn resolve(self, theme: &Tokens, height: f32) -> f32 {
         match self {
-            Self::Radius(times) => theme.radius * times,
-            Self::LargeRadius(times) => theme.radius_lg * times,
+            Self::Radius(times) => theme.shape.radius * times,
+            Self::LargeRadius(times) => theme.shape.radius_lg * times,
             Self::Points(points) => points,
             Self::Pill => height / 2.0,
         }
@@ -148,11 +149,11 @@ pub struct Metrics {
     /// padding, edge to edge with square corners.
     pub list_row: RowMetrics,
     /// A [`Tree`](crate::Tree) row: 28 points, 12 by 4 of padding before
-    /// its indent, the theme's radius.
+    /// its indent, the look's radius.
     pub tree_row: RowMetrics,
     /// How far each level of a tree is indented, in points (16).
     pub tree_indent: f32,
-    /// A sidebar's menu row: 28 points, 8 across, the theme's radius, 12
+    /// A sidebar's menu row: 28 points, 8 across, the look's radius, 12
     /// in from the sidebar's sides (its padding; 8 when collapsed to a
     /// rail).
     pub sidebar_row: RowMetrics,
@@ -163,11 +164,11 @@ pub struct Metrics {
     pub command_row: RowMetrics,
     /// A table's rows and cells.
     pub table: TableMetrics,
-    /// A [`Tooltip`](crate::Tooltip): 8 by 2 of padding, the theme's
+    /// A [`Tooltip`](crate::Tooltip): 8 by 2 of padding, the look's
     /// radius.
     pub tooltip: SurfaceMetrics,
     /// A [`Popover`](crate::Popover) and a hover card: 12 of padding, the
-    /// theme's radius.
+    /// look's radius.
     pub popover: SurfaceMetrics,
     /// A [`Dialog`](crate::Dialog) and an alert dialog: 16 of padding
     /// unless the dialog sets its own, the large radius.
@@ -176,10 +177,10 @@ pub struct Metrics {
     pub sheet: SurfaceMetrics,
     /// A notification (toast): 16 by 14 of padding, the large radius.
     pub notification: SurfaceMetrics,
-    /// A settings group's card: 16 of padding, the theme's radius on its
+    /// A settings group's card: 16 of padding, the look's radius on its
     /// search field.
     pub settings: SurfaceMetrics,
-    /// An empty state: 24 of padding, its dashed edge twice the theme's
+    /// An empty state: 24 of padding, its dashed edge twice the look's
     /// radius.
     pub empty: SurfaceMetrics,
     /// A calendar's day cells.
@@ -286,9 +287,9 @@ mod tests {
 
     #[test]
     fn corners_follow_the_theme_radii() {
-        let mut theme = Theme::light();
-        theme.radius = 4.0;
-        theme.radius_lg = 10.0;
+        let mut theme = Tokens::light();
+        theme.shape.radius = 4.0;
+        theme.shape.radius_lg = 10.0;
         assert_eq!(Corner::Radius(0.5).resolve(&theme, 30.0), 2.0);
         assert_eq!(Corner::LargeRadius(1.0).resolve(&theme, 30.0), 10.0);
         assert_eq!(Corner::Points(3.0).resolve(&theme, 30.0), 3.0);
@@ -298,7 +299,7 @@ mod tests {
 
     #[test]
     fn the_defaults_are_gpui_kits() {
-        let metrics = Theme::dark().metrics;
+        let metrics = Tokens::dark().shape.metrics;
         assert_eq!(metrics, Metrics::default());
         assert_eq!(metrics.table.at(Size::Medium), (32.0, vec2(8.0, 4.0)));
         assert_eq!(metrics.list_row.height, 28.0);

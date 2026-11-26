@@ -1,4 +1,4 @@
-//! Fastframe's toggles: a switch that says its state by shape too, a soft
+//! fastframe's toggles: a switch that says its state by shape too, a soft
 //! checkbox, and pill toggle buttons.
 
 use egui::{Color32, CornerRadius, Rect, Role, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
@@ -7,7 +7,7 @@ use super::{focus_ring, raised, selection_wash};
 use crate::color::with_opacity;
 use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, theme};
 
-/// Fastframe's toggles. Each variant draws what the
+/// fastframe's toggles. Each variant draws what the
 /// [`toggle_styles`](crate::toggle_styles) style of the same name asks
 /// for.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

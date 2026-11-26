@@ -18,7 +18,7 @@ use super::{
 };
 use crate::checkbox::{Mark, indicator_size, input_background, mark_size, paint_mark};
 use crate::color::with_opacity;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Tokens, paint, theme};
 
 /// gpui-kit's select, and the default: a trigger showing the chosen option,
 /// which drops down a list of them all with search, groups and keyboard
@@ -135,7 +135,7 @@ pub(crate) fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
     let label = (!option.label.is_empty()).then(|| {
         galley(
             option.label,
-            theme(ui.ctx()).controls.text_size(option.size),
+            theme(ui.ctx()).shape.controls.text_size(option.size),
         )
     });
     // gpui-kit's stories set descriptions in `text_xs`.
@@ -193,7 +193,7 @@ pub(crate) struct RadioLook {
 /// The colours of a radio option, following gpui-kit's `Radio`: filled
 /// with the accent when chosen, faded by half when disabled.
 pub(crate) fn radio_look(
-    theme: &Theme,
+    theme: &Tokens,
     accent: (Color32, Color32),
     checked: bool,
     disabled: bool,
@@ -260,7 +260,11 @@ impl PickerStyle for Radio {
             .round_to_pixels(ui.pixels_per_point());
         // Round unless the theme squares every corner, as gpui-kit's
         // `rounded_full_style`.
-        let radius = if theme.radius > 0.0 { side / 2.0 } else { 0.0 };
+        let radius = if theme.shape.radius > 0.0 {
+            side / 2.0
+        } else {
+            0.0
+        };
         painter.rect(
             indicator,
             CornerRadius::from(radius),
@@ -285,7 +289,7 @@ impl PickerStyle for Radio {
             painter.galley_with_override_text_color(rect.min + at, galley, theme.muted_foreground);
         }
         if option.state.focused {
-            paint::focus_ring(&painter, rect, theme.radius * 0.5, &theme);
+            paint::focus_ring(&painter, rect, theme.shape.radius * 0.5, &theme);
         }
     }
 }
@@ -313,7 +317,7 @@ fn segment_metrics(size: Size) -> (f32, f32, f32) {
 /// The colours of a segment, as gpui-kit's outlined toggle: the accent
 /// wash when chosen or hovered, else the background. Disabled, the
 /// content fades by half and the hover goes away.
-fn segment_look(theme: &Theme, on: bool, hovered: bool, disabled: bool) -> (Color32, Color32) {
+fn segment_look(theme: &Tokens, on: bool, hovered: bool, disabled: bool) -> (Color32, Color32) {
     let (background, foreground) = if on || (hovered && !disabled) {
         (theme.accent, theme.accent_foreground)
     } else {
@@ -382,7 +386,7 @@ impl PickerStyle for Segmented {
         let painter = ui.painter();
         painter.rect_filled(
             rect,
-            segment_corners(option.index, option.count, theme.radius),
+            segment_corners(option.index, option.count, theme.shape.radius),
             background,
         );
         let label = (!option.label.is_empty())
@@ -410,7 +414,7 @@ impl PickerStyle for Segmented {
             painter.galley_with_override_text_color(at, galley, foreground);
         }
         if state.focused {
-            paint::focus_ring(painter, rect, theme.radius, &theme);
+            paint::focus_ring(painter, rect, theme.shape.radius, &theme);
         }
     }
 
@@ -426,7 +430,7 @@ impl PickerStyle for Segmented {
         }
         ui.painter().rect_stroke(
             bar,
-            CornerRadius::from(theme.radius),
+            CornerRadius::from(theme.shape.radius),
             stroke,
             StrokeKind::Inside,
         );
@@ -624,7 +628,7 @@ const CARD_ROUNDING: u8 = 8;
 
 /// A picture card's name on one line, cut short with an ellipsis, in a
 /// pill of the text colour when chosen.
-fn paint_card_label(ui: &Ui, theme: &Theme, rect: Rect, label: &str, selected: bool) {
+fn paint_card_label(ui: &Ui, theme: &Tokens, rect: Rect, label: &str, selected: bool) {
     let color = if selected {
         theme.background
     } else {
@@ -717,7 +721,7 @@ mod tests {
 
     #[test]
     fn a_checked_radio_fills_with_its_accent() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let accent = (theme.primary.background, theme.primary.foreground);
         let checked = radio_look(&theme, accent, true, false);
         assert_eq!(checked.background, theme.primary.background);
@@ -729,7 +733,7 @@ mod tests {
 
     #[test]
     fn a_disabled_radio_fades_by_half() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let accent = (theme.primary.background, theme.primary.foreground);
         let checked = radio_look(&theme, accent, true, true);
         assert_eq!(
@@ -744,7 +748,7 @@ mod tests {
 
     #[test]
     fn a_segment_washes_with_the_accent_when_chosen_or_hovered() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(
             segment_look(&theme, false, false, false),
             (theme.background, theme.foreground)

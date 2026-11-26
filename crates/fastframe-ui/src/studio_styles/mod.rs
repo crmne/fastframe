@@ -6,8 +6,10 @@
 //! rather than cards, 22-point controls, Inter at 12 points, square-ish
 //! corners (3 points, 4 on panels and menus), controls that read as
 //! instruments (sunken wells, lit buttons, a power-symbol switch, a gauge
-//! for progress), and one signal cyan used only for state: what is on,
-//! chosen, focused or running. Shadows only under what floats. Motion is
+//! for progress), and one signal colour used only for state: what is on,
+//! chosen, focused or running. It is drawn in the [`Theme::studio`] theme,
+//! its cool greys with ink as that signal; [`Theme::studio_cyan`] gives it
+//! its cyan back. Shadows only under what floats. Motion is
 //! quick. The design note in `docs/research/2026-11-25-fastframe-look.md`
 //! lists the tokens and what each style does.
 //!
@@ -32,7 +34,7 @@ mod tabs;
 mod tag;
 mod toggle;
 
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use egui::{Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, Vec2, pos2, vec2};
 
@@ -64,59 +66,49 @@ use crate::metrics::{
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
 use crate::{
-    ControlSizes, Elevation, Look, Palette, Theme, alert_styles, badge_styles, button_styles,
+    ControlSizes, Elevation, Look, Shape, Theme, Tokens, alert_styles, badge_styles, button_styles,
     date_picker_styles, disclosure_styles, drag_styles, editable_text_styles, group_box_styles,
     input_styles, menu_styles, picker_styles, progress_styles, tab_bar_styles, tag_styles,
     toggle_styles,
 };
-
-/// The Studio palette as a gpui-kit theme file: light, then dark.
-const THEMES: &str = include_str!("../../themes/studio.json");
 
 /// The control heights, `[XSmall, Small, Medium, Large]`: 22 at the
 /// default size, so a toolbar, an inspector row, a field and a menu row
 /// line up on one 2-point grid and a panel holds a third more than at 28.
 pub(crate) const HEIGHTS: [f32; 4] = [18.0, 20.0, 22.0, 26.0];
 
-/// The Studio themes, light and dark, parsed once.
-pub(crate) fn themes() -> &'static (Theme, Theme) {
-    static THEMES_PARSED: OnceLock<(Theme, Theme)> = OnceLock::new();
-    THEMES_PARSED.get_or_init(|| {
-        let mut themes = Theme::parse_file(THEMES)
-            .unwrap_or_else(|error| panic!("the Studio theme parses: {error}"))
-            .into_iter();
-        let (Some(light), Some(dark)) = (themes.next(), themes.next()) else {
-            unreachable!("the Studio theme file holds a light and a dark theme")
-        };
-        (dress(light), dress(dark))
-    })
-}
-
-/// Gives a theme the Studio sizes, type scale, motion and depth, which a
-/// gpui-kit theme file cannot hold.
-fn dress(mut theme: Theme) -> Theme {
-    theme.controls = ControlSizes {
+/// The Studio shape for a dark (`true`) or light appearance: its
+/// corners, sizes, type, motion and depth.
+fn shape(dark: bool) -> Shape {
+    let mut shape = Shape {
+        radius: 3.0,
+        radius_lg: 4.0,
+        shadow: true,
+        font_size: 12.0,
+        ..Shape::default()
+    };
+    shape.controls = ControlSizes {
         heights: HEIGHTS,
         paddings: [5.0, 6.0, 8.0, 10.0],
         text_sizes: [10.0, 11.0, 12.0, 13.0],
         icon_sizes: [11.0, 12.0, 13.0, 14.0],
         field_heights: HEIGHTS,
     };
-    theme.text_styles = text_styles();
-    theme.metrics = metrics();
-    theme.motion = Motion {
+    shape.text_styles = text_styles();
+    shape.metrics = metrics();
+    shape.motion = Motion {
         quick: 0.08,
         standard: 0.14,
         slow: 0.22,
         curve: Curve::EaseOut,
     };
     let ink = |alpha: u8| Color32::from_black_alpha(alpha);
-    let (popover, dialog) = if theme.dark {
+    let (popover, dialog) = if dark {
         (ink(150), ink(180))
     } else {
         (ink(40), ink(56))
     };
-    theme.elevation = Some(Elevation {
+    shape.elevation = Some(Elevation {
         // Nothing on the page is raised: depth is only for what floats.
         raised: Shadow::NONE,
         popover: Shadow {
@@ -132,7 +124,7 @@ fn dress(mut theme: Theme) -> Theme {
             color: dialog,
         },
     });
-    theme
+    shape
 }
 
 /// Studio's rows and surfaces: rows as tall as its controls, filling the
@@ -215,8 +207,8 @@ impl Look {
     /// See [`studio_styles`](crate::studio_styles).
     #[must_use]
     pub fn studio() -> Self {
-        let (light, dark) = themes().clone();
-        Self::new("Studio", light, dark)
+        Self::new("Studio", shape(false), shape(true))
+            .with_theme(Theme::studio())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
             .replace::<ButtonStyleKey, button_styles::Ghost>(Arc::new(Button::Ghost))
@@ -268,15 +260,14 @@ impl Look {
             .replace::<EditableTextStyleKey, editable_text_styles::Underline>(Arc::new(
                 EditableText::Underline,
             ))
-            .with_palette(Palette::cyan())
     }
 }
 
 // Drawing every style shares -------------------------------------------------
 
 /// The look's elevation, which every Studio theme has.
-pub(crate) fn elevation(theme: &Theme) -> Elevation {
-    theme.elevation.unwrap_or(Elevation {
+pub(crate) fn elevation(theme: &Tokens) -> Elevation {
+    theme.shape.elevation.unwrap_or(Elevation {
         raised: Shadow::NONE,
         popover: Shadow::NONE,
         dialog: Shadow::NONE,
@@ -297,7 +288,7 @@ pub(crate) fn snap(painter: &Painter, rect: Rect) -> Rect {
 
 /// The keyboard focus ring: two points of the signal colour one point
 /// clear of the control, square-ish like the control.
-pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Theme) {
+pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
     painter.rect_stroke(
         rect.expand(1.0),
         CornerRadius::from(radius + 1.0),
@@ -309,13 +300,13 @@ pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &The
 /// The edge round a control: in dark themes a seam darker than both the
 /// control and the panel, so a control reads as cut into the panel; in
 /// light ones a grey line.
-pub(crate) fn edge(theme: &Theme) -> Color32 {
+pub(crate) fn edge(theme: &Tokens) -> Color32 {
     theme.input
 }
 
 /// The sunken well under fields, tracks and checkboxes: darker than the
 /// panel in dark themes, white in light ones.
-pub(crate) fn well(theme: &Theme) -> Color32 {
+pub(crate) fn well(theme: &Tokens) -> Color32 {
     theme.tab_bar_segmented
 }
 
@@ -323,7 +314,7 @@ pub(crate) fn well(theme: &Theme) -> Color32 {
 /// well, like light catching the lip of a recess, so an empty well reads
 /// on a dark panel; in light ones a grey line. Brighter under the
 /// pointer.
-pub(crate) fn well_rim(theme: &Theme, hovered: bool) -> Color32 {
+pub(crate) fn well_rim(theme: &Tokens, hovered: bool) -> Color32 {
     let base = if theme.dark { well(theme) } else { edge(theme) };
     let lift = match (theme.dark, hovered) {
         (true, false) => 0.2,
@@ -342,7 +333,7 @@ pub(crate) fn face(
     rect: Rect,
     radius: CornerRadius,
     fill: Color32,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     painter.rect(
         rect,
@@ -378,13 +369,13 @@ pub(crate) fn blend(a: Color32, b: Color32, t: f32) -> Color32 {
 
 /// The signal wash that marks what is chosen: strong enough to read at a
 /// glance across a dense panel.
-pub(crate) fn wash(theme: &Theme, accent: Color32) -> Color32 {
+pub(crate) fn wash(theme: &Tokens, accent: Color32) -> Color32 {
     with_opacity(accent, if theme.dark { 0.24 } else { 0.16 })
 }
 
 /// The ink for text on a wash of `accent`: the accent itself in dark
 /// themes, a darker step of it in light ones, so it keeps its contrast.
-pub(crate) fn wash_ink(theme: &Theme, accent: Color32) -> Color32 {
+pub(crate) fn wash_ink(theme: &Tokens, accent: Color32) -> Color32 {
     if theme.dark {
         blend(accent, Color32::WHITE, 0.15)
     } else {
@@ -451,17 +442,21 @@ mod tests {
     use crate::{Size, set_look};
 
     #[test]
-    fn cyan_is_studios_own_palette() {
-        let (light, dark) = themes();
-        assert_eq!(Look::studio().light, *light);
-        assert_eq!(Look::studio().dark, *dark);
+    fn its_own_theme_is_ink_on_its_greys() {
+        let look = Look::studio();
+        assert_eq!(look.theme, Theme::studio());
+        assert_eq!(look.tokens(true).primary, Theme::neutral().dark.primary);
+        assert_eq!(
+            look.tokens(true).background,
+            Theme::studio_cyan().dark.background
+        );
     }
 
     #[test]
     fn the_look_is_dense_and_has_both_appearances() {
         let look = Look::studio();
-        assert!(!look.light.dark);
-        assert!(look.dark.dark);
+        assert!(!look.tokens(false).dark);
+        assert!(look.tokens(true).dark);
         assert_eq!(look.light.controls.height(Size::Medium), 22.0);
         assert_eq!(look.dark.text_styles.body.size, 12.0);
         assert!(look.light.text_styles.section.uppercase);

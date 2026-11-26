@@ -59,7 +59,7 @@ pub trait GroupBoxStyle: Send + Sync + std::any::Any {
     /// The text style the title is set in, such as the theme's
     /// [`section`](crate::TextStyles::section) caption, or `None` for the
     /// title as given, wrapping, in the muted colour.
-    fn title_style(&self, theme: &crate::Theme) -> Option<crate::TextStyle> {
+    fn title_style(&self, theme: &crate::Tokens) -> Option<crate::TextStyle> {
         let _ = theme;
         None
     }
@@ -88,10 +88,10 @@ impl GroupBoxConfiguration<'_> {
         self.painter.set(self.behind, shape);
     }
 
-    /// Fills the surface with the theme's corner radius and, with
+    /// Fills the surface with the look's corner radius and, with
     /// `border`, a one-point line inside its edge.
     pub fn paint_surface(&self, ui: &Ui, fill: Color32, border: Option<Color32>) {
-        let radius = theme(ui.ctx()).radius;
+        let radius = theme(ui.ctx()).shape.radius;
         let stroke = border.map_or(Stroke::NONE, |color| Stroke::new(1.0, color));
         self.paint_behind(egui::epaint::RectShape::new(
             self.rect,
@@ -292,7 +292,7 @@ impl<'a> GroupBox<'a> {
                 ui.add_space(8.0);
                 ui.scope(|ui| {
                     ui.style_mut().override_font_id =
-                        Some(theme.text_styles.body.font_id(ui.ctx()));
+                        Some(theme.shape.text_styles.body.font_id(ui.ctx()));
                     ui.add(egui::Label::new(footer.color(theme.muted_foreground)).wrap());
                 });
             }

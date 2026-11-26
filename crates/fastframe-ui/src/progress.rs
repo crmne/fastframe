@@ -239,7 +239,7 @@ pub mod progress_styles {
             let rect = progress.rect;
             let color = progress.color_or(theme.progress_bar);
             // A pill of half its height, squared off when the theme is.
-            let radius = if theme.radius == 0.0 {
+            let radius = if theme.shape.radius == 0.0 {
                 0.0
             } else {
                 rect.height() / 2.0

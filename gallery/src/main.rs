@@ -5,9 +5,10 @@
 //! the browser (see `gallery/build-web.sh`) it fills the page's canvas, and
 //! `?story=button` shows one component alone, as the documentation embeds
 //! it; `&dark=1` or `&dark=0` picks the appearance, `&look=fastframe`
-//! the look (shadcn's when absent) and `&palette=blue` its palette (the
-//! look's own when absent). Natively, `FASTFRAME_LOOK=fastframe` and
-//! `FASTFRAME_PALETTE=blue` do the same.
+//! the look (shadcn's when absent) and `&theme=catppuccin` its theme (the
+//! look's own when absent; any built-in theme or bundled preset, by name
+//! in lower case with dashes, such as `signal-orange`). Natively,
+//! `FASTFRAME_LOOK=fastframe` and `FASTFRAME_THEME=catppuccin` do the same.
 
 mod app;
 mod stories;
@@ -23,7 +24,7 @@ fn main() -> eframe::Result {
     };
     let story = std::env::args().nth(1);
     let look = std::env::var("FASTFRAME_LOOK").ok();
-    let palette = std::env::var("FASTFRAME_PALETTE").ok();
+    let theme = std::env::var("FASTFRAME_THEME").ok();
     eframe::run_native(
         "fastframe-ui gallery",
         options,
@@ -33,7 +34,7 @@ fn main() -> eframe::Result {
                 story.as_deref(),
                 None,
                 look.as_deref(),
-                palette.as_deref(),
+                theme.as_deref(),
             )))
         }),
     )
@@ -58,7 +59,7 @@ fn main() {
     let story = param("story");
     let dark = param("dark").map(|value| value == "1");
     let look = param("look");
-    let palette = param("palette");
+    let theme = param("theme");
     let Some(canvas) = window
         .document()
         .and_then(|document| document.get_element_by_id("gallery"))
@@ -77,7 +78,7 @@ fn main() {
                         story.as_deref(),
                         dark,
                         look.as_deref(),
-                        palette.as_deref(),
+                        theme.as_deref(),
                     )))
                 }),
             )
@@ -110,20 +111,14 @@ mod frame_costs {
                     .definitions(),
             );
             // `FASTFRAME_LOOK=fastframe` (or `signal` or `studio`) measures the stories
-            // in that look, and `FASTFRAME_PALETTE=blue` (any palette the gallery
-            // offers) in that palette.
+            // in that look, and `FASTFRAME_THEME=blue` (any theme the gallery
+            // offers) in that theme.
             let look = std::env::var("FASTFRAME_LOOK").ok();
-            let palette = std::env::var("FASTFRAME_PALETTE").ok().and_then(|name| {
-                app::palettes()
-                    .into_iter()
-                    .find(|palette| app::slug(&palette.name) == app::slug(&name))
-            });
-            if look.is_some() || palette.is_some() {
-                let look = app::look_named(look.as_deref().unwrap_or_default());
-                let look = match palette {
-                    Some(palette) => look.with_palette(palette),
-                    None => look,
-                };
+            let theme = std::env::var("FASTFRAME_THEME")
+                .ok()
+                .and_then(|name| fastframe_ui::Theme::named(&name));
+            if look.is_some() || theme.is_some() {
+                let look = app::look_named(look.as_deref().unwrap_or_default(), theme);
                 fastframe_ui::set_look(&ctx, look);
             }
             let mut state = State::default();

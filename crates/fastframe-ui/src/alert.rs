@@ -16,7 +16,7 @@ use egui::{
 
 use crate::button::{GlyphFn, Tint};
 use crate::color::with_opacity;
-use crate::{Size, Theme, environment, paint, theme};
+use crate::{Size, Tokens, environment, paint, theme};
 
 /// Draws an [`Alert`], like the styles SwiftUI's views take.
 ///
@@ -105,8 +105,8 @@ impl AlertLayout {
             gap: metrics.gap,
             icon_size: 16.0,
             line_gap: 4.0,
-            title_font: theme.text_styles.headline.font_id(ui.ctx()),
-            message_font: theme.text_styles.body.font_id(ui.ctx()),
+            title_font: theme.shape.text_styles.headline.font_id(ui.ctx()),
+            message_font: theme.shape.text_styles.body.font_id(ui.ctx()),
             title_color: look.foreground,
             message_color: look.foreground,
             shows_title: true,
@@ -184,7 +184,7 @@ impl AlertConfiguration<'_> {
     /// Paints the close button, if there is one: a cross in `color` on a
     /// square of `fill` that shows while hovered or pressed, and the focus
     /// ring.
-    pub fn paint_close(&self, theme: &Theme, fill: Color32, color: Color32) {
+    pub fn paint_close(&self, theme: &Tokens, fill: Color32, color: Color32) {
         let Some(close) = self.close else {
             return;
         };
@@ -198,9 +198,9 @@ impl AlertConfiguration<'_> {
             Color32::TRANSPARENT
         };
         let painter = self.painter;
-        painter.rect_filled(close.rect, theme.radius, background);
+        painter.rect_filled(close.rect, theme.shape.radius, background);
         if close.focused {
-            paint::focus_ring(painter, close.rect, theme.radius, theme);
+            paint::focus_ring(painter, close.rect, theme.shape.radius, theme);
         }
         let color = if close.enabled {
             color
@@ -277,7 +277,7 @@ pub mod alert_styles {
     }
 
     /// The colour a call-out is washed in.
-    fn callout_color(theme: &crate::Theme, tint: Option<Tint>) -> egui::Color32 {
+    fn callout_color(theme: &crate::Tokens, tint: Option<Tint>) -> egui::Color32 {
         tint.filter(|tint| *tint != Tint::Secondary)
             .unwrap_or(Tint::Primary)
             .fill(theme)
@@ -295,10 +295,10 @@ pub mod alert_styles {
                 line_gap: 2.0,
                 title_font: crate::TextStyle {
                     weight: crate::Weight::SemiBold,
-                    ..theme.text_styles.caption
+                    ..theme.shape.text_styles.caption
                 }
                 .font_id(ui.ctx()),
-                message_font: theme.text_styles.caption.font_id(ui.ctx()),
+                message_font: theme.shape.text_styles.caption.font_id(ui.ctx()),
                 title_color: theme.foreground,
                 message_color: soft,
                 shows_title: true,
@@ -620,7 +620,7 @@ pub(crate) struct AlertLook {
 /// wash of the tint's colour behind it, a 30 percent one as its border,
 /// and the full colour for its text and icon. Untinted, or
 /// [`Tint::Secondary`], it sits on the background.
-pub(crate) fn look(theme: &Theme, tint: Option<Tint>) -> AlertLook {
+pub(crate) fn look(theme: &Tokens, tint: Option<Tint>) -> AlertLook {
     let Some(tint) = tint.filter(|tint| *tint != Tint::Secondary) else {
         return AlertLook {
             background: theme.background,
@@ -644,12 +644,12 @@ pub(crate) struct Metrics {
     pub(crate) gap: f32,
 }
 
-pub(crate) fn metrics(theme: &Theme, size: Size) -> Metrics {
+pub(crate) fn metrics(theme: &Tokens, size: Size) -> Metrics {
     let (radius, padding_x, padding_y, gap) = match size {
-        Size::XSmall => (theme.radius, 12.0, 6.0, 6.0),
-        Size::Small => (theme.radius, 12.0, 8.0, 6.0),
-        Size::Medium => (theme.radius, 16.0, 10.0, 12.0),
-        Size::Large => (theme.radius_lg, 20.0, 14.0, 12.0),
+        Size::XSmall => (theme.shape.radius, 12.0, 6.0, 6.0),
+        Size::Small => (theme.shape.radius, 12.0, 8.0, 6.0),
+        Size::Medium => (theme.shape.radius, 16.0, 10.0, 12.0),
+        Size::Large => (theme.shape.radius_lg, 20.0, 14.0, 12.0),
     };
     Metrics {
         radius,
@@ -830,7 +830,7 @@ mod tests {
 
     #[test]
     fn a_status_alert_tints_with_its_colour() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let info = look(&theme, Some(Tint::Info));
         assert_eq!(info.foreground, theme.info.background);
         assert_eq!(info.background, with_opacity(theme.info.background, 0.04));
@@ -851,7 +851,7 @@ mod tests {
 
     #[test]
     fn the_default_alert_sits_on_the_background() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let default = look(&theme, None);
         assert_eq!(default.background, theme.background);
         assert_eq!(default.border, theme.border);
@@ -860,8 +860,8 @@ mod tests {
 
     #[test]
     fn large_alerts_use_the_large_radius() {
-        let theme = Theme::light();
-        assert_eq!(metrics(&theme, Size::Large).radius, theme.radius_lg);
+        let theme = Tokens::light();
+        assert_eq!(metrics(&theme, Size::Large).radius, theme.shape.radius_lg);
         assert_eq!(metrics(&theme, Size::Medium).padding, vec2(16.0, 10.0));
         assert_eq!(metrics(&theme, Size::XSmall).gap, 6.0);
     }

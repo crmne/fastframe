@@ -18,7 +18,7 @@ use egui::{
 
 use crate::calendar::{Calendar, CalendarLabels, Date, DateRange, Value, Weekday};
 use crate::time_field::{FieldState, field_height, field_look, field_text_size, paint_field};
-use crate::{Button, Icon, Size, Theme, environment, theme};
+use crate::{Button, Icon, Size, Tokens, environment, theme};
 
 /// Shows a [`DatePicker`], like SwiftUI's `DatePickerStyle`.
 ///
@@ -113,13 +113,13 @@ impl DatePickerConfiguration<'_> {
     }
 
     /// Paints an input field's box, and its focus ring while focused.
-    pub fn paint_field(&self, theme: &Theme) {
+    pub fn paint_field(&self, theme: &Tokens) {
         paint_field(&self.painter, self.rect, theme, self.field_state());
     }
 
     /// Paints the value, or the placeholder, at the field's start, cut
     /// short of its icon.
-    pub fn paint_value(&self, ui: &Ui, theme: &Theme) {
+    pub fn paint_value(&self, ui: &Ui, theme: &Tokens) {
         let enabled = self.state.enabled;
         let (_, _, foreground) = field_look(theme, self.field_state());
         let dim = |c: Color32| {
@@ -134,7 +134,7 @@ impl DatePickerConfiguration<'_> {
             None => (self.placeholder, dim(theme.muted_foreground)),
         };
         let rect = self.rect;
-        let padding = theme.controls.padding(self.size);
+        let padding = theme.shape.controls.padding(self.size);
         let font = FontId::proportional(field_text_size(theme, self.size));
         let galley = ui.painter().layout(
             label.to_owned(),
@@ -151,7 +151,7 @@ impl DatePickerConfiguration<'_> {
 
     /// Paints the calendar icon, or the clear cross when the value can be
     /// cleared, while the picker is enabled.
-    pub fn paint_icon(&self, theme: &Theme) {
+    pub fn paint_icon(&self, theme: &Tokens) {
         if !self.state.enabled {
             return;
         }
@@ -201,7 +201,7 @@ pub mod date_picker_styles {
             let theme = crate::theme(ui.ctx());
             picker.painter().rect(
                 picker.rect,
-                CornerRadius::from(theme.radius_lg),
+                CornerRadius::from(theme.shape.radius_lg),
                 Color32::TRANSPARENT,
                 Stroke::new(1.0, theme.border),
                 StrokeKind::Inside,
@@ -619,12 +619,12 @@ impl<'a> DatePicker<'a> {
 }
 
 /// The popover's frame: gpui-kit's `popover_style`, popover fill, a
-/// hairline ring, the theme's radius and a medium shadow, 12 points in.
-fn popover_frame(theme: &Theme) -> Frame {
+/// hairline ring, the look's radius and a medium shadow, 12 points in.
+fn popover_frame(theme: &Tokens) -> Frame {
     Frame::new()
         .fill(theme.popover)
         .stroke(Stroke::new(1.0, theme.border))
-        .corner_radius(CornerRadius::from(theme.radius))
+        .corner_radius(CornerRadius::from(theme.shape.radius))
         .inner_margin(Margin::same(12))
         .shadow(theme.popover_shadow(Shadow {
             offset: [0, 4],
@@ -712,7 +712,7 @@ impl<'a> DatePicker<'a> {
         // Opened by default: it was not open before this frame.
         let was_open = open && stored.is_some();
         let show_clean = self.cleanable && self.is_some() && enabled;
-        let padding = theme.controls.padding(size);
+        let padding = theme.shape.controls.padding(size);
         let icon_side = 12.0;
         let icon_rect = Rect::from_center_size(
             pos2(rect.right() - padding - icon_side / 2.0, rect.center().y),

@@ -4,8 +4,8 @@
 use eframe::egui;
 use egui::{Frame, Sense, Stroke, StrokeKind, vec2};
 use fastframe_ui::{
-    DragGhost, DragStyle, DropConfiguration, DropState, List, ListState, ResponseExt, Theme, UiExt,
-    drag_styles, theme,
+    DragGhost, DragStyle, DropConfiguration, DropState, List, ListState, ResponseExt, Tokens,
+    UiExt, drag_styles, theme,
 };
 
 use super::{Story, section};
@@ -73,7 +73,7 @@ fn tones_and_slots(ui: &mut egui::Ui, slots: &mut [Option<&'static str>; 3]) {
             for tone in TONES {
                 let chip = Frame::new()
                     .stroke(Stroke::new(1.0, theme(ui.ctx()).border))
-                    .corner_radius(theme(ui.ctx()).radius)
+                    .corner_radius(theme(ui.ctx()).shape.radius)
                     .inner_margin(egui::Margin::symmetric(10, 4))
                     .show(ui, |ui| ui.label(tone))
                     .response
@@ -107,10 +107,10 @@ fn tones_and_slots(ui: &mut egui::Ui, slots: &mut [Option<&'static str>; 3]) {
 struct Ring;
 
 impl DragStyle for Ring {
-    fn ghost_frame(&self, theme: &Theme) -> Frame {
+    fn ghost_frame(&self, theme: &Tokens) -> Frame {
         Frame::new()
             .fill(theme.primary.background)
-            .corner_radius(theme.radius_lg * 2.0)
+            .corner_radius(theme.shape.radius_lg * 2.0)
             .inner_margin(egui::Margin::symmetric(12, 4))
     }
 
@@ -149,7 +149,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 for tone in TONES {
                     let chip = Frame::new()
                         .stroke(Stroke::new(1.0, theme(ui.ctx()).border))
-                        .corner_radius(theme(ui.ctx()).radius)
+                        .corner_radius(theme(ui.ctx()).shape.radius)
                         .inner_margin(egui::Margin::symmetric(10, 4))
                         .show(ui, |ui| ui.label(tone))
                         .response

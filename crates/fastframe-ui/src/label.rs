@@ -8,7 +8,7 @@ use egui::{Align, Color32, FontId, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::input::base_rtl;
 use crate::typography::{line_height, text_role};
-use crate::{TextRole, Theme, theme};
+use crate::{TextRole, Tokens, theme};
 
 /// The character a masked label shows for each of its own.
 const MASK: char = '•';
@@ -99,7 +99,7 @@ pub(crate) fn parts(
 }
 
 /// The colour of a stretch of a label.
-pub(crate) fn part_color(theme: &Theme, part: Part) -> Color32 {
+pub(crate) fn part_color(theme: &Tokens, part: Part) -> Color32 {
     match part {
         Part::Primary => theme.foreground,
         Part::Secondary => theme.muted_foreground,
@@ -253,7 +253,7 @@ impl egui::Widget for Label {
                     .role
                     .or_else(|| text_role(ui.ctx()))
                     .unwrap_or(TextRole::Body);
-                let style = theme.text_styles.get(role);
+                let style = theme.shape.text_styles.get(role);
                 (style.font_id(ui.ctx()), style.line_height)
             }
         };
@@ -389,7 +389,7 @@ mod tests {
 
     #[test]
     fn highlights_take_the_blue_hue_and_secondary_text_is_muted() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(part_color(&theme, Part::Highlight), theme.hues.blue);
         assert_eq!(part_color(&theme, Part::Secondary), theme.muted_foreground);
     }

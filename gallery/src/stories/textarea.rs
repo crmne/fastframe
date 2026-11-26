@@ -88,7 +88,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             for message in &state.messages {
                 egui::Frame::new()
                     .fill(theme.muted)
-                    .corner_radius(theme.radius)
+                    .corner_radius(theme.shape.radius)
                     .inner_margin(egui::Margin::symmetric(8, 4))
                     .show(ui, |ui| ui.label(message));
             }

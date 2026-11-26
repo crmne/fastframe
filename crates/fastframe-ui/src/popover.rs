@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Theme, theme};
+use crate::{Tokens, theme};
 
 /// How far a floating surface keeps from the window's edges, in points
 /// (gpui-kit's positioner margin).
@@ -170,14 +170,14 @@ pub(crate) fn place(
 
 /// The colour of a popup surface's hairline edge: the foreground at 10%,
 /// as shadcn draws it (black in light themes, white in dark).
-pub(crate) fn ring_color(theme: &Theme) -> Color32 {
+pub(crate) fn ring_color(theme: &Tokens) -> Color32 {
     with_opacity(theme.foreground, 0.1)
 }
 
 /// gpui-kit's popup surface: the popover fill, a hairline ring, the
-/// theme's [`popover`](crate::Metrics::popover) corners (its radius in
+/// look's [`popover`](crate::Metrics::popover) corners (its radius in
 /// gpui-kit's) and a medium shadow, with no padding.
-pub(crate) fn surface_frame(theme: &Theme) -> Frame {
+pub(crate) fn surface_frame(theme: &Tokens) -> Frame {
     Frame::new()
         .fill(theme.popover)
         .stroke(Stroke::new(1.0, ring_color(theme)))
@@ -191,8 +191,8 @@ pub(crate) fn surface_frame(theme: &Theme) -> Frame {
 }
 
 /// The corner radius of a popover's surface in `theme`.
-pub(crate) fn surface_radius(theme: &Theme) -> f32 {
-    theme.metrics.popover.radius.resolve(theme, 0.0)
+pub(crate) fn surface_radius(theme: &Tokens) -> f32 {
+    theme.shape.metrics.popover.radius.resolve(theme, 0.0)
 }
 
 /// The last known size of the area `id`, zero before it was first shown.
@@ -524,7 +524,7 @@ impl<'o> Popover<'o> {
                             add(ui)
                         } else {
                             surface_frame(&theme)
-                                .inner_margin(theme.metrics.popover.margin())
+                                .inner_margin(theme.shape.metrics.popover.margin())
                                 .show(ui, |ui| {
                                     ui.visuals_mut().override_text_color =
                                         Some(theme.popover_foreground);
@@ -622,7 +622,7 @@ fn paint_arrow(
     surface: Rect,
     trigger: Rect,
     placement: PopoverPlacement,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     let points = arrow_points(
         surface,
@@ -761,7 +761,7 @@ mod tests {
 
     #[test]
     fn the_surface_ring_follows_the_foreground() {
-        let light = Theme::light();
+        let light = Tokens::light();
         assert_eq!(ring_color(&light), with_opacity(light.foreground, 0.1));
         assert_eq!(surface_frame(&light).fill, light.popover);
     }

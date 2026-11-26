@@ -6,7 +6,7 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 
-use crate::{Theme, theme};
+use crate::{Tokens, theme};
 
 /// How wide a scrollbar's track is: the thumb at its widest plus its inset
 /// on both sides.
@@ -561,7 +561,7 @@ pub(crate) fn wants_bar(
 
 /// The thumb's colour: the theme's thumb, brighter under the pointer or
 /// while dragged.
-pub(crate) fn thumb_color(theme: &Theme, active: bool) -> Color32 {
+pub(crate) fn thumb_color(theme: &Tokens, active: bool) -> Color32 {
     if active {
         theme.scrollbar_thumb_hover
     } else {
@@ -701,7 +701,7 @@ fn paint_bars<R>(
             if reduced {
                 0.0
             } else if show {
-                theme.motion.seconds(crate::Speed::Slow)
+                theme.shape.motion.seconds(crate::Speed::Slow)
             } else {
                 EXIT
             },
@@ -746,7 +746,7 @@ fn paint_bars<R>(
                 pos2(start + thumb.length, bar.bottom() - THUMB_INSET),
             )
         };
-        let radius = theme.radius.min(width / 2.0);
+        let radius = theme.shape.radius.min(width / 2.0);
         painter.rect_filled(
             fill,
             CornerRadius::from(radius),
@@ -829,7 +829,7 @@ mod tests {
 
     #[test]
     fn the_thumb_brightens_when_active() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(thumb_color(&theme, false), theme.scrollbar_thumb);
         assert_eq!(thumb_color(&theme, true), theme.scrollbar_thumb_hover);
     }

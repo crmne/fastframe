@@ -6,7 +6,7 @@ use super::{Story, section};
 pub(crate) const STORY: Story = Story {
     name: "Motion",
     slug: "motion",
-    description: "The theme's motion tokens: three speeds and a set of curves the components animate with, all of them still when the app asks for reduced motion.",
+    description: "The look's motion tokens: three speeds and a set of curves the components animate with, all of them still when the app asks for reduced motion.",
     show,
 };
 
@@ -81,7 +81,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 (Speed::Slow, "slow"),
             ] {
                 ui.horizontal(|ui| {
-                    let seconds = theme(ui.ctx()).motion.seconds(speed);
+                    let seconds = theme(ui.ctx()).shape.motion.seconds(speed);
                     ui.add_sized(
                         [120.0, DOT],
                         Label::new(format!("{name}, {:.0} ms", seconds * 1000.0))

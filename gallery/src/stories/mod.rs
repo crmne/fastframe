@@ -87,7 +87,7 @@ mod typography;
 mod view_that_fits;
 mod virtual_list;
 
-/// The Fastframe look with the styles of the crates beside fastframe-ui
+/// The fastframe look with the styles of the crates beside fastframe-ui
 /// (the dock, the diff and the code editor), as an app using them sets it.
 pub(crate) fn fastframe_look() -> fastframe_ui::Look {
     use std::sync::Arc;
@@ -301,12 +301,13 @@ pub(crate) fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui
     let theme = theme(ui.ctx());
     ui.add_space(8.0);
     ui.label(
-        egui::RichText::new(title).font(fastframe_fonts::Weight::Medium.font_id(theme.font_size)),
+        egui::RichText::new(title)
+            .font(fastframe_fonts::Weight::Medium.font_id(theme.shape.font_size)),
     );
     ui.add_space(6.0);
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, theme.border))
-        .corner_radius(theme.radius_lg)
+        .corner_radius(theme.shape.radius_lg)
         .inner_margin(16.0)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

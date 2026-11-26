@@ -6,7 +6,7 @@ use super::{Story, section};
 pub(crate) const STORY: Story = Story {
     name: "Text styles",
     slug: "typography",
-    description: "The theme's type scale: text says what it is (a title, a headline, body text, a caption) and the theme says how large and heavy that is, for one label or for everything inside an area.",
+    description: "The look's type scale: text says what it is (a title, a headline, body text, a caption) and the theme says how large and heavy that is, for one label or for everything inside an area.",
     show,
 };
 
@@ -73,14 +73,14 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
     section(ui, "A scale from another base size", |ui| {
         ui.vertical(|ui| {
             // docs:begin base
-            // A theme with larger text: set its base size and rebuild the
-            // scale from it, then hand it to `fastframe_ui::apply`.
+            // Larger text: set the shape's base size and rebuild the scale
+            // from it, then hand the tokens to `fastframe_ui::apply`.
             let mut larger = (*theme(ui.ctx())).clone();
-            larger.font_size = 16.0;
-            larger.text_styles = TextStyles::for_base_size(16.0);
+            larger.shape.font_size = 16.0;
+            larger.shape.text_styles = TextStyles::for_base_size(16.0);
             // docs:end
             for role in [TextRole::Title3, TextRole::Body, TextRole::Caption] {
-                let style = larger.text_styles.get(role);
+                let style = larger.shape.text_styles.get(role);
                 ui.label(
                     egui::RichText::new(format!("{} at {} points", role.name(), style.size))
                         .font(style.font_id(ui.ctx())),

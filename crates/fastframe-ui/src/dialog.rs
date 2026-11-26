@@ -15,7 +15,7 @@ use egui::{
 use crate::alert::icons;
 use crate::color::with_opacity;
 use crate::progress::cubic_bezier;
-use crate::{Button, ButtonRole, Theme, theme};
+use crate::{Button, ButtonRole, Tokens, theme};
 
 /// How far a dialog keeps from the window's edges, in points (gpui-kit's
 /// `spacing.lg`).
@@ -324,7 +324,7 @@ impl<'a> Dialog<'a> {
         self,
         ui: &mut Ui,
         pass: &ModalPass,
-        theme: &Theme,
+        theme: &Tokens,
         add_body: impl FnOnce(&mut Ui) -> R,
     ) -> (R, Response) {
         let ctx = ui.ctx().clone();
@@ -354,7 +354,7 @@ impl<'a> Dialog<'a> {
             pos2(place.min.x, top.round()),
             vec2(place.width(), place.height()),
         );
-        let padding = self.padding.unwrap_or(theme.metrics.dialog.padding.x);
+        let padding = self.padding.unwrap_or(theme.shape.metrics.dialog.padding.x);
         let title = self.title;
         let description = self.description;
         let icon = self.icon;
@@ -475,7 +475,7 @@ impl<'a> Dialog<'a> {
 /// The title and description, beside an optional icon.
 fn header(
     ui: &mut Ui,
-    theme: &Theme,
+    theme: &Tokens,
     title: Option<WidgetText>,
     description: Option<WidgetText>,
     icon: Option<Image<'_>>,
@@ -484,8 +484,8 @@ fn header(
     if title.is_none() && description.is_none() && icon.is_none() {
         return;
     }
-    let title_font = theme.text_styles.title3.font_id(ui.ctx());
-    let body_font = theme.text_styles.body.font_id(ui.ctx());
+    let title_font = theme.shape.text_styles.title3.font_id(ui.ctx());
+    let body_font = theme.shape.text_styles.body.font_id(ui.ctx());
     ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::left_to_right(Align::Min), |ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
         if let Some(icon) = icon {
@@ -513,13 +513,13 @@ fn header(
 /// The dialog's surface: the background, a hairline border, the theme's
 /// [`dialog`](crate::Metrics::dialog) corners (the large radius in
 /// gpui-kit's) and gpui-kit's extra-large shadow.
-fn frame(theme: &Theme, padding: f32) -> Frame {
+fn frame(theme: &Tokens, padding: f32) -> Frame {
     let padding = padding.round().clamp(0.0, 127.0) as i8;
     Frame::new()
         .fill(theme.background)
         .stroke(Stroke::new(1.0, theme.border))
         .corner_radius(CornerRadius::from(
-            theme.metrics.dialog.radius.resolve(theme, 0.0),
+            theme.shape.metrics.dialog.radius.resolve(theme, 0.0),
         ))
         .inner_margin(Margin::same(padding))
         .shadow(surface_shadow(theme))
@@ -527,7 +527,7 @@ fn frame(theme: &Theme, padding: f32) -> Frame {
 
 /// Tailwind's `shadow-xl` as one egui shadow: the 20-point drop with its
 /// blur, at gpui-kit's ten per cent ink.
-pub(crate) fn surface_shadow(theme: &Theme) -> Shadow {
+pub(crate) fn surface_shadow(theme: &Tokens) -> Shadow {
     theme.dialog_shadow(Shadow {
         offset: [0, 12],
         blur: 28,
@@ -997,7 +997,7 @@ pub(crate) fn show_modal<R>(
 }
 
 /// The scrim's colour while the overlay is `eased` of the way in.
-pub(crate) fn scrim_color(theme: &Theme, eased: f32) -> Color32 {
+pub(crate) fn scrim_color(theme: &Tokens, eased: f32) -> Color32 {
     with_opacity(theme.overlay, eased.clamp(0.0, 1.0))
 }
 
@@ -1114,7 +1114,7 @@ mod tests {
 
     #[test]
     fn the_scrim_fades_with_the_dialog() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(scrim_color(&theme, 1.0), theme.overlay);
         assert_eq!(scrim_color(&theme, 0.0).a(), 0);
     }

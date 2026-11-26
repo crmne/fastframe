@@ -4,7 +4,7 @@
 use egui::{Color32, CornerRadius, Frame, Margin, Stroke, Ui};
 
 use crate::color::with_opacity;
-use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Theme, theme};
+use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, theme};
 
 /// Studio's menu, for what [`menu_styles::Standard`](crate::menu_styles::Standard)
 /// asks for: the popover surface with 4-point corners, the look's popup
@@ -44,7 +44,7 @@ impl MenuStyle for Menu {
         item.paint_content(ui, self.foreground(&theme, item), secondary);
     }
 
-    fn foreground(&self, theme: &Theme, item: &MenuItemConfiguration<'_>) -> Color32 {
+    fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> Color32 {
         let ink = if item.role == ButtonRole::Destructive {
             theme.danger.background
         } else {
@@ -57,11 +57,11 @@ impl MenuStyle for Menu {
         }
     }
 
-    fn frame(&self, theme: &Theme) -> Frame {
+    fn frame(&self, theme: &Tokens) -> Frame {
         Frame::new()
             .fill(theme.popover)
             .stroke(Stroke::new(1.0, theme.border))
-            .corner_radius(CornerRadius::from(theme.radius_lg))
+            .corner_radius(CornerRadius::from(theme.shape.radius_lg))
             .inner_margin(Margin::same(3))
             .shadow(super::elevation(theme).popover)
     }

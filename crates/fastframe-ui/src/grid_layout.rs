@@ -725,7 +725,7 @@ impl<'a> GridLayout<'a> {
                 drag_ended = true;
             }
 
-            if is_dragged && theme.shadow {
+            if is_dragged && theme.shape.shadow {
                 let shadow = Shadow {
                     offset: [0, 10],
                     blur: 15,
@@ -733,7 +733,7 @@ impl<'a> GridLayout<'a> {
                     color: Color32::from_black_alpha(26),
                 };
                 ui.painter()
-                    .add(shadow.as_shape(item_rect, CornerRadius::from(theme.radius_lg)));
+                    .add(shadow.as_shape(item_rect, CornerRadius::from(theme.shape.radius_lg)));
             }
 
             let mut child = ui.new_child(
@@ -746,11 +746,11 @@ impl<'a> GridLayout<'a> {
 
             let selected = memory.selected.as_deref() == Some(area.id.as_str());
             if selected && focused {
-                paint::focus_ring(ui.painter(), item_rect, theme.radius_lg, &theme);
+                paint::focus_ring(ui.painter(), item_rect, theme.shape.radius_lg, &theme);
             } else if selected && editable {
                 ui.painter().rect_stroke(
                     item_rect,
-                    CornerRadius::from(theme.radius_lg),
+                    CornerRadius::from(theme.shape.radius_lg),
                     Stroke::new(2.0, theme.primary.background),
                     StrokeKind::Outside,
                 );
@@ -836,7 +836,7 @@ impl<'a> GridLayout<'a> {
         }
 
         if focused && memory.selected.is_none() {
-            paint::focus_ring(ui.painter(), rect, theme.radius_lg, &theme);
+            paint::focus_ring(ui.painter(), rect, theme.shape.radius_lg, &theme);
         }
         let selected = memory.selected.clone();
         ui.ctx().data_mut(|data| data.insert_temp(id, memory));
@@ -851,16 +851,17 @@ impl<'a> GridLayout<'a> {
 
 /// gpui-kit's drop placeholder: a faint primary fill under a dashed
 /// primary border, with the large radius.
-fn placeholder(ui: &Ui, rect: Rect, theme: &crate::Theme) {
+fn placeholder(ui: &Ui, rect: Rect, theme: &crate::Tokens) {
     let painter = ui.painter();
     let primary = theme.primary.background;
     painter.rect_filled(
         rect,
-        CornerRadius::from(theme.radius_lg),
+        CornerRadius::from(theme.shape.radius_lg),
         with_opacity(primary, 0.08),
     );
     let rect = rect.shrink(0.5);
     let r = theme
+        .shape
         .radius_lg
         .min(rect.width() / 2.0)
         .min(rect.height() / 2.0);

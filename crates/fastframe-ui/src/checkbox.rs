@@ -12,7 +12,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Theme};
+use crate::{Size, Tokens};
 
 /// The colours a checkbox or radio indicator draws with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,7 +25,7 @@ pub(crate) struct Look {
 
 /// gpui-kit's `input_background`: the page in light themes, a faint wash
 /// of the input border in dark ones.
-pub(crate) fn input_background(theme: &Theme) -> Color32 {
+pub(crate) fn input_background(theme: &Tokens) -> Color32 {
     if theme.dark {
         with_opacity(theme.input, 0.3)
     } else {
@@ -36,7 +36,7 @@ pub(crate) fn input_background(theme: &Theme) -> Color32 {
 /// The colours of a checkbox that is `filled` (checked or mixed) or not,
 /// following gpui-kit's `Checkbox`, filled with `fill` (the primary colour
 /// unless the toggle has a tint).
-pub(crate) fn look(theme: &Theme, fill: crate::Fill, filled: bool, disabled: bool) -> Look {
+pub(crate) fn look(theme: &Tokens, fill: crate::Fill, filled: bool, disabled: bool) -> Look {
     let primary = fill.background;
     let (background, border) = if filled {
         (primary, primary)
@@ -246,12 +246,12 @@ mod tests {
 
     #[test]
     fn an_unchecked_box_is_outlined_with_the_input_colour() {
-        let light = Theme::light();
+        let light = Tokens::light();
         let unchecked = look(&light, light.primary, false, false);
         assert_eq!(unchecked.border, light.input);
         assert_eq!(unchecked.background, light.background);
         assert_eq!(unchecked.label, light.foreground);
-        let dark = Theme::dark();
+        let dark = Tokens::dark();
         assert_eq!(
             look(&dark, dark.primary, false, false).background,
             with_opacity(dark.input, 0.3)
@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn a_checked_box_fills_with_the_primary_colour() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let checked = look(&theme, theme.primary, true, false);
         assert_eq!(checked.background, theme.primary.background);
         assert_eq!(checked.border, theme.primary.background);
@@ -269,7 +269,7 @@ mod tests {
 
     #[test]
     fn a_disabled_box_fades_by_half_and_mutes_its_label() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let checked = look(&theme, theme.primary, true, true);
         assert_eq!(
             checked.background,

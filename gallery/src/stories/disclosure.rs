@@ -63,7 +63,7 @@ impl DisclosureStyle for Trailing {
         );
         let angle = (disclosure.openness - 1.0) * FRAC_PI_2;
         disclosure.paint_chevron(chevron, theme.primary.background, angle);
-        disclosure.paint_focus_ring(&theme, rect, theme.radius);
+        disclosure.paint_focus_ring(&theme, rect, theme.shape.radius);
     }
 
     fn header(&self, _: &egui::Context, size: Size) -> DisclosureHeader {

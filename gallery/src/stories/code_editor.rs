@@ -1,7 +1,7 @@
 //! Code editor: line numbers, syntax colours and find, from
 //! fastframe-ui-editor.
 use eframe::egui;
-use fastframe_ui::{Button, Theme};
+use fastframe_ui::{Button, Tokens};
 use fastframe_ui_editor::{
     CodeEditor, CodeEditorStyle, CodeEditorUiExt, EditorColors, Language, TokenKind,
     code_editor_styles,
@@ -100,7 +100,7 @@ impl Default for State {
 struct Terminal;
 
 impl CodeEditorStyle for Terminal {
-    fn token_color(&self, _theme: &Theme, kind: TokenKind) -> egui::Color32 {
+    fn token_color(&self, _theme: &Tokens, kind: TokenKind) -> egui::Color32 {
         match kind {
             TokenKind::Comment => egui::Color32::from_rgb(60, 140, 60),
             TokenKind::Keyword | TokenKind::Function => egui::Color32::from_rgb(140, 255, 140),
@@ -108,7 +108,7 @@ impl CodeEditorStyle for Terminal {
         }
     }
 
-    fn colors(&self, theme: &Theme) -> EditorColors {
+    fn colors(&self, theme: &Tokens) -> EditorColors {
         EditorColors {
             background: egui::Color32::from_rgb(8, 12, 8),
             gutter: egui::Color32::from_rgb(8, 12, 8),

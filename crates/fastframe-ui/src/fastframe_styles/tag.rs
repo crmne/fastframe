@@ -1,10 +1,10 @@
-//! Fastframe's tags: small pills.
+//! fastframe's tags: small pills.
 
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{TagConfiguration, TagStyle, theme};
 
-/// Fastframe's tags, for what the [`tag_styles`](crate::tag_styles) style
+/// fastframe's tags, for what the [`tag_styles`](crate::tag_styles) style
 /// of the same name asks for: pills (square when a tag asks for no
 /// rounding), in the tag's own colours.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

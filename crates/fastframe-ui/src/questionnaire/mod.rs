@@ -23,7 +23,7 @@ pub use state::{
 
 use crate::checkbox::{Mark, input_background, paint_mark};
 use crate::color::with_opacity;
-use crate::{Button, Size, Theme, paint, theme};
+use crate::{Button, Size, Tokens, paint, theme};
 use keyboard::{Action, Context, Mods};
 use state::{FocusTarget, Focused};
 
@@ -324,11 +324,11 @@ struct Metrics {
     title_text: (f32, f32),
 }
 
-fn metrics(size: Size, theme: &Theme) -> Metrics {
-    let radius_sm = theme.radius * 0.5;
-    let radius_md = theme.radius;
-    let radius_lg = theme.radius_lg;
-    let radius_xl = theme.radius_lg * 1.5;
+fn metrics(size: Size, theme: &Tokens) -> Metrics {
+    let radius_sm = theme.shape.radius * 0.5;
+    let radius_md = theme.shape.radius;
+    let radius_lg = theme.shape.radius_lg;
+    let radius_xl = theme.shape.radius_lg * 1.5;
     let (xs, sm, md, lg, xl) = (
         (12.0, 16.0),
         (14.0, 20.0),
@@ -434,7 +434,7 @@ struct ChoiceLook {
 }
 
 fn choice_look(
-    theme: &Theme,
+    theme: &Tokens,
     selected: bool,
     hovered: bool,
     disabled: bool,
@@ -661,7 +661,7 @@ fn show_item(
     ids: Ids,
     labels: &QuestionnaireLabels,
     metrics: &Metrics,
-    theme: &Theme,
+    theme: &Tokens,
     size: Size,
 ) -> bool {
     let mut changed = false;
@@ -734,7 +734,7 @@ fn show_choice(
     choice: usize,
     ids: Ids,
     metrics: &Metrics,
-    theme: &Theme,
+    theme: &Tokens,
 ) -> Response {
     let item = &state.items()[ix];
     let definition = &item.choice_list()[choice];
@@ -815,7 +815,7 @@ fn show_choice(
         Vec2::splat(m.indicator),
     );
     let indicator_radius = if multiple {
-        theme.radius * 0.5
+        theme.shape.radius * 0.5
     } else {
         m.indicator / 2.0
     };
@@ -887,7 +887,7 @@ fn show_input(
     ix: usize,
     ids: Ids,
     metrics: &Metrics,
-    theme: &Theme,
+    theme: &Tokens,
     size: Size,
 ) -> bool {
     let Some(input) = state.items()[ix].input_field().cloned() else {
@@ -895,7 +895,7 @@ fn show_input(
     };
     let disabled = !ui.is_enabled() || state.is_input_disabled(ix);
     let invalid = state.error_at(ix).is_some();
-    let height = theme.controls.height(size);
+    let height = theme.shape.controls.height(size);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let radius = metrics.choice_radius;
     let border = if invalid {
@@ -933,7 +933,7 @@ fn show_input(
                     .id(id)
                     .frame(egui::Frame::NONE)
                     .margin(Margin::ZERO)
-                    .font(FontId::proportional(theme.controls.text_size(size)))
+                    .font(FontId::proportional(theme.shape.controls.text_size(size)))
                     .text_color(theme.foreground)
                     .desired_width(field.width());
                 if let Some(placeholder) = input.placeholder_text() {
@@ -1016,7 +1016,7 @@ fn show_review(
     state: &mut QuestionnaireState,
     labels: &QuestionnaireLabels,
     metrics: &Metrics,
-    theme: &Theme,
+    theme: &Tokens,
     size: Size,
 ) -> bool {
     let mut clicked = false;

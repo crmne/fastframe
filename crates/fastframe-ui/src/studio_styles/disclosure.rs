@@ -32,7 +32,7 @@ pub enum Disclosure {
 const MARK: f32 = 10.0;
 
 fn header_font(ctx: &Context, size: Size, weight: Weight) -> FontId {
-    font(ctx, theme(ctx).controls.text_size(size), weight)
+    font(ctx, theme(ctx).shape.controls.text_size(size), weight)
 }
 
 impl DisclosureStyle for Disclosure {

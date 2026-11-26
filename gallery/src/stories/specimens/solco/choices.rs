@@ -10,18 +10,14 @@ use super::palette::Pal;
 use super::palette::semibold;
 use super::track::{self, LOW_WAVEFORM_COLOR, MID_WAVEFORM_COLOR};
 
-/// The first six theme families, each with its dark and light palette.
+/// Neutral and the first five bundled themes, each with its dark and
+/// light palette.
 pub(crate) fn families() -> Vec<(String, [Pal; 2])> {
-    fastframe_ui::presets::families()
-        .into_iter()
-        .take(6)
-        .filter_map(|family| {
-            let dark = family.for_dark(true)?;
-            let light = family.for_dark(false)?;
-            Some((
-                family.name.clone(),
-                [Pal::from_theme(dark), Pal::from_theme(light)],
-            ))
+    std::iter::once(fastframe_ui::Theme::neutral())
+        .chain(fastframe_ui::presets::themes().into_iter().take(5))
+        .map(|theme| {
+            let palettes = [Pal::from_theme(&theme.dark), Pal::from_theme(&theme.light)];
+            (theme.name, palettes)
         })
         .collect()
 }

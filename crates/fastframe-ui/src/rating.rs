@@ -7,7 +7,7 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Tokens, paint, theme};
 
 /// A row of stars bound to a rating from 0 to the maximum (5 unless set).
 ///
@@ -135,7 +135,7 @@ pub(crate) fn key_value(value: usize, max: usize, key: KeyMove) -> usize {
 /// How star `star` (counting from 1) draws: filled or outlined, and its
 /// colour, following gpui-kit's `Rating`.
 pub(crate) fn star_look(
-    theme: &Theme,
+    theme: &Tokens,
     color: Option<Color32>,
     star: usize,
     value: usize,
@@ -299,7 +299,7 @@ impl egui::Widget for Rating<'_> {
             );
         }
         if response.has_focus() {
-            paint::focus_ring(&painter, rect, theme.radius * 0.5, &theme);
+            paint::focus_ring(&painter, rect, theme.shape.radius * 0.5, &theme);
         }
         response
     }
@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn rated_stars_fill_and_hovered_stars_tint() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let yellow = theme.hues.yellow;
         assert_eq!(star_look(&theme, None, 2, 3, 0), (true, yellow));
         assert_eq!(star_look(&theme, None, 4, 3, 0), (false, theme.foreground));

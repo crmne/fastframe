@@ -260,7 +260,7 @@ impl egui::Widget for OtpInput<'_> {
             return response;
         }
         let cursor = self.value.chars().count().min(self.length - 1);
-        let radius = theme.radius;
+        let radius = theme.shape.radius;
         let font = FontId::proportional(match size {
             Size::XSmall => 12.0,
             Size::Small | Size::Medium => 14.0,
@@ -300,7 +300,7 @@ impl egui::Widget for OtpInput<'_> {
                 Some(_) if self.masked => {
                     let icon = Rect::from_center_size(
                         cell.center(),
-                        Vec2::splat(theme.controls.icon_size(size)),
+                        Vec2::splat(theme.shape.controls.icon_size(size)),
                     );
                     let color = if enabled {
                         theme.secondary.foreground

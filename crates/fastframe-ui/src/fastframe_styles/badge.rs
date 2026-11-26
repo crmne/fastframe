@@ -1,10 +1,10 @@
-//! Fastframe's badges: a count pill cut out of what it sits on.
+//! fastframe's badges: a count pill cut out of what it sits on.
 
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{BadgeConfiguration, BadgeMark, BadgeStyle, theme};
 
-/// Fastframe's badge, for what
+/// fastframe's badge, for what
 /// [`badge_styles::Standard`](crate::badge_styles::Standard) asks for: a
 /// count pill or dot in its colour, ringed in the window's colour so it
 /// reads as cut out of the icon or avatar it marks (ZapFast's corner

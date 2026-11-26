@@ -5,7 +5,7 @@ use egui::{Color32, FontId, Stroke, StrokeKind, Ui};
 use super::{edge, face, focus_ring, font, wash, wash_ink};
 use crate::color::with_opacity;
 use crate::typography::Weight;
-use crate::{ButtonConfiguration, ButtonStyle, Size, Theme, Tint, theme};
+use crate::{ButtonConfiguration, ButtonStyle, Size, Tint, Tokens, theme};
 
 /// Studio's buttons. Each variant draws what the
 /// [`button_styles`](crate::button_styles) style of the same name asks
@@ -65,16 +65,16 @@ impl ButtonStyle for Button {
         matches!(self, Self::Link | Self::Plain).then_some(egui::CursorIcon::PointingHand)
     }
 
-    fn font(&self, ctx: &egui::Context, theme: &Theme, size: Size, tint: Option<Tint>) -> FontId {
+    fn font(&self, ctx: &egui::Context, theme: &Tokens, size: Size, tint: Option<Tint>) -> FontId {
         let weight = if *self == Self::Standard && tinted(tint).is_some() {
             Weight::SemiBold
         } else {
             Weight::Medium
         };
-        font(ctx, theme.controls.text_size(size), weight)
+        font(ctx, theme.shape.controls.text_size(size), weight)
     }
 
-    fn split_divider(&self, theme: &Theme, button: &ButtonConfiguration<'_>) -> Option<Color32> {
+    fn split_divider(&self, theme: &Tokens, button: &ButtonConfiguration<'_>) -> Option<Color32> {
         match (self, tinted(button.tint)) {
             (Self::Standard, Some(tint)) => Some(with_opacity(tint.fill(theme).foreground, 0.3)),
             (Self::Standard, None) => Some(edge(theme)),
@@ -87,7 +87,7 @@ fn tinted(tint: Option<Tint>) -> Option<Tint> {
     tint.filter(|tint| *tint != Tint::Secondary)
 }
 
-/// The button's own corners: the theme's small radius unless it names
+/// The button's own corners: the look's small radius unless it names
 /// others with [`Button::rounded`](crate::Button::rounded).
 fn radius(button: &ButtonConfiguration<'_>) -> f32 {
     button.corner_radius
@@ -114,7 +114,13 @@ fn alone(button: &ButtonConfiguration<'_>, radius: f32) -> bool {
     button.corners(radius) == egui::CornerRadius::from(radius)
 }
 
-fn paint_filled(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, tint: Tint, radius: f32) {
+fn paint_filled(
+    ui: &Ui,
+    theme: &Tokens,
+    button: &ButtonConfiguration<'_>,
+    tint: Tint,
+    radius: f32,
+) {
     let fill = tint.fill(theme);
     let s = button.state;
     let background = if live(button) && s.pressed {
@@ -144,7 +150,7 @@ fn paint_filled(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, tint: 
     button.paint_content(ui, with_opacity(fill.foreground, opacity), false);
 }
 
-fn paint_neutral(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_neutral(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let opacity = fade(button);
     if s.selected {
@@ -179,7 +185,7 @@ fn paint_neutral(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radiu
     button.paint_content(ui, with_opacity(theme.foreground, opacity), false);
 }
 
-fn paint_outline(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_outline(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let tint = tinted(button.tint);
     let ink = tint.map_or(theme.foreground, |tint| tint.fill(theme).background);
@@ -200,7 +206,7 @@ fn paint_outline(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radiu
     button.paint_content(ui, with_opacity(ink, opacity), false);
 }
 
-fn paint_ghost(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn paint_ghost(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let tint = tinted(button.tint);
     let accent = theme.primary.background;
@@ -222,7 +228,7 @@ fn paint_ghost(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, radius:
     button.paint_content(ui, with_opacity(ink, fade(button)), false);
 }
 
-fn paint_text(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, link: bool) {
+fn paint_text(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, link: bool) {
     let s = button.state;
     let tint = tinted(button.tint);
     let mut ink = match (tint, link) {
@@ -244,7 +250,7 @@ fn paint_text(ui: &Ui, theme: &Theme, button: &ButtonConfiguration<'_>, link: bo
     );
 }
 
-fn focus(theme: &Theme, button: &ButtonConfiguration<'_>, radius: f32) {
+fn focus(theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     if button.state.focused {
         focus_ring(button.painter(), button.rect, radius, theme);
     }

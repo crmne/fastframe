@@ -1,11 +1,11 @@
-//! Fastframe's menus: a floating surface with soft rows.
+//! fastframe's menus: a floating surface with soft rows.
 
 use egui::{Color32, CornerRadius, Frame, Margin, Stroke, Ui};
 
 use crate::color::with_opacity;
-use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Theme, theme};
+use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, theme};
 
-/// Fastframe's menu, for what [`menu_styles::Standard`](crate::menu_styles::Standard)
+/// fastframe's menu, for what [`menu_styles::Standard`](crate::menu_styles::Standard)
 /// asks for: the popover surface with the large radius (TonePush's and
 /// Solco's ten points), the look's popup shadow and a hairline edge, its
 /// 28-point rows highlighted with a neutral fill (as all four apps do) and a
@@ -28,7 +28,7 @@ impl MenuStyle for Menu {
         item.paint_content(ui, self.foreground(&theme, item), secondary);
     }
 
-    fn foreground(&self, theme: &Theme, item: &MenuItemConfiguration<'_>) -> Color32 {
+    fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> Color32 {
         let ink = if item.role == ButtonRole::Destructive {
             theme.danger.background
         } else {
@@ -41,11 +41,11 @@ impl MenuStyle for Menu {
         }
     }
 
-    fn frame(&self, theme: &Theme) -> Frame {
+    fn frame(&self, theme: &Tokens) -> Frame {
         Frame::new()
             .fill(theme.popover)
             .stroke(Stroke::new(1.0, super::edge(theme)))
-            .corner_radius(CornerRadius::from(theme.radius_lg))
+            .corner_radius(CornerRadius::from(theme.shape.radius_lg))
             .inner_margin(Margin::same(5))
             .shadow(super::elevation(theme).popover)
     }
@@ -56,7 +56,7 @@ impl MenuStyle for Menu {
     }
 }
 
-fn highlight(theme: &Theme, destructive: bool) -> Color32 {
+fn highlight(theme: &Tokens, destructive: bool) -> Color32 {
     if destructive {
         with_opacity(theme.danger.background, if theme.dark { 0.18 } else { 0.1 })
     } else if theme.dark {

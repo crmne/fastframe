@@ -108,7 +108,7 @@ impl egui::Widget for Separator {
         let galley: Option<Arc<Galley>> = self.label.as_ref().map(|label| {
             ui.painter().layout_no_wrap(
                 label.clone(),
-                theme.text_styles.caption.font_id(ui.ctx()),
+                theme.shape.text_styles.caption.font_id(ui.ctx()),
                 theme.muted_foreground,
             )
         });

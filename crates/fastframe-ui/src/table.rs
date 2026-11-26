@@ -11,7 +11,7 @@ use egui::{
 use crate::color::with_opacity;
 use crate::list::glyphs;
 use crate::scrollable::Insets;
-use crate::{Scrollable, Size, Skeleton, Theme, theme};
+use crate::{Scrollable, Size, Skeleton, Tokens, theme};
 
 /// Which way a column orders the rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -363,7 +363,7 @@ pub struct TableResponse {
 
 /// A row's background: selected, else hovered, else striped, else none.
 pub(crate) fn row_fill(
-    theme: &Theme,
+    theme: &Tokens,
     selected: bool,
     hovered: bool,
     odd: bool,
@@ -579,7 +579,7 @@ impl<'a> Table<'a> {
         let theme = theme(ui.ctx());
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
-        let (row_height, padding) = theme.metrics.table.at(self.size);
+        let (row_height, padding) = theme.shape.metrics.table.at(self.size);
         let header_height = self.header_height.unwrap_or(row_height);
         let footer_height = if delegate.has_footer() {
             row_height
@@ -593,9 +593,10 @@ impl<'a> Table<'a> {
         };
         let font = egui::FontId::proportional(
             theme
+                .shape
                 .controls
                 .text_size(self.size)
-                .min(theme.font_size + 2.0),
+                .min(theme.shape.font_size + 2.0),
         );
         let mut events = Events::default();
 
@@ -641,7 +642,7 @@ impl<'a> Table<'a> {
         );
         let (outer, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let radius = if self.bordered {
-            theme.metrics.table.radius.resolve(&theme, height)
+            theme.shape.metrics.table.radius.resolve(&theme, height)
         } else {
             0.0
         };
@@ -844,7 +845,11 @@ impl<'a> Table<'a> {
                             x += width;
                             let mut child = ui.new_child(UiBuilder::new().max_rect(bar));
                             child.set_clip_rect(painter_clip);
-                            child.add(Skeleton::new().size(bar.size()).rounded(theme.radius / 2.0));
+                            child.add(
+                                Skeleton::new()
+                                    .size(bar.size())
+                                    .rounded(theme.shape.radius / 2.0),
+                            );
                         }
                     }
                 } else if rows == 0 {
@@ -1237,7 +1242,7 @@ impl<'a> Table<'a> {
     fn draw_header(
         &self,
         ui: &mut Ui,
-        theme: &Theme,
+        theme: &Tokens,
         state: &TableState,
         font: &egui::FontId,
         padding: Vec2,
@@ -1290,7 +1295,7 @@ impl<'a> Table<'a> {
             if response.hovered() && !stale {
                 painter.rect_filled(
                     icon,
-                    CornerRadius::from(theme.radius / 2.0),
+                    CornerRadius::from(theme.shape.radius / 2.0),
                     theme.secondary.background,
                 );
             }
@@ -1321,7 +1326,7 @@ impl<'a> Table<'a> {
                 if again_response.hovered() {
                     painter.rect_filled(
                         again,
-                        CornerRadius::from(theme.radius / 2.0),
+                        CornerRadius::from(theme.shape.radius / 2.0),
                         theme.secondary.background,
                     );
                 }
@@ -1426,7 +1431,7 @@ fn cell_layout(align: Align) -> Layout {
 }
 
 /// The table's focus ring.
-fn paint_focus(ui: &Ui, theme: &Theme, rect: Rect, radius: f32) {
+fn paint_focus(ui: &Ui, theme: &Tokens, rect: Rect, radius: f32) {
     let keyboard = ui.input(|input| !input.pointer.any_down());
     if keyboard {
         crate::paint::focus_ring(ui.painter(), rect, radius, theme);
@@ -1799,7 +1804,7 @@ mod tests {
 
     #[test]
     fn sizes_follow_gpui_kits_table() {
-        let table = Theme::light().metrics.table;
+        let table = Tokens::light().shape.metrics.table;
         assert_eq!(table.at(Size::XSmall).0, 26.0);
         assert_eq!(table.at(Size::Small).0, 30.0);
         assert_eq!(table.at(Size::Medium), (32.0, vec2(8.0, 4.0)));
@@ -1815,7 +1820,7 @@ mod tests {
 
     #[test]
     fn row_colours_follow_the_theme() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(row_fill(&theme, true, true, true, true), theme.table_active);
         assert_eq!(row_fill(&theme, false, true, true, true), theme.table_hover);
         assert_eq!(row_fill(&theme, false, false, true, true), theme.table_even);

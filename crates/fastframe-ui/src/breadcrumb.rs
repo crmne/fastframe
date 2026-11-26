@@ -172,7 +172,7 @@ impl Breadcrumb {
             Some(salt) => ui.make_persistent_id(salt),
             None => ui.next_auto_id(),
         };
-        let font = theme.text_styles.body.font_id(ui.ctx());
+        let font = theme.shape.text_styles.body.font_id(ui.ctx());
         let line = list::line_height(font.size);
         let gap = 6.0;
         let chevron = 14.0;
@@ -312,7 +312,7 @@ impl Breadcrumb {
             color,
         );
         if response.has_focus() {
-            paint::focus_ring(ui.painter(), rect, theme.radius / 2.0, &theme);
+            paint::focus_ring(ui.painter(), rect, theme.shape.radius / 2.0, &theme);
         }
         if response.clicked() {
             if memory.open {
@@ -430,7 +430,7 @@ mod tests {
         let mut height = 0.0;
         crate::test_ui(|ui| {
             height = Breadcrumb::new()
-                .items(["Home", "Documents", "Projects", "Fastframe"])
+                .items(["Home", "Documents", "Projects", "fastframe"])
                 .max_items(3)
                 .show(ui)
                 .response

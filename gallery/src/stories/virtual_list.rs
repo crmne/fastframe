@@ -126,7 +126,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .max_height(240.0)
                 .show(ui, |ui, index| {
                     let rect = ui.max_rect();
-                    ui.painter().rect_filled(rect, theme.radius, theme.muted);
+                    ui.painter()
+                        .rect_filled(rect, theme.shape.radius, theme.muted);
                     ui.painter().text(
                         rect.center(),
                         egui::Align2::CENTER_CENTER,

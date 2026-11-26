@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::alert::icons;
-use crate::{Size, Theme, paint, theme};
+use crate::{Size, Tokens, paint, theme};
 
 /// The space under each step of a vertical stepper, in points, as
 /// gpui-kit's story pads them.
@@ -210,7 +210,7 @@ fn text_size(size: Size) -> f32 {
 
 /// An indicator's fill and number colour.
 pub(crate) fn indicator_colors(
-    theme: &Theme,
+    theme: &Tokens,
     state: StepState,
     hovered: bool,
     pressed: bool,
@@ -535,7 +535,7 @@ mod tests {
 
     #[test]
     fn filled_steps_use_the_primary_colour() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         for state in [StepState::Completed, StepState::Current] {
             assert_eq!(
                 indicator_colors(&theme, state, false, false, false).0,

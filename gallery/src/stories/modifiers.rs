@@ -123,7 +123,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ui.add_space(12.0);
             egui::Frame::new()
                 .fill(theme(ui.ctx()).muted)
-                .corner_radius(theme(ui.ctx()).radius_lg)
+                .corner_radius(theme(ui.ctx()).shape.radius_lg)
                 .inner_margin(8)
                 .show(ui, |ui| {
                     Scrollable::vertical()

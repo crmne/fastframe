@@ -10,7 +10,7 @@ use egui::{
 
 use crate::button::Tint;
 use crate::color::{from_rgb, with_opacity};
-use crate::{Size, Theme, environment, tailwind, theme};
+use crate::{Size, Tokens, environment, tailwind, theme};
 
 /// A colour family for [`Tag::color`], from the Tailwind palette gpui-kit's
 /// colour names use.
@@ -171,7 +171,7 @@ impl TagConfiguration<'_> {
     /// The tag's colours as gpui-kit draws them, filled or, with
     /// `outline`, as an outline with no fill.
     #[must_use]
-    pub fn colors(&self, theme: &Theme, outline: bool) -> TagColors {
+    pub fn colors(&self, theme: &Tokens, outline: bool) -> TagColors {
         colors(theme, self.colors, outline)
     }
 
@@ -348,8 +348,8 @@ impl<'a> Tag<'a> {
         self.size(Size::Small)
     }
 
-    /// The corner radius, in points. Half the theme's radius when small,
-    /// the theme's radius otherwise.
+    /// The corner radius, in points. Half the look's radius when small,
+    /// the look's radius otherwise.
     pub fn rounded(mut self, radius: f32) -> Self {
         self.rounded = Some(radius);
         self
@@ -362,7 +362,7 @@ impl<'a> Tag<'a> {
 }
 
 /// The colours of a tag, following gpui-kit's `TagVariant`.
-pub(crate) fn colors(theme: &Theme, colors: Colors, outline: bool) -> TagColors {
+pub(crate) fn colors(theme: &Tokens, colors: Colors, outline: bool) -> TagColors {
     let dark = theme.dark;
     let status = |fill: crate::Fill| TagColors {
         fill: fill.background,
@@ -448,8 +448,8 @@ impl egui::Widget for Tag<'_> {
         let resolved = environment::style::<TagStyleKey>(ui.ctx(), self.style, &tag_styles::Filled);
         let style: &dyn TagStyle = &*resolved;
         let corner_radius = self.rounded.unwrap_or(match size {
-            Size::XSmall | Size::Small => theme.radius / 2.0,
-            Size::Medium | Size::Large => theme.radius,
+            Size::XSmall | Size::Small => theme.shape.radius / 2.0,
+            Size::Medium | Size::Large => theme.shape.radius,
         });
         let tint = match self.colors {
             Colors::Tint(tint) => tint,
@@ -477,7 +477,7 @@ mod tests {
 
     #[test]
     fn status_tags_fill_with_their_colour() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let danger = colors(&theme, Colors::Tint(Some(Tint::Danger)), false);
         assert_eq!(danger.fill, theme.danger.background);
         assert_eq!(danger.foreground, theme.danger.foreground);
@@ -486,7 +486,7 @@ mod tests {
 
     #[test]
     fn outlined_tags_have_no_fill_and_coloured_text() {
-        let theme = Theme::dark();
+        let theme = Tokens::dark();
         let primary = colors(&theme, Colors::Tint(Some(Tint::Primary)), true);
         assert_eq!(primary.fill, Color32::TRANSPARENT);
         assert_eq!(primary.foreground, theme.primary.background);
@@ -498,11 +498,11 @@ mod tests {
     #[test]
     fn palette_tags_are_pale_in_light_themes_and_deep_in_dark_ones() {
         let blue = Colors::Palette(TagColor::Blue);
-        let light = colors(&Theme::light(), blue, false);
+        let light = colors(&Tokens::light(), blue, false);
         assert_eq!(light.fill, from_rgb(0xeff6ff));
         assert_eq!(light.border, from_rgb(0xbfdbfe));
         assert_eq!(light.foreground, from_rgb(0x2563eb));
-        let dark = colors(&Theme::dark(), blue, false);
+        let dark = colors(&Tokens::dark(), blue, false);
         assert_eq!(dark.fill, with_opacity(from_rgb(0x172554), 0.5));
         assert_eq!(dark.foreground, from_rgb(0x93c5fd));
     }

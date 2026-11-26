@@ -1,14 +1,10 @@
 {
-  "name": "Fastframe",
+  "name": "fastframe",
   "author": "fastframe",
   "themes": [
     {
-      "name": "Fastframe Light",
+      "name": "fastframe Light",
       "mode": "light",
-      "radius": 7,
-      "radius.lg": 10,
-      "shadow": true,
-      "font.size": 13,
       "colors": {
         "background": "#fcfbf9",
         "foreground": "#1c1c1e",
@@ -113,12 +109,8 @@
       }
     },
     {
-      "name": "Fastframe Dark",
+      "name": "fastframe Dark",
       "mode": "dark",
-      "radius": 7,
-      "radius.lg": 10,
-      "shadow": true,
-      "font.size": 13,
       "colors": {
         "background": "#141518",
         "foreground": "#ecebe7",

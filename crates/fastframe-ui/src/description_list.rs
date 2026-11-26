@@ -7,7 +7,7 @@ use egui::{
     CornerRadius, Galley, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetText, pos2, vec2,
 };
 
-use crate::{Size, Theme, theme};
+use crate::{Size, Tokens, theme};
 
 /// Labels and values in a grid of rows and columns: each item takes one
 /// or more of the row's columns, and starts a new row when it does not
@@ -181,13 +181,13 @@ pub(crate) fn item_widths(width: f32, spans: &[usize], columns: usize) -> Vec<f3
 /// Padding inside each cell (the theme's
 /// [`description_cell_paddings`](crate::Metrics::description_cell_paddings)),
 /// and the gap between rows without borders.
-fn metrics(theme: &Theme, size: Size, bordered: bool) -> (egui::Vec2, f32) {
+fn metrics(theme: &Tokens, size: Size, bordered: bool) -> (egui::Vec2, f32) {
     let gap = match size {
         Size::XSmall | Size::Small => 2.0,
         Size::Medium => 4.0,
         Size::Large => 8.0,
     };
-    let padding = theme.metrics.description_cell_paddings[size as usize];
+    let padding = theme.shape.metrics.description_cell_paddings[size as usize];
     if bordered {
         (padding, 0.0)
     } else {
@@ -210,8 +210,8 @@ impl egui::Widget for DescriptionList {
         let border = if self.bordered { 1.0 } else { 0.0 };
         let width = ui.available_width();
         let inner_width = width - 2.0 * border;
-        let label_font = theme.text_styles.body.font_id(ui.ctx());
-        let value_font = theme.text_styles.body.font_id(ui.ctx());
+        let label_font = theme.shape.text_styles.body.font_id(ui.ctx());
+        let value_font = theme.shape.text_styles.body.font_id(ui.ctx());
         let separator_height = 8.0;
         let spans: Vec<Option<usize>> = self.items.iter().map(Entry::span).collect();
         let rows = group_rows(&spans, self.columns);
@@ -288,7 +288,7 @@ impl egui::Widget for DescriptionList {
 
         let inner = rect.shrink(border);
         let radius = if self.bordered {
-            (theme.radius - 1.0).max(0.0)
+            (theme.shape.radius - 1.0).max(0.0)
         } else {
             0.0
         };
@@ -373,7 +373,7 @@ impl egui::Widget for DescriptionList {
         if self.bordered {
             ui.painter().rect_stroke(
                 rect,
-                CornerRadius::from(theme.radius),
+                CornerRadius::from(theme.shape.radius),
                 line,
                 StrokeKind::Inside,
             );
@@ -434,11 +434,11 @@ mod tests {
     #[test]
     fn only_bordered_cells_are_padded() {
         assert_eq!(
-            metrics(&Theme::light(), Size::Medium, true),
+            metrics(&Tokens::light(), Size::Medium, true),
             (vec2(8.0, 4.0), 0.0)
         );
         assert_eq!(
-            metrics(&Theme::light(), Size::Large, false),
+            metrics(&Tokens::light(), Size::Large, false),
             (egui::Vec2::ZERO, 8.0)
         );
     }

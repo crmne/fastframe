@@ -4,7 +4,7 @@
 use egui::{Color32, Response, Role, Sense, Stroke, Ui, WidgetInfo, WidgetText, vec2};
 
 use crate::color::with_opacity;
-use crate::{Theme, paint, theme};
+use crate::{Tokens, paint, theme};
 
 /// Text in the link colour with a faint underline that firms up under the
 /// pointer. Clicking it, or pressing Enter or Space while it has focus,
@@ -72,7 +72,7 @@ pub(crate) enum State {
 /// The text and underline colours in `state`, following gpui-kit: the
 /// link colour with a half-strength underline, 80 percent under the
 /// pointer and 60 percent pressed, both with a full underline.
-pub(crate) fn colors(theme: &Theme, state: State) -> (Color32, Color32) {
+pub(crate) fn colors(theme: &Tokens, state: State) -> (Color32, Color32) {
     let link = theme.link;
     match state {
         State::Normal => (link, with_opacity(link, 0.5)),
@@ -95,7 +95,7 @@ impl egui::Widget for Link {
             ui,
             Some(wrap),
             ui.available_width(),
-            egui::FontId::proportional(theme.font_size),
+            egui::FontId::proportional(theme.shape.font_size),
         );
         let enabled = ui.is_enabled() && !self.disabled;
         let sense = if enabled {
@@ -159,7 +159,7 @@ mod tests {
 
     #[test]
     fn the_underline_firms_up_under_the_pointer() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let (text, underline) = colors(&theme, State::Normal);
         assert_eq!(text, theme.link);
         assert_eq!(underline, with_opacity(theme.link, 0.5));

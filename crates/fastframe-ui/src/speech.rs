@@ -417,7 +417,7 @@ impl<'a> SpeechIndicator<'a> {
 impl egui::Widget for SpeechIndicator<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let (rect, response) = ui.allocate_exact_size(
-            Vec2::splat(crate::theme(ui.ctx()).controls.height(self.size)),
+            Vec2::splat(crate::theme(ui.ctx()).shape.controls.height(self.size)),
             Sense::hover(),
         );
         let level = self.levels.level();
@@ -965,7 +965,7 @@ impl egui::Widget for AudioWaveform<'_> {
             painter.circle_filled(pos2(x, rect.center().y), SCRUB_KNOB, played);
         }
         if response.has_focus() {
-            paint::focus_ring(&painter, rect, theme.radius, &theme);
+            paint::focus_ring(&painter, rect, theme.shape.radius, &theme);
         }
         response
     }

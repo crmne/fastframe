@@ -139,9 +139,10 @@ impl PickerStyle for Chips {
         } else {
             (egui::Color32::TRANSPARENT, theme.foreground)
         };
-        ui.painter().rect_filled(option.rect, theme.radius, fill);
+        ui.painter()
+            .rect_filled(option.rect, theme.shape.radius, fill);
         option.paint_label(ui, egui::FontId::proportional(14.0), text);
-        option.paint_focus_ring(ui, theme.radius);
+        option.paint_focus_ring(ui, theme.shape.radius);
     }
 }
 // docs:end

@@ -5,7 +5,7 @@ use egui::{CornerRadius, Shape, Stroke, StrokeKind, Ui};
 
 use super::well;
 use crate::color::with_opacity;
-use crate::{InputConfiguration, InputStyle, Size, Theme, theme};
+use crate::{InputConfiguration, InputStyle, Size, Tokens, theme};
 
 /// Studio's text field frame, for what
 /// [`input_styles::Bordered`](crate::input_styles::Bordered) asks for: a
@@ -22,7 +22,7 @@ pub enum Input {
 
 /// The seam and halo of a well in this state.
 pub(super) fn well_edge(
-    theme: &Theme,
+    theme: &Tokens,
     focused: bool,
     hovered: bool,
     invalid: bool,
@@ -37,7 +37,7 @@ pub(super) fn well_edge(
 }
 
 /// The halo round a focused well: one point of the signal colour, faint.
-pub(super) fn halo(rect: egui::Rect, radius: f32, color: egui::Color32, theme: &Theme) -> Shape {
+pub(super) fn halo(rect: egui::Rect, radius: f32, color: egui::Color32, theme: &Tokens) -> Shape {
     Shape::Rect(RectShape::stroke(
         rect,
         CornerRadius::from(radius + 1.0),

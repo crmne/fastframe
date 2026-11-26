@@ -39,7 +39,7 @@ use egui::{
     Response, Sense, Shape, Stroke, StrokeKind, TextBuffer, Ui, Vec2, pos2, vec2,
 };
 use fastframe_ui::environment::{self, Key as EnvironmentKey};
-use fastframe_ui::{Icon, Input, Scrollable, Size, Theme, theme};
+use fastframe_ui::{Icon, Input, Scrollable, Size, Tokens, theme};
 
 pub use highlight::{Language, TokenKind, tokens};
 
@@ -71,7 +71,7 @@ impl EditorColors {
     /// and input border, muted line numbers, and a faint accent for the
     /// current line.
     #[must_use]
-    pub fn from_theme(theme: &Theme) -> Self {
+    pub fn from_theme(theme: &Tokens) -> Self {
         Self {
             background: theme.background,
             border: theme.input,
@@ -97,21 +97,21 @@ impl EditorColors {
 ///
 /// ```
 /// use egui::Color32;
-/// use fastframe_ui::Theme;
+/// use fastframe_ui::Tokens;
 /// use fastframe_ui_editor::{CodeEditorStyle, TokenKind};
 ///
 /// /// Green on black, comments dimmed.
 /// struct Terminal;
 ///
 /// impl CodeEditorStyle for Terminal {
-///     fn token_color(&self, _theme: &Theme, kind: TokenKind) -> Color32 {
+///     fn token_color(&self, _theme: &Tokens, kind: TokenKind) -> Color32 {
 ///         match kind {
 ///             TokenKind::Comment => Color32::from_rgb(0, 120, 0),
 ///             _ => Color32::from_rgb(0, 230, 0),
 ///         }
 ///     }
 ///
-///     fn colors(&self, theme: &Theme) -> fastframe_ui_editor::EditorColors {
+///     fn colors(&self, theme: &Tokens) -> fastframe_ui_editor::EditorColors {
 ///         fastframe_ui_editor::EditorColors {
 ///             background: Color32::BLACK,
 ///             gutter: Color32::BLACK,
@@ -122,10 +122,10 @@ impl EditorColors {
 /// ```
 pub trait CodeEditorStyle: Send + Sync + std::any::Any {
     /// The colour text of this kind is drawn in.
-    fn token_color(&self, theme: &Theme, kind: TokenKind) -> Color32;
+    fn token_color(&self, theme: &Tokens, kind: TokenKind) -> Color32;
 
     /// The colours of the editor's parts.
-    fn colors(&self, theme: &Theme) -> EditorColors {
+    fn colors(&self, theme: &Tokens) -> EditorColors {
         EditorColors::from_theme(theme)
     }
 }
@@ -133,7 +133,7 @@ pub trait CodeEditorStyle: Send + Sync + std::any::Any {
 /// The editor styles that come with the crate.
 pub mod code_editor_styles {
     use egui::Color32;
-    use fastframe_ui::Theme;
+    use fastframe_ui::Tokens;
 
     use super::{CodeEditorStyle, TokenKind};
 
@@ -149,7 +149,7 @@ pub mod code_editor_styles {
     pub struct Monochrome;
 
     impl CodeEditorStyle for Themed {
-        fn token_color(&self, theme: &Theme, kind: TokenKind) -> Color32 {
+        fn token_color(&self, theme: &Tokens, kind: TokenKind) -> Color32 {
             let hues = &theme.hues;
             // The light variants read on dark backgrounds, the full ones
             // on light backgrounds.
@@ -169,7 +169,7 @@ pub mod code_editor_styles {
     }
 
     impl CodeEditorStyle for Monochrome {
-        fn token_color(&self, theme: &Theme, kind: TokenKind) -> Color32 {
+        fn token_color(&self, theme: &Tokens, kind: TokenKind) -> Color32 {
             match kind {
                 TokenKind::Comment => theme.muted_foreground,
                 TokenKind::Punctuation => theme.foreground.gamma_multiply(0.75),
@@ -424,7 +424,7 @@ impl<'a> CodeEditor<'a> {
         let style: &dyn CodeEditorStyle = &*resolved;
         let colors = style.colors(&theme);
         let palette = Palette::new(style, &theme);
-        let font = font.unwrap_or_else(|| FontId::monospace(theme.font_size - 1.0));
+        let font = font.unwrap_or_else(|| FontId::monospace(theme.shape.font_size - 1.0));
         let default_labels;
         let labels = if let Some(labels) = labels {
             labels
@@ -470,7 +470,7 @@ impl<'a> CodeEditor<'a> {
         let mut finding = false;
         let frame = egui::Frame::new()
             .fill(colors.background)
-            .corner_radius(theme.radius)
+            .corner_radius(theme.shape.radius)
             .inner_margin(Margin::same(1));
         let shown = frame.show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
@@ -631,7 +631,7 @@ impl<'a> CodeEditor<'a> {
         };
         ui.painter().rect_stroke(
             shown.response.rect,
-            theme.radius,
+            theme.shape.radius,
             Stroke::new(1.0, border),
             StrokeKind::Inside,
         );
@@ -651,7 +651,7 @@ fn find_bar(
     find: &mut FindState,
     count: usize,
     labels: &FindLabels,
-    theme: &Theme,
+    theme: &Tokens,
 ) -> FindAction {
     let mut action = FindAction::None;
     let bar = egui::Frame::new()
@@ -720,21 +720,21 @@ fn find_bar(
 
 /// A small square button showing `icon`, quiet until hovered, as
 /// fastframe-ui's ghost buttons are.
-fn icon_button(ui: &mut Ui, icon: Icon, label: &str, theme: &Theme) -> Response {
+fn icon_button(ui: &mut Ui, icon: Icon, label: &str, theme: &Tokens) -> Response {
     let size = Size::XSmall.height();
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         if response.is_pointer_button_down_on() {
-            painter.rect_filled(rect, theme.radius, theme.secondary.active);
+            painter.rect_filled(rect, theme.shape.radius, theme.secondary.active);
         } else if response.hovered() {
-            painter.rect_filled(rect, theme.radius, theme.secondary.hover);
+            painter.rect_filled(rect, theme.shape.radius, theme.secondary.hover);
         }
         if response.has_focus() {
             painter.rect_stroke(
                 rect,
-                theme.radius,
+                theme.shape.radius,
                 Stroke::new(2.0, theme.ring.gamma_multiply(0.6)),
                 StrokeKind::Outside,
             );
@@ -828,7 +828,7 @@ fn paint_gutter(
     current_row: Option<usize>,
     font: &FontId,
     colors: &EditorColors,
-    theme: &Theme,
+    theme: &Tokens,
 ) {
     let rect = Rect::from_min_size(viewport.min, vec2(width, viewport.height()));
     let painter = ui.painter_at(rect);
@@ -884,7 +884,7 @@ fn digit_count(count: usize) -> u32 {
 struct Palette([Color32; 10]);
 
 impl Palette {
-    fn new(style: &dyn CodeEditorStyle, theme: &Theme) -> Self {
+    fn new(style: &dyn CodeEditorStyle, theme: &Tokens) -> Self {
         Self(KINDS.map(|kind| style.token_color(theme, kind)))
     }
 
@@ -1047,7 +1047,7 @@ mod tests {
 
     #[test]
     fn a_layout_job_covers_the_text_in_runs_of_one_colour() {
-        let palette = Palette::new(&code_editor_styles::Themed, &Theme::dark());
+        let palette = Palette::new(&code_editor_styles::Themed, &Tokens::dark());
         let font = FontId::monospace(13.0);
         let text = "fn main() { let x = 1; } // done";
         let job = layout_job(text, Language::Rust, &palette, &font);
@@ -1062,12 +1062,12 @@ mod tests {
             assert_ne!(pair[0].format.color, pair[1].format.color);
         }
         let comment = job.sections.last().map(|section| section.format.color);
-        assert_eq!(comment, Some(Theme::dark().muted_foreground));
+        assert_eq!(comment, Some(Tokens::dark().muted_foreground));
     }
 
     #[test]
     fn monochrome_leaves_code_in_the_foreground() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let style = code_editor_styles::Monochrome;
         assert_eq!(
             style.token_color(&theme, TokenKind::Keyword),
@@ -1092,7 +1092,7 @@ mod tests {
         static ASKED: AtomicUsize = AtomicUsize::new(0);
         struct Counting;
         impl CodeEditorStyle for Counting {
-            fn token_color(&self, theme: &Theme, _: TokenKind) -> Color32 {
+            fn token_color(&self, theme: &Tokens, _: TokenKind) -> Color32 {
                 ASKED.fetch_add(1, Ordering::Relaxed);
                 theme.foreground
             }
@@ -1193,7 +1193,7 @@ mod tests {
     fn the_highlighted_galley_is_kept_until_the_text_changes() {
         let ctx = egui::Context::default();
         let cache = Mutex::new(Highlighted::default());
-        let palette = Palette::new(&code_editor_styles::Themed, &Theme::dark());
+        let palette = Palette::new(&code_editor_styles::Themed, &Tokens::dark());
         let font = FontId::monospace(13.0);
         let mut galleys = Vec::new();
         for text in ["fn a() {}", "fn a() {}", "fn b() {}"] {

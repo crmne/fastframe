@@ -5,10 +5,6 @@
     {
       "name": "Signal Light",
       "mode": "light",
-      "radius": 5,
-      "radius.lg": 8,
-      "shadow": true,
-      "font.size": 13,
       "colors": {
         "background": "#f2f1ee",
         "foreground": "#171615",
@@ -115,10 +111,6 @@
     {
       "name": "Signal Dark",
       "mode": "dark",
-      "radius": 5,
-      "radius.lg": 8,
-      "shadow": true,
-      "font.size": 13,
       "colors": {
         "background": "#121211",
         "foreground": "#f0eee9",

@@ -198,12 +198,12 @@ fn caret(painter: &Painter, rect: Rect, color: Color32) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Theme;
+    use crate::Tokens;
 
     #[test]
     fn only_filled_split_buttons_draw_a_divider() {
         use crate::button::{Scheme, split_divider};
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let primary = split_divider(&theme, Scheme::Primary, true);
         assert_eq!(
             primary,

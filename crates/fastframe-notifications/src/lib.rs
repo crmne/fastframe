@@ -1,7 +1,7 @@
 //! Native notifications without blocking an application's UI or async executor.
 //!
 //! [`Client`] owns a bounded background worker. Apps keep their preferences,
-//! visibility rules and routing; Fastframe owns identity, delivery and clicks.
+//! visibility rules and routing; fastframe owns identity, delivery and clicks.
 //! See the crate README for daemon and macOS bundle requirements.
 
 #![doc = include_str!("../README.md")]

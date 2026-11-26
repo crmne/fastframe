@@ -1,13 +1,13 @@
 {
   "$schema": "https://github.com/longbridge/gpui-kit/raw/refs/heads/main/.theme-schema.json",
-  "name": "Default",
+  "name": "Neutral",
   "author": "shadcn",
   "url": "https://ui.shadcn.com",
   "_ref": "https://github.com/shadcn-ui/ui/blob/main/apps/v4/public/r/colors/neutral.json",
   "themes": [
     {
       "is_default": true,
-      "name": "Default Light",
+      "name": "Neutral Light",
       "mode": "light",
       "colors": {
         "accent.background": "neutral-100",
@@ -54,7 +54,7 @@
         "primary.foreground": "neutral-50",
         "primary.hover.background": "neutral-800",
         "progress_bar.background": "#171717",
-        "ring": "neutral-400",
+        "ring": "neutral-500",
         "scrollbar.background": "#fafafa00",
         "scrollbar.thumb.background": "#a3a3a3e6",
         "scrollbar.thumb.hover.background": "#a3a3a3",
@@ -215,7 +215,7 @@
     },
     {
       "is_default": true,
-      "name": "Default Dark",
+      "name": "Neutral Dark",
       "mode": "dark",
       "colors": {
         "accent.background": "neutral-800",

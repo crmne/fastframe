@@ -1,9 +1,9 @@
-//! Text styles: a type scale in the [`Theme`](crate::Theme), as SwiftUI's
+//! Text styles: a type scale in a look's [`Shape`](crate::Shape), as SwiftUI's
 //! `.font(.headline)`.
 //!
 //! A [`TextRole`] says what a piece of text is (a title, body text, a
 //! caption); the theme's [`TextStyles`] say how large and heavy each role
-//! is and how tall its lines are, sized off the theme's base font size.
+//! is and how tall its lines are, sized off the look's base font size.
 //!
 //! ```
 //! # fn ui(ui: &mut egui::Ui) {
@@ -95,7 +95,7 @@ impl TextRole {
     /// The role's style in the theme `ctx` draws with.
     #[must_use]
     pub fn style(self, ctx: &Context) -> TextStyle {
-        crate::theme(ctx).text_styles.get(self)
+        crate::theme(ctx).shape.text_styles.get(self)
     }
 
     /// The font the role draws with in `ctx`'s theme, for egui's own text:

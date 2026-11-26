@@ -5,7 +5,7 @@ use egui::{Color32, CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::{focus_ring, key, lit_bar, neutral_key, selection_wash, signal_ink, tinted_key, well};
 use crate::color::with_opacity;
-use crate::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, Theme, theme};
+use crate::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, Tokens, theme};
 
 /// Signal's tab bars, for what the
 /// [`tab_bar_styles`](crate::tab_bar_styles) style of the same name asks
@@ -86,7 +86,7 @@ impl TabBarStyle for TabBar {
         let radius = match self {
             Self::Segmented => TRACK_RADIUS - INSET,
             Self::Standard | Self::Underline => 4.0,
-            Self::Pill | Self::Outline => theme.radius,
+            Self::Pill | Self::Outline => theme.shape.radius,
         };
         let shape = if *self == Self::Segmented {
             Rect::from_center_size(rect.center(), vec2(rect.width(), tab.inner_height))
@@ -198,7 +198,7 @@ impl TabBarStyle for TabBar {
                 key(
                     painter,
                     rect,
-                    CornerRadius::from(theme.radius),
+                    CornerRadius::from(theme.shape.radius),
                     neutral_key(&theme, false),
                     super::lip(bar.size),
                     0.0,
@@ -213,7 +213,7 @@ impl TabBarStyle for TabBar {
 /// A tab's text colour: the ink when chosen (dark ink on the lit key of
 /// a segmented bar, the signal on an outlined one), the secondary colour
 /// otherwise, brightening under the pointer.
-fn ink(theme: &Theme, bar: TabBar, selected: bool, hovered: bool) -> Color32 {
+fn ink(theme: &Tokens, bar: TabBar, selected: bool, hovered: bool) -> Color32 {
     match (bar, selected) {
         (TabBar::Segmented, true) => theme.primary.foreground,
         (TabBar::Outline, true) => signal_ink(theme, theme.primary.background),

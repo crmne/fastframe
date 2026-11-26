@@ -161,7 +161,7 @@ impl HoverCard {
                 egui::Role::Tooltip,
                 |ui| {
                     surface_frame(&theme)
-                        .inner_margin(theme.metrics.popover.margin())
+                        .inner_margin(theme.shape.metrics.popover.margin())
                         .show(ui, |ui| {
                             ui.visuals_mut().override_text_color = Some(theme.popover_foreground);
                             add(ui)

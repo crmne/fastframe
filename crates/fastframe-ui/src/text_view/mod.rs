@@ -16,7 +16,7 @@ use egui::{
     Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
-use crate::{Theme, theme};
+use crate::{Tokens, theme};
 use markdown::{Block, ColumnAlign, Inline, Item, List, Table};
 
 const SEMIBOLD: &str = "inter-semibold";
@@ -102,7 +102,7 @@ impl<'a> TextView<'a> {
     }
 
     /// The body text size, in points. Headings, code and tables scale with
-    /// it. Defaults to the theme's font size.
+    /// it. Defaults to the look's font size.
     pub fn text_size(mut self, points: f32) -> Self {
         self.text_size = Some(points);
         self
@@ -117,7 +117,7 @@ impl<'a> TextView<'a> {
     /// Shows the text.
     pub fn show(self, ui: &mut Ui) -> TextViewResponse {
         let theme = theme(ui.ctx());
-        let body = self.text_size.unwrap_or(theme.font_size);
+        let body = self.text_size.unwrap_or(theme.shape.font_size);
         let blocks = if self.markdown {
             parsed(ui.ctx(), self.source)
         } else {
@@ -288,7 +288,7 @@ struct Span {
 /// Builds a layout job from inline spans.
 struct JobBuilder<'f> {
     ctx: &'f egui::Context,
-    theme: &'f Theme,
+    theme: &'f Tokens,
     font: &'f Font,
     hovered: Option<usize>,
     job: LayoutJob,
@@ -460,7 +460,7 @@ fn link_at(laid: &Laid, point: Vec2) -> Option<usize> {
 
 /// Draws Markdown blocks.
 struct View<'t> {
-    theme: &'t Theme,
+    theme: &'t Tokens,
     body: f32,
     line: f32,
     gap: f32,
@@ -568,7 +568,7 @@ impl View<'_> {
                     .translate(pos.to_vec2())
                     .expand2(vec2(2.0, 0.0))
                     .round_to_pixels(pixels);
-                painter.rect_filled(rect, self.theme.radius * 0.5, self.theme.accent);
+                painter.rect_filled(rect, self.theme.shape.radius * 0.5, self.theme.accent);
             }
         }
         if self.selectable {
@@ -692,7 +692,7 @@ impl View<'_> {
         let frame = egui::Frame::new()
             .fill(theme.muted)
             .stroke(Stroke::new(1.0, theme.border))
-            .corner_radius(theme.radius)
+            .corner_radius(theme.shape.radius)
             .inner_margin(Margin {
                 left: 16,
                 right: 16,
@@ -914,7 +914,7 @@ impl View<'_> {
                     laid_rows.iter().map(|(_, height)| height).sum::<f32>() + 2.0,
                 );
                 let (rect, _) = ui.allocate_exact_size(total, Sense::hover());
-                let radius = theme.radius;
+                let radius = theme.shape.radius;
                 let inner = rect.shrink(1.0);
                 if let Some((_, head_height)) = laid_rows.first() {
                     let inset = (radius - 1.0).max(0.0) as u8;

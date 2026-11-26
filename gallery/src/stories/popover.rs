@@ -111,7 +111,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         Popover::new().plain().show(&trigger, |ui| {
             egui::Frame::new()
                 .fill(theme.primary.background)
-                .corner_radius(theme.radius / 2.0)
+                .corner_radius(theme.shape.radius / 2.0)
                 .inner_margin(egui::Margin::symmetric(8, 4))
                 .show(ui, |ui| {
                     ui.colored_label(

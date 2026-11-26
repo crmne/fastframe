@@ -8,7 +8,7 @@ use egui::{
 
 use crate::alert::icons;
 use crate::dialog::{ModalOptions, ModalPass, move_focus_in, show_modal, surface_shadow};
-use crate::{Button, Theme, theme};
+use crate::{Button, Tokens, theme};
 
 /// How far a sheet travels as it slides in, in points (gpui-kit's 100).
 const SLIDE: f32 = 100.0;
@@ -172,7 +172,7 @@ impl<'a> Sheet<'a> {
             backdrop_closes: self.overlay && self.overlay_closable,
             scrim: self.overlay,
             // Quick, gpui-kit's 150 ms.
-            enter_time: theme.motion.seconds(crate::Speed::Quick),
+            enter_time: theme.shape.motion.seconds(crate::Speed::Quick),
             // gpui-kit closes a sheet at once.
             exit_time: 0.0,
             easing: egui::emath::easing::linear,
@@ -199,7 +199,7 @@ impl<'a> Sheet<'a> {
         self,
         ui: &mut Ui,
         pass: &ModalPass,
-        theme: &Theme,
+        theme: &Tokens,
         add_body: impl FnOnce(&mut Ui) -> R,
     ) -> (R, Response) {
         let ctx = ui.ctx().clone();
@@ -211,7 +211,7 @@ impl<'a> Sheet<'a> {
             pass.eased,
         );
         let painter = ui.painter().clone();
-        let metrics = theme.metrics.sheet;
+        let metrics = theme.shape.metrics.sheet;
         let pad = metrics.padding;
         // Round only the corners away from the edge the sheet comes from.
         let radius = metrics.radius.resolve(theme, 0.0).clamp(0.0, 255.0) as u8;
@@ -268,7 +268,7 @@ impl<'a> Sheet<'a> {
                 let row = Rect::from_min_size(rect.min, vec2(rect.width(), 40.0));
                 ui.allocate_rect(row, Sense::hover());
                 if let Some(title) = title {
-                    let font = crate::theme(&ctx).text_styles.title3.font_id(&ctx);
+                    let font = crate::theme(&ctx).shape.text_styles.title3.font_id(&ctx);
                     let galley = title.into_galley(
                         ui,
                         Some(egui::TextWrapMode::Truncate),

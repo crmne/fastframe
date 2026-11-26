@@ -2,7 +2,7 @@
 
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Theme, theme};
+use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Tokens, theme};
 
 /// Signal's group boxes. [`GroupBox::Plate`] is the look's default; the
 /// rest draw what the [`group_box_styles`](crate::group_box_styles) style
@@ -39,7 +39,7 @@ impl GroupBoxStyle for GroupBox {
         });
         group.paint_behind(egui::epaint::RectShape::new(
             rect,
-            CornerRadius::from(theme.radius_lg),
+            CornerRadius::from(theme.shape.radius_lg),
             fill,
             stroke,
             StrokeKind::Inside,
@@ -57,7 +57,7 @@ impl GroupBoxStyle for GroupBox {
         8.0
     }
 
-    fn title_style(&self, theme: &Theme) -> Option<TextStyle> {
-        Some(theme.text_styles.section)
+    fn title_style(&self, theme: &Tokens) -> Option<TextStyle> {
+        Some(theme.shape.text_styles.section)
     }
 }

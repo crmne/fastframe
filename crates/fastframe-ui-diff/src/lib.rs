@@ -37,7 +37,7 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 use fastframe_ui::environment::{self, Key};
-use fastframe_ui::{Theme, VirtualList, theme};
+use fastframe_ui::{Tokens, VirtualList, theme};
 
 pub use document::{DEFAULT_CONTEXT, DiffDocument, DiffLayout, DiffLine, DiffRow, Fold, LineKind};
 
@@ -254,7 +254,7 @@ impl DiffRowConfiguration<'_> {
     }
 
     /// The theme's focus ring inside the row, while it has focus.
-    pub fn paint_focus_ring(&self, theme: &Theme) {
+    pub fn paint_focus_ring(&self, theme: &Tokens) {
         if self.state.focused {
             self.painter.rect_stroke(
                 self.rect.shrink(1.0),
@@ -284,7 +284,7 @@ pub mod diff_styles {
     pub struct Gutter;
 
     /// The colour a changed row's kind is drawn in, if any.
-    fn tint(theme: &fastframe_ui::Theme, kind: DiffRowKind) -> Option<Color32> {
+    fn tint(theme: &fastframe_ui::Tokens, kind: DiffRowKind) -> Option<Color32> {
         match kind {
             DiffRowKind::Inserted => Some(theme.success.background),
             DiffRowKind::Deleted => Some(theme.danger.background),
@@ -293,7 +293,7 @@ pub mod diff_styles {
     }
 
     /// The fold row's look, shared by both styles.
-    fn paint_folded(theme: &fastframe_ui::Theme, row: &DiffRowConfiguration<'_>) {
+    fn paint_folded(theme: &fastframe_ui::Tokens, row: &DiffRowConfiguration<'_>) {
         let fill = if row.state.hovered {
             theme.accent
         } else {
@@ -500,7 +500,7 @@ impl<'a> Diff<'a> {
         let theme = theme(ui.ctx());
         let resolved = environment::style::<DiffStyleKey>(ui.ctx(), style, &diff_styles::Tinted);
         let style: &dyn DiffStyle = &*resolved;
-        let font = font.unwrap_or_else(|| FontId::monospace(theme.font_size - 1.0));
+        let font = font.unwrap_or_else(|| FontId::monospace(theme.shape.font_size - 1.0));
         let (row_height, digit) =
             ui.fonts_mut(|fonts| (fonts.row_height(&font), fonts.glyph_width(&font, '0')));
         let row_height = (row_height + 6.0).round();

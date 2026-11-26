@@ -24,7 +24,7 @@ impl TagStyle for Tag {
         let colors = tag.colors(&theme, outline);
         let radius = if tag.corner_radius < 1.0 {
             CornerRadius::ZERO
-        } else if tag.corner_radius > theme.radius_lg {
+        } else if tag.corner_radius > theme.shape.radius_lg {
             CornerRadius::from(tag.rect.height() / 2.0)
         } else {
             CornerRadius::from(2.0)

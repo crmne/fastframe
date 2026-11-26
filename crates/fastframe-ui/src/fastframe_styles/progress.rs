@@ -1,12 +1,12 @@
-//! Fastframe's progress: a slim pill and the four apps' turning arc.
+//! fastframe's progress: a slim pill and the four apps' turning arc.
 
 use egui::{CornerRadius, Pos2, Rect, Stroke, Ui, Vec2, vec2};
 
 use crate::color::with_opacity;
 use crate::progress::{LOADING_SECONDS, STILL_LOADING, arc, chasing_arc, sliding_segment};
-use crate::{ProgressConfiguration, ProgressStyle, Size, Theme, progress_styles, theme};
+use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, progress_styles, theme};
 
-/// Fastframe's progress indicators, for what the
+/// fastframe's progress indicators, for what the
 /// [`progress_styles`](crate::progress_styles) style of the same name asks
 /// for. Orbit, dots and bars came from the apps already and keep their
 /// built-in drawing.
@@ -43,7 +43,7 @@ fn spinner_side(size: Size) -> f32 {
     }
 }
 
-fn track(theme: &Theme) -> egui::Color32 {
+fn track(theme: &Tokens) -> egui::Color32 {
     with_opacity(theme.foreground, if theme.dark { 0.12 } else { 0.09 })
 }
 

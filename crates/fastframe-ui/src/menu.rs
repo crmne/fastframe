@@ -29,7 +29,7 @@ use crate::popover::{
     area_size, forget_overlay, mark_expanded, note_overlay, place, pressed_outside, show_area,
     surface_frame,
 };
-use crate::{Kbd, PopoverPlacement, Size, Theme, environment, theme};
+use crate::{Kbd, PopoverPlacement, Size, Tokens, environment, theme};
 
 /// Draws a [`Menu`]: its frame and its rows, as SwiftUI's `MenuStyle`
 /// draws a menu.
@@ -54,7 +54,7 @@ use crate::{Kbd, PopoverPlacement, Size, Theme, environment, theme};
 ///         item.paint_content(ui, color, color);
 ///     }
 ///
-///     fn foreground(&self, theme: &fastframe_ui::Theme, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
+///     fn foreground(&self, theme: &fastframe_ui::Tokens, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
 ///         if item.state.highlighted && item.state.enabled {
 ///             theme.primary.foreground
 ///         } else {
@@ -74,7 +74,7 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
     /// The colour of a row's text and icons. A row drawn by
     /// [`MenuUi::custom`] gives its content this colour, so the style's
     /// highlight reaches it; the default is gpui-kit's.
-    fn foreground(&self, theme: &Theme, item: &MenuItemConfiguration<'_>) -> Color32 {
+    fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> Color32 {
         row_look(
             theme,
             item.state.highlighted,
@@ -86,7 +86,7 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
 
     /// The frame around a menu's rows, which pads them by 4 points more.
     /// gpui-kit's popup surface by default.
-    fn frame(&self, theme: &Theme) -> Frame {
+    fn frame(&self, theme: &Tokens) -> Frame {
         surface_frame(theme)
     }
 
@@ -453,8 +453,8 @@ impl Menu {
         style.row_height(self.is_small())
     }
 
-    fn radius(&self, theme: &Theme) -> f32 {
-        let radius = theme.radius.min(8.0);
+    fn radius(&self, theme: &Tokens) -> f32 {
+        let radius = theme.shape.radius.min(8.0);
         if self.is_small() {
             radius / 2.0
         } else {
@@ -755,7 +755,7 @@ impl MenuUi<'_> {
         let galley = elided(
             self.ui.painter(),
             &text,
-            theme.text_styles.body.size,
+            theme.shape.text_styles.body.size,
             theme.muted_foreground,
             max,
         );
@@ -1008,7 +1008,7 @@ impl MenuUi<'_> {
         let id = self.next_id(&item.label);
         let mac = self.ui.ctx().os() == OperatingSystem::Mac;
         let painter = self.ui.painter().clone();
-        let hint_font = theme.text_styles.caption.font_id(self.ui.ctx());
+        let hint_font = theme.shape.text_styles.caption.font_id(self.ui.ctx());
 
         let hint = item.hint.as_ref().map(|hint| match hint {
             Hint::Shortcut(shortcut) => Kbd::format(shortcut, mac),
@@ -1035,7 +1035,7 @@ impl MenuUi<'_> {
         let label = elided(
             &painter,
             &item.label,
-            theme.text_styles.body.size,
+            theme.shape.text_styles.body.size,
             theme.foreground,
             max_label,
         );
@@ -1114,7 +1114,7 @@ impl MenuUi<'_> {
 /// A row's background and text colour: the accent while highlighted,
 /// muted when disabled, the danger colour for a destructive row.
 pub(crate) fn row_look(
-    theme: &Theme,
+    theme: &Tokens,
     highlighted: bool,
     enabled: bool,
     danger: bool,
@@ -1939,7 +1939,7 @@ mod tests {
 
     #[test]
     fn a_highlighted_row_takes_the_accent() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         assert_eq!(
             row_look(&theme, false, true, false),
             (Color32::TRANSPARENT, theme.foreground)

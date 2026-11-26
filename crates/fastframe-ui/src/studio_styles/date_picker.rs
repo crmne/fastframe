@@ -36,13 +36,13 @@ impl DatePickerStyle for DatePicker {
                     let painter = picker.painter();
                     painter.rect(
                         picker.rect,
-                        CornerRadius::from(theme.radius),
+                        CornerRadius::from(theme.shape.radius),
                         fill,
                         Stroke::new(1.0, border),
                         StrokeKind::Inside,
                     );
                     if let Some(color) = halo_color.filter(|_| s.focused) {
-                        painter.add(halo(picker.rect, theme.radius, color, &theme));
+                        painter.add(halo(picker.rect, theme.shape.radius, color, &theme));
                     }
                 }
                 picker.paint_value(ui, &theme);
@@ -52,7 +52,7 @@ impl DatePickerStyle for DatePicker {
                 let rect = super::snap(picker.painter(), picker.rect);
                 picker.painter().rect(
                     rect,
-                    CornerRadius::from(theme.radius_lg),
+                    CornerRadius::from(theme.shape.radius_lg),
                     theme.group_box,
                     Stroke::new(super::hairline(picker.painter()), theme.border),
                     StrokeKind::Inside,

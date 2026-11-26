@@ -10,7 +10,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Button, Progress, Size, Theme, progress_styles, theme};
+use crate::{Button, Progress, Size, Tokens, progress_styles, theme};
 
 /// Where an attachment is in its upload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -281,19 +281,19 @@ pub(crate) fn metrics(size: Size) -> Metrics {
     }
 }
 
-fn card_radius(theme: &Theme, size: Size) -> f32 {
+fn card_radius(theme: &Tokens, size: Size) -> f32 {
     if size == Size::XSmall {
-        theme.radius
+        theme.shape.radius
     } else {
-        theme.radius_lg
+        theme.shape.radius_lg
     }
 }
 
-fn media_radius(theme: &Theme, size: Size) -> f32 {
+fn media_radius(theme: &Tokens, size: Size) -> f32 {
     if size == Size::XSmall {
-        theme.radius / 2.0
+        theme.shape.radius / 2.0
     } else {
-        theme.radius
+        theme.shape.radius
     }
 }
 
@@ -781,7 +781,7 @@ fn truncated(ui: &Ui, text: &str, font: FontId, width: f32, color: Color32) -> A
 fn paint_media(
     ui: &mut Ui,
     id: Id,
-    theme: &Theme,
+    theme: &Tokens,
     rect: Rect,
     radius: f32,
     size: Size,
@@ -889,9 +889,9 @@ fn paint_media(
 
 /// A round control on the background with a border and a small shadow, as
 /// the remove and retry buttons are drawn.
-fn paint_round_control(painter: &Painter, theme: &Theme, rect: Rect, hovered: bool) {
+fn paint_round_control(painter: &Painter, theme: &Tokens, rect: Rect, hovered: bool) {
     let radius = CornerRadius::from(rect.width() / 2.0);
-    if theme.shadow {
+    if theme.shape.shadow {
         let shadow = Shadow {
             offset: [0, 1],
             blur: 2,

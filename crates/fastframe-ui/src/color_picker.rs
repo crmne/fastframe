@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::color::{darken, lighten, with_opacity};
-use crate::{Icon, Size, Slider, Theme, Tooltip, paint, theme};
+use crate::{Icon, Size, Slider, Tokens, Tooltip, paint, theme};
 
 /// The popover's width, in points (gpui-kit's `w_72`).
 const POPOVER_WIDTH: f32 = 288.0;
@@ -164,7 +164,7 @@ pub(crate) fn palette() -> Vec<Vec<Color32>> {
 
 /// gpui-kit's featured colours: the theme's six hues, each in full and
 /// light.
-fn featured(theme: &Theme) -> Vec<Color32> {
+fn featured(theme: &Tokens) -> Vec<Color32> {
     let h = &theme.hues;
     vec![
         h.red,
@@ -389,7 +389,7 @@ impl egui::Widget for ColorPicker<'_> {
                 240.0
             };
             ui.allocate_exact_size(
-                vec2(width, theme.controls.height(self.size)),
+                vec2(width, theme.shape.controls.height(self.size)),
                 sense(enabled),
             )
         } else {
@@ -399,7 +399,7 @@ impl egui::Widget for ColorPicker<'_> {
                     ui,
                     Some(egui::TextWrapMode::Extend),
                     f32::INFINITY,
-                    FontId::proportional(theme.controls.text_size(self.size)),
+                    FontId::proportional(theme.shape.controls.text_size(self.size)),
                 )
             });
             let width = side + label.as_ref().map_or(0.0, |g| 8.0 + g.size().x);
@@ -520,7 +520,7 @@ fn sense(enabled: bool) -> Sense {
 #[allow(clippy::too_many_arguments, reason = "one painter's inputs")]
 fn paint_field(
     ui: &Ui,
-    theme: &Theme,
+    theme: &Tokens,
     rect: Rect,
     response: &Response,
     value: Option<Color32>,
@@ -533,15 +533,15 @@ fn paint_field(
     let outline = open || response.has_focus();
     painter.rect(
         rect,
-        CornerRadius::from(theme.radius),
+        CornerRadius::from(theme.shape.radius),
         theme.background,
         Stroke::new(1.0, if outline { theme.ring } else { theme.input }),
         StrokeKind::Inside,
     );
     if response.has_focus() {
-        paint::focus_ring(painter, rect, theme.radius, theme);
+        paint::focus_ring(painter, rect, theme.shape.radius, theme);
     }
-    let pad = theme.controls.padding(size);
+    let pad = theme.shape.controls.padding(size);
     let side = match size {
         Size::XSmall => 12.0,
         Size::Small => 14.0,
@@ -559,7 +559,7 @@ fn paint_field(
     };
     painter.rect(
         swatch,
-        CornerRadius::from(theme.radius / 2.0),
+        CornerRadius::from(theme.shape.radius / 2.0),
         fill,
         Stroke::new(1.0, border),
         StrokeKind::Inside,
@@ -586,9 +586,9 @@ fn paint_field(
         Align2::LEFT_CENTER,
         text,
         if size == Size::XSmall {
-            theme.text_styles.caption.font_id(ui.ctx())
+            theme.shape.text_styles.caption.font_id(ui.ctx())
         } else {
-            theme.text_styles.body.font_id(ui.ctx())
+            theme.shape.text_styles.body.font_id(ui.ctx())
         },
         color,
     );
@@ -597,7 +597,7 @@ fn paint_field(
 
 fn paint_swatch_trigger(
     ui: &Ui,
-    theme: &Theme,
+    theme: &Tokens,
     rect: Rect,
     response: &Response,
     value: Option<Color32>,
@@ -619,16 +619,16 @@ fn paint_swatch_trigger(
     } else {
         with_opacity(fill, 0.5)
     };
-    paint_checks(ui.painter(), square, theme.radius, fill);
+    paint_checks(ui.painter(), square, theme.shape.radius, fill);
     ui.painter().rect(
         square,
-        CornerRadius::from(theme.radius),
+        CornerRadius::from(theme.shape.radius),
         fill,
         Stroke::new(if open { 2.0 } else { 1.0 }, border),
         StrokeKind::Inside,
     );
     if response.has_focus() {
-        paint::focus_ring(ui.painter(), square, theme.radius, theme);
+        paint::focus_ring(ui.painter(), square, theme.shape.radius, theme);
     }
 }
 
@@ -665,7 +665,7 @@ struct Popup {
 
 fn show_popover(
     ui: &Ui,
-    theme: &Theme,
+    theme: &Tokens,
     id: Id,
     trigger: Rect,
     state: &mut PickerState,
@@ -689,7 +689,9 @@ fn show_popover(
             let frame = egui::Frame::new()
                 .fill(theme.popover)
                 .stroke(Stroke::new(1.0, theme.border))
-                .corner_radius(CornerRadius::from(theme.radius_lg.max(theme.radius)))
+                .corner_radius(CornerRadius::from(
+                    theme.shape.radius_lg.max(theme.shape.radius),
+                ))
                 .inner_margin(POPOVER_PADDING)
                 .shadow(theme.popover_shadow(Shadow {
                     offset: [0, 8],
@@ -772,12 +774,12 @@ pub(crate) fn popover_position(trigger: Rect, size: Vec2, screen: Rect) -> Pos2 
 }
 
 /// gpui-kit's segmented tab bar between the two panels.
-fn panel_tabs(ui: &mut Ui, theme: &Theme, panel: &mut Panel, width: f32) {
+fn panel_tabs(ui: &mut Ui, theme: &Tokens, panel: &mut Panel, width: f32) {
     let (bar, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
     let painter = ui.painter();
     painter.rect_filled(
         bar,
-        CornerRadius::from(theme.radius),
+        CornerRadius::from(theme.shape.radius),
         theme.tab_bar_segmented,
     );
     let inner = bar.shrink(3.0);
@@ -800,12 +802,12 @@ fn panel_tabs(ui: &mut Ui, theme: &Theme, panel: &mut Panel, width: f32) {
         if selected {
             painter.rect_filled(
                 rect.translate(vec2(0.0, 1.0)),
-                CornerRadius::from((theme.radius - 2.0).max(0.0)),
+                CornerRadius::from((theme.shape.radius - 2.0).max(0.0)),
                 Color32::from_black_alpha(12),
             );
             painter.rect_filled(
                 rect,
-                CornerRadius::from((theme.radius - 2.0).max(0.0)),
+                CornerRadius::from((theme.shape.radius - 2.0).max(0.0)),
                 theme.tab_active,
             );
         }
@@ -820,11 +822,11 @@ fn panel_tabs(ui: &mut Ui, theme: &Theme, panel: &mut Panel, width: f32) {
             rect.center(),
             Align2::CENTER_CENTER,
             label,
-            theme.text_styles.body.font_id(ui.ctx()),
+            theme.shape.text_styles.body.font_id(ui.ctx()),
             color,
         );
         if response.has_focus() {
-            paint::focus_ring(painter, rect, theme.radius, theme);
+            paint::focus_ring(painter, rect, theme.shape.radius, theme);
         }
     }
 }
@@ -832,7 +834,7 @@ fn panel_tabs(ui: &mut Ui, theme: &Theme, panel: &mut Panel, width: f32) {
 /// The featured row and the palette grid. Returns the colour clicked.
 fn palette_panel(
     ui: &mut Ui,
-    theme: &Theme,
+    theme: &Tokens,
     state: &mut PickerState,
     featured: &[Color32],
     value: Option<Color32>,
@@ -869,7 +871,7 @@ fn palette_panel(
 }
 
 /// One palette swatch, announced as a radio button named by its hex.
-fn swatch(ui: &mut Ui, theme: &Theme, color: Color32, side: f32, selected: bool) -> Response {
+fn swatch(ui: &mut Ui, theme: &Tokens, color: Color32, side: f32, selected: bool) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::click());
     let rect = rect.round_to_pixels(ui.pixels_per_point());
     response
@@ -902,13 +904,13 @@ fn swatch(ui: &mut Ui, theme: &Theme, color: Color32, side: f32, selected: bool)
     response
 }
 
-fn separator(ui: &mut Ui, theme: &Theme) {
+fn separator(ui: &mut Ui, theme: &Tokens) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 1.0), Sense::hover());
     ui.painter().rect_filled(rect, 0.0, theme.border);
 }
 
 /// The saturation and value square, then the hue and alpha sliders.
-fn custom_panel(ui: &mut Ui, theme: &Theme, hsva: Hsva, width: f32, alpha: bool) -> Hsva {
+fn custom_panel(ui: &mut Ui, theme: &Tokens, hsva: Hsva, width: f32, alpha: bool) -> Hsva {
     let mut next = hsva;
     let (s, v) = sv_square(ui, theme, hsva, width);
     next.s = s;
@@ -945,7 +947,7 @@ fn custom_panel(ui: &mut Ui, theme: &Theme, hsva: Hsva, width: f32, alpha: bool)
 /// One labelled slider over a painted track: label, slider, value.
 fn slider_row(
     ui: &mut Ui,
-    theme: &Theme,
+    theme: &Tokens,
     label: &str,
     value: &mut f32,
     bounds: std::ops::RangeInclusive<f32>,
@@ -955,7 +957,7 @@ fn slider_row(
     let width = ui.available_width();
     let (row, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
     let painter = ui.painter();
-    let font = theme.text_styles.caption.font_id(ui.ctx());
+    let font = theme.shape.text_styles.caption.font_id(ui.ctx());
     painter.text(
         pos2(row.left(), row.center().y),
         Align2::LEFT_CENTER,
@@ -1047,7 +1049,7 @@ pub(crate) fn sv_at(rect: Rect, pos: Pos2) -> (f32, f32) {
 /// The saturation and value square: white, the hue and black at its
 /// corners. Drag in it, or focus it and use the arrow keys (Shift for ten
 /// steps).
-fn sv_square(ui: &mut Ui, theme: &Theme, hsva: Hsva, width: f32) -> (f32, f32) {
+fn sv_square(ui: &mut Ui, theme: &Tokens, hsva: Hsva, width: f32) -> (f32, f32) {
     let (rect, response) =
         ui.allocate_exact_size(vec2(width, SQUARE_HEIGHT), Sense::click_and_drag());
     let rect = rect.round_to_pixels(ui.pixels_per_point());
@@ -1135,7 +1137,7 @@ fn sv_square(ui: &mut Ui, theme: &Theme, hsva: Hsva, width: f32) -> (f32, f32) {
 /// entered with Enter.
 fn hex_row(
     ui: &mut Ui,
-    theme: &Theme,
+    theme: &Tokens,
     id: Id,
     state: &mut PickerState,
     value: Option<Color32>,
@@ -1146,27 +1148,27 @@ fn hex_row(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(SWATCH), Sense::hover());
-        paint_checks(ui.painter(), rect, theme.radius, shown);
+        paint_checks(ui.painter(), rect, theme.shape.radius, shown);
         ui.painter().rect(
             rect,
-            CornerRadius::from(theme.radius),
+            CornerRadius::from(theme.shape.radius),
             shown,
             Stroke::new(1.0, darken(shown, 0.2)),
             StrokeKind::Inside,
         );
-        let height = theme.controls.height(Size::Small);
+        let height = theme.shape.controls.height(Size::Small);
         let (field, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         let edit_id = id.with("hex");
         let focused = ui.memory(|memory| memory.has_focus(edit_id));
         ui.painter().rect(
             field,
-            CornerRadius::from(theme.radius),
+            CornerRadius::from(theme.shape.radius),
             theme.background,
             Stroke::new(1.0, if focused { theme.ring } else { theme.input }),
             StrokeKind::Inside,
         );
         // Centred on the capitals, not egui's text box (`paint::cap_offset`).
-        let font = theme.text_styles.body.font_id(ui.ctx());
+        let font = theme.shape.text_styles.body.font_id(ui.ctx());
         let lift = crate::paint::cap_lift(ui.ctx(), &font);
         let mut child = ui.new_child(
             UiBuilder::new().max_rect(field.shrink2(vec2(10.0, 0.0)).translate(vec2(0.0, -lift))),

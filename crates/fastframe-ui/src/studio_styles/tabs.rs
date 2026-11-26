@@ -5,7 +5,7 @@ use egui::{Color32, CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2};
 
 use super::{edge, face, focus_ring, wash, wash_ink, well};
 use crate::color::with_opacity;
-use crate::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, Theme, theme};
+use crate::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, Tokens, theme};
 
 /// Studio's tab bars, for what the [`tab_bar_styles`](crate::tab_bar_styles)
 /// style of the same name asks for.
@@ -77,8 +77,8 @@ impl TabBarStyle for TabBar {
         let rect = tab.rect;
         let painter = tab.painter();
         let radius = match self {
-            Self::Segmented => (theme.radius - 1.0).max(0.0),
-            Self::Pill | Self::Outline => theme.radius,
+            Self::Segmented => (theme.shape.radius - 1.0).max(0.0),
+            Self::Pill | Self::Outline => theme.shape.radius,
             Self::Standard | Self::Underline => 2.0,
         };
         let shape = if *self == Self::Segmented {
@@ -153,7 +153,7 @@ impl TabBarStyle for TabBar {
             Self::Segmented => {
                 painter.rect(
                     bar.rect,
-                    CornerRadius::from(theme.radius),
+                    CornerRadius::from(theme.shape.radius),
                     well(&theme),
                     Stroke::new(1.0, edge(&theme)),
                     StrokeKind::Inside,
@@ -186,14 +186,18 @@ impl TabBarStyle for TabBar {
                 );
                 painter.rect(
                     inner,
-                    CornerRadius::from((theme.radius - 1.0).max(0.0)),
+                    CornerRadius::from((theme.shape.radius - 1.0).max(0.0)),
                     wash(&theme, accent),
                     Stroke::new(1.0, with_opacity(accent, 0.5)),
                     StrokeKind::Inside,
                 );
             }
             Self::Pill => {
-                painter.rect_filled(rect, CornerRadius::from(theme.radius), wash(&theme, accent));
+                painter.rect_filled(
+                    rect,
+                    CornerRadius::from(theme.shape.radius),
+                    wash(&theme, accent),
+                );
             }
             Self::Outline => {}
         }
@@ -202,7 +206,7 @@ impl TabBarStyle for TabBar {
 
 /// A tab's text colour: the ink when chosen (the signal's for a lit one),
 /// the secondary colour otherwise, brightening under the pointer.
-fn ink(theme: &Theme, bar: TabBar, selected: bool, hovered: bool) -> Color32 {
+fn ink(theme: &Tokens, bar: TabBar, selected: bool, hovered: bool) -> Color32 {
     match (bar, selected) {
         (TabBar::Pill | TabBar::Segmented, true) => wash_ink(theme, theme.primary.background),
         (_, true) => theme.foreground,

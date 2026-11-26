@@ -1,12 +1,12 @@
-//! Fastframe's alerts: a soft wash of their tint with the icon in it.
+//! fastframe's alerts: a soft wash of their tint with the icon in it.
 
 use egui::{CornerRadius, Stroke, StrokeKind, Ui, vec2};
 
 use crate::color::with_opacity;
 use crate::typography::Weight;
-use crate::{AlertConfiguration, AlertLayout, AlertStyle, Size, Theme, Tint, theme};
+use crate::{AlertConfiguration, AlertLayout, AlertStyle, Size, Tint, Tokens, theme};
 
-/// Fastframe's alerts, for what the [`alert_styles`](crate::alert_styles)
+/// fastframe's alerts, for what the [`alert_styles`](crate::alert_styles)
 /// style of the same name asks for. A tinted alert is washed in its tint
 /// (TonePush's soft tones, 12 per cent) with a hairline of it, the icon
 /// in the tint and the words in the ink, so a long message stays
@@ -24,7 +24,7 @@ pub enum Alert {
 }
 
 /// The colour an alert is washed in, if any.
-fn tone(theme: &Theme, tint: Option<Tint>, callout: bool) -> Option<egui::Color32> {
+fn tone(theme: &Tokens, tint: Option<Tint>, callout: bool) -> Option<egui::Color32> {
     match tint.filter(|tint| *tint != Tint::Secondary) {
         Some(tint) => Some(tint.fill(theme).background),
         None if callout => Some(theme.primary.background),
@@ -39,7 +39,7 @@ impl AlertStyle for Alert {
         let text = if callout {
             12.0
         } else {
-            theme.controls.text_size(size)
+            theme.shape.controls.text_size(size)
         };
         let (padding, gap) = match (self, size) {
             (Self::Callout, _) | (_, Size::XSmall | Size::Small) => (vec2(10.0, 8.0), 8.0),
@@ -75,7 +75,7 @@ impl AlertStyle for Alert {
         };
         let radius = match self {
             Self::Banner => 0.0,
-            _ => theme.radius_lg,
+            _ => theme.shape.radius_lg,
         };
         let rect = super::snap(alert.painter(), alert.rect);
         alert.paint_behind(egui::epaint::RectShape::new(

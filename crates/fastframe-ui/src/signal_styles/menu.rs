@@ -3,7 +3,7 @@
 use egui::{Color32, CornerRadius, Frame, Margin, Rect, Stroke, Ui, pos2};
 
 use crate::color::with_opacity;
-use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Theme, theme};
+use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, theme};
 
 /// Signal's menu, for what [`menu_styles::Standard`](crate::menu_styles::Standard)
 /// asks for: the popover plate with the large radius, the look's tight
@@ -41,7 +41,7 @@ impl MenuStyle for Menu {
         item.paint_content(ui, self.foreground(&theme, item), secondary);
     }
 
-    fn foreground(&self, theme: &Theme, item: &MenuItemConfiguration<'_>) -> Color32 {
+    fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> Color32 {
         let ink = if item.role == ButtonRole::Destructive {
             theme.danger.background
         } else {
@@ -54,11 +54,11 @@ impl MenuStyle for Menu {
         }
     }
 
-    fn frame(&self, theme: &Theme) -> Frame {
+    fn frame(&self, theme: &Tokens) -> Frame {
         Frame::new()
             .fill(theme.popover)
             .stroke(Stroke::new(1.0, super::edge(theme)))
-            .corner_radius(CornerRadius::from(theme.radius_lg))
+            .corner_radius(CornerRadius::from(theme.shape.radius_lg))
             .inner_margin(Margin::same(4))
             .shadow(super::elevation(theme).popover)
     }
@@ -69,7 +69,7 @@ impl MenuStyle for Menu {
     }
 }
 
-fn highlight(theme: &Theme, destructive: bool) -> Color32 {
+fn highlight(theme: &Tokens, destructive: bool) -> Color32 {
     if destructive {
         with_opacity(theme.danger.background, if theme.dark { 0.16 } else { 0.1 })
     } else if theme.dark {

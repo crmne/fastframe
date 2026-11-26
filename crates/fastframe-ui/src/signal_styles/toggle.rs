@@ -276,7 +276,7 @@ fn paint_key(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     } else {
         toggle.progress.clamp(0.0, 1.0)
     };
-    let radius = CornerRadius::from(theme.radius);
+    let radius = CornerRadius::from(theme.shape.radius);
     let face = key(
         painter,
         rect,
@@ -299,7 +299,7 @@ fn paint_key(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     let offset = vec2(0.0, face.center().y - rect.center().y);
     toggle.paint_label_offset(ui, with_opacity(theme.foreground, fade), offset);
     if s.focused {
-        focus_ring(painter, rect, theme.radius, &theme);
+        focus_ring(painter, rect, theme.shape.radius, &theme);
     }
 }
 
@@ -336,13 +336,13 @@ fn paint_outline(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     };
     painter.rect(
         rect,
-        CornerRadius::from(theme.radius),
+        CornerRadius::from(theme.shape.radius),
         background,
         Stroke::new(1.0, border),
         StrokeKind::Inside,
     );
     toggle.paint_label(ui, with_opacity(ink, fade(toggle)));
     if s.focused {
-        focus_ring(painter, rect, theme.radius, &theme);
+        focus_ring(painter, rect, theme.shape.radius, &theme);
     }
 }

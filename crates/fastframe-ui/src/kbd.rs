@@ -142,7 +142,7 @@ impl egui::Widget for Kbd {
                 Kbd::format(shortcut, ui.ctx().os() == OperatingSystem::Mac)
             }
         };
-        let font = theme.text_styles.caption.font_id(ui.ctx());
+        let font = theme.shape.text_styles.caption.font_id(ui.ctx());
         let line = font.size + 4.0;
         let galley = ui
             .painter()
@@ -176,7 +176,7 @@ impl egui::Widget for Kbd {
             };
             painter.rect(
                 rect,
-                CornerRadius::from(theme.radius / 2.0),
+                CornerRadius::from(theme.shape.radius / 2.0),
                 fill,
                 stroke,
                 StrokeKind::Inside,

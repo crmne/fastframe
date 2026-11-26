@@ -7,7 +7,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Skeleton, Theme, VirtualList, drag, theme};
+use crate::{Size, Skeleton, Tokens, VirtualList, drag, theme};
 
 /// A row's place in a [`List`]: its section and its row in that section.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -513,7 +513,7 @@ impl<'a> List<'a> {
             let reveal = state.reveal.then_some(()).and(state.selected);
             state.reveal = false;
             let mut list = VirtualList::new(entries.len())
-                .measured(theme.metrics.list_row.height)
+                .measured(theme.shape.metrics.list_row.height)
                 .id_salt(id.with("rows"));
             if let Some(height) = self.max_height {
                 list = list.max_height(height);
@@ -809,7 +809,7 @@ impl Reorder {
         self.last = Some((index, rect.bottom(), count));
     }
 
-    fn end(self, ui: &Ui, id: Id, theme: &Theme, viewport: Rect) -> ReorderEnd {
+    fn end(self, ui: &Ui, id: Id, theme: &Tokens, viewport: Rect) -> ReorderEnd {
         let mut end = ReorderEnd {
             moved: None,
             ghost: None,
@@ -1051,7 +1051,7 @@ pub(crate) struct ListItemLook {
 
 /// A list row's background: the active colour when selected, the hover
 /// colour under the pointer, else none.
-pub(crate) fn row_background(theme: &Theme, look: ListItemLook, hovered: bool) -> Color32 {
+pub(crate) fn row_background(theme: &Tokens, look: ListItemLook, hovered: bool) -> Color32 {
     if look.disabled {
         Color32::TRANSPARENT
     } else if look.selected {
@@ -1069,18 +1069,18 @@ pub(crate) fn row_background(theme: &Theme, look: ListItemLook, hovered: bool) -
 /// (told whether the row is hovered). The row's background goes behind it.
 pub(crate) fn list_item(
     ui: &mut Ui,
-    theme: &Theme,
+    theme: &Tokens,
     look: ListItemLook,
     add: impl FnOnce(&mut Ui, bool),
 ) -> Response {
-    list_item_with(ui, theme, look, &theme.metrics.list_row, 0.0, add)
+    list_item_with(ui, theme, look, &theme.shape.metrics.list_row, 0.0, add)
 }
 
 /// [`list_item`] laid out by `metrics`, its content `indent` points
 /// further in.
 pub(crate) fn list_item_with(
     ui: &mut Ui,
-    theme: &Theme,
+    theme: &Tokens,
     look: ListItemLook,
     metrics: &crate::metrics::RowMetrics,
     indent: f32,
@@ -1149,8 +1149,8 @@ pub(crate) fn list_item_with(
 /// A section's header or footer: muted text with 8 points of padding, the
 /// header in the callout size (or the look's section caption, when it sets
 /// those in capitals) and the footer in the caption size.
-fn section_text(ui: &mut Ui, theme: &Theme, text: &str, header: bool) {
-    let inset = theme.metrics.list_row.inset;
+fn section_text(ui: &mut Ui, theme: &Tokens, text: &str, header: bool) {
+    let inset = theme.shape.metrics.list_row.inset;
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(
             (8.0 + inset).round() as i8,
@@ -1158,16 +1158,16 @@ fn section_text(ui: &mut Ui, theme: &Theme, text: &str, header: bool) {
         ))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let section = theme.text_styles.section;
+            let section = theme.shape.text_styles.section;
             if header && section.uppercase {
                 let galley = section.layout(ui.ctx(), text, theme.muted_foreground);
                 ui.add(egui::Label::new(galley).selectable(false));
                 return;
             }
             let role = if header {
-                theme.text_styles.callout
+                theme.shape.text_styles.callout
             } else {
-                theme.text_styles.caption
+                theme.shape.text_styles.caption
             };
             let font = role.font_id(ui.ctx());
             ui.label(
@@ -1182,13 +1182,13 @@ fn section_text(ui: &mut Ui, theme: &Theme, text: &str, header: bool) {
 /// text and a clear button, over a line. Returns whether the text changed.
 fn search_field(
     ui: &mut Ui,
-    theme: &Theme,
+    theme: &Tokens,
     id: Id,
     query: &mut String,
     placeholder: &str,
     size: Size,
 ) -> bool {
-    let height = theme.controls.height(size);
+    let height = theme.shape.controls.height(size);
     let padding = if size == Size::Small { 6.0 } else { 8.0 };
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
@@ -1197,7 +1197,7 @@ fn search_field(
         rect.bottom() - 0.5,
         Stroke::new(1.0, theme.border),
     );
-    let icon_size = theme.controls.icon_size(size);
+    let icon_size = theme.shape.controls.icon_size(size);
     let icon = Rect::from_center_size(
         egui::pos2(rect.left() + padding + icon_size / 2.0, rect.center().y),
         Vec2::splat(icon_size),
@@ -1224,7 +1224,7 @@ fn search_field(
         0.0,
         -crate::paint::cap_lift(
             ui.ctx(),
-            &egui::FontId::proportional(theme.controls.text_size(size)),
+            &egui::FontId::proportional(theme.shape.controls.text_size(size)),
         ),
     ));
     let mut child = ui.new_child(UiBuilder::new().max_rect(field));
@@ -1234,7 +1234,9 @@ fn search_field(
                 .id(id)
                 .frame(egui::Frame::NONE)
                 .margin(egui::Margin::ZERO)
-                .font(egui::FontId::proportional(theme.controls.text_size(size)))
+                .font(egui::FontId::proportional(
+                    theme.shape.controls.text_size(size),
+                ))
                 .hint_text(placeholder.to_owned())
                 .desired_width(field.width()),
         );
@@ -1275,7 +1277,7 @@ fn loading_rows(ui: &mut Ui) {
 }
 
 /// An empty list: gpui-kit's faint inbox, centred.
-fn empty_state(ui: &mut Ui, theme: &Theme) {
+fn empty_state(ui: &mut Ui, theme: &Tokens) {
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, 120.0), Sense::hover());
     response.widget_info(|| WidgetInfo::labeled(Role::Label, true, "Empty"));
@@ -1616,7 +1618,7 @@ mod tests {
 
     #[test]
     fn a_selected_row_uses_the_active_colour() {
-        let theme = Theme::light();
+        let theme = Tokens::light();
         let selected = ListItemLook {
             selected: true,
             ..ListItemLook::default()
