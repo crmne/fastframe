@@ -56,6 +56,7 @@ mod color;
 mod color_picker;
 mod combobox;
 mod command;
+mod contrast;
 mod date_picker;
 mod description_list;
 mod dialog;
@@ -234,7 +235,9 @@ pub use toolbar::{Toolbar, ToolbarUi};
 // Wave 2, media:
 pub use calendar::{CalendarLabels, Date, DateRange, Weekday, days_in_month, is_leap_year};
 pub use carousel::{Carousel, CarouselIndicators};
+pub use color::contrast_ratio;
 pub use color_picker::ColorPicker;
+pub use contrast::ContrastIssue;
 pub use date_picker::{
     DatePicker, DatePickerConfiguration, DatePickerState, DatePickerStyle, DatePreset,
     date_picker_styles,

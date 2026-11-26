@@ -362,7 +362,7 @@ impl<'a> Tag<'a> {
 }
 
 /// The colours of a tag, following gpui-kit's `TagVariant`.
-pub(crate) fn colors(theme: &Tokens, colors: Colors, outline: bool) -> TagColors {
+pub(crate) fn colors(theme: &crate::theme::Colors, colors: Colors, outline: bool) -> TagColors {
     let dark = theme.dark;
     let status = |fill: crate::Fill| TagColors {
         fill: fill.background,

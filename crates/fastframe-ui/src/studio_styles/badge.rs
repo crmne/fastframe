@@ -37,6 +37,6 @@ impl BadgeStyle for Badge {
                 painter.circle(centre, 3.5, badge.color, Stroke::new(1.0, theme.background));
             }
         }
-        badge.paint_content(ui, super::ink_on(badge.color));
+        badge.paint_content(ui, badge.ink());
     }
 }

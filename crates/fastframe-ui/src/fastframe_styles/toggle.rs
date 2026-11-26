@@ -3,7 +3,7 @@
 
 use egui::{Color32, CornerRadius, Rect, Role, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
-use super::{focus_ring, raised, selection_wash};
+use super::{focus_ring, raised};
 use crate::color::with_opacity;
 use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, theme};
 
@@ -20,7 +20,8 @@ pub enum Toggle {
     /// A 16-point box with soft corners and a heavy check (Solco's and
     /// TonePush's), filled with the accent while on.
     Checkbox,
-    /// A pill that takes the accent wash and the accent's ink while on.
+    /// A pill held down while on: a neutral fill darker than its hover in
+    /// light and lighter in dark, or the tint's fill when it has one.
     Button,
     /// [`Toggle::Button`] with a hairline outline while off.
     OutlineButton,
@@ -219,15 +220,20 @@ fn paint_button(ui: &Ui, toggle: &ToggleConfiguration<'_>, outline: bool) {
     let painter = toggle.painter();
     let rect = toggle.rect;
     let radius = rect.height() / 2.0;
-    let accent = toggle.fill(&theme).background;
     let s = toggle.state;
     let (background, ink) = if toggle.is_on {
-        let ink = if theme.dark {
-            accent
-        } else {
-            super::blend(accent, theme.foreground, 0.2)
-        };
-        (selection_wash(&theme, accent), ink)
+        // Held down: the tint's fill, or a neutral one darker than the
+        // hover in light and lighter in dark.
+        match toggle.tint {
+            Some(tint) => {
+                let fill = tint.fill(&theme);
+                (fill.background, fill.foreground)
+            }
+            None => (
+                crate::color::held(theme.secondary.background, theme.dark, theme.foreground),
+                theme.foreground,
+            ),
+        }
     } else if s.enabled && s.pressed {
         (theme.secondary.active, theme.foreground)
     } else if s.enabled && s.hovered {

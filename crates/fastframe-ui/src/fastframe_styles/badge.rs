@@ -1,6 +1,6 @@
 //! fastframe's badges: a count pill cut out of what it sits on.
 
-use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
+use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{BadgeConfiguration, BadgeMark, BadgeStyle, theme};
 
@@ -34,6 +34,6 @@ impl BadgeStyle for Badge {
                 painter.circle(rect.center(), 3.5, badge.color, ring);
             }
         }
-        badge.paint_content(ui, Color32::WHITE);
+        badge.paint_content(ui, badge.ink());
     }
 }

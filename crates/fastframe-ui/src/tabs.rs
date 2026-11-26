@@ -582,7 +582,7 @@ pub(crate) struct TabLook {
 /// The colours of a tab in `variant` and `state`, following gpui-kit's
 /// `TabVariant` styles. A sliding variant's chosen fill is the indicator's,
 /// not the tab's.
-pub(crate) fn tab_look(theme: &Tokens, variant: TabVariant, state: TabState) -> TabLook {
+pub(crate) fn tab_look(theme: &crate::Colors, variant: TabVariant, state: TabState) -> TabLook {
     use TabVariant as V;
     let clear = Color32::TRANSPARENT;
     let look = |background, foreground, border| TabLook {

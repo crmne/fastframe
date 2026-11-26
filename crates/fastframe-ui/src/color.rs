@@ -101,6 +101,113 @@ pub(crate) fn blend(bottom: Color32, top: Color32) -> Color32 {
     )
 }
 
+/// WCAG's relative luminance of an opaque colour, 0 for black and 1 for
+/// white.
+pub(crate) fn luminance(color: Color32) -> f32 {
+    let [r, g, b, _] = color.to_srgba_unmultiplied();
+    let channel = |value: u8| {
+        let value = f32::from(value) / 255.0;
+        if value <= 0.039_28 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
+}
+
+/// WCAG's contrast ratio between two opaque colours, from 1 (the same) to
+/// 21 (black on white). Text needs 4.5:1, a focus ring or a control's
+/// edge 3:1.
+///
+/// ```
+/// use egui::Color32;
+///
+/// let ratio = fastframe_ui::contrast_ratio(Color32::BLACK, Color32::WHITE);
+/// assert!((ratio - 21.0).abs() < 0.01);
+/// ```
+#[must_use]
+pub fn contrast_ratio(a: Color32, b: Color32) -> f32 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// `color` moved `amount` of the way to `target`, channel by channel,
+/// keeping its alpha.
+fn mix(color: Color32, target: Color32, amount: f32) -> Color32 {
+    let [r, g, b, a] = color.to_srgba_unmultiplied();
+    let [tr, tg, tb, _] = target.to_srgba_unmultiplied();
+    let channel = |from: u8, to: u8| {
+        (f32::from(from) + (f32::from(to) - f32::from(from)) * amount).round() as u8
+    };
+    Color32::from_rgba_unmultiplied(channel(r, tr), channel(g, tg), channel(b, tb), a)
+}
+
+/// `color`, or the nearest shade of it towards black or white (whichever
+/// stands further off `on`) that stands `floor` off `on`, for text whose
+/// theme left its colour out. Both are opaque.
+pub(crate) fn readable(color: Color32, on: Color32, floor: f32) -> Color32 {
+    if contrast_ratio(color, on) >= floor {
+        return color;
+    }
+    let target = if contrast_ratio(Color32::BLACK, on) >= contrast_ratio(Color32::WHITE, on) {
+        Color32::BLACK
+    } else {
+        Color32::WHITE
+    };
+    (1..=20)
+        .map(|step| mix(color, target, step as f32 / 20.0))
+        .find(|shade| contrast_ratio(*shade, on) >= floor)
+        .unwrap_or(target)
+}
+
+/// Whichever of `candidates` stands furthest off `fill`, unless `preferred`
+/// already stands `floor` off it.
+pub(crate) fn ink_on(
+    fill: Color32,
+    preferred: Color32,
+    candidates: [Color32; 2],
+    floor: f32,
+) -> Color32 {
+    if contrast_ratio(preferred, fill) >= floor {
+        return preferred;
+    }
+    let [a, b] = candidates;
+    if contrast_ratio(a, fill) >= contrast_ratio(b, fill) {
+        a
+    } else {
+        b
+    }
+}
+
+/// How far a held fill moves towards black or white.
+const HELD: f32 = 0.18;
+
+/// `fill` held down: darker in a light appearance and lighter in a dark
+/// one, as a selected button or an open menu's button shows. A fill
+/// already at that end (ink on a light page, near-white on a dark one),
+/// where the move would not show, moves the other way, as does one whose
+/// `text` read on it and would stop reading.
+pub(crate) fn held(fill: Color32, dark: bool, text: Color32) -> Color32 {
+    let (towards, away) = if dark {
+        (Color32::WHITE, Color32::BLACK)
+    } else {
+        (Color32::BLACK, Color32::WHITE)
+    };
+    let opaque = |color: Color32| {
+        let [r, g, b, _] = color.to_srgba_unmultiplied();
+        Color32::from_rgb(r, g, b)
+    };
+    let moved = mix(fill, towards, HELD);
+    let reads = |color: Color32| contrast_ratio(opaque(text), opaque(color)) >= 4.5;
+    let loses_text = reads(fill) && !reads(moved);
+    if contrast_ratio(opaque(moved), opaque(fill)) >= 1.15 && !loses_text {
+        moved
+    } else {
+        mix(fill, away, HELD)
+    }
+}
+
 /// The colour with its HSL lightness multiplied by `1 - factor` (gpui's
 /// `darken`).
 pub(crate) fn darken(color: Color32, factor: f32) -> Color32 {

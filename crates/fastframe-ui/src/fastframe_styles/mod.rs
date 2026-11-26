@@ -403,7 +403,7 @@ mod tests {
         let light = look.tokens(false);
         assert_eq!(light.background, crate::color::from_rgb(0xfcfbf9));
         assert_eq!(light.primary, Theme::neutral().light.primary);
-        assert_eq!(light.ring, crate::color::from_rgb(0xd9412b));
+        assert_eq!(light.ring, crate::color::from_rgb(0xcf3e28));
         assert_eq!(look.tokens(true).ring, crate::color::from_rgb(0xf4683a));
     }
 

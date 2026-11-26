@@ -162,6 +162,23 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:end
     });
 
+    section(ui, "Selected", |ui| {
+        // docs:begin selected
+        // Held down: each tint's fill, darker in light and lighter in dark.
+        ui.add(Button::new("Normal").selected(true));
+        ui.add(Button::primary("Primary").selected(true));
+        ui.add(Button::destructive("Destructive").selected(true));
+        for (name, tint) in [
+            ("Secondary", Tint::Secondary),
+            ("Warning", Tint::Warning),
+            ("Success", Tint::Success),
+            ("Info", Tint::Info),
+        ] {
+            ui.add(Button::new(name).tint(tint).selected(true));
+        }
+        // docs:end
+    });
+
     section(ui, "Compact and wide", |ui| {
         // docs:begin width
         ui.add(Button::new("Compact").compact());

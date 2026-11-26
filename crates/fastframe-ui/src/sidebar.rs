@@ -965,7 +965,12 @@ pub(crate) struct ItemLook {
 
 /// gpui-kit's sidebar item: the accent fill when active, 80 % of it under
 /// the pointer, muted text when disabled.
-pub(crate) fn item_look(theme: &Tokens, active: bool, enabled: bool, hovered: bool) -> ItemLook {
+pub(crate) fn item_look(
+    theme: &crate::Colors,
+    active: bool,
+    enabled: bool,
+    hovered: bool,
+) -> ItemLook {
     if !enabled {
         ItemLook {
             background: if active {

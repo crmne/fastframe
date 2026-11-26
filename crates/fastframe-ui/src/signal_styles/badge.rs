@@ -1,6 +1,6 @@
 //! Signal's badges: a count chip or an LED, cut out of what it sits on.
 
-use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
+use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{BadgeConfiguration, BadgeMark, BadgeStyle, theme};
 
@@ -34,6 +34,6 @@ impl BadgeStyle for Badge {
                 super::led(painter, rect.center(), 3.5, Some(badge.color), &theme);
             }
         }
-        badge.paint_content(ui, Color32::WHITE);
+        badge.paint_content(ui, badge.ink());
     }
 }

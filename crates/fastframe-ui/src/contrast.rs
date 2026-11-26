@@ -1,0 +1,406 @@
+//! Checking a theme's colours against WCAG's contrast floors: every pair
+//! of colours the components draw as text, or as an edge someone needs to
+//! see, read from the same functions the components draw with. See
+//! [`Colors::contrast_issues`].
+
+use std::fmt;
+
+use egui::Color32;
+
+use crate::Tint;
+use crate::button::{self, Scheme, State};
+use crate::color::{blend, contrast_ratio};
+use crate::theme::Colors;
+
+/// A pair of colours a component draws that stands too close: text under
+/// 4.5:1 against what it sits on, or a focus ring or a control's edge
+/// under 3:1. [`Colors::contrast_issues`] lists them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ContrastIssue {
+    /// What is drawn on what, and in which state, such as "danger button
+    /// text on the danger fill, hovered".
+    pub pair: String,
+    /// The text's or the edge's colour, painted over the background.
+    pub foreground: Color32,
+    /// What it sits on, with any see-through fill painted over the
+    /// surface under it.
+    pub background: Color32,
+    /// Their contrast ratio, from 1 to 21.
+    pub ratio: f32,
+    /// The ratio the pair needs: [`ContrastIssue::TEXT`] or
+    /// [`ContrastIssue::EDGE`].
+    pub floor: f32,
+}
+
+impl ContrastIssue {
+    /// WCAG's floor for text (1.4.3, AA): 4.5:1.
+    pub const TEXT: f32 = 4.5;
+    /// WCAG's floor for focus rings and the edges that show a control
+    /// (1.4.11): 3:1.
+    pub const EDGE: f32 = 3.0;
+}
+
+impl fmt::Display for ContrastIssue {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "{}: {:.2}:1, needs {}:1 ({} on {})",
+            self.pair,
+            self.ratio,
+            self.floor,
+            hex(self.foreground),
+            hex(self.background)
+        )
+    }
+}
+
+fn hex(color: Color32) -> String {
+    let [r, g, b, _] = color.to_srgba_unmultiplied();
+    format!("#{r:02x}{g:02x}{b:02x}")
+}
+
+/// The tints, with the words a report names them by.
+const TINTS: [(Tint, Scheme, &str); 6] = [
+    (Tint::Primary, Scheme::Primary, "primary"),
+    (Tint::Secondary, Scheme::Secondary, "secondary"),
+    (Tint::Danger, Scheme::Danger, "danger"),
+    (Tint::Warning, Scheme::Warning, "warning"),
+    (Tint::Success, Scheme::Success, "success"),
+    (Tint::Info, Scheme::Info, "info"),
+];
+
+/// The button states a check covers, with their words. A disabled
+/// control is exempt from WCAG's floors.
+const STATES: [(State, &str); 4] = [
+    (State::Normal, "at rest"),
+    (State::Hovered, "hovered"),
+    (State::Active, "pressed"),
+    (State::Selected, "selected"),
+];
+
+impl Colors {
+    /// Every pair of these colours the components draw as text or as an
+    /// edge that stands under WCAG's floor, so an app can check a theme of
+    /// its own: text at 4.5:1 ([`ContrastIssue::TEXT`]), the focus ring and
+    /// input borders at 3:1 ([`ContrastIssue::EDGE`]). Empty when every
+    /// pair reads.
+    ///
+    /// The pairs are read from the functions the components draw with, in
+    /// every look: text on each tint's fill at rest, hovered, pressed and
+    /// selected (the looks' filled buttons and tags, and the default
+    /// style's buttons, filled and outlined); text, muted text and links on
+    /// the page, cards and popovers; tinted text on the page (ghost and
+    /// link buttons, outlined tags) and in alerts; text on selected and
+    /// hovered rows, the sidebar's active item, tabs, table headers, a
+    /// toggle button that is on, badges and selected text; and the focus
+    /// ring and input borders on the page. A see-through fill is painted
+    /// over the surface it sits on first.
+    ///
+    /// ```
+    /// use fastframe_ui::{Colors, ContrastIssue, Theme};
+    ///
+    /// // The built-in themes read everywhere.
+    /// assert!(Theme::fastframe().light.contrast_issues().is_empty());
+    ///
+    /// // Yellow under white text does not.
+    /// let mut colors: Colors = Theme::neutral().light;
+    /// colors.warning.background = egui::Color32::from_rgb(0xea, 0xb3, 0x08);
+    /// colors.warning.foreground = egui::Color32::WHITE;
+    /// let issues = colors.contrast_issues();
+    /// let issue = issues
+    ///     .iter()
+    ///     .find(|issue| issue.pair == "warning button text on the warning fill, at rest")
+    ///     .unwrap();
+    /// assert!(issue.ratio < ContrastIssue::TEXT);
+    /// println!("{issue}");
+    /// ```
+    #[must_use]
+    pub fn contrast_issues(&self) -> Vec<ContrastIssue> {
+        let mut issues = Vec::new();
+        Pairs {
+            colors: self,
+            issues: &mut issues,
+        }
+        .check();
+        issues
+    }
+}
+
+/// Collects the pairs below their floor.
+struct Pairs<'a> {
+    colors: &'a Colors,
+    issues: &'a mut Vec<ContrastIssue>,
+}
+
+impl Pairs<'_> {
+    /// Checks `foreground` on `background`, each painted over `surface`.
+    fn pair(
+        &mut self,
+        pair: impl FnOnce() -> String,
+        foreground: Color32,
+        background: Color32,
+        surface: Color32,
+        floor: f32,
+    ) {
+        let background = opaque(blend(opaque(surface), background));
+        let foreground = opaque(blend(background, foreground));
+        let ratio = contrast_ratio(foreground, background);
+        if ratio + 0.005 < floor {
+            let pair = pair();
+            // The same colours under another name are one issue.
+            if !self
+                .issues
+                .iter()
+                .any(|issue| issue.foreground == foreground && issue.background == background)
+            {
+                self.issues.push(ContrastIssue {
+                    pair,
+                    foreground,
+                    background,
+                    ratio,
+                    floor,
+                });
+            }
+        }
+    }
+
+    fn text(&mut self, pair: impl FnOnce() -> String, fg: Color32, bg: Color32, on: Color32) {
+        self.pair(pair, fg, bg, on, ContrastIssue::TEXT);
+    }
+
+    fn check(&mut self) {
+        let c = self.colors;
+        let page = c.background;
+        let card = opaque(blend(page, c.group_box));
+
+        // Text, muted text and links on the page, cards and popovers.
+        for (surface, name, text) in [
+            (page, "the page", c.foreground),
+            (card, "cards", c.group_box_foreground),
+            (c.popover, "popovers", c.popover_foreground),
+        ] {
+            self.text(|| format!("text on {name}"), text, surface, page);
+            self.text(
+                || format!("muted text on {name}"),
+                c.muted_foreground,
+                surface,
+                page,
+            );
+            for (link, state) in [(c.link, ""), (c.link_hover, ", hovered")] {
+                self.text(|| format!("links on {name}{state}"), link, surface, page);
+            }
+        }
+        self.text(
+            || "text on muted surfaces".to_owned(),
+            c.foreground,
+            c.muted,
+            page,
+        );
+
+        self.tints();
+        self.rows();
+
+        // The focus ring and input borders, at 3:1.
+        self.pair(
+            || "focus ring on the page".to_owned(),
+            c.ring,
+            page,
+            page,
+            ContrastIssue::EDGE,
+        );
+        self.pair(
+            || "input border on the page".to_owned(),
+            c.input,
+            page,
+            page,
+            ContrastIssue::EDGE,
+        );
+    }
+
+    /// Text on and in each tint: the looks' solid fills, the default
+    /// style's filled and outlined buttons, tinted text, tags and alerts.
+    fn tints(&mut self) {
+        let c = self.colors;
+        let page = c.background;
+        for (tint, scheme, name) in TINTS {
+            // The looks' filled buttons, tags and toggles: `Tint::fill`.
+            let fill = tint.fill(c);
+            for (background, state) in [
+                (fill.background, "at rest"),
+                (fill.hover, "hovered"),
+                (fill.active, "pressed"),
+                (fill.selected(c.dark), "selected"),
+            ] {
+                self.text(
+                    || format!("{name} button text on the {name} fill, {state}"),
+                    fill.foreground,
+                    background,
+                    page,
+                );
+            }
+            // The default style's buttons, filled and outlined.
+            for outline in [false, true] {
+                for (state, words) in STATES {
+                    let look = button::look(c, scheme, outline, state);
+                    let style = if outline { "outlined" } else { "default style" };
+                    self.text(
+                        || format!("{name} button text, {style}, {words}"),
+                        look.foreground,
+                        look.background,
+                        page,
+                    );
+                }
+            }
+            let tag = crate::tag::colors(c, crate::tag::Colors::Tint(Some(tint)), false);
+            self.text(
+                || format!("{name} tag text"),
+                tag.foreground,
+                tag.fill,
+                page,
+            );
+            if tint == Tint::Secondary {
+                continue;
+            }
+            // Ghost, link and plain buttons, outlined tags and tabs.
+            self.text(
+                || format!("{name} text on the page"),
+                fill.background,
+                page,
+                page,
+            );
+            let alert = crate::alert::look(c, Some(tint));
+            self.text(
+                || format!("{name} alert text"),
+                alert.foreground,
+                alert.background,
+                page,
+            );
+        }
+        for (state, words) in STATES {
+            let look = button::look(c, Scheme::Default, false, state);
+            self.text(
+                || format!("button text, default style, {words}"),
+                look.foreground,
+                look.background,
+                page,
+            );
+        }
+        // A toggle button that is on.
+        let on = crate::toggle::button_look(c, false, true, None, false, false);
+        self.text(
+            || "toggle button text, on".to_owned(),
+            on.foreground,
+            on.background,
+            page,
+        );
+        // A badge's count.
+        self.text(
+            || "badge count on red".to_owned(),
+            crate::badge::ink(c.hues.red),
+            c.hues.red,
+            page,
+        );
+    }
+
+    /// Text on rows, the sidebar, tabs and tables.
+    fn rows(&mut self) {
+        let c = self.colors;
+        let page = c.background;
+        let selected = crate::list::ListItemLook {
+            selected: true,
+            ..Default::default()
+        };
+        let row = crate::list::row_background(c, selected, false);
+        self.text(
+            || "text on a selected list row".to_owned(),
+            c.foreground,
+            row,
+            c.list,
+        );
+        let hovered = crate::list::row_background(c, Default::default(), true);
+        self.text(
+            || "text on a hovered list row".to_owned(),
+            c.foreground,
+            hovered,
+            c.list,
+        );
+        self.text(
+            || "matched text in a list".to_owned(),
+            c.list_highlight_foreground,
+            c.list,
+            page,
+        );
+        self.text(
+            || "text on a selected table row".to_owned(),
+            c.foreground,
+            c.table_active,
+            c.table,
+        );
+        self.text(
+            || "table header text".to_owned(),
+            c.table_head_foreground,
+            c.table_head,
+            c.table,
+        );
+        self.text(
+            || "description list labels".to_owned(),
+            c.description_list_label_foreground,
+            c.description_list_label,
+            page,
+        );
+        self.text(
+            || "text on a hovered menu item".to_owned(),
+            c.accent_foreground,
+            c.accent,
+            c.popover,
+        );
+        self.text(
+            || "selected text".to_owned(),
+            c.foreground,
+            c.selection,
+            page,
+        );
+
+        // The sidebar.
+        let sidebar = opaque(blend(page, c.sidebar));
+        self.text(
+            || "text in the sidebar".to_owned(),
+            c.sidebar_foreground,
+            sidebar,
+            page,
+        );
+        let active = crate::sidebar::item_look(c, true, true, false);
+        self.text(
+            || "the sidebar's active item".to_owned(),
+            active.foreground,
+            active.background,
+            sidebar,
+        );
+
+        // Tabs.
+        let tab_bar = opaque(blend(page, c.tab_bar));
+        for (selected, words) in [(false, "tab text"), (true, "selected tab text")] {
+            let look = crate::tabs::tab_look(
+                c,
+                crate::tabs::TabVariant::Tab,
+                crate::tabs::TabState {
+                    selected,
+                    ..Default::default()
+                },
+            );
+            self.text(
+                || words.to_owned(),
+                look.foreground,
+                look.background,
+                tab_bar,
+            );
+        }
+    }
+}
+
+/// `color` with its alpha dropped, for a colour already painted over an
+/// opaque surface.
+fn opaque(color: Color32) -> Color32 {
+    let [r, g, b, _] = color.to_srgba_unmultiplied();
+    Color32::from_rgb(r, g, b)
+}

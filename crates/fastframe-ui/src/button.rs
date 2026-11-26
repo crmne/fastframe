@@ -67,7 +67,7 @@ impl Tint {
     /// The theme's colours for this tint: its background, hover, active and
     /// foreground, for a style of your own.
     #[must_use]
-    pub fn fill(self, theme: &Tokens) -> crate::Fill {
+    pub fn fill(self, theme: &crate::Colors) -> crate::Fill {
         match self {
             Self::Primary => theme.primary,
             Self::Secondary => theme.secondary,
@@ -953,7 +953,7 @@ pub(crate) enum State {
 
 /// The colours of `variant` in `state`, following gpui-kit's
 /// `Scheme` styles.
-pub(crate) fn look(theme: &Tokens, variant: Scheme, outline: bool, state: State) -> Look {
+pub(crate) fn look(theme: &crate::Colors, variant: Scheme, outline: bool, state: State) -> Look {
     use Scheme as V;
     let transparent = Color32::TRANSPARENT;
     let fills = &theme.button;
@@ -992,12 +992,10 @@ pub(crate) fn look(theme: &Tokens, variant: Scheme, outline: bool, state: State)
     };
     let text = match variant {
         V::Default => fills.default.foreground,
-        V::Primary if outline => theme.primary.background,
         V::Secondary if outline => theme.secondary.foreground,
-        V::Danger if outline => theme.danger.background,
-        V::Warning if outline => theme.warning.background,
-        V::Success if outline => theme.success.background,
-        V::Info if outline => theme.info.background,
+        V::Primary | V::Danger | V::Warning | V::Success | V::Info if outline => {
+            status.map_or(theme.foreground, |status| outline_ink(theme, status))
+        }
         V::Primary | V::Secondary | V::Danger | V::Warning | V::Success | V::Info => {
             fill.map_or(theme.foreground, |fill| fill.foreground)
         }
@@ -1083,19 +1081,34 @@ pub(crate) fn look(theme: &Tokens, variant: Scheme, outline: bool, state: State)
                     ..active
                 }
             } else {
-                Look {
-                    background: match variant {
-                        V::Ghost => theme.secondary.active,
-                        V::Link | V::Text => transparent,
-                        _ => fill.map_or(transparent, |fill| fill.active),
+                match (variant, held_fill(theme, variant)) {
+                    // Held down: the solid fill, darker in light and
+                    // lighter in dark, never a pale wash.
+                    (_, Some(solid)) => Look {
+                        background: solid.selected(theme.dark),
+                        border: if variant == V::Default {
+                            border
+                        } else {
+                            solid.selected(theme.dark)
+                        },
+                        foreground: solid.foreground,
+                        underline,
                     },
-                    border,
-                    foreground: match variant {
-                        V::Link => theme.link_active,
-                        V::Text => with_opacity(theme.foreground, 0.7),
-                        _ => look(theme, variant, false, State::Normal).foreground,
+                    (V::Ghost, None) => Look {
+                        background: theme.secondary.active,
+                        border,
+                        foreground: text,
+                        underline,
                     },
-                    underline,
+                    _ => Look {
+                        background: transparent,
+                        border,
+                        foreground: match variant {
+                            V::Link => theme.link_active,
+                            _ => with_opacity(theme.foreground, 0.7),
+                        },
+                        underline,
+                    },
                 }
             }
         }
@@ -1128,6 +1141,49 @@ pub(crate) fn look(theme: &Tokens, variant: Scheme, outline: bool, state: State)
             }
         }
     }
+}
+
+/// An outlined button's text: its status colour, or a shade deeper
+/// where that would not read on the wash it shows while pressed.
+fn outline_ink(theme: &crate::Colors, status: crate::Fill) -> Color32 {
+    use crate::color::{blend, readable};
+    let page = blend(Color32::BLACK, theme.background);
+    let pressed = blend(page, with_opacity(status.active, 0.4));
+    readable(
+        blend(page, status.background),
+        pressed,
+        crate::ContrastIssue::TEXT,
+    )
+}
+
+/// The solid fill a selected button of `variant` is held down in: the
+/// button's own fill when it is opaque, else its status colour's (a
+/// tinted button gpui-kit draws as a wash), with the page under an
+/// untinted one's see-through fill. `None` for the text-only schemes.
+pub(crate) fn held_fill(theme: &crate::Colors, variant: Scheme) -> Option<crate::Fill> {
+    use Scheme as V;
+    let fills = &theme.button;
+    let (fill, status) = match variant {
+        V::Default => {
+            let fill = fills.default;
+            return Some(crate::Fill {
+                background: crate::color::blend(theme.background, fill.background),
+                ..fill
+            });
+        }
+        V::Primary => (fills.primary, theme.primary),
+        V::Secondary => (fills.secondary, theme.secondary),
+        V::Danger => (fills.danger, theme.danger),
+        V::Warning => (fills.warning, theme.warning),
+        V::Success => (fills.success, theme.success),
+        V::Info => (fills.info, theme.info),
+        V::Ghost | V::Link | V::Text => return None,
+    };
+    Some(if fill.background.a() == u8::MAX {
+        fill
+    } else {
+        status
+    })
 }
 
 fn corner_radius(theme: &Tokens, rounded: Rounded, height: f32) -> f32 {
@@ -1245,7 +1301,43 @@ mod tests {
             with_opacity(theme.danger.background, 0.1)
         );
         assert_eq!(normal.border, with_opacity(theme.danger.background, 0.4));
-        assert_eq!(normal.foreground, theme.danger.background);
+        // The danger colour, a shade deeper where it would not read on the
+        // pressed wash.
+        let pressed = look(&theme, Scheme::Danger, true, State::Active);
+        assert_eq!(normal.foreground, pressed.foreground);
+        let page = theme.background;
+        let on = crate::color::blend(page, pressed.background);
+        assert!(crate::contrast_ratio(pressed.foreground, on) >= 4.5);
+    }
+
+    #[test]
+    fn a_selected_button_is_held_down_solid() {
+        for theme in [Tokens::light(), Tokens::dark()] {
+            for scheme in [
+                Scheme::Default,
+                Scheme::Primary,
+                Scheme::Danger,
+                Scheme::Warning,
+            ] {
+                let rest = look(&theme, scheme, false, State::Normal);
+                let selected = look(&theme, scheme, false, State::Selected);
+                assert_eq!(selected.background.a(), u8::MAX, "{scheme:?}");
+                assert_ne!(selected.background, rest.background, "{scheme:?}");
+                assert!(
+                    crate::contrast_ratio(selected.foreground, selected.background) >= 4.5,
+                    "{scheme:?}"
+                );
+            }
+            // Light theme: the danger fill held darker; dark: lighter.
+            let danger = held_fill(&theme, Scheme::Danger).unwrap();
+            let held = look(&theme, Scheme::Danger, false, State::Selected).background;
+            assert_eq!(held, danger.selected(theme.dark));
+            let (rest, held) = (
+                crate::color::luminance(danger.background),
+                crate::color::luminance(held),
+            );
+            assert_eq!(held > rest, theme.dark);
+        }
     }
 
     #[test]

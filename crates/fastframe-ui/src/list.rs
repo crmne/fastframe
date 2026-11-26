@@ -1051,7 +1051,7 @@ pub(crate) struct ListItemLook {
 
 /// A list row's background: the active colour when selected, the hover
 /// colour under the pointer, else none.
-pub(crate) fn row_background(theme: &Tokens, look: ListItemLook, hovered: bool) -> Color32 {
+pub(crate) fn row_background(theme: &crate::Colors, look: ListItemLook, hovered: bool) -> Color32 {
     if look.disabled {
         Color32::TRANSPARENT
     } else if look.selected {

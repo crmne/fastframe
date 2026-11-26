@@ -86,6 +86,13 @@ impl BadgeConfiguration<'_> {
         self.painter
     }
 
+    /// The colour for its count or icon: white, or near-black on a colour
+    /// too light for white text to read on.
+    #[must_use]
+    pub fn ink(&self) -> Color32 {
+        ink(self.color)
+    }
+
     /// Paints the count or the icon, centred, in `color`. A dot has none.
     pub fn paint_content(&self, ui: &Ui, color: Color32) {
         if let Some(galley) = &self.count {
@@ -103,13 +110,14 @@ impl BadgeConfiguration<'_> {
 
 /// gpui-kit's badge.
 pub mod badge_styles {
-    use egui::{Color32, CornerRadius, Stroke, StrokeKind};
+    use egui::{CornerRadius, Stroke, StrokeKind};
 
     use super::{BadgeConfiguration, BadgeMark, BadgeStyle};
     use crate::theme;
 
     /// A filled pill for a count, a dot, or a disc ringed in the
-    /// background colour for an icon, with white content. The default.
+    /// background colour for an icon, with white content (near-black on a
+    /// light colour). The default.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Standard;
 
@@ -134,9 +142,20 @@ pub mod badge_styles {
                     );
                 }
             }
-            badge.paint_content(ui, Color32::WHITE);
+            badge.paint_content(ui, badge.ink());
         }
     }
+}
+
+/// White, or near-black where white stands under 4.5:1 on `fill` and the
+/// dark one stands further off it.
+pub(crate) fn ink(fill: Color32) -> Color32 {
+    crate::color::ink_on(
+        fill,
+        Color32::WHITE,
+        [Color32::WHITE, Color32::from_rgb(0x12, 0x12, 0x12)],
+        crate::ContrastIssue::TEXT,
+    )
 }
 
 crate::environment::style_key!(

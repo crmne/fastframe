@@ -23,10 +23,31 @@ pub struct Fill {
     pub background: Color32,
     /// The background under the pointer.
     pub hover: Color32,
-    /// The background while pressed, or when selected.
+    /// The background while pressed.
     pub active: Color32,
     /// Text and icons drawn on the background.
     pub foreground: Color32,
+}
+
+impl Fill {
+    /// The background while selected, or while its button's menu is open:
+    /// the fill held down, darker in a light appearance (`dark` false) and
+    /// lighter in a dark one. A fill already at that end, such as ink in
+    /// a light theme, turns the other way so the state still shows, as
+    /// does one whose text would stop reading.
+    ///
+    /// ```
+    /// use fastframe_ui::Theme;
+    ///
+    /// let danger = Theme::fastframe().light.danger;
+    /// let held = danger.selected(false);
+    /// assert_ne!(held, danger.background);
+    /// assert!(fastframe_ui::contrast_ratio(danger.foreground, held) >= 4.5);
+    /// ```
+    #[must_use]
+    pub fn selected(&self, dark: bool) -> Color32 {
+        color::held(self.background, dark, self.foreground)
+    }
 }
 
 /// The fills of each button variant.
@@ -455,6 +476,9 @@ impl Default for ControlSizes {
     }
 }
 
+/// WCAG's floor for text, which derived text colours meet.
+const TEXT: f32 = 4.5;
+
 /// The Neutral theme, shadcn/ui's neutral theme as gpui-kit ships it: the
 /// colours a theme file's left-out colours come from.
 pub(crate) const NEUTRAL_THEMES: &str = include_str!("../themes/neutral.json");
@@ -821,65 +845,112 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
         "muted_foreground",
         blend(muted, with_opacity(foreground, 0.7)),
     );
+    // A colour left out that text is drawn in must read on what it is
+    // drawn on: the colour gpui-kit derives when it does, else the page's
+    // text or background colour, whichever reads better.
+    let page = blend(Color32::BLACK, background);
+    let solid = |color: Color32| blend(page, color);
+    let ink = |fill: Color32, preferred: Color32| {
+        color::ink_on(solid(fill), preferred, [foreground, page], TEXT)
+    };
 
+    // A hover or pressed fill left out keeps its text readable where the
+    // resting fill does, a shade further from the text if it must.
+    let state = |key: &str, derived: Color32, fill: Color32, text: Color32| {
+        set(key).unwrap_or_else(|| {
+            if color::contrast_ratio(text, solid(fill)) >= TEXT {
+                color::readable(solid(derived), text, TEXT)
+            } else {
+                derived
+            }
+        })
+    };
     let status = |key: &str, base_color: Color32, on: Color32, warning_like: bool| {
         let background_color = or(key, base_color);
-        let hover = or(
-            &format!("{key}_hover"),
-            blend(background, with_opacity(background_color, hover_opacity)),
-        );
+        let text = set(&format!("{key}_foreground")).unwrap_or_else(|| ink(background_color, on));
         let active_rule = darken(background_color, active_darken);
-        let active = or(
-            &format!("{key}_active"),
-            if warning_like {
-                blend(background, active_rule)
-            } else {
-                active_rule
-            },
-        );
         Fill {
             background: background_color,
-            hover,
-            active,
-            foreground: or(&format!("{key}_foreground"), on),
+            hover: state(
+                &format!("{key}_hover"),
+                blend(background, with_opacity(background_color, hover_opacity)),
+                background_color,
+                text,
+            ),
+            active: state(
+                &format!("{key}_active"),
+                if warning_like {
+                    blend(background, active_rule)
+                } else {
+                    active_rule
+                },
+                background_color,
+                text,
+            ),
+            foreground: text,
         }
     };
     let primary_background = or_base("primary");
+    let primary_text =
+        set("primary_foreground").unwrap_or_else(|| ink(primary_background, foreground));
     let primary = Fill {
         background: primary_background,
-        hover: or(
+        hover: state(
             "primary_hover",
             blend(background, with_opacity(primary_background, hover_opacity)),
+            primary_background,
+            primary_text,
         ),
-        active: or("primary_active", darken(primary_background, active_darken)),
-        foreground: or("primary_foreground", foreground),
+        active: state(
+            "primary_active",
+            darken(primary_background, active_darken),
+            primary_background,
+            primary_text,
+        ),
+        foreground: primary_text,
     };
     let secondary_background = or_base("secondary");
+    let secondary_text =
+        set("secondary_foreground").unwrap_or_else(|| ink(secondary_background, foreground));
     let secondary = Fill {
         background: secondary_background,
-        hover: or(
+        hover: state(
             "secondary_hover",
             blend(
                 background,
                 with_opacity(secondary_background, hover_opacity),
             ),
+            secondary_background,
+            secondary_text,
         ),
-        active: or(
+        active: state(
             "secondary_active",
             darken(secondary_background, active_darken),
+            secondary_background,
+            secondary_text,
         ),
-        foreground: or("secondary_foreground", foreground),
+        foreground: secondary_text,
     };
     let success = status("success", green, primary.foreground, false);
     let info = status("info", cyan, primary.foreground, false);
     let warning = status("warning", yellow, primary.foreground, true);
     let danger = status("danger", red, primary.foreground, true);
 
-    let tint = |key: &str, of: Color32| Fill {
-        background: or(&format!("button_{key}"), with_opacity(of, 0.2)),
-        hover: or(&format!("button_{key}_hover"), with_opacity(of, 0.3)),
-        active: or(&format!("button_{key}_active"), with_opacity(of, 0.4)),
-        foreground: or(&format!("button_{key}_foreground"), of),
+    // gpui-kit's tinted buttons: a wash of the status colour with the
+    // colour as text, a shade deeper where it would not read on the
+    // pressed wash or on an outlined button's.
+    let tint = |key: &str, status: Fill| {
+        let of = status.background;
+        let active = or(&format!("button_{key}_active"), with_opacity(of, 0.4));
+        Fill {
+            background: or(&format!("button_{key}"), with_opacity(of, 0.2)),
+            hover: or(&format!("button_{key}_hover"), with_opacity(of, 0.3)),
+            active,
+            foreground: set(&format!("button_{key}_foreground")).unwrap_or_else(|| {
+                let text = color::readable(solid(of), solid(active), TEXT);
+                color::readable(text, solid(with_opacity(status.active, 0.4)), TEXT)
+            }),
+        }
     };
     let solid = |key: &str, fill: Fill| Fill {
         background: or(&format!("button_{key}"), fill.background),
@@ -903,10 +974,10 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
         },
         primary: solid("primary", primary),
         secondary: solid("secondary", secondary),
-        danger: tint("danger", danger.background),
-        success: tint("success", success.background),
-        warning: tint("warning", warning.background),
-        info: tint("info", info.background),
+        danger: tint("danger", danger),
+        success: tint("success", success),
+        warning: tint("warning", warning),
+        info: tint("info", info),
     };
 
     let accent = or("accent", secondary.background);
@@ -1067,7 +1138,9 @@ mod tests {
         assert!(dark.dark);
         assert_eq!(dark.background, from_rgb(0x0a0a0a));
         assert_eq!(dark.primary.background, from_rgb(0xfafafa));
-        assert_eq!(dark.input, from_rgb(0x2f2f2f));
+        // Darker and lighter than shadcn's, to stand 3:1 off the page.
+        assert_eq!(dark.input, from_rgb(0x606060));
+        assert_eq!(light.input, from_rgb(0x929292));
     }
 
     #[test]
@@ -1077,8 +1150,18 @@ mod tests {
             light.button.danger.background,
             with_opacity(light.danger.background, 0.2)
         );
-        assert_eq!(light.button.danger.foreground, light.danger.background);
+        // The danger colour as text, a shade deeper where it would not read
+        // on the pressed wash.
+        let pressed = blend(light.background, light.button.danger.active);
+        assert!(crate::contrast_ratio(light.button.danger.foreground, pressed) >= 4.5);
         assert_eq!(light.button.primary, light.primary);
+        // A theme that sets the text keeps it.
+        let set = &Colors::parse_file(
+            r##"{"themes":[{"name":"Set","mode":"light",
+                "colors":{"button.danger.foreground":"#ff0000"}}]}"##,
+        )
+        .expect("parses")[0];
+        assert_eq!(set.button.danger.foreground, from_rgb(0xff0000));
     }
 
     #[test]
@@ -1161,7 +1244,7 @@ mod tests {
         assert_eq!(light.table_hover, from_rgb(0xf5f5f5));
         let dark = Tokens::dark();
         assert_eq!(dark.table_head, dark.list_head);
-        assert_eq!(dark.table_head_foreground, from_rgb(0x525252));
+        assert_eq!(dark.table_head_foreground, from_rgb(0xa3a3a3));
         assert!(dark.table_active.a() <= 52);
     }
 

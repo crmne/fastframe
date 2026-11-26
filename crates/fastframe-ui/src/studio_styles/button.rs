@@ -13,9 +13,9 @@ use crate::{ButtonConfiguration, ButtonStyle, Size, Tint, Tokens, theme};
 ///
 /// Buttons are 22 points tall at the default size with 3-point corners. A
 /// plain button is a flat face edged by a seam; pressing it sinks it a
-/// step darker, and a selected one is lit in the signal colour, as a
-/// mute or solo key is. A tinted one (a primary or destructive role) is
-/// filled with its tint. Labels are medium weight; a filled button's are
+/// step darker, and a selected one is held down, darker in light and
+/// lighter in dark. A tinted one (a primary or destructive role) is
+/// filled with its tint, and held down the same way while selected. Labels are medium weight; a filled button's are
 /// semibold. A button that names its own corners with
 /// [`Button::rounded`](crate::Button::rounded) keeps them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -125,6 +125,8 @@ fn paint_filled(
     let s = button.state;
     let background = if live(button) && s.pressed {
         fill.active
+    } else if s.selected {
+        fill.selected(theme.dark)
     } else if live(button) && s.hovered {
         fill.hover
     } else {
@@ -153,24 +155,18 @@ fn paint_filled(
 fn paint_neutral(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
     let opacity = fade(button);
-    if s.selected {
-        // Lit: the signal wash over a sunk face, edged in the signal.
-        let accent = theme.primary.background;
-        button.paint_frame(radius, theme.secondary.active, None);
-        button.paint_frame(radius, wash(theme, accent), Some(with_opacity(accent, 0.7)));
-        focus(theme, button, radius);
-        button.paint_content(ui, with_opacity(wash_ink(theme, accent), opacity), false);
-        return;
-    }
     let background = if live(button) && s.pressed {
         theme.secondary.active
+    } else if s.selected {
+        // Held down: a sunk face, darker in light and lighter in dark.
+        crate::color::held(theme.secondary.background, theme.dark, theme.foreground)
     } else if live(button) && s.hovered {
         theme.secondary.hover
     } else {
         theme.secondary.background
     };
     let background = with_opacity(background, opacity);
-    if alone(button, radius) && !(live(button) && s.pressed) {
+    if alone(button, radius) && !(live(button) && s.pressed) && !s.selected {
         face(
             button.painter(),
             button.rect,

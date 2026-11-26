@@ -234,14 +234,14 @@ impl Theme {
     }
 
     /// Orange: fastframe's logo, the two ends of its tile's gradient, on
-    /// the neutral greys. White on the light fill is 4.4:1, a hair under
-    /// AA, to keep the logo's own colour.
+    /// the neutral greys. The light fill is a shade under the logo's
+    /// `#d9412b`, so white on it reads at 4.8:1.
     #[must_use]
     pub fn orange() -> Self {
         Self::accent(
             "Orange",
             Accent {
-                fill: [0xd9412b, 0xc93a24, 0xb8361f],
+                fill: [0xcf3e28, 0xc93a24, 0xb8361f],
                 on: 0xffffff,
                 link: [0xc93a24, 0xb8361f, 0xb8361f],
                 highlight: 0xc93a24,
@@ -326,7 +326,8 @@ impl Theme {
         )
     }
 
-    /// Rose: Tailwind's rose, 600 in light and 400 in dark, on the neutral
+    /// Rose: Tailwind's rose, 600 (a shade deeper, `#d91a45`, so its text
+    /// reads on an alert's wash) in light and 400 in dark, on the neutral
     /// greys. Close to the danger colour of most themes, so a destructive
     /// action is better told apart by its words and placement than by
     /// colour alone.
@@ -335,7 +336,7 @@ impl Theme {
         Self::accent(
             "Rose",
             Accent {
-                fill: [0xe11d48, 0xbe123c, 0x9f1239],
+                fill: [0xd91a45, 0xbe123c, 0x9f1239],
                 on: 0xffffff,
                 link: [0xbe123c, 0x9f1239, 0x9f1239],
                 highlight: 0xbe123c,
@@ -529,83 +530,68 @@ fn rgba(hex: u32, alpha: u8) -> Color32 {
 }
 
 #[cfg(test)]
+#[path = "themes/contrast_allowlist.rs"]
+mod contrast_allowlist;
+
+#[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Look;
 
-    fn luminance(color: Color32) -> f32 {
-        let channel = |value: u8| {
-            let value = f32::from(value) / 255.0;
-            if value <= 0.039_28 {
-                value / 12.92
-            } else {
-                ((value + 0.055) / 1.055).powf(2.4)
-            }
-        };
-        0.2126 * channel(color.r()) + 0.7152 * channel(color.g()) + 0.0722 * channel(color.b())
-    }
+    use super::contrast_allowlist::PRESET_ALLOWLIST;
 
-    fn contrast(a: Color32, b: Color32) -> f32 {
-        let (a, b) = (luminance(a), luminance(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
-    }
+    /// The built-in themes kept as their looks' colours were, which may
+    /// stay under a floor as the presets do.
+    const OLD_THEMES: [&str; 2] = ["Signal orange", "Studio cyan"];
 
     #[test]
-    fn text_on_every_primary_fill_reads() {
-        for theme in Theme::built_in() {
+    fn every_theme_reads() {
+        use std::fmt::Write as _;
+
+        let built_in: Vec<String> = Theme::built_in()
+            .iter()
+            .flat_map(|theme| [theme.light.name.clone(), theme.dark.name.clone()])
+            .collect();
+        let mut report = String::new();
+        let mut failures = Vec::new();
+        let mut seen = Vec::new();
+        for theme in Theme::all() {
             for colors in [&theme.light, &theme.dark] {
-                let fill = colors.primary;
-                for (state, background) in [
-                    ("rest", fill.background),
-                    ("hover", fill.hover),
-                    ("pressed", fill.active),
-                ] {
-                    let ratio = contrast(background, fill.foreground);
-                    // Orange keeps the logo's own colour, at 4.4:1, and
-                    // Signal orange carries dark text on a hover a step
-                    // lighter.
-                    let floor = match theme.name.as_str() {
-                        "Orange" => 4.4,
-                        "Signal orange" => 4.0,
-                        _ => 4.5,
-                    };
-                    assert!(
-                        ratio >= floor,
-                        "{} {} {state}: {ratio:.2}:1",
-                        theme.name,
-                        colors.name
-                    );
+                if seen.contains(&colors.name) {
+                    continue;
+                }
+                seen.push(colors.name.clone());
+                for issue in colors.contrast_issues() {
+                    let _ = writeln!(report, "{}: {issue}", colors.name);
+                    let allowed = PRESET_ALLOWLIST
+                        .iter()
+                        .find(|(name, pair, _)| *name == colors.name && *pair == issue.pair);
+                    match allowed {
+                        Some((_, _, ratio)) if issue.ratio + 0.01 >= *ratio => {}
+                        _ => failures.push(format!("{}: {issue}", colors.name)),
+                    }
                 }
             }
         }
-    }
-
-    #[test]
-    fn links_read_on_the_page() {
-        for theme in Theme::built_in() {
-            for colors in [&theme.light, &theme.dark] {
-                let ratio = contrast(colors.link, colors.background);
-                // Signal's and Studio's old colours keep their own light
-                // links, at 4.37:1 on bone and 4.10:1 on grey.
-                let floor = match theme.name.as_str() {
-                    "Signal orange" | "Studio cyan" => 4.0,
-                    _ => 4.5,
-                };
-                assert!(ratio >= floor, "{} link: {ratio:.2}:1", colors.name);
+        for (name, pair, ratio) in PRESET_ALLOWLIST {
+            let old = OLD_THEMES.iter().any(|old| name.starts_with(old));
+            assert!(
+                old || !built_in.iter().any(|built_in| built_in == name),
+                "{name} is built in: fix it rather than allowing it"
+            );
+            let listed = format!("{name}: {pair}:");
+            if !report.lines().any(|line| line.starts_with(&listed)) {
+                failures.push(format!(
+                    "{name}: {pair} ({ratio}) now reads: take it off the list"
+                ));
             }
         }
-    }
-
-    #[test]
-    fn every_looks_own_focus_ring_stands_off_its_page() {
-        // WCAG 1.4.11: a focus indicator at 3:1 against what it sits on.
-        for look in [Look::shadcn, Look::fastframe, Look::signal, Look::studio] {
-            let look = look();
-            for colors in [&look.theme.light, &look.theme.dark] {
-                let ratio = contrast(colors.ring, colors.background);
-                assert!(ratio >= 3.0, "{} ring: {ratio:.2}:1", colors.name);
-            }
-        }
+        println!("Pairs under their floor:\n{report}");
+        assert!(
+            failures.is_empty(),
+            "{} pairs under their floor:\n{}",
+            failures.len(),
+            failures.join("\n")
+        );
     }
 
     #[test]

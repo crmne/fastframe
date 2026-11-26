@@ -453,12 +453,12 @@ pub(crate) struct ButtonLook {
 }
 
 /// The colours of a toggle button, following gpui-kit's `Toggle`: the
-/// accent wash when on or hovered (the tint's colours when on, if it has
-/// one), and the background with a border when outlined. Disabled, the
+/// accent wash when hovered, held down (darker in light, lighter in dark)
+/// when on, or the tint's colours when on, if it has one, and the background with a border when outlined. Disabled, the
 /// content fades by half (shadcn/ui's `opacity-50`) and the hover goes
 /// away.
 pub(crate) fn button_look(
-    theme: &Tokens,
+    theme: &crate::Colors,
     outline: bool,
     on: bool,
     tint: Option<crate::Fill>,
@@ -472,7 +472,13 @@ pub(crate) fn button_look(
     };
     let (background, foreground) = match tint {
         Some(fill) if on => (fill.background, fill.foreground),
-        _ if on || (hovered && !disabled) => (theme.accent, theme.accent_foreground),
+        // On is held down: clearly darker than the hover in light, lighter
+        // in dark.
+        _ if on => (
+            crate::color::held(theme.accent, theme.dark, theme.accent_foreground),
+            theme.accent_foreground,
+        ),
+        _ if hovered && !disabled => (theme.accent, theme.accent_foreground),
         _ if outline => (theme.background, theme.foreground),
         _ => (Color32::TRANSPARENT, theme.foreground),
     };
@@ -896,16 +902,22 @@ mod tests {
     }
 
     #[test]
-    fn a_toggle_button_washes_with_the_accent_when_on_or_hovered() {
+    fn a_toggle_button_washes_when_hovered_and_is_held_down_when_on() {
         let theme = Tokens::light();
         let off = button_look(&theme, false, false, None, false, false);
         assert_eq!(off.background, Color32::TRANSPARENT);
         assert_eq!(off.foreground, theme.foreground);
-        for (on, hovered) in [(true, false), (false, true), (true, true)] {
-            let look = button_look(&theme, false, on, None, hovered, false);
-            assert_eq!(look.background, theme.accent);
-            assert_eq!(look.foreground, theme.accent_foreground);
+        let hovered = button_look(&theme, false, false, None, true, false);
+        assert_eq!(hovered.background, theme.accent);
+        for hovered in [false, true] {
+            let on = button_look(&theme, false, true, None, hovered, false);
+            // Darker than the hover in light.
+            assert!(crate::color::luminance(on.background) < crate::color::luminance(theme.accent));
+            assert_eq!(on.foreground, theme.accent_foreground);
         }
+        let dark = Tokens::dark();
+        let on = button_look(&dark, false, true, None, false, false);
+        assert!(crate::color::luminance(on.background) > crate::color::luminance(dark.accent));
         let tinted = button_look(&theme, false, true, Some(theme.success), false, false);
         assert_eq!(tinted.background, theme.success.background);
     }

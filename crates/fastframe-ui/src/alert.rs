@@ -620,7 +620,7 @@ pub(crate) struct AlertLook {
 /// wash of the tint's colour behind it, a 30 percent one as its border,
 /// and the full colour for its text and icon. Untinted, or
 /// [`Tint::Secondary`], it sits on the background.
-pub(crate) fn look(theme: &Tokens, tint: Option<Tint>) -> AlertLook {
+pub(crate) fn look(theme: &crate::Colors, tint: Option<Tint>) -> AlertLook {
     let Some(tint) = tint.filter(|tint| *tint != Tint::Secondary) else {
         return AlertLook {
             background: theme.background,

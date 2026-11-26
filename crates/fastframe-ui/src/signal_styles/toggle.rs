@@ -3,10 +3,7 @@
 
 use egui::{Color32, CornerRadius, Rect, Role, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
-use super::{
-    KeyColors, focus_ring, glow, key, lip, lit_bar, neutral_key, selection_wash, signal_ink, well,
-    well_fill,
-};
+use super::{KeyColors, focus_ring, glow, key, lip, lit_bar, neutral_key, well, well_fill};
 use crate::color::with_opacity;
 use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, theme};
 
@@ -27,7 +24,8 @@ pub enum Toggle {
     /// A key that latches down while on, its LED lit (TonePush's
     /// footswitches).
     Button,
-    /// A hairline outline; while on, the signal's wash and edge.
+    /// A hairline outline; while on, held down: a neutral fill darker in
+    /// light and lighter in dark, or the tint's fill when it has one.
     OutlineButton,
 }
 
@@ -260,11 +258,11 @@ fn paint_key(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     let fade = fade(toggle);
     let mut colors = neutral_key(&theme, s.enabled && s.hovered);
     if toggle.is_on {
-        colors.face = if theme.dark {
-            theme.secondary.active
-        } else {
-            theme.secondary.background
-        };
+        colors.face = crate::color::held(
+            neutral_key(&theme, false).face,
+            theme.dark,
+            theme.foreground,
+        );
     }
     let colors = KeyColors {
         face: with_opacity(colors.face, fade),
@@ -308,13 +306,20 @@ fn paint_outline(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     let painter = toggle.painter();
     let rect = toggle.rect;
     let s = toggle.state;
-    let accent = toggle.fill(&theme).background;
     let (background, border, ink) = if toggle.is_on {
-        (
-            selection_wash(&theme, accent),
-            with_opacity(accent, 0.7),
-            signal_ink(&theme, accent),
-        )
+        // Held down: the tint's fill, or a neutral one darker than the
+        // hover in light and lighter in dark.
+        match toggle.tint {
+            Some(tint) => {
+                let fill = tint.fill(&theme);
+                (fill.background, fill.background, fill.foreground)
+            }
+            None => (
+                crate::color::held(theme.secondary.background, theme.dark, theme.foreground),
+                with_opacity(theme.foreground, 0.3),
+                theme.foreground,
+            ),
+        }
     } else if s.enabled && s.pressed {
         (
             theme.secondary.active,

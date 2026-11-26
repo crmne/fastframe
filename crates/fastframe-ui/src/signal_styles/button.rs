@@ -18,7 +18,8 @@ use crate::{ButtonConfiguration, ButtonStyle, Size, Tint, Tokens, theme};
 /// white on bone in light and graphite on black in dark; a tinted key (a
 /// primary or destructive role) is filled with its tint, the primary one
 /// the signal orange with dark ink on it. Pressing one sinks its face
-/// onto its lip and the label sinks with it; a selected key stays down.
+/// onto its lip and the label sinks with it; a selected key stays down,
+/// its face held darker in light and lighter in dark.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Button {
     /// A neutral key, or one filled with its tint.
@@ -114,7 +115,9 @@ fn paint_key(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: 
     let (colors, ink) = match tint {
         Some(tint) => {
             let fill = tint.fill(theme);
-            let face = if live && s.hovered && !s.pressed {
+            let face = if s.selected {
+                fill.selected(theme.dark)
+            } else if live && s.hovered && !s.pressed {
                 fill.hover
             } else {
                 fill.background
@@ -124,11 +127,11 @@ fn paint_key(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: 
         None => {
             let mut colors = neutral_key(theme, live && s.hovered);
             if s.selected {
-                colors.face = if theme.dark {
-                    theme.secondary.active
-                } else {
-                    theme.secondary.background
-                };
+                colors.face = crate::color::held(
+                    neutral_key(theme, false).face,
+                    theme.dark,
+                    theme.foreground,
+                );
             }
             (colors, theme.foreground)
         }

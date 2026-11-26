@@ -15,7 +15,9 @@ use crate::{ButtonConfiguration, ButtonStyle, Size, Tint, Tokens, theme};
 /// at the default size. A plain button is a raised neutral surface; a
 /// tinted one (a primary or destructive role) is filled with its tint,
 /// lit along its top edge and set in semibold. Pressing one sinks it: the
-/// shadow goes and the fill darkens. A button that names its own corners
+/// shadow goes and the fill darkens. A selected one, or one whose menu is
+/// open, stays sunk, its fill held darker in light and lighter in dark.
+/// A button that names its own corners
 /// with [`Button::rounded`](crate::Button::rounded) keeps them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Button {
@@ -133,6 +135,8 @@ fn paint_filled(
     let live = s.enabled && !s.loading;
     let background = if live && s.pressed {
         fill.active
+    } else if s.selected {
+        fill.selected(theme.dark)
     } else if live && s.hovered {
         fill.hover
     } else {
@@ -141,7 +145,7 @@ fn paint_filled(
     let opacity = fade(button);
     let background = with_opacity(background, opacity);
     let corners = button.corners(radius);
-    if alone(button, radius) && live && !s.pressed {
+    if alone(button, radius) && live && !s.pressed && !s.selected {
         raised(button.painter(), button.rect, corners, background, theme);
         // Light from above: a faint white line along the top, inset by
         // the radius so it follows the pill (TonePush's primary button).
@@ -171,8 +175,10 @@ fn paint_neutral(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radi
     } else {
         theme.popover
     };
-    let background = if s.selected || (live && s.pressed) {
+    let background = if live && s.pressed {
         theme.secondary.active
+    } else if s.selected {
+        crate::color::held(surface, theme.dark, theme.foreground)
     } else if live && s.hovered {
         if theme.dark {
             theme.secondary.hover
@@ -254,8 +260,8 @@ fn paint_text(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, link: b
     button.paint_content(ui, ink, link && s.hovered && s.enabled);
 }
 
-/// A selected filled button keeps its fill, with a ring of its own ink
-/// inside, so the state reads by shape as well as colour.
+/// A selected filled button keeps its fill, held down, with a ring of its
+/// own ink inside, so the state reads by shape as well as colour.
 fn paint_selected_edge(theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     if button.state.selected {
         let ink = with_opacity(theme.background, 0.6);

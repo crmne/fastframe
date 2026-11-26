@@ -383,17 +383,6 @@ pub(crate) fn wash_ink(theme: &Tokens, accent: Color32) -> Color32 {
     }
 }
 
-/// Black or white, whichever reads on `fill`.
-pub(crate) fn ink_on(fill: Color32) -> Color32 {
-    let [r, g, b, _] = fill.to_srgba_unmultiplied();
-    let luma = 0.299 * f32::from(r) + 0.587 * f32::from(g) + 0.114 * f32::from(b);
-    if luma > 150.0 {
-        Color32::from_rgb(12, 14, 16)
-    } else {
-        Color32::WHITE
-    }
-}
-
 /// A small filled triangle in `rect` pointing right, turned by `angle`
 /// radians clockwise: the disclosure mark tools draw, smaller than a
 /// chevron and solid so it reads at 10 points.
@@ -496,11 +485,5 @@ mod tests {
         };
         assert_eq!(kind(None), Some(GroupBox::Panel));
         assert_eq!(kind(Some(&group_box_styles::Plain)), Some(GroupBox::Plain));
-    }
-
-    #[test]
-    fn text_on_a_fill_reads() {
-        assert_eq!(ink_on(Color32::WHITE), Color32::from_rgb(12, 14, 16));
-        assert_eq!(ink_on(Color32::from_rgb(20, 20, 20)), Color32::WHITE);
     }
 }
