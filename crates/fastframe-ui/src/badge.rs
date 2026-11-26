@@ -1,5 +1,5 @@
 //! A count, dot or icon pinned to the corner of another element, drawn by
-//! a [`BadgeStyle`]: gpui-kit's look by default.
+//! a [`BadgeStyle`]: the shadcn look by default.
 
 use std::sync::Arc;
 

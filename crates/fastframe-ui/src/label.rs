@@ -1,5 +1,5 @@
 //! Text with secondary text, a required marker and highlighted matches, in
-//! gpui-kit's look.
+//! the shadcn look.
 
 use std::ops::Range;
 

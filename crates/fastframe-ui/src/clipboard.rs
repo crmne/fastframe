@@ -1,4 +1,4 @@
-//! A button that copies a value, in gpui-kit's look.
+//! A button that copies a value, in the shadcn look.
 
 use std::time::Duration;
 

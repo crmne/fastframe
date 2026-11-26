@@ -30,13 +30,16 @@
 //! colour names with [`Theme::from_base_colors`].
 //!
 //! A [`Look`] goes further: a light and a dark theme and a style for every
-//! component, set once. [`Look::gpui_kit`] is the look above and the
+//! component, set once. [`Look::shadcn`] is the look above and the
 //! default; [`Look::fastframe`] is fastframe-ui's own, from the desktop
-//! look its apps share ([`fastframe_styles`]):
+//! look its apps share ([`fastframe_styles`]). A [`Palette`] picks the
+//! accent colour apart from the look:
 //!
 //! ```
+//! use fastframe_ui::{Look, Palette};
+//!
 //! # let ctx = egui::Context::default();
-//! fastframe_ui::set_look(&ctx, fastframe_ui::Look::fastframe());
+//! fastframe_ui::set_look(&ctx, Look::fastframe().with_palette(Palette::orange()));
 //! ```
 
 mod alert;
@@ -84,6 +87,7 @@ mod number_input;
 mod otp_input;
 mod pagination;
 mod paint;
+mod palette;
 mod picker;
 mod popover;
 pub mod presets;
@@ -253,6 +257,7 @@ pub use marker::{Marker, MarkerAlignment, MarkerChip, MarkerLoadingStyle, Marker
 pub use message::{Message, MessageAlignment, MessageResponse, MessageStatus};
 pub use message_scroller::{MessageScroller, MessageScrollerResponse, MessageScrollerState};
 pub use metrics::Metrics;
+pub use palette::{Palette, PaletteColors};
 pub use questionnaire::{
     Questionnaire, QuestionnaireAnswer, QuestionnaireChoice, QuestionnaireError,
     QuestionnaireEvent, QuestionnaireInput, QuestionnaireItem, QuestionnaireLabels,

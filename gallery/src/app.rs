@@ -3,7 +3,7 @@
 
 use eframe::egui;
 use fastframe_ui::presets::Family;
-use fastframe_ui::{Look, Theme};
+use fastframe_ui::{Look, Palette, Theme};
 
 use crate::stories::{self, State, Story};
 
@@ -18,6 +18,11 @@ pub(crate) struct Gallery {
     dark: bool,
     /// The chosen look, by index into [`LOOKS`].
     look: usize,
+    /// The palettes on offer: the built-in ones, then the gallery's own.
+    palettes: Vec<Palette>,
+    /// The chosen palette, by index into `palettes`, or `None` for the
+    /// look's own.
+    palette: Option<usize>,
     state: State,
     /// The story height last sent to the embedding page.
     #[cfg(target_arch = "wasm32")]
@@ -30,6 +35,7 @@ impl Gallery {
         story: Option<&str>,
         dark: Option<bool>,
         look: Option<&str>,
+        palette: Option<&str>,
     ) -> Self {
         // Inter, as the apps draw with. The browser has no installed fonts to
         // fall back on, so the web build skips looking for them.
@@ -50,6 +56,12 @@ impl Gallery {
                     .position(|look| look.eq_ignore_ascii_case(name))
             })
             .unwrap_or(0);
+        let palettes = palettes();
+        let palette = palette.and_then(|name| {
+            palettes
+                .iter()
+                .position(|palette| slug(&palette.name) == slug(name))
+        });
         let mut gallery = Self {
             selected: found.unwrap_or(0),
             alone: found.is_some(),
@@ -57,6 +69,8 @@ impl Gallery {
             family: 0,
             dark,
             look: usize::MAX,
+            palettes,
+            palette,
             state: State::default(),
             #[cfg(target_arch = "wasm32")]
             posted_height: 0.0,
@@ -66,11 +80,11 @@ impl Gallery {
     }
 
     /// The theme the gallery draws in: the chosen family's in the chosen
-    /// look. The default family is gpui-kit's own palette, so under
-    /// another look it stands for that look's palette.
+    /// look and palette. The default family is shadcn's own colours, so
+    /// it stands for the look's own theme, already in its palette.
     fn current(&self, ctx: &egui::Context) -> Theme {
         let look = fastframe_ui::look(ctx);
-        if self.look > 0 && self.family == 0 {
+        if self.family == 0 {
             return look.theme(self.dark).clone();
         }
         let theme = self
@@ -79,10 +93,14 @@ impl Gallery {
             .and_then(|family| family.for_dark(self.dark))
             .cloned()
             .unwrap_or_else(|| Theme::for_dark(self.dark));
-        if self.look == 0 {
+        let theme = if self.look == 0 {
             theme
         } else {
             look.themed(theme)
+        };
+        match self.palette.and_then(|index| self.palettes.get(index)) {
+            Some(palette) => theme.with_palette(palette),
+            None => theme,
         }
     }
 
@@ -96,11 +114,25 @@ impl Gallery {
             return;
         }
         self.look = index;
-        let look = match LOOKS.get(index).copied() {
-            Some("Fastframe") => crate::stories::fastframe_look(),
-            Some("Signal") => crate::stories::signal_look(),
-            Some("Studio") => crate::stories::studio_look(),
-            _ => Look::gpui_kit(),
+        self.set_look(ctx);
+    }
+
+    /// Sets palette `index` (`None` for the look's own) on the look.
+    fn choose_palette(&mut self, ctx: &egui::Context, index: Option<usize>) {
+        if index == self.palette {
+            return;
+        }
+        self.palette = index;
+        self.set_look(ctx);
+    }
+
+    /// Sets the chosen look in the chosen palette on the context, then
+    /// the theme.
+    fn set_look(&self, ctx: &egui::Context) {
+        let look = look_named(LOOKS.get(self.look).copied().unwrap_or_default());
+        let look = match self.palette.and_then(|index| self.palettes.get(index)) {
+            Some(palette) => look.with_palette(palette.clone()),
+            None => look,
         };
         fastframe_ui::set_look(ctx, look);
         self.apply(ctx);
@@ -128,6 +160,20 @@ impl Gallery {
                         }
                     });
                 self.choose_look(&ctx, look);
+                let mut palette = self.palette;
+                let own = format!("{} (look's own)", fastframe_ui::look(&ctx).palette.name);
+                let current = palette
+                    .and_then(|index| self.palettes.get(index))
+                    .map_or(own.as_str(), |palette| palette.name.as_str());
+                egui::ComboBox::from_id_salt("palette")
+                    .selected_text(current)
+                    .show_ui(ui, |ui| {
+                        ui.selectable_value(&mut palette, None, &own);
+                        for (index, entry) in self.palettes.iter().enumerate() {
+                            ui.selectable_value(&mut palette, Some(index), &entry.name);
+                        }
+                    });
+                self.choose_palette(&ctx, palette);
                 let mut family = self.family;
                 let current = self
                     .families
@@ -180,10 +226,40 @@ impl Gallery {
     }
 }
 
-/// The looks the gallery offers, as `?look=` names them: gpui-kit's,
-/// then fastframe-ui's own candidates with the styles of the crates
-/// beside fastframe-ui.
-const LOOKS: [&str; 4] = ["gpui-kit", "Fastframe", "Signal", "Studio"];
+/// The looks the gallery offers, as `?look=` names them: shadcn's, then
+/// fastframe-ui's own candidates with the styles of the crates beside
+/// fastframe-ui.
+const LOOKS: [&str; 4] = ["shadcn", "Fastframe", "Signal", "Studio"];
+
+/// The look `name` from [`LOOKS`], with the styles of the crates beside
+/// fastframe-ui; shadcn's for any other name.
+pub(crate) fn look_named(name: &str) -> Look {
+    match name.to_ascii_lowercase().as_str() {
+        "fastframe" => crate::stories::fastframe_look(),
+        "signal" => crate::stories::signal_look(),
+        "studio" => crate::stories::studio_look(),
+        _ => Look::shadcn(),
+    }
+}
+
+/// The palettes the gallery offers: the built-in ones, then neutral with
+/// fastframe's orange kept for focus, the caret and text selection (the
+/// Fastframe look's own), to set on any look.
+pub(crate) fn palettes() -> Vec<Palette> {
+    let mut palettes = Palette::built_in().to_vec();
+    palettes.push(Palette::neutral().with_focus_from(&Palette::orange()));
+    palettes
+}
+
+/// A name as `?palette=` spells it: lower case, words joined by dashes
+/// (`neutral-orange-focus`).
+pub(crate) fn slug(name: &str) -> String {
+    name.split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect::<Vec<_>>()
+        .join("-")
+}
 
 /// Draws a story and returns the height of everything it drew. Alone, as
 /// the documentation embeds it, the page already shows the name and

@@ -64,7 +64,7 @@ use crate::metrics::{
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
 use crate::{
-    ControlSizes, Elevation, Look, Theme, alert_styles, badge_styles, button_styles,
+    ControlSizes, Elevation, Look, Palette, Theme, alert_styles, badge_styles, button_styles,
     date_picker_styles, disclosure_styles, drag_styles, editable_text_styles, group_box_styles,
     input_styles, menu_styles, picker_styles, progress_styles, tab_bar_styles, tag_styles,
     toggle_styles,
@@ -79,7 +79,7 @@ const THEMES: &str = include_str!("../../themes/studio.json");
 pub(crate) const HEIGHTS: [f32; 4] = [18.0, 20.0, 22.0, 26.0];
 
 /// The Studio themes, light and dark, parsed once.
-fn themes() -> &'static (Theme, Theme) {
+pub(crate) fn themes() -> &'static (Theme, Theme) {
     static THEMES_PARSED: OnceLock<(Theme, Theme)> = OnceLock::new();
     THEMES_PARSED.get_or_init(|| {
         let mut themes = Theme::parse_file(THEMES)
@@ -268,6 +268,7 @@ impl Look {
             .replace::<EditableTextStyleKey, editable_text_styles::Underline>(Arc::new(
                 EditableText::Underline,
             ))
+            .with_palette(Palette::cyan())
     }
 }
 
@@ -448,6 +449,13 @@ mod tests {
     use super::*;
     use crate::environment::Styled;
     use crate::{Size, set_look};
+
+    #[test]
+    fn cyan_is_studios_own_palette() {
+        let (light, dark) = themes();
+        assert_eq!(Look::studio().light, *light);
+        assert_eq!(Look::studio().dark, *dark);
+    }
 
     #[test]
     fn the_look_is_dense_and_has_both_appearances() {

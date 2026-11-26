@@ -1,4 +1,4 @@
-//! A carousel in gpui-kit's look: slides one (or a few) at a time, with
+//! A carousel in the shadcn look: slides one (or a few) at a time, with
 //! round previous and next buttons beside them, indicators below, the arrow
 //! keys, looping, and autoplay that pauses while hovered or focused.
 

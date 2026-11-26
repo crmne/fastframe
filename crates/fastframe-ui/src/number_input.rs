@@ -1,4 +1,4 @@
-//! A number field with step buttons, in gpui-kit's look.
+//! A number field with step buttons, in the shadcn look.
 
 use egui::emath::Numeric;
 use egui::{

@@ -1,4 +1,4 @@
-//! A one-time code field: one box per digit, in gpui-kit's look.
+//! A one-time code field: one box per digit, in the shadcn look.
 
 use std::time::Duration;
 

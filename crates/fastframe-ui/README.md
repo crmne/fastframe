@@ -82,15 +82,38 @@ fn setup(ctx: &egui::Context) {
 }
 ```
 
-- `Look::gpui_kit()`: gpui-kit's look, a port of shadcn/ui, and the
+- `Look::shadcn()`: shadcn/ui's look as gpui-kit ports it, and the
   default.
 - `Look::fastframe()`: fastframe-ui's own, from the desktop look its apps
   share: 28-point controls, pill buttons, raised surfaces, tracked
-  captions, one indigo accent. Its styles are in `fastframe_styles`; the
+  captions, an ink primary. Its styles are in `fastframe_styles`; the
   design note is `docs/research/2026-11-25-fastframe-look.md`.
+- `Look::signal()` and `Look::studio()`: two more of fastframe-ui's own,
+  in `signal_styles` and `studio_styles`.
 - `Look::new(name, light, dark).style::<Key>(..).replace::<Key, BuiltIn>(..)`:
   your own, giving a default style for a component or replacing one of its
   built-in styles wherever it is drawn.
+
+### Palettes
+
+Colour is an axis of its own. A `Palette` holds the colours that carry the
+accent (primary fills, the focus ring, the caret, links, text selection,
+selected rows, the chart ramp) and any look takes any palette; neutrals
+and state colours stay the look's:
+
+```rust
+use fastframe_ui::{Look, Palette};
+
+fn setup(ctx: &egui::Context) {
+    fastframe_ui::set_look(ctx, Look::fastframe().with_palette(Palette::blue()));
+}
+```
+
+The built-in palettes, after shadcn/ui's colour themes: `Palette::neutral()`
+(ink as the primary, shadcn's default; Fastframe's adds the logo's orange to focus, the caret and selected text with `with_focus_from`), `orange()`
+(fastframe's logo), `blue()`, `green()`, `violet()`, `rose()` and `cyan()`
+(Studio's). `Theme::with_palette` does the same for a single theme, and
+`Palette::from_themes` reads one out of any theme file.
 
 Components without a style of their own (lists, tables, trees, sidebars,
 dialogs, sheets, popovers, tooltips, notifications, calendars, settings and

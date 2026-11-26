@@ -1,4 +1,4 @@
-//! Star ratings in gpui-kit's look: a row of outlined stars, filled up to
+//! Star ratings in the shadcn look: a row of outlined stars, filled up to
 //! the rating, tinting under the pointer to preview a new one.
 
 use egui::epaint::{Mesh, Vertex, WHITE_UV};

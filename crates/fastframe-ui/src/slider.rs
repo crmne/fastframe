@@ -1,4 +1,4 @@
-//! Sliders in gpui-kit's look: a thin rounded bar filled up to a round
+//! Sliders in the shadcn look: a thin rounded bar filled up to a round
 //! thumb, horizontal or vertical, with one value or a range.
 
 use std::ops::RangeInclusive;

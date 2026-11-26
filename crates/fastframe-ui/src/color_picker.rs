@@ -1,4 +1,4 @@
-//! A colour picker in gpui-kit's look: a swatch (or a framed field) that
+//! A colour picker in the shadcn look: a swatch (or a framed field) that
 //! opens a popover with a palette of swatches, a saturation and value
 //! square with hue and alpha sliders, and a hex input.
 

@@ -2,11 +2,14 @@
 //! ZapFast, Spotifast, TonePush and Solco share.
 //!
 //! Set it once with `fastframe_ui::set_look(ctx, Look::fastframe())`. It
-//! gives the theme its palette (warm paper in light, graphite in dark, one
-//! accent: fastframe's own orange, from its logo), desktop density
-//! (28-point controls), Inter at 13 points
+//! gives the theme its neutrals (warm paper in light, graphite in dark)
+//! with ink as the primary and the logo's orange only on focus, the caret
+//! and selected text ([`Palette::neutral`] with
+//! [`Palette::with_focus_from`] [`Palette::orange`]; any other palette with
+//! [`Look::with_palette`]),
+//! desktop density (28-point controls), Inter at 13 points
 //! with captions in tracked capitals, calm motion and real depth, and
-//! replaces every built-in gpui-kit style with one of the styles here.
+//! replaces every built-in shadcn style with one of the styles here.
 //! The design note in `docs/research/2026-11-25-fastframe-look.md` lists
 //! the tokens and what each style does.
 //!
@@ -63,13 +66,15 @@ use crate::metrics::{
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
 use crate::{
-    ControlSizes, Elevation, Look, Metrics, Theme, alert_styles, badge_styles, button_styles,
-    date_picker_styles, disclosure_styles, drag_styles, editable_text_styles, group_box_styles,
-    input_styles, menu_styles, picker_styles, progress_styles, tab_bar_styles, tag_styles,
-    toggle_styles,
+    ControlSizes, Elevation, Look, Metrics, Palette, Theme, alert_styles, badge_styles,
+    button_styles, date_picker_styles, disclosure_styles, drag_styles, editable_text_styles,
+    group_box_styles, input_styles, menu_styles, picker_styles, progress_styles, tab_bar_styles,
+    tag_styles, toggle_styles,
 };
 
-/// The Fastframe palette as a gpui-kit theme file: light, then dark.
+/// The Fastframe themes as a gpui-kit theme file: light, then dark. Its
+/// accent is the logo's orange ([`Palette::orange`]); the look draws in
+/// [`Palette::neutral`].
 const THEMES: &str = include_str!("../../themes/fastframe.json");
 
 /// The control heights, `[XSmall, Small, Medium, Large]`: 28 at the
@@ -240,7 +245,10 @@ fn text_styles() -> TextStyles {
 
 impl Look {
     /// The Fastframe look: fastframe-ui's own, from the desktop look the
-    /// four apps share. See [`fastframe_styles`](crate::fastframe_styles).
+    /// four apps share: ink as the primary ([`Palette::neutral`]) with the
+    /// logo's orange kept for the focus ring, the caret and text
+    /// selection ([`Palette::with_focus_from`]). See
+    /// [`fastframe_styles`](crate::fastframe_styles).
     #[must_use]
     pub fn fastframe() -> Self {
         let (light, dark) = themes().clone();
@@ -296,6 +304,7 @@ impl Look {
             .replace::<EditableTextStyleKey, editable_text_styles::Underline>(Arc::new(
                 EditableText::Underline,
             ))
+            .with_palette(Palette::neutral().with_focus_from(&Palette::orange()))
     }
 }
 
@@ -403,6 +412,26 @@ mod tests {
     use crate::{Size, set_look};
 
     #[test]
+    fn orange_is_the_logos_palette_and_neutral_the_default() {
+        let (light, dark) = themes();
+        // The theme file holds the logo's orange, as `Palette::orange`
+        // does; only the dark pressed fill is lighter, so its text reads.
+        assert_eq!(light.clone().with_palette(&Palette::orange()), *light);
+        let mut pressed = dark.clone();
+        pressed.primary.active = Palette::orange().dark.primary.active;
+        pressed.button.primary.active = pressed.primary.active;
+        assert_eq!(dark.clone().with_palette(&Palette::orange()), pressed);
+        let look = Look::fastframe();
+        assert_eq!(
+            look.palette,
+            Palette::neutral().with_focus_from(&Palette::orange())
+        );
+        assert_eq!(look.light.ring, light.ring);
+        assert_eq!(look.light.primary, Palette::neutral().light.primary);
+        assert_eq!(look.light.background, light.background);
+    }
+
+    #[test]
     fn the_look_is_dense_and_has_both_appearances() {
         let look = Look::fastframe();
         assert!(!look.light.dark);
@@ -433,8 +462,8 @@ mod tests {
         let style: &dyn crate::ToggleStyle = &*style;
         let style: &dyn std::any::Any = style;
         assert_eq!(style.downcast_ref::<Toggle>(), Some(&Toggle::Checkbox));
-        // Setting gpui-kit's look again takes every replacement away.
-        set_look(&ctx, Look::gpui_kit());
+        // Setting shadcn's look again takes every replacement away.
+        set_look(&ctx, Look::shadcn());
         let style = crate::environment::style::<ToggleStyleKey>(
             &ctx,
             Some(&toggle_styles::Checkbox),

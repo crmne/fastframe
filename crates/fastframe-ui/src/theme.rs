@@ -384,8 +384,9 @@ impl Default for ControlSizes {
     }
 }
 
-/// The default themes, as gpui-kit ships them.
-const DEFAULT_THEMES: &str = include_str!("../themes/default.json");
+/// The default themes, shadcn/ui's neutral theme as gpui-kit ships it: the
+/// shadcn look's.
+const DEFAULT_THEMES: &str = include_str!("../themes/shadcn.json");
 
 #[derive(serde::Deserialize)]
 struct ThemeFile {

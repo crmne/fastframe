@@ -1,4 +1,4 @@
-//! Form layout in gpui-kit's look: labelled fields with descriptions and
+//! Form layout in the shadcn look: labelled fields with descriptions and
 //! errors, stacked or with a label column, in one or more columns.
 
 use egui::{

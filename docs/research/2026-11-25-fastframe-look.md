@@ -1,6 +1,6 @@
 # The Fastframe look
 
-fastframe-ui gets a look of its own, so an app built with it is recognisable as a fastframe app: not shadcn/ui's web look (which `Look::gpui_kit()` keeps, unchanged, as the base) and never a platform's (no macOS, GTK or Windows). This note sets out the mechanism every look uses, then the first candidate, **Fastframe**, distilled from what ZapFast, Spotifast, TonePush and Solco already share. The numbers behind each choice come from those apps' theme and widget code; see "Where it comes from" at the end.
+fastframe-ui gets a look of its own, so an app built with it is recognisable as a fastframe app: not shadcn/ui's web look (which `Look::shadcn()` keeps, unchanged, as the base) and never a platform's (no macOS, GTK or Windows). This note sets out the mechanism every look uses, then the first candidate, **Fastframe**, distilled from what ZapFast, Spotifast, TonePush and Solco already share. The numbers behind each choice come from those apps' theme and widget code; see "Where it comes from" at the end.
 
 ## The mechanism: a `Look`
 
@@ -25,24 +25,54 @@ Crates beside fastframe-ui use the same map: each declares its key (`fastframe_u
 
 What else the theme carries for a look, beyond colours:
 
-| Token | What it is | gpui-kit | Fastframe |
+| Token | What it is | shadcn | Fastframe |
 |---|---|---|---|
 | `Theme::controls` (`ControlSizes`) | height, padding, text and icon size per `Size`, and field heights | 20/24/32/32, fields 20/24/32/44 | 20/24/28/32, fields the same |
-| `Theme::elevation` (`Elevation`) | shadows: raised, popover, dialog | `None`: each surface keeps its own gpui-kit shadow | see below |
+| `Theme::elevation` (`Elevation`) | shadows: raised, popover, dialog | `None`: each surface keeps its own shadcn shadow | see below |
 | `TextStyles::section` with `TextStyle::tracking` and `uppercase` | the caption over a group | 12 semibold, unused | 11 semibold capitals, +0.8 |
 | `radius`, `radius_lg`, `font_size`, `text_styles`, `motion` | as before | 6, 8, 14 | 7, 10, 13 |
-| `Theme::metrics` (`Metrics`) | the geometry of the components without a style: row heights, padding and corners of lists, trees, sidebars, the command palette and tables; padding and corners of tooltips, popovers, dialogs, sheets, notifications, settings and empty states; calendar cells, slider sizes, field and description-list padding | gpui-kit's | see "Components without styles" |
+| `Theme::metrics` (`Metrics`) | the geometry of the components without a style: row heights, padding and corners of lists, trees, sidebars, the command palette and tables; padding and corners of tooltips, popovers, dialogs, sheets, notifications, settings and empty states; calendar cells, slider sizes, field and description-list padding | shadcn's | see "Components without styles" |
 
 Hooks added to styles so a look can change what the component measures: `ButtonStyle::font`, `GroupBoxStyle::title_style`, `MenuStyle::row_height`. `Look::themed(palette)` puts a look's sizes, type, motion and depth on another theme's colours (the gallery uses it for the bundled presets).
 
-To build a new look: write its palette as a gpui-kit theme file, dress the two themes with its tokens, write one style per component (an enum whose variants stand for the built-ins it replaces is the simplest), and register them in a constructor like `Look::fastframe()` in `crates/fastframe-ui/src/fastframe_styles/mod.rs`. Add it to `LOOKS` in `gallery/src/app.rs` to see every story in it (`?look=<name>`).
+To build a new look: write its colours as a gpui-kit theme file, dress the two themes with its tokens, write one style per component (an enum whose variants stand for the built-ins it replaces is the simplest), and register them in a constructor like `Look::fastframe()` in `crates/fastframe-ui/src/fastframe_styles/mod.rs`. Add it to `LOOKS` in `gallery/src/app.rs` to see every story in it (`?look=<name>`), and in any palette (`?palette=<name>`).
+
+## Palettes: colour apart from the look
+
+A look decides shape and styles; a `Palette` (`crates/fastframe-ui/src/palette.rs`) decides which colour carries the accent. It holds, for light and dark, every theme token the accent tints: the primary fill (rest, hover, pressed, and the text on it, which also fills the primary button and the sidebar's primary items), the focus ring, the caret, text selection, links (rest, hover, pressed), matched text in filtered lists, the wash and edge of a selected list or table row, the progress and slider bars, and the five-colour chart ramp. Neutrals (page, surfaces, borders, text, the switch's off track) and the state colours (danger, warning, success, info) stay the look's, so any look takes any palette:
+
+```rust
+fastframe_ui::set_look(ctx, Look::fastframe().with_palette(Palette::blue()));
+```
+
+`Look::with_palette` recolours both of the look's themes once, when the look is built, and records the palette in `Look::palette`; the components read the same theme fields as before, so a palette costs nothing per frame. `Theme::with_palette` does the same for a single theme (the gallery uses it on the bundled presets), and `Palette::from_themes` reads the palette out of any pair of themes, which is how every look gets its own: `Look::new` names it after the look. I chose a builder on `Look` over a `set_palette(ctx, ..)` beside `set_look`: a look stays one value set once, with nothing to fall out of step when the appearance changes, and switching palettes is `set_look(ctx, look.with_palette(p))`, building the look again (a few dozen `Arc`s, once per switch).
+
+The built-in palettes follow shadcn/ui's colour themes. Each keeps the text on its primary fill at WCAG AA (4.5:1) or better at rest, under the pointer and pressed, and its links at 4.5:1 on a white page and on Fastframe's graphite; the exception is Orange's light fill, the logo's own colour, at 4.4:1.
+
+| Palette | Light fill / hover / pressed, on | Dark fill / hover / pressed, on | Used by default in |
+|---|---|---|---|
+| Neutral | `#171717` / `#262626` / `#0a0a0a`, `#fafafa` | `#fafafa` / `#f5f5f5` / `#e5e5e5`, `#171717` | shadcn; Fastframe with orange focus |
+| Orange (the logo's) | `#d9412b` / `#c93a24` / `#b8361f`, `#ffffff` | `#f4683a` / `#f7835c` / `#e85a30`, `#2a1006` | |
+| Blue | `#2563eb` / `#1d4ed8` / `#1e40af`, `#ffffff` | `#60a5fa` / `#93c5fd` / `#3b82f6`, `#0b1a33` | |
+| Green | `#15803d` / `#166534` / `#14532d`, `#ffffff` | `#4ade80` / `#86efac` / `#22c55e`, `#052e16` | |
+| Violet | `#7c3aed` / `#6d28d9` / `#5b21b6`, `#ffffff` | `#a78bfa` / `#c4b5fd` / `#9876f8`, `#1e0b47` | |
+| Rose | `#e11d48` / `#be123c` / `#9f1239`, `#ffffff` | `#fb7185` / `#fda4af` / `#f43f5e`, `#3b0412` | |
+| Cyan (Studio's signal) | `#0879a0` / `#066a8c` / `#055c7a`, `#ffffff` | `#3ab7da` / `#5cc6e3` / `#2aa2c4`, `#04161c` | Studio |
+
+In the coloured palettes the ring, caret, bars and selected-row edge are the fill; text selection is the fill at 30 %, a selected row's wash at 12 % in light and 15 % in dark; links sit a step deeper than the fill in light (Tailwind's 700) so they read on Studio's grey page too. Neutral is shadcn's neutral theme as gpui-kit ships it, exactly (`Palette::neutral` is read from `themes/shadcn.json`): ink fill, a grey focus ring (`#a3a3a3`, `#737373`), an ink caret and links, and blue text selection, selected rows and chart ramp. Cyan is read from Studio's theme file the same way. Signal keeps its own hotter orange (`#ff5f1a`), which is not one of the built-ins: its palette is the one `Look::new` reads from `themes/signal.json`, named "Signal".
+
+### Fastframe's default: neutral, with the logo's orange on focus
+
+Fastframe draws in `Palette::neutral().with_focus_from(&Palette::orange())`: ink fills every primary button, switch, checkbox, bar and selected row, and the logo's orange is left on three things only, the keyboard focus ring, the text caret and selected text. I compared it with plain neutral (gallery: `?look=fastframe&palette=neutral`) and kept the orange for two reasons. Neutral's grey ring (`#a3a3a3`) stands only 2.4:1 off Fastframe's paper, under WCAG 1.4.11's 3:1 for a focus indicator, while the orange stands 4.3:1 off it (and 6:1 off graphite). And these are the moments someone is working in a control, so a small, transient touch of the logo marks a fastframe app without colouring the page; at rest the screen is ink on paper. Plain neutral stays one switch away for an app that wants no colour at all.
+
+The gallery has a palette switcher beside the look switcher ("look's own", then every built-in palette), `?palette=blue` on the web and `FASTFRAME_PALETTE=blue` natively; the frame-cost bench reads `FASTFRAME_PALETTE` too.
 
 ## Fastframe: principles
 
 1. **Desktop density.** Controls are 28 points tall at the default size: the height every one of the four apps gives a menu row, Solco a nav row, and about what TonePush and Solco give a button (30). A toolbar button, a text field, a pop-up and a sidebar row line up on one 4-point grid. Small is 24, extra small 20, large 32. Text is Inter at 13 (all four apps set buttons at 13).
 2. **Pills for actions, soft corners for containers.** Labelled buttons and toggle buttons are pills (ZapFast, Spotifast). Fields and pop-ups have 7-point corners, cards and menus 10 (TonePush and Solco's menus), segmented tracks 8 with the lifted segment 6, so the curves stay concentric.
 3. **Depth where something floats or can be pressed, none elsewhere.** Neutral buttons, the switch's thumb, the pop-up button and the lifted segment are raised: a soft one-point shadow and, in dark, a lit top edge (ZapFast's raised recipe); in light, a hairline. Pressing sinks a control: its shadow goes and its fill darkens. Menus and popovers float on a 24-point blur. Cards, settings groups, alerts and tables sit flat.
-4. **One accent, used for state.** A restrained warm-neutral palette (paper in light, graphite in dark) with one accent, fastframe's own orange from its logo. The accent fills primary actions, switches and checked boxes, marks focus, and washes what is selected (12 per cent in light, 20 in dark), as ZapFast, Spotifast and Solco wash their selections. Danger, warning, success and info appear only on what they describe.
+4. **Ink, not colour, for the primary.** A restrained warm-neutral palette (paper in light, graphite in dark) whose primary is ink: near-black in light, near-white in dark (`Palette::neutral`). Fastframe's logo orange, which filled every primary button, switch and selection until 2026-11-26, was too strong for everyday use (Carmine: "quite strong... the primary in GPUI kit is just white, so it's much more palatable"); it stays one palette away as `Palette::orange()`, and any other palette fits the look as well. Whatever the palette, the accent fills primary actions, switches and checked boxes, marks focus, and washes what is selected. Danger, warning, success and info appear only on what they describe.
 5. **Captions with character.** Group titles are 11-point semibold capitals tracked +0.8 points in the secondary colour (Solco's and TonePush's), set from `TextStyles::section`, on group boxes and sidebar groups. Titles otherwise are semibold, never bold.
 6. **Text centred on its ink.** Inherited from fastframe-ui: labels are centred on their capitals, not egui's text box.
 7. **Crisp hairlines.** Card, alert and tab-rule edges are one physical pixel wide on pixel-snapped rects (Solco's `1/ppp` hairlines), so they stay sharp at 125 and 150 per cent.
@@ -51,7 +81,7 @@ To build a new look: write its palette as a gpui-kit theme file, dress the two t
 
 ## Fastframe: tokens
 
-Colours (the gpui-kit theme file `crates/fastframe-ui/themes/fastframe.json` holds every key):
+Colours (the gpui-kit theme file `crates/fastframe-ui/themes/fastframe.json` holds every key; it still carries the orange, which `Look::fastframe()` replaces with `Palette::neutral`, so the accent rows below are `Palette::orange`'s):
 
 | Role | Light | Dark |
 |---|---|---|
@@ -63,7 +93,7 @@ Colours (the gpui-kit theme file `crates/fastframe-ui/themes/fastframe.json` hol
 | Sunken track (`tab_bar_segmented`) | `#ebeae5` | `#0f1013` |
 | Hairline (`border`) / field edge (`input`) | `#e4e2dc` / `#d5d3cc` | `#2b2d33` / `#3a3d44` |
 | Ink / secondary text | `#1c1c1e` / `#68696e` | `#ecebe7` / `#9fa1a8` |
-| Accent / hover / pressed / on accent | `#d9412b` / `#c93a24` / `#b8361f` / `#ffffff` | `#f4683a` / `#f7835c` / `#d9412b` / `#2a1006` |
+| Accent / hover / pressed / on accent (`Palette::orange`) | `#d9412b` / `#c93a24` / `#b8361f` / `#ffffff` | `#f4683a` / `#f7835c` / `#e85a30` / `#2a1006` (the file's pressed `#d9412b` carried its dark text at 4.0:1) |
 | Link | `#c93a24` | `#f4683a` |
 | Danger (rose crimson, kept apart from the orange accent) | `#be1550` | `#f5577d` |
 | Warning | `#b5761c` | `#edc04e` |
@@ -130,7 +160,7 @@ Lists, tables, trees, sidebars, the command palette, dialogs, sheets, popovers, 
 - control heights, text, padding and icon sizes from `ControlSizes`, wherever a component has a `Size`;
 - everything else from `Theme::metrics` (`fastframe_ui::metrics`): a `RowMetrics` (height, padding, corners, inset) for list, tree, sidebar and palette rows, a `SurfaceMetrics` (padding, corners) for each surface, `TableMetrics` for table rows and cells by size, `CalendarMetrics` for day cells, `SliderMetrics`, and field and description-list padding by size. Corners are a `Corner`: a multiple of the theme's radius or large radius (so they follow a theme file that changes them), points, or a pill.
 
-The defaults reproduce gpui-kit exactly. Fastframe's:
+The defaults reproduce shadcn's look exactly. Fastframe's:
 
 | Component | Fastframe |
 |---|---|
@@ -170,7 +200,7 @@ The defaults reproduce gpui-kit exactly. Fastframe's:
 | 0.12 s motion | 0.12 | 0.12 | egui default | egui default |
 | Physical-pixel hairlines | | | | yes |
 
-The accent is fastframe's own: the two ends of its logo tile's gradient. Light mode fills with the bottom, `#d9412b`, carrying white as the logo does (4.4:1), and sets links in the deeper `#c93a24` (4.9:1 on paper); dark mode fills with the top, `#f4683a`, carrying dark text (5.9:1; white would be 3:1), and uses it for links too (5.6:1 on graphite). It is none of the apps' accents (ZapFast and Spotifast green, TonePush amber, Solco violet), so a fastframe app reads as fastframe's.
+`Palette::orange` is fastframe's own: the two ends of its logo tile's gradient. Light mode fills with the bottom, `#d9412b`, carrying white as the logo does (4.4:1), and sets links in the deeper `#c93a24` (4.9:1 on paper); dark mode fills with the top, `#f4683a`, carrying dark text (5.9:1; white would be 3:1), and uses it for links too (5.6:1 on graphite). It is none of the apps' accents (ZapFast and Spotifast green, TonePush amber, Solco violet), so a fastframe app reads as fastframe's.
 
 ## Studio: a second candidate
 

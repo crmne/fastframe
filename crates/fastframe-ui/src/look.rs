@@ -3,7 +3,9 @@
 //!
 //! A [`Look`] holds a light and a dark [`Theme`] (colours, radii, density,
 //! the type scale and motion) and the style every styled component draws
-//! with when neither it nor the area around it chooses one. It can also
+//! with when neither it nor the area around it chooses one. Its accent
+//! colours are a [`Palette`], an axis of their own: any look takes any
+//! palette with [`Look::with_palette`]. It can also
 //! replace the built-in styles a component names, so a button that asks
 //! for [`button_styles::Outline`](crate::button_styles::Outline) draws the
 //! look's outline button.
@@ -52,8 +54,8 @@ use std::sync::{Arc, OnceLock};
 
 use egui::{Context, Id};
 
-use crate::Theme;
 use crate::environment::{self, Key, StyleKey};
+use crate::{Palette, Theme};
 
 /// Everything that makes an app look like itself: its light and dark
 /// themes and its components' styles. Set it once with [`set_look`].
@@ -64,27 +66,52 @@ pub struct Look {
     pub light: Theme,
     /// The theme in a dark appearance.
     pub dark: Theme,
+    /// The palette the themes draw their accent in: the look's own unless
+    /// [`with_palette`](Self::with_palette) chose another.
+    pub palette: Palette,
     entries: Vec<Box<dyn Entry>>,
 }
 
 impl Look {
-    /// A look with these themes and the built-in styles.
+    /// A look with these themes and the built-in styles. Its palette is
+    /// the themes' own, named after the look.
     #[must_use]
     pub fn new(name: impl Into<String>, light: Theme, dark: Theme) -> Self {
+        let name = name.into();
         Self {
-            name: name.into(),
+            palette: Palette::from_themes(name.clone(), &light, &dark),
+            name,
             light,
             dark,
             entries: Vec::new(),
         }
     }
 
-    /// gpui-kit's look, a port of shadcn/ui: its default themes and every
-    /// component's built-in default style. What an app gets with no look
-    /// set.
+    /// The shadcn look, shadcn/ui's as gpui-kit ports it: its default
+    /// themes, the [`Palette::neutral`] palette and every component's
+    /// built-in default style. What an app gets with no look set.
     #[must_use]
-    pub fn gpui_kit() -> Self {
-        Self::new("gpui-kit", Theme::light(), Theme::dark())
+    pub fn shadcn() -> Self {
+        Self::new("shadcn", Theme::light(), Theme::dark()).with_palette(Palette::neutral())
+    }
+
+    /// This look in `palette`'s accent colours: its shapes, styles,
+    /// neutrals and state colours kept. Applied once, here, so it costs
+    /// nothing per frame.
+    ///
+    /// ```
+    /// use fastframe_ui::{Look, Palette};
+    ///
+    /// # let ctx = egui::Context::default();
+    /// fastframe_ui::set_look(&ctx, Look::shadcn().with_palette(Palette::rose()));
+    /// assert_eq!(fastframe_ui::look(&ctx).palette.name, "Rose");
+    /// ```
+    #[must_use]
+    pub fn with_palette(mut self, palette: Palette) -> Self {
+        self.light = self.light.with_palette(&palette);
+        self.dark = self.dark.with_palette(&palette);
+        self.palette = palette;
+        self
     }
 
     /// The theme for a dark (`true`) or light appearance.
@@ -93,13 +120,13 @@ impl Look {
         if dark { &self.dark } else { &self.light }
     }
 
-    /// `palette`'s colours with this look's everything else: its radii,
+    /// `colors`' colours with this look's everything else: its radii,
     /// type scale, density, motion and depth, from its theme of the same
     /// appearance. For drawing a look in another theme's colours, such as
     /// one of the [`presets`](crate::presets).
     #[must_use]
-    pub fn themed(&self, palette: Theme) -> Theme {
-        let own = self.theme(palette.dark);
+    pub fn themed(&self, colors: Theme) -> Theme {
+        let own = self.theme(colors.dark);
         Theme {
             radius: own.radius,
             radius_lg: own.radius_lg,
@@ -110,7 +137,7 @@ impl Look {
             controls: own.controls,
             elevation: own.elevation,
             metrics: own.metrics,
-            ..palette
+            ..colors
         }
     }
 
@@ -156,6 +183,7 @@ impl std::fmt::Debug for Look {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Look")
             .field("name", &self.name)
+            .field("palette", &self.palette.name)
             .field("keys", &self.entries.len())
             .finish_non_exhaustive()
     }
@@ -219,14 +247,14 @@ pub fn set_look(ctx: &Context, look: Look) {
     crate::apply(ctx, look.theme(dark).clone());
 }
 
-/// The look set with [`set_look`], or gpui-kit's when none is.
+/// The look set with [`set_look`], or shadcn's when none is.
 #[must_use]
 pub fn look(ctx: &Context) -> Arc<Look> {
     if let Some(look) = ctx.data_mut(|data| data.get_temp::<Arc<Look>>(look_id())) {
         return look;
     }
-    static GPUI_KIT: OnceLock<Arc<Look>> = OnceLock::new();
-    Arc::clone(GPUI_KIT.get_or_init(|| Arc::new(Look::gpui_kit())))
+    static SHADCN: OnceLock<Arc<Look>> = OnceLock::new();
+    Arc::clone(SHADCN.get_or_init(|| Arc::new(Look::shadcn())))
 }
 
 #[cfg(test)]
@@ -263,7 +291,7 @@ mod tests {
         assert_eq!(resolved(&ctx, None), standard);
         set_look(
             &ctx,
-            Look::gpui_kit()
+            Look::shadcn()
                 .style::<environment::ButtonStyleKey>(Arc::new(Mine))
                 .replace::<environment::ButtonStyleKey, button_styles::Ghost>(Arc::new(Mine)),
         );
@@ -289,7 +317,7 @@ mod tests {
         });
         output.textures_delta.clear();
         // Another look takes its place whole.
-        set_look(&ctx, Look::gpui_kit());
+        set_look(&ctx, Look::shadcn());
         assert_eq!(resolved(&ctx, None), standard);
         assert_eq!(resolved(&ctx, Some(&button_styles::Ghost)), ghost);
         assert!(matches!(
@@ -299,10 +327,42 @@ mod tests {
     }
 
     #[test]
-    fn with_no_look_set_the_reader_gives_gpui_kits() {
+    fn with_no_look_set_the_reader_gives_shadcns() {
         let ctx = Context::default();
-        assert_eq!(look(&ctx).name, "gpui-kit");
+        assert_eq!(look(&ctx).name, "shadcn");
+        assert_eq!(look(&ctx).palette, Palette::neutral());
         set_look(&ctx, Look::new("Mine", Theme::light(), Theme::dark()));
         assert_eq!(look(&ctx).name, "Mine");
+    }
+
+    #[test]
+    fn any_look_takes_any_palette_and_keeps_its_shapes() {
+        for look in [Look::shadcn, Look::fastframe, Look::signal, Look::studio] {
+            let own = look();
+            let blue = look().with_palette(Palette::blue());
+            assert_eq!(blue.palette.name, "Blue");
+            assert_eq!(
+                blue.light.primary.background,
+                Palette::blue().light.primary.background
+            );
+            assert_eq!(blue.dark.ring, Palette::blue().dark.ring);
+            assert_eq!(blue.light.background, own.light.background);
+            assert_eq!(blue.dark.radius, own.dark.radius);
+            assert_eq!(blue.dark.controls, own.dark.controls);
+            // Back to its own palette, it is itself again.
+            let back = look()
+                .with_palette(Palette::blue())
+                .with_palette(own.palette.clone());
+            assert_eq!(back.light, own.light, "{}", own.name);
+            assert_eq!(back.dark, own.dark, "{}", own.name);
+        }
+    }
+
+    #[test]
+    fn each_look_has_its_palette() {
+        assert_eq!(Look::shadcn().palette, Palette::neutral());
+        assert_eq!(Look::fastframe().palette.name, "Neutral, orange focus");
+        assert_eq!(Look::studio().palette, Palette::cyan());
+        assert_eq!(Look::signal().palette.name, "Signal");
     }
 }

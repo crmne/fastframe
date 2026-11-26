@@ -4,9 +4,10 @@
 //! Natively, `cargo run -p fastframe-gallery` opens the whole gallery. In
 //! the browser (see `gallery/build-web.sh`) it fills the page's canvas, and
 //! `?story=button` shows one component alone, as the documentation embeds
-//! it; `&dark=1` or `&dark=0` picks the appearance, and `&look=fastframe`
-//! the look (gpui-kit's when absent). Natively, `FASTFRAME_LOOK=fastframe`
-//! does the same.
+//! it; `&dark=1` or `&dark=0` picks the appearance, `&look=fastframe`
+//! the look (shadcn's when absent) and `&palette=blue` its palette (the
+//! look's own when absent). Natively, `FASTFRAME_LOOK=fastframe` and
+//! `FASTFRAME_PALETTE=blue` do the same.
 
 mod app;
 mod stories;
@@ -22,6 +23,7 @@ fn main() -> eframe::Result {
     };
     let story = std::env::args().nth(1);
     let look = std::env::var("FASTFRAME_LOOK").ok();
+    let palette = std::env::var("FASTFRAME_PALETTE").ok();
     eframe::run_native(
         "fastframe-ui gallery",
         options,
@@ -31,6 +33,7 @@ fn main() -> eframe::Result {
                 story.as_deref(),
                 None,
                 look.as_deref(),
+                palette.as_deref(),
             )))
         }),
     )
@@ -55,6 +58,7 @@ fn main() {
     let story = param("story");
     let dark = param("dark").map(|value| value == "1");
     let look = param("look");
+    let palette = param("palette");
     let Some(canvas) = window
         .document()
         .and_then(|document| document.get_element_by_id("gallery"))
@@ -73,6 +77,7 @@ fn main() {
                         story.as_deref(),
                         dark,
                         look.as_deref(),
+                        palette.as_deref(),
                     )))
                 }),
             )
@@ -89,6 +94,7 @@ fn main() {
 mod frame_costs {
     use std::time::{Duration, Instant};
 
+    use crate::app;
     use crate::stories::{self, State};
 
     #[test]
@@ -104,16 +110,21 @@ mod frame_costs {
                     .definitions(),
             );
             // `FASTFRAME_LOOK=fastframe` (or `signal` or `studio`) measures the stories
-            // in that look.
-            match std::env::var("FASTFRAME_LOOK")
-                .unwrap_or_default()
-                .to_ascii_lowercase()
-                .as_str()
-            {
-                "fastframe" => fastframe_ui::set_look(&ctx, stories::fastframe_look()),
-                "signal" => fastframe_ui::set_look(&ctx, stories::signal_look()),
-                "studio" => fastframe_ui::set_look(&ctx, stories::studio_look()),
-                _ => {}
+            // in that look, and `FASTFRAME_PALETTE=blue` (any palette the gallery
+            // offers) in that palette.
+            let look = std::env::var("FASTFRAME_LOOK").ok();
+            let palette = std::env::var("FASTFRAME_PALETTE").ok().and_then(|name| {
+                app::palettes()
+                    .into_iter()
+                    .find(|palette| app::slug(&palette.name) == app::slug(&name))
+            });
+            if look.is_some() || palette.is_some() {
+                let look = app::look_named(look.as_deref().unwrap_or_default());
+                let look = match palette {
+                    Some(palette) => look.with_palette(palette),
+                    None => look,
+                };
+                fastframe_ui::set_look(&ctx, look);
             }
             let mut state = State::default();
             let frame = |ctx: &egui::Context, state: &mut State| {

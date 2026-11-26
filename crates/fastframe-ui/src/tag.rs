@@ -1,5 +1,5 @@
 //! Small status labels, drawn by a [`TagStyle`]: filled or outlined in
-//! gpui-kit's look, or one of your own.
+//! the shadcn look, or one of your own.
 
 use std::sync::Arc;
 
