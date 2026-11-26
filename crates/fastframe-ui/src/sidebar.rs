@@ -416,7 +416,8 @@ impl SidebarUi<'_> {
                 .max_rect(rect)
                 .layout(Layout::top_down(Align::Min)),
         );
-        child.spacing_mut().item_spacing.y = 8.0;
+        let space = crate::theme::spacing(child.ctx());
+        child.spacing_mut().item_spacing.y = space.small;
         let inner = add(&mut SidebarUi {
             ui: &mut child,
             shared: self.shared,
@@ -481,7 +482,8 @@ impl SidebarUi<'_> {
                     .inner_margin(margin)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        ui.spacing_mut().item_spacing.y = 12.0;
+                        let space = crate::theme::spacing(ui.ctx());
+                        ui.spacing_mut().item_spacing.y = space.medium;
                         add(&mut SidebarUi { ui, shared })
                     })
                     .inner
@@ -513,7 +515,8 @@ impl SidebarUi<'_> {
         let shared = &mut *self.shared;
         self.ui
             .vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
+                let space = crate::theme::spacing(ui.ctx());
+                ui.spacing_mut().item_spacing.y = space.small;
                 if !collapsed {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
@@ -626,10 +629,13 @@ impl SidebarUi<'_> {
                     ui.add_space(10.0);
                     let inner = ui
                         .vertical(|ui| {
-                            ui.add_space(2.0);
-                            ui.spacing_mut().item_spacing.y = 4.0;
+                            let space = crate::theme::spacing(ui.ctx());
+                            ui.add_space(space.xxsmall);
+                            let space = crate::theme::spacing(ui.ctx());
+                            ui.spacing_mut().item_spacing.y = space.xsmall;
                             let inner = add(&mut SidebarUi { ui, shared });
-                            ui.add_space(2.0);
+                            let space = crate::theme::spacing(ui.ctx());
+                            ui.add_space(space.xxsmall);
                             inner
                         })
                         .inner;

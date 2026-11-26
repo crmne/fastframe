@@ -581,7 +581,8 @@ fn paint_field(
         pos2(swatch.right() + 8.0, rect.top()),
         pos2(caret.left() - 8.0, rect.bottom()),
     );
-    painter.with_clip_rect(text_rect).text(
+    crate::paint::text(
+        &painter.with_clip_rect(text_rect),
         pos2(text_rect.left(), rect.center().y),
         Align2::LEFT_CENTER,
         text,
@@ -702,7 +703,8 @@ fn show_popover(
             frame.show(ui, |ui| {
                 let width = POPOVER_WIDTH - 2.0 * POPOVER_PADDING;
                 ui.set_width(width);
-                ui.spacing_mut().item_spacing = vec2(0.0, 12.0);
+                let space = crate::theme::spacing(ui.ctx());
+                ui.spacing_mut().item_spacing = vec2(0.0, space.medium);
                 panel_tabs(ui, theme, &mut state.panel, width);
                 match state.panel {
                     Panel::Palette => {
@@ -818,7 +820,8 @@ fn panel_tabs(ui: &mut Ui, theme: &Tokens, panel: &mut Panel, width: f32) {
         } else {
             theme.tab_foreground
         };
-        painter.text(
+        crate::paint::text(
+            painter,
             rect.center(),
             Align2::CENTER_CENTER,
             label,
@@ -916,7 +919,8 @@ fn custom_panel(ui: &mut Ui, theme: &Tokens, hsva: Hsva, width: f32, alpha: bool
     next.s = s;
     next.v = v;
     ui.scope(|ui| {
-        ui.spacing_mut().item_spacing = vec2(0.0, 8.0);
+        let space = crate::theme::spacing(ui.ctx());
+        ui.spacing_mut().item_spacing = vec2(0.0, space.small);
         let mut hue = hsva.h;
         slider_row(ui, theme, "Hue", &mut hue, 0.0..=360.0, |painter, rect| {
             paint_hue_track(painter, rect);
@@ -958,14 +962,16 @@ fn slider_row(
     let (row, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
     let painter = ui.painter();
     let font = theme.shape.text_styles.caption.font_id(ui.ctx());
-    painter.text(
+    crate::paint::text(
+        painter,
         pos2(row.left(), row.center().y),
         Align2::LEFT_CENTER,
         label,
         font.clone(),
         label_color,
     );
-    painter.text(
+    crate::paint::text(
+        painter,
         pos2(row.right(), row.center().y),
         Align2::RIGHT_CENTER,
         format!("{:.0}", value),
@@ -1146,7 +1152,8 @@ fn hex_row(
     separator(ui, theme);
     let mut chosen = None;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing = vec2(8.0, 0.0);
+        let space = crate::theme::spacing(ui.ctx());
+        ui.spacing_mut().item_spacing = vec2(space.small, 0.0);
         let (rect, _) = ui.allocate_exact_size(Vec2::splat(SWATCH), Sense::hover());
         paint_checks(ui.painter(), rect, theme.shape.radius, shown);
         ui.painter().rect(
@@ -1167,12 +1174,19 @@ fn hex_row(
             Stroke::new(1.0, if focused { theme.ring } else { theme.input }),
             StrokeKind::Inside,
         );
-        // Centred on the capitals, not egui's text box (`paint::cap_offset`).
+        // One line of the font, its capitals centred (`paint::line_rect`).
         let font = theme.shape.text_styles.body.font_id(ui.ctx());
-        let lift = crate::paint::cap_lift(ui.ctx(), &font);
-        let mut child = ui.new_child(
-            UiBuilder::new().max_rect(field.shrink2(vec2(10.0, 0.0)).translate(vec2(0.0, -lift))),
+        let line = crate::paint::line_rect(
+            ui.ctx(),
+            field.center().y,
+            &font,
+            field.shrink2(vec2(10.0, 0.0)).x_range(),
         );
+        let mut child = ui.new_child(UiBuilder::new().max_rect(line));
+        child.spacing_mut().interact_size.y = line.height();
+        // Laid out as the text typed into it and `paint::line_rect` are,
+        // on the line's baseline, not centred in egui's rounded row.
+        child.style_mut().override_text_valign = Some(egui::Align::BOTTOM);
         child.visuals_mut().override_text_color = Some(theme.foreground);
         let output = egui::TextEdit::singleline(&mut state.hex)
             .id(edit_id)
@@ -1180,7 +1194,7 @@ fn hex_row(
             .margin(egui::Margin::ZERO)
             .font(font)
             .align(egui::Align2::LEFT_CENTER)
-            .min_size(vec2(field.width() - 20.0, height))
+            .min_size(vec2(field.width() - 20.0, line.height()))
             .desired_width(field.width() - 20.0)
             .char_limit(9)
             .show(&mut child);

@@ -5,7 +5,7 @@ use egui::{Color32, FontId, Stroke, StrokeKind, Ui};
 use super::{edge, face, focus_ring, font, wash, wash_ink};
 use crate::color::with_opacity;
 use crate::typography::Weight;
-use crate::{ButtonConfiguration, ButtonStyle, Size, Tint, Tokens, theme};
+use crate::{ButtonConfiguration, ButtonStyle, ControlSizes, Size, Tint, Tokens, theme};
 
 /// Studio's buttons. Each variant draws what the
 /// [`button_styles`](crate::button_styles) style of the same name asks
@@ -48,17 +48,15 @@ impl ButtonStyle for Button {
         }
     }
 
-    fn padding(&self, size: Size, compact: bool) -> f32 {
+    fn padding(&self, controls: &ControlSizes, size: Size, compact: bool) -> f32 {
         if matches!(self, Self::Link | Self::Plain) {
             return 0.0;
         }
-        let padding = match size {
-            Size::XSmall => 5.0,
-            Size::Small => 6.0,
-            Size::Medium => 8.0,
-            Size::Large => 10.0,
-        };
-        if compact { padding * 0.75 } else { padding }
+        crate::button::compact_padding(controls.padding(size), compact)
+    }
+
+    fn seamless_split(&self) -> bool {
+        matches!(self, Self::Ghost | Self::Link | Self::Plain)
     }
 
     fn cursor(&self) -> Option<egui::CursorIcon> {

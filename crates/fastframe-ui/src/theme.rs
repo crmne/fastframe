@@ -309,6 +309,77 @@ pub struct Shape {
     /// The geometry of the components without a style of their own: row
     /// heights, surface padding, corners ([`Metrics`](crate::Metrics)).
     pub metrics: crate::Metrics,
+    /// The room between items: inside a section, between sections, in a
+    /// form ([`Spacing`]).
+    pub spacing: Spacing,
+}
+
+/// The current look's spacing scale, for a component laying out its
+/// items.
+pub(crate) fn spacing(ctx: &egui::Context) -> Spacing {
+    theme(ctx).shape.spacing
+}
+
+/// A look's spacing scale: the room components leave between the items
+/// they stack or line up, from a hairline to the space between sections.
+/// Every gap a component chooses is one of these, so the spaces in an
+/// interface repeat rather than drift.
+///
+/// ```
+/// let spacing = fastframe_ui::Shape::default().spacing;
+/// assert_eq!(
+///     spacing.scale(),
+///     [2.0, 4.0, 8.0, 12.0, 16.0, 24.0],
+/// );
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Spacing {
+    /// Between a label and the line of text that goes with it, such as a
+    /// title and its description (2).
+    pub xxsmall: f32,
+    /// Between things that belong together: a label and its field, the
+    /// icons in a cluster (4).
+    pub xsmall: f32,
+    /// Between items in a row or a stack: buttons side by side, the
+    /// lines of a form (8).
+    pub small: f32,
+    /// Between the parts of a surface: a dialog's text and its buttons
+    /// (12).
+    pub medium: f32,
+    /// Between groups (16).
+    pub large: f32,
+    /// Between sections (24).
+    pub xlarge: f32,
+}
+
+impl Spacing {
+    /// The steps from the smallest to the largest.
+    #[must_use]
+    pub fn scale(&self) -> [f32; 6] {
+        [
+            self.xxsmall,
+            self.xsmall,
+            self.small,
+            self.medium,
+            self.large,
+            self.xlarge,
+        ]
+    }
+}
+
+impl Default for Spacing {
+    /// Tailwind's steps, as shadcn/ui spaces things: 2, 4, 8, 12, 16 and
+    /// 24 points.
+    fn default() -> Self {
+        Self {
+            xxsmall: 2.0,
+            xsmall: 4.0,
+            small: 8.0,
+            medium: 12.0,
+            large: 16.0,
+            xlarge: 24.0,
+        }
+    }
 }
 
 impl Default for Shape {
@@ -325,6 +396,7 @@ impl Default for Shape {
             elevation: None,
             controls: ControlSizes::default(),
             metrics: crate::Metrics::default(),
+            spacing: Spacing::default(),
         }
     }
 }
@@ -411,10 +483,15 @@ impl Tokens {
     }
 }
 
-/// The metrics of each control [`Size`](crate::Size) in a theme: its
-/// height, horizontal padding, text size and icon size, indexed
-/// `[XSmall, Small, Medium, Large]`. The default is gpui-kit's, which
-/// [`Size::height`](crate::Size::height) and its siblings give.
+/// The metrics of each control [`Size`](crate::Size) in a look: its
+/// height, horizontal padding, text size, icon size and the gap between
+/// an icon and its label, indexed `[XSmall, Small, Medium, Large]`. The
+/// default is gpui-kit's, which [`Size::height`](crate::Size::height) and
+/// its siblings give.
+///
+/// Every control of a size is exactly its height: a button, a dropdown
+/// button, a field, a picker and a toggle button of one size line up in a
+/// row, their labels on one baseline.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ControlSizes {
     /// The control's height, in points.
@@ -425,9 +502,9 @@ pub struct ControlSizes {
     pub text_sizes: [f32; 4],
     /// The size of an icon inside the control.
     pub icon_sizes: [f32; 4],
-    /// The height of a text field or a picker's trigger, which gpui-kit
-    /// draws taller than a button at [`Size::Large`](crate::Size::Large).
-    pub field_heights: [f32; 4],
+    /// The space between an icon and the label beside it, and between a
+    /// label and the chevron after it.
+    pub gaps: [f32; 4],
 }
 
 impl ControlSizes {
@@ -449,16 +526,17 @@ impl ControlSizes {
         self.text_sizes[size as usize]
     }
 
-    /// The height of a text field or picker trigger of `size`.
-    #[must_use]
-    pub fn field_height(&self, size: crate::Size) -> f32 {
-        self.field_heights[size as usize]
-    }
-
     /// The icon size inside a control of `size`.
     #[must_use]
     pub fn icon_size(&self, size: crate::Size) -> f32 {
         self.icon_sizes[size as usize]
+    }
+
+    /// The gap between an icon and its label, or a label and its chevron,
+    /// in a control of `size`.
+    #[must_use]
+    pub fn gap(&self, size: crate::Size) -> f32 {
+        self.gaps[size as usize]
     }
 }
 
@@ -471,7 +549,7 @@ impl Default for ControlSizes {
             paddings: all.map(Size::padding),
             text_sizes: all.map(Size::text_size),
             icon_sizes: all.map(Size::icon_size),
-            field_heights: [20.0, 24.0, 32.0, 44.0],
+            gaps: [4.0, 6.0, 6.0, 6.0],
         }
     }
 }

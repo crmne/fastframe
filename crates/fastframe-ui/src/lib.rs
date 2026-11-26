@@ -271,8 +271,8 @@ pub use speech::{
 };
 pub use text_view::{TextView, TextViewResponse};
 pub use theme::{
-    ButtonFills, Colors, ControlSizes, Elevation, Fill, Hues, Shape, Tokens, apply, set_tokens,
-    theme,
+    ButtonFills, Colors, ControlSizes, Elevation, Fill, Hues, Shape, Spacing, Tokens, apply,
+    set_tokens, theme,
 };
 pub use themes::Theme;
 pub use tooltip::{Tooltip, TooltipPlacement};

@@ -27,9 +27,10 @@ pub(crate) const OFFSET: f32 = 6.0;
 /// How far a dropdown slides as it appears (shadcn's `slide-in-from-top-2`).
 const ENTER_SLIDE: f32 = 8.0;
 
-/// The height of an input-like trigger: 20, 24, 32 and 44 points.
+/// The height of an input-like trigger: the look's control height (20,
+/// 24, 32 and 32 points in gpui-kit's).
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).shape.controls.field_height(size)
+    crate::theme(ctx).shape.controls.height(size)
 }
 
 /// The horizontal padding inside an input-like trigger: the theme's
@@ -327,8 +328,11 @@ fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
         rect.left() + metrics.padding_x,
         crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
     );
-    ui.painter()
-        .galley(position.round(), galley, theme.muted_foreground);
+    ui.painter().galley(
+        egui::emath::GuiRounding::round_to_pixels(position, ui.painter().pixels_per_point()),
+        galley,
+        theme.muted_foreground,
+    );
 }
 
 /// A dividing line with 4 points above and below it.
@@ -478,7 +482,11 @@ fn paint_row(ui: &mut Ui, list: Id, row: &Row<'_>, metrics: Metrics, lit: bool) 
         left,
         crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
     );
-    painter.galley(position.round(), galley, look.foreground);
+    painter.galley(
+        egui::emath::GuiRounding::round_to_pixels(position, painter.pixels_per_point()),
+        galley,
+        look.foreground,
+    );
     response
 }
 
@@ -567,7 +575,7 @@ pub(crate) fn empty(ui: &mut Ui, text: Option<&str>) {
         Some(galley) => {
             let position = rect.center() - galley.size() / 2.0;
             painter.galley_with_override_text_color(
-                position.round(),
+                egui::emath::GuiRounding::round_to_pixels(position, painter.pixels_per_point()),
                 galley,
                 theme.muted_foreground,
             );
@@ -952,7 +960,7 @@ mod tests {
         );
         assert_eq!(Metrics::dropdown(&theme, Size::Small).height, 24.0);
         assert_eq!(Metrics::dropdown(&theme, Size::Large).height, 40.0);
-        assert_eq!(input_height(&egui::Context::default(), Size::Large), 44.0);
+        assert_eq!(input_height(&egui::Context::default(), Size::Large), 32.0);
     }
 
     #[test]

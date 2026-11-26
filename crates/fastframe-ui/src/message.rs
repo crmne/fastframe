@@ -403,7 +403,8 @@ impl<'a> Message<'a> {
                 }
                 actions.map(|actions| {
                     let shown = ui.scope(|ui| {
-                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let space = crate::theme::spacing(ui.ctx());
+                        ui.spacing_mut().item_spacing.x = space.xsmall;
                         ui.multiply_opacity(opacity);
                         ui.horizontal(|ui| actions(ui)).inner
                     });

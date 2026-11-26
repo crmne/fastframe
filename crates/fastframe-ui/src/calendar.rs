@@ -902,9 +902,12 @@ impl Calendar<'_> {
         }
 
         let day_font = FontId::proportional(m.text);
+        let day_ink = crate::paint::cap_ink(ui.ctx(), &day_font);
         // Days drawn round (a look's pill corners) join a range into a band.
         let joined = m.radius * 2.0 >= m.cell - 0.5;
         let weekday_font = theme.shape.text_styles.caption.font_id(ui.ctx());
+        // Measured once for the whole grid, not once a day.
+        let weekday_ink = crate::paint::cap_ink(ui.ctx(), &weekday_font);
         for offset in 0..self.months {
             let (year, month) = add_months(state.year, state.month, offset as i32);
             let left = layout.body.left() + offset as f32 * (layout.month_width + MONTH_GAP);
@@ -914,12 +917,14 @@ impl Calendar<'_> {
                     i64::from(self.first_day.days_from_monday()) + column,
                 );
                 let center = pos2(left + (column as f32 + 0.5) * m.cell, top + m.cell / 2.0);
-                painter.text(
+                crate::paint::text_with_ink(
+                    painter,
                     center,
                     Align2::CENTER_CENTER,
                     &labels.weekdays[usize::from(weekday.days_from_monday())],
                     weekday_font.clone(),
                     theme.muted_foreground,
+                    weekday_ink,
                 );
             }
             for (row, week) in month_weeks(year, month, self.first_day).iter().enumerate() {
@@ -987,12 +992,14 @@ impl Calendar<'_> {
                         }
                     }
                     painter.rect_filled(cell, CornerRadius::from(m.radius), background);
-                    painter.text(
+                    crate::paint::text_with_ink(
+                        painter,
                         cell.center(),
                         Align2::CENTER_CENTER,
                         date.day().to_string(),
                         day_font.clone(),
                         foreground,
+                        day_ink,
                     );
                     if grid.has_focus() && date == state.cursor && date.month() == month {
                         paint::focus_ring(painter, cell, m.radius, theme);
@@ -1180,7 +1187,8 @@ fn picker_grid(
         };
         let (background, foreground) = item_look(theme, look);
         painter.rect_filled(rect, CornerRadius::from(m.radius), background);
-        painter.text(
+        crate::paint::text(
+            painter,
             rect.center(),
             Align2::CENTER_CENTER,
             text,

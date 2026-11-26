@@ -227,7 +227,10 @@ impl Breadcrumb {
                             crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
                         );
                         ui.painter().galley_with_override_text_color(
-                            position.round(),
+                            egui::emath::GuiRounding::round_to_pixels(
+                                position,
+                                ui.painter().pixels_per_point(),
+                            ),
                             galley,
                             color,
                         );

@@ -1,6 +1,6 @@
 use eframe::egui;
 use fastframe_ui::{
-    Button, ButtonConfiguration, ButtonRole, ButtonStyle, Rounded, Size, Tint, UiExt,
+    Button, ButtonConfiguration, ButtonRole, ButtonStyle, ControlSizes, Rounded, Size, Tint, UiExt,
     button_styles, theme,
 };
 
@@ -44,8 +44,8 @@ impl ButtonStyle for Pill {
         button.paint_content(ui, text, false);
     }
 
-    fn padding(&self, size: Size, _compact: bool) -> f32 {
-        size.padding() * 1.5
+    fn padding(&self, controls: &ControlSizes, size: Size, _compact: bool) -> f32 {
+        controls.padding(size) * 1.5
     }
 }
 // docs:end

@@ -22,10 +22,10 @@ use crate::checkbox::input_background;
 use crate::color::with_opacity;
 use crate::{Size, Tokens, environment, paint, theme};
 
-/// The height of a text field, in points. gpui-kit's inputs are 20, 24 and
-/// 32 points tall, and 44 at [`Size::Large`], taller than a large button.
+/// The height of a text field, in points: the look's control height, so a
+/// field lines up with the buttons beside it.
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
-    theme(ctx).shape.controls.field_height(size)
+    theme(ctx).shape.controls.height(size)
 }
 
 /// The vertical padding of a multi-line field, in points.
@@ -851,7 +851,7 @@ impl<'a> Input<'a> {
         let style = resolve_style(self.style, &mut shared, ui.ctx());
         let theme = theme(ui.ctx());
         let width = self.resolve_width(ui, style, &theme);
-        let height = theme.shape.controls.field_height(size);
+        let height = theme.shape.controls.height(size);
         ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {
             self.show_inside(ui, width, style, &theme)
         })
@@ -865,7 +865,7 @@ impl<'a> Input<'a> {
 
     fn resolve_width(&self, ui: &Ui, style: &dyn InputStyle, theme: &Tokens) -> f32 {
         let size = self.resolved_size();
-        let height = theme.shape.controls.field_height(size);
+        let height = theme.shape.controls.height(size);
         if self.fit_width {
             let shown = if self.text.is_empty() {
                 self.placeholder.as_str()
@@ -895,7 +895,7 @@ impl<'a> Input<'a> {
     ) -> InputResponse {
         let size = self.resolved_size();
         let enabled = ui.is_enabled() && !self.disabled;
-        let height = theme.shape.controls.field_height(size);
+        let height = theme.shape.controls.height(size);
         let padding = style.padding(size);
         let gap = slot_gap(size);
         let font = FontId::proportional(theme.shape.controls.text_size(size));
@@ -1174,16 +1174,16 @@ impl<'a> Input<'a> {
             }
 
             // Centred on the capitals, as the icons and buttons beside the
-            // text are, not on egui's text box (see `paint::cap_offset`).
-            let lift = crate::paint::cap_lift(ui.ctx(), &font);
-            let text_rect = Rect::from_min_max(
-                pos2(text_left, row.center().y - row_height / 2.0 - lift),
-                pos2(
+            // text are, not on egui's text box (see `paint::line_rect`).
+            let text_rect = crate::paint::line_rect(
+                ui.ctx(),
+                row.center().y,
+                &font,
+                egui::Rangef::new(
+                    (text_left * ppp).round() / ppp,
                     text_right.max(text_left + 24.0),
-                    row.center().y + row_height / 2.0 - lift,
                 ),
-            )
-            .round_to_pixels(ppp);
+            );
             let mut child = ui.new_child(
                 UiBuilder::new()
                     .id_salt(id.with("text"))
@@ -1198,6 +1198,9 @@ impl<'a> Input<'a> {
             // the top, which would drop the text below the icons and
             // buttons beside it; the field is one line of text tall instead.
             child.spacing_mut().interact_size.y = row_height;
+            // Laid out as the text typed into it and `paint::line_rect` are,
+            // on the line's baseline, not centred in egui's rounded row.
+            child.style_mut().override_text_valign = Some(egui::Align::BOTTOM);
             let mut shown: &str = self.text.as_str();
             let buffer: &mut dyn egui::TextBuffer = if self.readonly {
                 &mut shown
@@ -1608,12 +1611,12 @@ mod tests {
     }
 
     #[test]
-    fn inputs_are_as_tall_as_gpui_kits() {
+    fn inputs_are_as_tall_as_buttons() {
         let ctx = egui::Context::default();
         assert_eq!(input_height(&ctx, Size::XSmall), 20.0);
         assert_eq!(input_height(&ctx, Size::Small), 24.0);
         assert_eq!(input_height(&ctx, Size::Medium), 32.0);
-        assert_eq!(input_height(&ctx, Size::Large), 44.0);
+        assert_eq!(input_height(&ctx, Size::Large), 32.0);
     }
 
     #[test]
@@ -1626,7 +1629,7 @@ mod tests {
             }
         });
         let heights: Vec<f32> = rects.iter().map(|rect| rect.height()).collect();
-        assert_eq!(heights, vec![20.0, 24.0, 32.0, 44.0]);
+        assert_eq!(heights, vec![20.0, 24.0, 32.0, 32.0]);
         assert!(rects.iter().all(|rect| rect.width() == 200.0));
     }
 

@@ -73,13 +73,10 @@ pub(crate) fn resolved_groups(length: usize, requested: usize) -> usize {
     requested.max(1).min(length.max(1))
 }
 
-/// The side of one box, in points.
-fn cell_side(size: Size) -> f32 {
-    match size {
-        Size::XSmall | Size::Small => 24.0,
-        Size::Medium => 32.0,
-        Size::Large => 44.0,
-    }
+/// The side of one box, in points: a control's height, so a code field
+/// lines up with the buttons beside it.
+fn cell_side(theme: &crate::Tokens, size: Size) -> f32 {
+    theme.shape.controls.height(size)
 }
 
 /// The boxes of a code `length` digits long in `groups`, from `left`.
@@ -203,7 +200,7 @@ impl egui::Widget for OtpInput<'_> {
             .size
             .or_else(|| environment::control_size(ui.ctx()))
             .unwrap_or_default();
-        let side = cell_side(size);
+        let side = cell_side(&theme, size);
         let groups = resolved_groups(self.length, self.groups);
         let origin = ui.cursor().min;
         let cells = cell_rects(origin, self.length, groups, side);
@@ -316,12 +313,10 @@ impl egui::Widget for OtpInput<'_> {
                         with_opacity(theme.muted_foreground, 0.5)
                     };
                     let galley = painter.layout_no_wrap(c.to_string(), font.clone(), color);
-                    let pos = cell.center() - galley.size() / 2.0;
-                    painter.galley(
-                        egui::emath::GuiRounding::round_to_pixels(pos, ui.pixels_per_point()),
-                        galley,
-                        color,
-                    );
+                    let ppp = ui.pixels_per_point();
+                    let x = ((cell.center().x - galley.size().x / 2.0) * ppp).round() / ppp;
+                    let y = crate::paint::text_top(ui.ctx(), cell.center().y, &galley);
+                    painter.galley(pos2(x, y), galley, color);
                 }
                 None if current && caret_shown => {
                     let caret = Rect::from_center_size(cell.center(), vec2(3.0, 16.0));

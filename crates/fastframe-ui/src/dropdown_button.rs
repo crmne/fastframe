@@ -128,8 +128,26 @@ impl<'a> DropdownButton<'a> {
             };
         }
 
+        // Halves that read as one button (a ghost, link or plain style)
+        // measure as the whole button would: the label's padding before
+        // it, the look's gap between the label and the chevron, and the
+        // padding after the chevron. Halves split by a line or a border
+        // keep their own padding, the caret a square.
         let look = button.look_parts();
+        let size = look
+            .3
+            .or_else(|| crate::environment::control_size(ui.ctx()))
+            .unwrap_or_default();
+        let seamless = button.resolved_style(ui.ctx()).seamless_split();
+        let gap = theme(ui.ctx()).shape.controls.gap(size);
+        let before = (gap / 2.0).floor();
+        let (main_trailing, caret_leading) = if seamless {
+            (Some(before), Some(gap - before))
+        } else {
+            (None, None)
+        };
         let main = button
+            .padding_sides(None, main_trailing)
             .corners(Corners {
                 top_left: true,
                 top_right: false,
@@ -139,6 +157,7 @@ impl<'a> DropdownButton<'a> {
             .edges(Edges::ALL);
         let caret_button = Button::glyph_only(caret)
             .with_look_parts(look)
+            .padding_sides(caret_leading, None)
             .selected(open)
             .disabled(self.disabled)
             .corners(Corners {
@@ -153,19 +172,19 @@ impl<'a> DropdownButton<'a> {
                 right: true,
                 bottom: true,
             });
-        let (response, caret_response) = ui
-            .scope(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                ui.horizontal(|ui| (ui.add(main), ui.add(caret_button)))
-                    .inner
-            })
-            .inner;
+        let height = theme(ui.ctx()).shape.controls.height(size);
+        let (response, caret_response) = crate::paint::row(ui, height, |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            (ui.add(main), ui.add(caret_button))
+        })
+        .inner;
         let enabled = ui.is_enabled() && !self.disabled;
         let label = self.menu_label;
         caret_response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &label));
 
         let probe = Button::glyph_only(caret)
             .with_look_parts(look)
+            .padding_sides(caret_leading, None)
             .disabled(self.disabled);
         let style = probe.resolved_style(ui.ctx());
         let configuration = probe.configuration(ui, caret_response.rect);
@@ -214,18 +233,34 @@ mod tests {
     }
 
     #[test]
-    fn a_split_button_is_one_strip_with_a_square_caret() {
-        let mut halves = Vec::new();
+    fn a_seamless_split_button_measures_as_the_whole_one() {
+        let mut shown = Vec::new();
         crate::test_ui(|ui| {
-            let shown = DropdownButton::split(Button::primary("Export")).show(ui, |menu| {
+            let whole = DropdownButton::new(Button::ghost("Open")).show(ui, |menu| {
                 menu.item("CSV");
             });
-            halves.push((shown.response.rect, shown.caret.rect));
+            let split = DropdownButton::split(Button::ghost("Open")).show(ui, |menu| {
+                menu.item("CSV");
+            });
+            let filled = DropdownButton::split(Button::primary("Export")).show(ui, |menu| {
+                menu.item("CSV");
+            });
+            shown.push((
+                whole.response.rect,
+                split.response.rect,
+                split.caret.rect,
+                filled.caret.rect,
+            ));
         });
-        let (main, caret) = halves[0];
+        let (whole, main, caret, filled) = shown[0];
         assert_eq!(main.right(), caret.left());
-        assert_eq!(caret.width(), 32.0);
         assert_eq!(caret.height(), 32.0);
+        // Half the gap after the label, half before the chevron, then the
+        // padding: 3 + 16 + 10.
+        assert_eq!(caret.width(), 29.0);
+        assert_eq!(main.union(caret).width(), whole.width());
+        // Split by a line, the caret is a square of its own.
+        assert_eq!(filled.size(), egui::vec2(32.0, 32.0));
     }
 
     #[test]

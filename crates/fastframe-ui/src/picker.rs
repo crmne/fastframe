@@ -873,7 +873,10 @@ impl<T: PartialEq + Clone> Picker<'_, T> {
                 if wrap {
                     ui.horizontal_wrapped(add).response
                 } else {
-                    ui.horizontal(add).response
+                    let height = (0..count)
+                        .map(|index| style.size(ui, &configuration(index, f32::INFINITY)).y)
+                        .fold(0.0, f32::max);
+                    crate::paint::row(ui, height, add).response
                 }
             }
             PickerLayout::Column { spacing } => {

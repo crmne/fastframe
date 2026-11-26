@@ -1109,7 +1109,8 @@ pub(crate) fn list_item_with(
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height((metrics.height - 2.0 * vertical).max(0.0));
-                ui.spacing_mut().item_spacing.x = 4.0;
+                let space = crate::theme::spacing(ui.ctx());
+                ui.spacing_mut().item_spacing.x = space.xsmall;
                 if look.draggable {
                     // A drag on the row moves it rather than selecting
                     // its text.
@@ -1121,10 +1122,15 @@ pub(crate) fn list_item_with(
                     ui.visuals_mut().override_text_color = Some(theme.foreground);
                 }
                 // A row's height, not all the height on offer: a virtual
-                // list measures rows in a `Ui` of unbounded height.
-                ui.horizontal(|ui| {
-                    add(ui, hovered);
-                });
+                // list measures rows in a `Ui` of unbounded height. Its
+                // content is centred in the row's inner height, which
+                // `ui.horizontal` would round up to egui's interact size.
+                let inner = (metrics.height - 2.0 * vertical).max(0.0);
+                ui.allocate_ui_with_layout(
+                    vec2(ui.available_width(), inner),
+                    egui::Layout::left_to_right(egui::Align::Center),
+                    |ui| add(ui, hovered),
+                );
             });
     });
     let response = inner.response;
@@ -1219,15 +1225,18 @@ fn search_field(
         ),
     );
     let before = query.clone();
-    // Centred on the capitals, not egui's text box (`paint::cap_offset`).
-    let field = field.translate(egui::vec2(
-        0.0,
-        -crate::paint::cap_lift(
-            ui.ctx(),
-            &egui::FontId::proportional(theme.shape.controls.text_size(size)),
-        ),
-    ));
+    // One line of the font, its capitals centred (`paint::line_rect`).
+    let field = crate::paint::line_rect(
+        ui.ctx(),
+        field.center().y,
+        &egui::FontId::proportional(theme.shape.controls.text_size(size)),
+        field.x_range(),
+    );
     let mut child = ui.new_child(UiBuilder::new().max_rect(field));
+    child.spacing_mut().interact_size.y = field.height();
+    // Laid out as the text typed into it and `paint::line_rect` are,
+    // on the line's baseline, not centred in egui's rounded row.
+    child.style_mut().override_text_valign = Some(egui::Align::BOTTOM);
     child.with_layout(egui::Layout::left_to_right(Align::Center), |ui| {
         ui.add(
             egui::TextEdit::singleline(query)
@@ -1237,7 +1246,11 @@ fn search_field(
                 .font(egui::FontId::proportional(
                     theme.shape.controls.text_size(size),
                 ))
-                .hint_text(placeholder.to_owned())
+                .hint_text(
+                    egui::RichText::new(placeholder).font(egui::FontId::proportional(
+                        theme.shape.controls.text_size(size),
+                    )),
+                )
                 .desired_width(field.width()),
         );
     });
@@ -1264,10 +1277,12 @@ fn loading_rows(ui: &mut Ui) {
         .inner_margin(egui::Margin::symmetric(12, 10))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 12.0;
+            let space = crate::theme::spacing(ui.ctx());
+            ui.spacing_mut().item_spacing.y = space.medium;
             for _ in 0..3 {
                 ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 6.0;
+                    let space = crate::theme::spacing(ui.ctx());
+                    ui.spacing_mut().item_spacing.y = space.small;
                     let width = ui.available_width();
                     ui.add(Skeleton::new().size([width.min(192.0), 20.0]));
                     ui.add(Skeleton::new().secondary().size([width.min(256.0), 12.0]));

@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use egui::emath::GuiRounding as _;
 use egui::{
     Color32, FontId, Galley, Image, Painter, Pos2, Rect, Response, Role, Sense, TextWrapMode, Ui,
     Vec2, WidgetInfo, WidgetText, pos2, vec2,
@@ -82,14 +83,13 @@ pub enum ToggleLayout {
         line_height: Option<f32>,
     },
     /// The icon and label centred in a button, at least as wide as it is
-    /// tall. A description is not shown.
+    /// tall. A description is not shown. Its height, text and icon sizes
+    /// and the gap between icon and label are the look's
+    /// ([`ControlSizes`](crate::ControlSizes)), so it lines up with the
+    /// buttons beside it.
     Button {
-        /// The button's height.
-        height: f32,
         /// The space left and right of its content.
         padding: f32,
-        /// The label's text size.
-        text_size: f32,
     },
 }
 
@@ -428,20 +428,16 @@ pub(crate) fn thumb_offset(size: Size, t: f32) -> f32 {
     SWITCH_INSET + (track.x - thumb - 2.0 * SWITCH_INSET) * t.clamp(0.0, 1.0)
 }
 
-/// A toggle button's layout from gpui-kit: 20, 24, 32 or 36 points tall,
-/// `Large` taller than a button.
+/// A toggle button's layout from gpui-kit: narrower padding than a
+/// button's, as tall as one.
 pub(crate) fn button_layout(size: Size) -> ToggleLayout {
-    let (height, padding, text_size) = match size {
-        Size::XSmall => (20.0, 2.0, 12.0),
-        Size::Small => (24.0, 4.0, 14.0),
-        Size::Medium => (32.0, 8.0, 14.0),
-        Size::Large => (36.0, 12.0, 16.0),
+    let padding = match size {
+        Size::XSmall => 2.0,
+        Size::Small => 4.0,
+        Size::Medium => 8.0,
+        Size::Large => 12.0,
     };
-    ToggleLayout::Button {
-        height,
-        padding,
-        text_size,
-    }
+    ToggleLayout::Button { padding }
 }
 
 /// The colours a toggle button draws with in one state.
@@ -492,13 +488,6 @@ pub(crate) fn button_look(
         },
     }
 }
-
-/// The side of a toggle button's icon, in points. gpui-kit's toggle keeps
-/// the icon's default size whatever the toggle's size.
-const ICON_SIZE: f32 = 16.0;
-
-/// The gap between a toggle button's icon and its label.
-const ICON_GAP: f32 = 6.0;
 
 crate::environment::style_key!(
     /// The key of the [`ToggleStyle`] set around a point, for a
@@ -725,11 +714,12 @@ impl<'a> Toggle<'a> {
                     icon: None,
                 }
             }
-            ToggleLayout::Button {
-                height,
-                padding,
-                text_size,
-            } => {
+            ToggleLayout::Button { padding } => {
+                let controls = theme(ui.ctx()).shape.controls;
+                let height = controls.height(size);
+                let icon_size = controls.icon_size(size);
+                let icon_gap = controls.gap(size);
+                let text_size = controls.text_size(size);
                 let galley = label.map(|label| {
                     label.into_galley(
                         ui,
@@ -739,22 +729,28 @@ impl<'a> Toggle<'a> {
                     )
                 });
                 let text_width = galley.as_ref().map_or(0.0, |galley| galley.size().x);
-                let icon_width = if icon.is_some() { ICON_SIZE } else { 0.0 };
+                let icon_width = if icon.is_some() { icon_size } else { 0.0 };
                 let gap = if galley.is_some() && icon.is_some() {
-                    ICON_GAP
+                    icon_gap
                 } else {
                     0.0
                 };
                 let content_width = text_width + icon_width + gap;
-                let width = (content_width + 2.0 * padding).max(height);
+                // An icon alone is square, as an icon-only button is.
+                let width = if galley.is_some() {
+                    (content_width + 2.0 * padding).ceil().max(height)
+                } else {
+                    height
+                };
                 let (rect, response) = ui.allocate_exact_size(vec2(width, height), sense);
                 let mut x = rect.center().x - content_width / 2.0;
                 let icon = icon.map(|icon| {
                     let icon_rect = Rect::from_min_size(
-                        pos2(x, rect.center().y - ICON_SIZE / 2.0),
-                        Vec2::splat(ICON_SIZE),
-                    );
-                    x += ICON_SIZE + ICON_GAP;
+                        pos2(x, rect.center().y - icon_size / 2.0),
+                        Vec2::splat(icon_size),
+                    )
+                    .round_to_pixels(ui.pixels_per_point());
+                    x += icon_size + icon_gap;
                     (icon_rect, icon)
                 });
                 let label = galley.map(|galley| {
@@ -1049,7 +1045,7 @@ mod tests {
             });
         });
         let heights: Vec<f32> = rects.iter().map(Rect::height).collect();
-        assert_eq!(heights, vec![20.0, 24.0, 32.0, 36.0]);
+        assert_eq!(heights, vec![20.0, 24.0, 32.0, 32.0]);
         assert!(rects.iter().all(|rect| rect.width() >= rect.height()));
     }
 

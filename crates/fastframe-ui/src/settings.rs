@@ -323,13 +323,17 @@ type Control<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<Control<'_>>) {
     let theme = theme(ui.ctx());
     let id = ui.scope_id().with(("setting-row", &item.title));
-    let measured = ui
+    // The control's width and height and the text's height as drawn last
+    // frame: the row is laid out from them, so its text and its control
+    // are centred on one another.
+    let [measured, control_height, text_height] = ui
         .ctx()
-        .data(|data| data.get_temp::<f32>(id))
-        .unwrap_or(0.0);
+        .data(|data| data.get_temp::<[f32; 3]>(id))
+        .unwrap_or_default();
     let width = ui.available_width();
     let texts = |ui: &mut Ui| {
-        ui.spacing_mut().item_spacing.y = 2.0;
+        let space = crate::theme::spacing(ui.ctx());
+        ui.spacing_mut().item_spacing.y = space.xxsmall;
         ui.add(
             egui::Label::new(
                 egui::RichText::new(&item.title)
@@ -361,40 +365,69 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
             });
             return;
         };
-        let drawn = match side_by_side(width, measured, stacked || item.stacked) {
+        let (text, drawn) = match side_by_side(width, measured, stacked || item.stacked) {
             Some(text_width) => {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = ROW_GAP;
-                    ui.vertical(|ui| {
-                        ui.set_width(text_width);
-                        texts(ui);
-                    });
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        control(ui);
-                    })
-                    .response
-                    .rect
-                })
+                // Both laid out at the height they had, so each is centred
+                // in the row rather than started at its top.
+                let height = control_height.max(text_height);
+                ui.allocate_ui_with_layout(
+                    vec2(width, height),
+                    Layout::left_to_right(Align::Center),
+                    |ui| {
+                        ui.spacing_mut().item_spacing.x = ROW_GAP;
+                        let text = ui
+                            .allocate_ui_with_layout(
+                                vec2(text_width, text_height),
+                                Layout::top_down(Align::Min),
+                                |ui| {
+                                    ui.set_width(text_width);
+                                    texts(ui);
+                                },
+                            )
+                            .response
+                            .rect;
+                        let drawn = ui
+                            .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                control(ui);
+                            })
+                            .response
+                            .rect;
+                        (text, drawn)
+                    },
+                )
                 .inner
             }
             None => {
                 ui.vertical(|ui| {
                     ui.set_width(width);
+                    let top = ui.cursor().top();
                     texts(ui);
+                    let text = Rect::from_min_max(
+                        pos2(ui.min_rect().left(), top),
+                        pos2(ui.min_rect().right(), ui.cursor().top()),
+                    );
                     ui.add_space(ROW_GAP - 2.0);
-                    ui.horizontal(|ui| {
-                        control(ui);
-                    })
-                    .response
-                    .rect
+                    let drawn = ui
+                        .horizontal(|ui| {
+                            control(ui);
+                        })
+                        .response
+                        .rect;
+                    (text, drawn)
                 })
                 .inner
             }
         };
-        // The control's width, as drawn: its row hugs it.
-        let used = drawn.width();
-        if (used - measured).abs() > 0.5 {
-            ui.ctx().data_mut(|data| data.insert_temp(id, used));
+        // The control's size and the text's height, as drawn: its row
+        // hugs them.
+        // A new width can stack the row, so the frame is drawn again; new
+        // heights only centre it, from the next frame on.
+        let now = [drawn.width(), drawn.height(), text.height()];
+        let moved = |now: f32, was: f32| (now - was).abs() > 0.5;
+        if moved(now[1], control_height) || moved(now[2], text_height) || moved(now[0], measured) {
+            ui.ctx().data_mut(|data| data.insert_temp(id, now));
+        }
+        if moved(now[0], measured) {
             ui.ctx()
                 .request_discard("fastframe-ui setting row control moved");
         }
@@ -407,7 +440,8 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
         .inner_margin(theme.shape.metrics.settings.margin())
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = 12.0;
+            let space = crate::theme::spacing(ui.ctx());
+            ui.spacing_mut().item_spacing.y = space.medium;
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(&page.title)
@@ -690,7 +724,7 @@ fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeh
 /// Escape clears a query; on an empty one it lets go of the field.
 fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
     let theme = theme(ui.ctx());
-    let height = theme.shape.controls.field_height(crate::Size::Medium);
+    let height = theme.shape.controls.height(crate::Size::Medium);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let id = ui.scope_id().with("settings-search");
     let focused = ui.memory(|memory| memory.has_focus(id));
@@ -715,25 +749,32 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
         pos2(icon.right() + 8.0, rect.top()),
         pos2(rect.right() - 10.0, rect.bottom()),
     );
-    // Centred on the capitals, not egui's text box (`paint::cap_offset`).
-    let field = field.translate(vec2(
-        0.0,
-        -crate::paint::cap_lift(
-            ui.ctx(),
-            &FontId::proportional(theme.shape.text_styles.body.size),
-        ),
-    ));
+    // One line of the font, its capitals centred (`paint::line_rect`).
+    let field = crate::paint::line_rect(
+        ui.ctx(),
+        field.center().y,
+        &FontId::proportional(theme.shape.text_styles.body.size),
+        field.x_range(),
+    );
     let mut child = ui.new_child(
         UiBuilder::new()
             .max_rect(field)
             .layout(Layout::left_to_right(Align::Center)),
     );
+    child.spacing_mut().interact_size.y = field.height();
+    // Laid out as the text typed into it and `paint::line_rect` are,
+    // on the line's baseline, not centred in egui's rounded row.
+    child.style_mut().override_text_valign = Some(egui::Align::BOTTOM);
     let response = child.add(
         TextEdit::singleline(query)
             .id(id)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
-            .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground))
+            .hint_text(
+                egui::RichText::new(placeholder)
+                    .color(theme.muted_foreground)
+                    .font(FontId::proportional(theme.shape.text_styles.body.size)),
+            )
             .text_color(theme.foreground)
             .font(FontId::proportional(theme.shape.text_styles.body.size))
             .desired_width(field.width()),

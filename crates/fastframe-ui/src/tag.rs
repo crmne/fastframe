@@ -175,11 +175,14 @@ impl TagConfiguration<'_> {
         colors(theme, self.colors, outline)
     }
 
-    /// Paints the text, centred, in `color`.
+    /// Paints the text, centred on its capitals, in `color`.
     pub fn paint_text(&self, color: Color32) {
-        let position = self.rect.center() - self.galley.size() / 2.0;
+        let ctx = self.painter.ctx();
+        let ppp = ctx.pixels_per_point();
+        let x = ((self.rect.center().x - self.galley.size().x / 2.0) * ppp).round() / ppp;
+        let y = crate::paint::text_top(ctx, self.rect.center().y, &self.galley);
         self.painter
-            .galley_with_override_text_color(position.round(), self.galley.clone(), color);
+            .galley_with_override_text_color(egui::pos2(x, y), self.galley.clone(), color);
     }
 
     /// Paints a box with the corners the tag asks for: `fill`, and a

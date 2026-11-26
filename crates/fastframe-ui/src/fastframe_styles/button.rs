@@ -5,7 +5,7 @@ use egui::{Color32, CornerRadius, FontId, Stroke, Ui};
 use super::{edge, focus_ring, font, raised, selection_wash};
 use crate::color::with_opacity;
 use crate::typography::Weight;
-use crate::{ButtonConfiguration, ButtonStyle, Size, Tint, Tokens, theme};
+use crate::{ButtonConfiguration, ButtonStyle, ControlSizes, Size, Tint, Tokens, theme};
 
 /// fastframe's buttons. Each variant draws what the
 /// [`button_styles`](crate::button_styles) style of the same name asks
@@ -49,19 +49,15 @@ impl ButtonStyle for Button {
         }
     }
 
-    fn padding(&self, size: Size, compact: bool) -> f32 {
+    fn padding(&self, controls: &ControlSizes, size: Size, compact: bool) -> f32 {
         if matches!(self, Self::Link | Self::Plain) {
             return 0.0;
         }
-        // About half the height, so the pill's ends stay round around the
-        // label rather than crowding it.
-        let padding = match size {
-            Size::XSmall => 8.0,
-            Size::Small => 10.0,
-            Size::Medium => 14.0,
-            Size::Large => 16.0,
-        };
-        if compact { padding * 0.7 } else { padding }
+        crate::button::compact_padding(controls.padding(size), compact)
+    }
+
+    fn seamless_split(&self) -> bool {
+        matches!(self, Self::Ghost | Self::Link | Self::Plain)
     }
 
     fn cursor(&self) -> Option<egui::CursorIcon> {

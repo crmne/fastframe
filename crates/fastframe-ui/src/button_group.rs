@@ -169,6 +169,13 @@ impl<'a> ButtonGroup<'a> {
             .map(|button| button.desired_size(ui).x.ceil())
             .collect();
         let widest = widths.iter().copied().fold(0.0, f32::max);
+        // The row's height without laying the labels out again: a button
+        // is its size's control height.
+        let controls = crate::theme(ui.ctx()).shape.controls;
+        let height = buttons
+            .iter()
+            .map(|button| controls.height(button.resolved_size(ui.ctx())))
+            .fold(0.0, f32::max);
         buttons = buttons
             .into_iter()
             .zip(&widths)
@@ -188,7 +195,7 @@ impl<'a> ButtonGroup<'a> {
         let rect = if vertical {
             ui.vertical(add).response.rect
         } else {
-            ui.horizontal(add).response.rect
+            crate::paint::row(ui, height, add).response.rect
         };
         let mut response = ui.interact(rect, id, Sense::hover());
         response.widget_info(|| WidgetInfo::new(Role::Group));

@@ -18,7 +18,7 @@ use super::{
 };
 use crate::checkbox::{Mark, indicator_size, input_background, mark_size, paint_mark};
 use crate::color::with_opacity;
-use crate::{Size, Tokens, paint, theme};
+use crate::{Size, ToggleLayout, Tokens, paint, theme};
 
 /// gpui-kit's select, and the default: a trigger showing the chosen option,
 /// which drops down a list of them all with search, groups and keyboard
@@ -296,21 +296,28 @@ impl PickerStyle for Radio {
 
 // Segmented --------------------------------------------------------------
 
-/// The side of a segment's icon, in points: gpui-kit's toggle keeps the
-/// icon's default size whatever its size.
-const SEGMENT_ICON: f32 = 16.0;
+/// A segment's measurements: as tall as a control of its size (and at
+/// least as wide), gpui-kit's toggle's padding, and the look's text and
+/// icon sizes and the gap between them.
+struct SegmentMetrics {
+    height: f32,
+    padding: f32,
+    text_size: f32,
+    icon: f32,
+    gap: f32,
+}
 
-/// The gap between a segment's icon and its label.
-const SEGMENT_ICON_GAP: f32 = 6.0;
-
-/// A segment's height (and least width), horizontal padding and text size,
-/// as gpui-kit's toggle. `Large` is 36 points tall, taller than a button.
-fn segment_metrics(size: Size) -> (f32, f32, f32) {
-    match size {
-        Size::XSmall => (20.0, 2.0, 12.0),
-        Size::Small => (24.0, 4.0, 14.0),
-        Size::Medium => (32.0, 8.0, 14.0),
-        Size::Large => (36.0, 12.0, 16.0),
+fn segment_metrics(theme: &Tokens, size: Size) -> SegmentMetrics {
+    let controls = theme.shape.controls;
+    let ToggleLayout::Button { padding } = crate::toggle::button_layout(size) else {
+        unreachable!("a toggle button's layout is a button's")
+    };
+    SegmentMetrics {
+        height: controls.height(size),
+        padding,
+        text_size: controls.text_size(size),
+        icon: controls.icon_size(size),
+        gap: controls.gap(size),
     }
 }
 
@@ -353,7 +360,13 @@ impl PickerStyle for Segmented {
     }
 
     fn size(&self, ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
-        let (height, padding, text_size) = segment_metrics(option.size);
+        let SegmentMetrics {
+            height,
+            padding,
+            text_size,
+            icon,
+            gap,
+        } = segment_metrics(&theme(ui.ctx()), option.size);
         let has_label = !option.label.is_empty();
         let text = if has_label {
             option
@@ -363,23 +376,22 @@ impl PickerStyle for Segmented {
         } else {
             0.0
         };
-        let icon = if option.icon.is_some() {
-            SEGMENT_ICON
-        } else {
-            0.0
-        };
+        let icon = if option.icon.is_some() { icon } else { 0.0 };
         let gap = if has_label && option.icon.is_some() {
-            SEGMENT_ICON_GAP
+            gap
         } else {
             0.0
         };
-        vec2((text + icon + gap + 2.0 * padding).max(height), height)
+        vec2(
+            (text + icon + gap + 2.0 * padding).ceil().max(height),
+            height,
+        )
     }
 
     fn paint(&self, ui: &Ui, option: &PickerConfiguration<'_>) {
         let theme = theme(ui.ctx());
         let rect = option.rect;
-        let (_, _, text_size) = segment_metrics(option.size);
+        let metrics = segment_metrics(&theme, option.size);
         let state = option.state;
         let (background, foreground) =
             segment_look(&theme, state.selected, state.hovered, !state.enabled);
@@ -390,24 +402,20 @@ impl PickerStyle for Segmented {
             background,
         );
         let label = (!option.label.is_empty())
-            .then(|| option.label_galley(ui, FontId::proportional(text_size)));
+            .then(|| option.label_galley(ui, FontId::proportional(metrics.text_size)));
         let content = label.as_ref().map_or(0.0, |galley| galley.size().x)
             + option.icon.map_or(0.0, |_| {
-                SEGMENT_ICON
-                    + if label.is_some() {
-                        SEGMENT_ICON_GAP
-                    } else {
-                        0.0
-                    }
+                metrics.icon + if label.is_some() { metrics.gap } else { 0.0 }
             });
         let mut x = rect.center().x - content / 2.0;
         if let Some(icon) = option.icon {
             let icon_rect = Rect::from_min_size(
-                pos2(x, rect.center().y - SEGMENT_ICON / 2.0),
-                Vec2::splat(SEGMENT_ICON),
-            );
+                pos2(x, rect.center().y - metrics.icon / 2.0),
+                Vec2::splat(metrics.icon),
+            )
+            .round_to_pixels(ui.pixels_per_point());
             icon.clone().tint(foreground).paint_at(ui, icon_rect);
-            x += SEGMENT_ICON + SEGMENT_ICON_GAP;
+            x += metrics.icon + metrics.gap;
         }
         if let Some(galley) = label {
             let at = pos2(x, paint::text_top(ui.ctx(), rect.center().y, &galley));

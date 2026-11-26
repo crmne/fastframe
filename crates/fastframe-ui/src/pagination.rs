@@ -147,7 +147,8 @@ impl egui::Widget for Pagination<'_> {
 
         let shown = Frame::new().inner_margin(Margin::same(8)).show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 4.0;
+                let space = crate::theme::spacing(ui.ctx());
+                ui.spacing_mut().item_spacing.x = space.xsmall;
                 let previous = (!disabled && current > 1).then(|| current - 1);
                 let next = (!disabled && current < total).then(|| current + 1);
 
@@ -197,7 +198,8 @@ impl egui::Widget for Pagination<'_> {
                                     egui::ScrollArea::vertical()
                                         .max_height(240.0)
                                         .show(ui, |ui| {
-                                            ui.spacing_mut().item_spacing.y = 2.0;
+                                            let space = crate::theme::spacing(ui.ctx());
+                                            ui.spacing_mut().item_spacing.y = space.xxsmall;
                                             for page in pages {
                                                 let item = Button::ghost(page.to_string())
                                                     .small()

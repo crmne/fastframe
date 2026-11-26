@@ -271,7 +271,8 @@ impl<'a> GroupBox<'a> {
                 .inner_margin(Margin::same(padding))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing = egui::vec2(item_spacing.x, 16.0);
+                    let space = crate::theme::spacing(ui.ctx());
+                    ui.spacing_mut().item_spacing = egui::vec2(item_spacing.x, space.large);
                     ui.visuals_mut().override_text_color = Some(theme.group_box_foreground);
                     add_contents(ui)
                 });
@@ -289,7 +290,8 @@ impl<'a> GroupBox<'a> {
             }
             let inner = frame.inner;
             if let Some(footer) = self.footer {
-                ui.add_space(8.0);
+                let space = crate::theme::spacing(ui.ctx());
+                ui.add_space(space.small);
                 ui.scope(|ui| {
                     ui.style_mut().override_font_id =
                         Some(theme.shape.text_styles.body.font_id(ui.ctx()));

@@ -60,7 +60,7 @@ impl TabVariant {
                 if underline {
                     44.0
                 } else {
-                    36.0
+                    32.0
                 }
             }
         }
@@ -79,7 +79,7 @@ impl TabVariant {
             (Size::Medium, V::Tab) => 30.0,
             (Size::Medium, V::Outline | V::Pill | V::Underline) => 26.0,
             (Size::Medium, V::Segmented) => 24.0,
-            (Size::Large, V::Tab | V::Outline | V::Pill) => 36.0,
+            (Size::Large, V::Tab | V::Outline | V::Pill) => 32.0,
             (Size::Large, V::Segmented) => 28.0,
             (Size::Large, V::Underline) => 32.0,
         }
@@ -432,7 +432,11 @@ impl TabConfiguration<'_> {
         }
         if let Some(galley) = self.label {
             let position = pos2(x, crate::paint::text_top(ui.ctx(), center_y, galley));
-            painter.galley_with_override_text_color(position.round(), galley.clone(), color);
+            painter.galley_with_override_text_color(
+                egui::emath::GuiRounding::round_to_pixels(position, painter.pixels_per_point()),
+                galley.clone(),
+                color,
+            );
             x += galley.size().x;
         }
         if let Some(suffix) = self.suffix {
@@ -443,7 +447,11 @@ impl TabConfiguration<'_> {
             } else {
                 color
             };
-            painter.galley_with_override_text_color(position.round(), suffix.clone(), suffix_color);
+            painter.galley_with_override_text_color(
+                egui::emath::GuiRounding::round_to_pixels(position, painter.pixels_per_point()),
+                suffix.clone(),
+                suffix_color,
+            );
         }
         if let Some((close, hovered)) = self.close {
             if hovered {
@@ -858,7 +866,8 @@ impl<'a> TabBar<'a> {
     /// the chosen index.
     pub fn show_content(self, ui: &mut Ui, add: impl FnOnce(&mut Ui, usize)) -> TabBarResponse {
         let response = self.show_inner(ui);
-        ui.add_space(8.0);
+        let space = crate::theme::spacing(ui.ctx());
+        ui.add_space(space.small);
         let selected = response.1;
         let panel = ui.scope(|ui| add(ui, selected));
         ui.ctx().accesskit_node_builder(panel.response.id, |node| {

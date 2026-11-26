@@ -314,7 +314,9 @@ impl<'a> Sheet<'a> {
                                         ))
                                         .show(ui, |ui| {
                                             ui.set_width((rect.width() - 2.0 * pad.x).max(0.0));
-                                            ui.spacing_mut().item_spacing = vec2(8.0, 12.0);
+                                            let space = crate::theme::spacing(ui.ctx());
+                                            ui.spacing_mut().item_spacing =
+                                                vec2(space.small, space.medium);
                                             add_body(ui)
                                         })
                                         .inner
@@ -338,7 +340,9 @@ impl<'a> Sheet<'a> {
                                 .show(ui, |ui| {
                                     ui.set_width((rect.width() - 2.0 * pad.x).max(0.0));
                                     ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                                        let space = crate::theme::spacing(ui.ctx());
+                                        ui.spacing_mut().item_spacing =
+                                            vec2(space.small, space.small);
                                         footer(ui);
                                     });
                                 })

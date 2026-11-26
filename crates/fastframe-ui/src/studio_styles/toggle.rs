@@ -73,18 +73,11 @@ impl ToggleStyle for Toggle {
                 line_height: None,
             },
             Self::Button | Self::OutlineButton => ToggleLayout::Button {
-                height: super::height(size),
                 padding: match size {
                     Size::XSmall => 5.0,
                     Size::Small => 6.0,
                     Size::Medium => 8.0,
                     Size::Large => 10.0,
-                },
-                text_size: match size {
-                    Size::XSmall => 10.0,
-                    Size::Small => 11.0,
-                    Size::Medium => 12.0,
-                    Size::Large => 13.0,
                 },
             },
         }

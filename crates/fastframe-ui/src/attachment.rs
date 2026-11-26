@@ -624,7 +624,8 @@ impl<'a> Attachment<'a> {
                         .max_rect(actions_rect)
                         .layout(Layout::right_to_left(Align::Center)),
                 );
-                row.spacing_mut().item_spacing.x = 4.0;
+                let space = crate::theme::spacing(row.ctx());
+                row.spacing_mut().item_spacing.x = space.xsmall;
                 actions_out = Some(actions(&mut row));
                 if !self.vertical {
                     text_right = row.min_rect().left() - m.gap;
@@ -1012,7 +1013,8 @@ impl AttachmentGroup {
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 8.0;
+                    let space = crate::theme::spacing(ui.ctx());
+                    ui.spacing_mut().item_spacing.x = space.small;
                     add(ui)
                 })
                 .inner

@@ -9,13 +9,25 @@
 
 use std::sync::Arc;
 
+use egui::emath::GuiRounding as _;
 use egui::{
     Color32, CornerRadius, Galley, Image, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind,
     Ui, Vec2, WidgetInfo, WidgetText,
 };
 
 use crate::color::with_opacity;
-use crate::{Size, Tokens, environment, paint, theme};
+use crate::{ControlSizes, Size, Tokens, environment, paint, theme};
+
+/// A button's padding, `padding`, or three quarters of it in whole points
+/// when `compact`, so its label lands on the pixel grid.
+#[must_use]
+pub(crate) fn compact_padding(padding: f32, compact: bool) -> f32 {
+    if compact {
+        (padding * 0.75).round()
+    } else {
+        padding
+    }
+}
 
 /// What pressing a button does, which its style may show and dialogs act
 /// on, like SwiftUI's `ButtonRole`.
@@ -137,14 +149,12 @@ pub trait ButtonStyle: Send + Sync + std::any::Any {
     /// [`ButtonConfiguration::paint_content`]) and its focus ring.
     fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>);
 
-    /// The space left and right of a labelled button's content, in points.
-    /// An icon-only button is always square.
-    fn padding(&self, size: Size, compact: bool) -> f32 {
-        if compact {
-            size.padding() * 0.75
-        } else {
-            size.padding()
-        }
+    /// The space left and right of a labelled button's content, in points:
+    /// the look's padding for `size` ([`ControlSizes::padding`]), three
+    /// quarters of it when `compact`, in whole points. An icon-only button
+    /// is always square.
+    fn padding(&self, controls: &ControlSizes, size: Size, compact: bool) -> f32 {
+        compact_padding(controls.padding(size), compact)
     }
 
     /// The pointer to show over the button while it can be pressed.
@@ -164,6 +174,16 @@ pub trait ButtonStyle: Send + Sync + std::any::Any {
     ) -> egui::FontId {
         let _ = (ctx, tint);
         egui::FontId::proportional(theme.shape.controls.text_size(size))
+    }
+
+    /// Whether the halves of a split
+    /// [`DropdownButton`](crate::DropdownButton) read as one button, with no
+    /// fill, border or line between them. Then the chevron sits the look's
+    /// gap from the label, as in a whole dropdown button; otherwise the
+    /// caret is a square of its own. `false` by default; the built-in
+    /// ghost, link and plain styles say `true`.
+    fn seamless_split(&self) -> bool {
+        false
     }
 
     /// The line between the halves of a split
@@ -211,6 +231,7 @@ pub struct ButtonConfiguration<'a> {
     glyph: Option<Glyph>,
     content_width: f32,
     gap: f32,
+    shift: f32,
     corners: Corners,
     edges: Edges,
 }
@@ -288,12 +309,15 @@ impl ButtonConfiguration<'_> {
         let rect = self.rect.translate(offset);
         let painter = &self.painter;
         let icon_size = Vec2::splat(crate::theme(ui.ctx()).shape.controls.icon_size(self.size));
-        let mut x = rect.center().x - self.content_width / 2.0;
+        let mut x = rect.center().x - self.content_width / 2.0 + self.shift;
         if self.has_icon() {
+            // On the pixel grid, so an icon an odd number of points wide
+            // stays sharp.
             let icon_rect = Rect::from_min_size(
                 egui::pos2(x, rect.center().y - icon_size.y / 2.0),
                 icon_size,
-            );
+            )
+            .round_to_pixels(ui.pixels_per_point());
             let has_label = self.label.is_some();
             let trailing =
                 has_label && !self.state.loading && self.glyph.is_some_and(|glyph| glyph.trailing);
@@ -334,7 +358,7 @@ pub mod button_styles {
     use egui::Color32;
 
     use super::{ButtonConfiguration, ButtonStyle, Scheme, Tint, paint_scheme, split_divider};
-    use crate::{Size, Tokens};
+    use crate::{ControlSizes, Size, Tokens};
 
     /// gpui-kit's standard button, and the default: outlined, or filled
     /// with its tint.
@@ -383,17 +407,25 @@ pub mod button_styles {
     }
 
     impl ButtonStyle for Ghost {
+        fn seamless_split(&self) -> bool {
+            true
+        }
+
         fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
             paint_scheme(ui, button, Scheme::Ghost, false);
         }
     }
 
     impl ButtonStyle for Link {
+        fn seamless_split(&self) -> bool {
+            true
+        }
+
         fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
             paint_scheme(ui, button, Scheme::Link, false);
         }
 
-        fn padding(&self, _: Size, _: bool) -> f32 {
+        fn padding(&self, _: &ControlSizes, _: Size, _: bool) -> f32 {
             0.0
         }
 
@@ -403,11 +435,15 @@ pub mod button_styles {
     }
 
     impl ButtonStyle for Plain {
+        fn seamless_split(&self) -> bool {
+            true
+        }
+
         fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
             paint_scheme(ui, button, Scheme::Text, false);
         }
 
-        fn padding(&self, _: Size, _: bool) -> f32 {
+        fn padding(&self, _: &ControlSizes, _: Size, _: bool) -> f32 {
             0.0
         }
 
@@ -565,6 +601,8 @@ pub struct Button<'a> {
     corners: Corners,
     edges: Edges,
     glyph: Option<Glyph>,
+    leading: Option<f32>,
+    trailing: Option<f32>,
 }
 
 /// Which corners of a button are rounded, for a button inside a group.
@@ -688,6 +726,8 @@ impl<'a> Button<'a> {
             corners: Corners::ALL,
             edges: Edges::ALL,
             glyph: None,
+            leading: None,
+            trailing: None,
         }
     }
 
@@ -785,6 +825,16 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// The space before and after the content, instead of the style's
+    /// padding on that side, for the halves of a split
+    /// [`DropdownButton`](crate::DropdownButton), which together measure
+    /// as one button with its chevron.
+    pub(crate) fn padding_sides(mut self, leading: Option<f32>, trailing: Option<f32>) -> Self {
+        self.leading = leading;
+        self.trailing = trailing;
+        self
+    }
+
     /// A painted icon instead of an image: before the label, or after it
     /// when `trailing`.
     pub(crate) fn glyph(mut self, paint: GlyphFn, trailing: bool) -> Self {
@@ -832,7 +882,7 @@ impl<'a> Button<'a> {
         self.tint.or_else(|| self.role.tint())
     }
 
-    fn resolved_size(&self, ctx: &egui::Context) -> Size {
+    pub(crate) fn resolved_size(&self, ctx: &egui::Context) -> Size {
         self.size
             .or_else(|| environment::control_size(ctx))
             .unwrap_or_default()
@@ -859,7 +909,7 @@ impl<'a> Button<'a> {
                 .size()
                 .x
         });
-        let layout = self.layout(&*style, size, controls.height(size), width);
+        let layout = self.layout(&*style, &controls, size, width);
         Vec2::new(layout.width, controls.height(size))
     }
 
@@ -888,6 +938,7 @@ impl<'a> Button<'a> {
             glyph: None,
             content_width: 0.0,
             gap: 0.0,
+            shift: 0.0,
             corners: self.corners,
             edges: self.edges,
         }
@@ -896,24 +947,33 @@ impl<'a> Button<'a> {
     fn layout(
         &self,
         style: &dyn ButtonStyle,
+        controls: &ControlSizes,
         size: Size,
-        height: f32,
         text_width: Option<f32>,
     ) -> ButtonLayout {
+        let height = controls.height(size);
         let has_label = text_width.is_some();
         let has_icon = self.icon.is_some() || self.glyph.is_some() || self.loading;
-        let padding = if has_label {
-            style.padding(size, self.compact)
+        let sided = self.leading.is_some() || self.trailing.is_some();
+        let (leading, trailing) = if has_label || sided {
+            let padding = style.padding(controls, size, self.compact);
+            (
+                self.leading.unwrap_or(padding),
+                self.trailing.unwrap_or(padding),
+            )
         } else {
-            0.0
+            (0.0, 0.0)
         };
-        let gap = if size == Size::XSmall { 4.0 } else { 6.0 };
-        let icon_size = size.icon_size();
+        let gap = controls.gap(size);
+        let icon_size = controls.icon_size(size);
         let content_width = text_width.unwrap_or(0.0)
             + if has_icon { icon_size } else { 0.0 }
             + if has_icon && has_label { gap } else { 0.0 };
-        let width = if has_label {
-            (content_width + 2.0 * padding).max(self.min_width)
+        // Whole points, so the next control starts on the pixel grid.
+        let width = if has_label || sided {
+            (content_width + leading + trailing)
+                .ceil()
+                .max(self.min_width)
         } else {
             height.max(self.min_width)
         };
@@ -921,6 +981,7 @@ impl<'a> Button<'a> {
             width,
             content_width,
             gap,
+            shift: (leading - trailing) / 2.0,
         }
     }
 }
@@ -930,6 +991,9 @@ struct ButtonLayout {
     width: f32,
     content_width: f32,
     gap: f32,
+    /// How far right of the middle the content sits, when one side has
+    /// more padding than the other.
+    shift: f32,
 }
 
 /// The colours a button draws with in one state.
@@ -1217,10 +1281,11 @@ impl egui::Widget for Button<'_> {
             width,
             content_width,
             gap,
+            shift,
         } = self.layout(
             &*style,
+            &theme.shape.controls,
             size,
-            height,
             galley.as_ref().map(|galley| galley.size().x),
         );
         let enabled = ui.is_enabled() && !self.disabled;
@@ -1264,6 +1329,7 @@ impl egui::Widget for Button<'_> {
             glyph: self.glyph,
             content_width,
             gap,
+            shift,
             corners: self.corners,
             edges: self.edges,
         };

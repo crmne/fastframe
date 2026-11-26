@@ -385,7 +385,8 @@ impl<'a> Dialog<'a> {
                     let inner_width = (rect.width() - 2.0 * padding - 2.0).max(0.0);
                     ui.set_width(inner_width);
                     ui.set_min_height((MIN_HEIGHT - 2.0 * padding).max(0.0));
-                    ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                    let space = crate::theme::spacing(ui.ctx());
+                    ui.spacing_mut().item_spacing = vec2(space.small, space.small);
                     let header_room = if self.close_button {
                         // Keep the title clear of the close button.
                         24.0 + (padding - 10.0).max(8.0) - padding + 4.0
@@ -425,7 +426,8 @@ impl<'a> Dialog<'a> {
                             vec2(inner_width, 0.0),
                             Layout::right_to_left(Align::Center),
                             |ui| {
-                                ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                                let space = crate::theme::spacing(ui.ctx());
+                                ui.spacing_mut().item_spacing = vec2(space.small, space.small);
                                 footer(ui, footer_pass);
                             },
                         );
@@ -487,7 +489,8 @@ fn header(
     let title_font = theme.shape.text_styles.title3.font_id(ui.ctx());
     let body_font = theme.shape.text_styles.body.font_id(ui.ctx());
     ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::left_to_right(Align::Min), |ui| {
-        ui.spacing_mut().item_spacing = vec2(8.0, 4.0);
+        let space = crate::theme::spacing(ui.ctx());
+        ui.spacing_mut().item_spacing = vec2(space.small, space.xsmall);
         if let Some(icon) = icon {
             ui.add(icon.fit_to_exact_size(Vec2::splat(20.0)));
         }

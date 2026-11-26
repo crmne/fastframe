@@ -682,7 +682,7 @@ fn search_row(
     focus: bool,
     theme: &Tokens,
 ) {
-    let height = theme.shape.controls.field_height(crate::Size::Medium);
+    let height = theme.shape.controls.height(crate::Size::Medium);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let font = theme.shape.text_styles.body.font_id(ui.ctx());
     let icon = Rect::from_center_size(
@@ -690,26 +690,34 @@ fn search_row(
         Vec2::splat(16.0),
     );
     list::search(ui.painter(), icon, theme.muted_foreground);
-    let field = Rect::from_min_max(
-        pos2(icon.right() + 8.0, rect.center().y - 10.0),
-        pos2(rect.right() - 12.0, rect.center().y + 10.0),
+    // One line of the font, its capitals centred (`paint::line_rect`).
+    let field = crate::paint::line_rect(
+        ui.ctx(),
+        rect.center().y,
+        &font,
+        egui::Rangef::new(icon.right() + 8.0, rect.right() - 12.0),
     );
-    // Centred on the capitals, not egui's text box (`paint::cap_offset`).
-    let field = field.translate(vec2(0.0, -crate::paint::cap_lift(ui.ctx(), &font)));
     // A child that takes no room in the row it sits in, one line tall rather
     // than egui's 20-point control height, with the text in its middle.
     let mut field_ui = ui.new_child(egui::UiBuilder::new().max_rect(field).layout(
         egui::Layout::centered_and_justified(egui::Direction::TopDown),
     ));
     field_ui.spacing_mut().interact_size.y = field.height();
+    // Laid out as the text typed into it and `paint::line_rect` are,
+    // on the line's baseline, not centred in egui's rounded row.
+    field_ui.style_mut().override_text_valign = Some(egui::Align::BOTTOM);
     let response = field_ui.add(
         egui::TextEdit::singleline(query)
             .id(id)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
-            .font(font)
+            .font(font.clone())
             .text_color(theme.popover_foreground)
-            .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground))
+            .hint_text(
+                egui::RichText::new(placeholder)
+                    .color(theme.muted_foreground)
+                    .font(font),
+            )
             .desired_width(field.width())
             .event_filter(egui::EventFilter {
                 tab: false,

@@ -162,7 +162,8 @@ impl Tooltip {
         let shortcut = self.shortcut;
         tooltip.show(|ui| {
             ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                ui.spacing_mut().item_spacing.x = 12.0;
+                let space = crate::theme::spacing(ui.ctx());
+                ui.spacing_mut().item_spacing.x = space.medium;
                 ui.style_mut().override_font_id =
                     Some(theme.shape.text_styles.body.font_id(ui.ctx()));
                 ui.add(egui::Label::new(text.color(theme.popover_foreground)));

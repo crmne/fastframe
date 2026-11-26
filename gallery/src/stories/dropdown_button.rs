@@ -101,7 +101,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Inherited styling", |ui| {
         // docs:begin inherited
-        let shown = DropdownButton::split(Button::ghost("Open latest").small())
+        let shown = DropdownButton::split(Button::ghost("Open latest"))
             .disabled(state.disabled)
             .show(ui, |menu| {
                 for file in ["Quarterly Report.gpui", "Watchlist Layout.gpui"] {

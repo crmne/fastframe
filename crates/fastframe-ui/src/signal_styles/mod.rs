@@ -92,13 +92,15 @@ fn shape(dark: bool) -> crate::Shape {
     };
     shape.controls = ControlSizes {
         heights: HEIGHTS,
-        paddings: [8.0, 10.0, 12.0, 14.0],
+        paddings: [7.0, 9.0, 12.0, 14.0],
         text_sizes: [11.0, 12.0, 13.0, 14.0],
         icon_sizes: [12.0, 14.0, 15.0, 16.0],
-        field_heights: HEIGHTS,
+        gaps: [4.0, 6.0, 6.0, 6.0],
     };
     shape.text_styles = text_styles();
     shape.metrics = metrics();
+    // shadcn's steps: the 4-point grid the keys sit on.
+    shape.spacing = crate::Spacing::default();
     // Mechanical: quick and decisive, no settle.
     shape.motion = Motion {
         quick: 0.08,

@@ -711,7 +711,8 @@ fn show_item(
         if let Some(error) = state.error_at(ix) {
             let text = labels.error_text(error);
             // gpui-kit's 8-point margin on top of the item gap.
-            ui.add_space(8.0);
+            let space = crate::theme::spacing(ui.ctx());
+            ui.add_space(space.small);
             let galley = text_galley(
                 ui,
                 &text,
@@ -937,8 +938,11 @@ fn show_input(
                     .text_color(theme.foreground)
                     .desired_width(field.width());
                 if let Some(placeholder) = input.placeholder_text() {
-                    edit = edit
-                        .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground));
+                    edit = edit.hint_text(
+                        egui::RichText::new(placeholder)
+                            .color(theme.muted_foreground)
+                            .font(FontId::proportional(theme.shape.controls.text_size(size))),
+                    );
                 }
                 ui.add(edit)
             },

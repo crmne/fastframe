@@ -92,10 +92,19 @@ fn shape(dark: bool) -> Shape {
         paddings: [5.0, 6.0, 8.0, 10.0],
         text_sizes: [10.0, 11.0, 12.0, 13.0],
         icon_sizes: [11.0, 12.0, 13.0, 14.0],
-        field_heights: HEIGHTS,
+        gaps: [4.0, 4.0, 5.0, 6.0],
     };
     shape.text_styles = text_styles();
     shape.metrics = metrics();
+    // Dense: every step a notch tighter than shadcn's, on whole points.
+    shape.spacing = crate::Spacing {
+        xxsmall: 2.0,
+        xsmall: 3.0,
+        small: 6.0,
+        medium: 8.0,
+        large: 12.0,
+        xlarge: 16.0,
+    };
     shape.motion = Motion {
         quick: 0.08,
         standard: 0.14,

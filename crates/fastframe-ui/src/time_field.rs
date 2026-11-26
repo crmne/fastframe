@@ -275,10 +275,10 @@ impl Editor {
     }
 }
 
-/// An input field's height for `size`: gpui-kit's `input_h`, 20, 24 and
-/// 32 points, and 44 when large.
+/// An input field's height for `size`: the look's control height, so a
+/// field lines up with the buttons beside it.
 pub(crate) fn field_height(theme: &Tokens, size: Size) -> f32 {
-    theme.shape.controls.field_height(size)
+    theme.shape.controls.height(size)
 }
 
 /// The text size inside an input field.
@@ -641,14 +641,17 @@ impl egui::Widget for TimeField<'_> {
             } else {
                 with_opacity(foreground, 0.5)
             };
+            let ink = paint::cap_ink(ui.ctx(), &font);
             for (index, &(segment, r)) in rects.iter().enumerate() {
                 if index > 0 && segment != Segment::Period {
-                    painter.text(
+                    paint::text_with_ink(
+                        &painter,
                         pos2(r.left() - colon_width / 2.0, rect.center().y),
                         Align2::CENTER_CENTER,
                         ":",
                         font.clone(),
                         foreground,
+                        ink,
                     );
                 }
                 if focused && segment == editor.segment {
@@ -658,12 +661,14 @@ impl egui::Widget for TimeField<'_> {
                         theme.selection,
                     );
                 }
-                painter.text(
+                paint::text_with_ink(
+                    &painter,
                     r.center(),
                     Align2::CENTER_CENTER,
                     editor.label(segment),
                     font.clone(),
                     foreground,
+                    ink,
                 );
             }
         }
@@ -844,6 +849,6 @@ mod tests {
                 heights.push(ui.add(TimeField::new(&mut time).size(size)).rect.height());
             }
         });
-        assert_eq!(heights, vec![24.0, 32.0, 44.0]);
+        assert_eq!(heights, vec![24.0, 32.0, 32.0]);
     }
 }

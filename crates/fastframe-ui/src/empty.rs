@@ -170,7 +170,8 @@ impl<'a> Empty<'a> {
                         }
                     }
                     // gpui-kit's media keeps a margin below it, on top of the gap.
-                    ui.add_space(8.0);
+                    let space = crate::theme::spacing(ui.ctx());
+                    ui.add_space(space.small);
                     header = true;
                 }
                 if let Some(title) = self.title {
@@ -300,7 +301,8 @@ fn centred_row<R>(ui: &mut Ui, id: Id, width: f32, add: impl FnOnce(&mut Ui) -> 
         vec2(width, 0.0),
         Layout::left_to_right(Align::Center).with_main_wrap(true),
         |ui| {
-            ui.spacing_mut().item_spacing = vec2(8.0, 10.0);
+            let space = crate::theme::spacing(ui.ctx());
+            ui.spacing_mut().item_spacing = vec2(space.small, space.small);
             ui.add_space(inset);
             let start = ui.cursor().left();
             let value = add(ui);

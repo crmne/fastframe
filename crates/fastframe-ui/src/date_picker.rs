@@ -12,8 +12,8 @@ use std::sync::Arc;
 
 use egui::emath::TSTransform;
 use egui::{
-    Align2, Area, Color32, CornerRadius, FontId, Frame, Key, LayerId, Margin, Order, Painter, Pos2,
-    Rect, Response, Role, Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Area, Color32, CornerRadius, FontId, Frame, Key, LayerId, Margin, Order, Painter, Pos2, Rect,
+    Response, Role, Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::calendar::{Calendar, CalendarLabels, Date, DateRange, Value, Weekday};
@@ -142,8 +142,8 @@ impl DatePickerConfiguration<'_> {
             color,
             (self.icon_rect.left() - 4.0 - rect.left() - padding).max(0.0),
         );
-        let text_rect = Align2::LEFT_CENTER
-            .anchor_size(pos2(rect.left() + padding, rect.center().y), galley.size());
+        let top = crate::paint::text_top(ui.ctx(), rect.center().y, &galley);
+        let text_rect = Rect::from_min_size(pos2(rect.left() + padding, top), galley.size());
         self.painter
             .with_clip_rect(rect.shrink(1.0))
             .galley(text_rect.min, galley, color);
@@ -786,10 +786,12 @@ impl<'a> DatePicker<'a> {
                     ui.set_opacity(eased);
                     popover_frame(&theme).show(ui, |ui| {
                         ui.horizontal_top(|ui| {
-                            ui.spacing_mut().item_spacing = vec2(12.0, 8.0);
+                            let space = crate::theme::spacing(ui.ctx());
+                            ui.spacing_mut().item_spacing = vec2(space.medium, space.small);
                             if !presets.is_empty() {
                                 ui.vertical(|ui| {
-                                    ui.add_space(4.0);
+                                    let space = crate::theme::spacing(ui.ctx());
+                                    ui.add_space(space.xsmall);
                                     for preset in &presets {
                                         if ui
                                             .add(Button::ghost(preset.label.as_str()).small())

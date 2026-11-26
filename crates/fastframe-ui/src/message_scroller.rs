@@ -255,7 +255,8 @@ impl<'s> MessageScroller<'s> {
         }
         let row_gap = self.row_gap;
         let output = area.show(ui, |ui| {
-            ui.add_space(8.0);
+            let space = crate::theme::spacing(ui.ctx());
+            ui.add_space(space.small);
             for index in 0..count {
                 egui::Frame::NONE
                     .inner_margin(Margin::symmetric(12, 0))
@@ -267,7 +268,8 @@ impl<'s> MessageScroller<'s> {
                     ui.add_space(row_gap);
                 }
             }
-            ui.add_space(8.0);
+            let space = crate::theme::spacing(ui.ctx());
+            ui.add_space(space.small);
             if jump {
                 let animation = if instant {
                     egui::style::ScrollAnimation::none()

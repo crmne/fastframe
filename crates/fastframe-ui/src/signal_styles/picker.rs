@@ -125,7 +125,11 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
         rect.left() + padding,
         paint::text_top(ui.ctx(), rect.center().y + shift, &galley),
     );
-    painter.galley(at.round(), galley, ink);
+    painter.galley(
+        egui::emath::GuiRounding::round_to_pixels(at, painter.pixels_per_point()),
+        galley,
+        ink,
+    );
     if !trigger.clear {
         let centre = pos2(
             rect.right() - padding - caret / 2.0,
@@ -239,9 +243,6 @@ const TRACK_RADIUS: f32 = 6.0;
 /// The gap between the track's edge and the lifted segment.
 const LIFT_INSET: f32 = 2.0;
 
-const ICON: f32 = 15.0;
-const ICON_GAP: f32 = 6.0;
-
 fn segment_padding(size: Size) -> f32 {
     match size {
         Size::XSmall => 8.0,
@@ -271,6 +272,10 @@ fn track_edge(theme: &Tokens) -> Color32 {
 
 fn segment_size(ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
     let theme = theme(ui.ctx());
+    let (icon_side, icon_gap) = (
+        theme.shape.controls.icon_size(option.size),
+        theme.shape.controls.gap(option.size),
+    );
     let height = super::height(option.size);
     let has_label = !option.label.is_empty();
     let text = if has_label {
@@ -281,20 +286,30 @@ fn segment_size(ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
     } else {
         0.0
     };
-    let icon = if option.icon.is_some() { ICON } else { 0.0 };
+    let icon = if option.icon.is_some() {
+        icon_side
+    } else {
+        0.0
+    };
     let gap = if has_label && option.icon.is_some() {
-        ICON_GAP
+        icon_gap
     } else {
         0.0
     };
     vec2(
-        (text + icon + gap + 2.0 * segment_padding(option.size)).max(height),
+        (text + icon + gap + 2.0 * segment_padding(option.size))
+            .ceil()
+            .max(height),
         height,
     )
 }
 
 fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
     let theme = theme(ui.ctx());
+    let (icon_side, icon_gap) = (
+        theme.shape.controls.icon_size(option.size),
+        theme.shape.controls.gap(option.size),
+    );
     let rect = option.rect;
     let state = option.state;
     let painter = ui.painter_at(rect.expand(4.0));
@@ -332,19 +347,26 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
     let label = (!option.label.is_empty())
         .then(|| option.label_galley(ui, segment_font(ui, &theme, option.size)));
     let content = label.as_ref().map_or(0.0, |galley| galley.size().x)
-        + option
-            .icon
-            .map_or(0.0, |_| ICON + if label.is_some() { ICON_GAP } else { 0.0 });
+        + option.icon.map_or(0.0, |_| {
+            icon_side + if label.is_some() { icon_gap } else { 0.0 }
+        });
     let mut x = rect.center().x - content / 2.0;
     if let Some(icon) = option.icon {
-        let icon_rect =
-            Rect::from_min_size(pos2(x, rect.center().y - ICON / 2.0), Vec2::splat(ICON));
+        let icon_rect = Rect::from_min_size(
+            pos2(x, rect.center().y - icon_side / 2.0),
+            Vec2::splat(icon_side),
+        )
+        .round_to_pixels(ui.pixels_per_point());
         icon.clone().tint(ink).paint_at(ui, icon_rect);
-        x += ICON + ICON_GAP;
+        x += icon_side + icon_gap;
     }
     if let Some(galley) = label {
         let at = pos2(x, paint::text_top(ui.ctx(), rect.center().y, &galley));
-        painter.galley_with_override_text_color(at.round(), galley, ink);
+        painter.galley_with_override_text_color(
+            egui::emath::GuiRounding::round_to_pixels(at, painter.pixels_per_point()),
+            galley,
+            ink,
+        );
     }
     if state.focused {
         focus_ring(&painter, lift, TRACK_RADIUS - LIFT_INSET, &theme);

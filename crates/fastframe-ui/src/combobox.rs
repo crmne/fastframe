@@ -607,8 +607,14 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                 );
                 let position = pos2(left, rect.center().y - more.size().y / 2.0);
                 left += more.size().x + gap;
-                ui.painter()
-                    .galley(position.round(), more, theme.muted_foreground);
+                ui.painter().galley(
+                    egui::emath::GuiRounding::round_to_pixels(
+                        position,
+                        ui.painter().pixels_per_point(),
+                    ),
+                    more,
+                    theme.muted_foreground,
+                );
             }
             if remove_last {
                 removed = Some(values.len() - 1);
@@ -637,16 +643,14 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             Binding::Many(values) if !values.is_empty() => (String::new(), look.placeholder),
             _ => (placeholder.clone(), look.placeholder),
         };
-        let line = list::line_height(text_size);
-        let field_rect = Rect::from_min_max(
-            pos2(left, rect.center().y - line / 2.0),
-            pos2(right.max(left), rect.center().y + line / 2.0),
+        // One line of the font, its capitals centred (`paint::line_rect`).
+        let field_rect = crate::paint::line_rect(
+            ui.ctx(),
+            rect.center().y,
+            &FontId::proportional(text_size),
+            egui::Rangef::new(left, right.max(left)),
         );
-        // Centred on the capitals, not egui's text box (`paint::cap_offset`).
-        let field_rect = field_rect.translate(vec2(
-            0.0,
-            -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(text_size)),
-        ));
+        let line = field_rect.height();
         let before = memory.query.clone();
         // A child that takes no room in the row it sits in: a scope here
         // would move the row's cursor and step every later widget down.
@@ -659,6 +663,9 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
         // One line tall, not egui's 20-point control height, so the field
         // stays inside the trigger, with the text in the middle of it.
         field_ui.spacing_mut().interact_size.y = line;
+        // Laid out as the text typed into it and `paint::line_rect` are,
+        // on the line's baseline, not centred in egui's rounded row.
+        field_ui.style_mut().override_text_valign = Some(egui::Align::BOTTOM);
         let field = field_ui.add(
             egui::TextEdit::singleline(&mut memory.query)
                 .id(field_id)
@@ -666,7 +673,11 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                 .margin(egui::Margin::ZERO)
                 .font(FontId::proportional(text_size))
                 .text_color(look.foreground)
-                .hint_text(egui::RichText::new(hint).color(hint_color))
+                .hint_text(
+                    egui::RichText::new(hint)
+                        .color(hint_color)
+                        .font(FontId::proportional(text_size)),
+                )
                 .desired_width(field_rect.width())
                 .event_filter(egui::EventFilter {
                     tab: false,

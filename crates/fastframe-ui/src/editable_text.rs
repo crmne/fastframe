@@ -351,9 +351,9 @@ impl<'a> EditableText<'a> {
         let field_id = id.with("field");
         let mut output = TextEdit::singleline(&mut draft.text)
             .id(field_id)
-            .font(font)
+            .font(font.clone())
             .text_color(theme.foreground)
-            .hint_text(self.placeholder)
+            .hint_text(egui::RichText::new(self.placeholder).font(font))
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
             .desired_width(f32::INFINITY)

@@ -65,23 +65,26 @@ pub(crate) fn cap_offset(ctx: &egui::Context, font: &egui::FontId) -> f32 {
     ink_centre - galley.size().y / 2.0
 }
 
-/// How far to move a text box up so its capitals sit centred once egui
-/// rounds it to the pixel grid: [`cap_offset`], plus just under half a
-/// pixel so the rounding goes up rather than to the nearest pixel.
-///
-/// A field an even number of pixels tall has its middle between two pixel
-/// rows, and capitals an odd number of pixels tall cannot sit on it: they
-/// land half a pixel high or half a pixel low. Half a pixel high reads as
-/// centred; half a pixel low reads as sunk, and is where egui's own
-/// rounding put them.
-pub(crate) fn cap_lift(ctx: &egui::Context, font: &egui::FontId) -> f32 {
-    cap_offset(ctx, font) + 0.49 / ctx.pixels_per_point()
+/// The box one line of `font` tall, across `x`, in which a text field's
+/// text sits with its capitals centred on `centre_y`, as [`text_top`]
+/// places a label's: a text edit laid out in it puts its galley at its top,
+/// on the pixel grid.
+pub(crate) fn line_rect(
+    ctx: &egui::Context,
+    centre_y: f32,
+    font: &egui::FontId,
+    x: egui::Rangef,
+) -> Rect {
+    let line =
+        ctx.fonts_mut(|fonts| fonts.layout_no_wrap("H".to_owned(), font.clone(), Color32::WHITE));
+    let top = text_top(ctx, centre_y, &line);
+    Rect::from_x_y_ranges(x, top..=top + line.size().y)
 }
 
-/// The top at which to paint `galley` so its capitals are centred on
-/// `centre_y`, as the icons and controls beside them are, rounded up to
-/// the pixel grid when they cannot sit exactly on it (see [`cap_lift`]).
-pub(crate) fn text_top(ctx: &egui::Context, centre_y: f32, galley: &egui::Galley) -> f32 {
+/// How far below `galley`'s top the middle of its first line's capitals
+/// sits, in points: measured from where egui put that line's baseline,
+/// so it holds for a galley with a line height of its own.
+pub(crate) fn cap_middle(ctx: &egui::Context, galley: &egui::Galley) -> f32 {
     let font = galley
         .job
         .sections
@@ -89,9 +92,114 @@ pub(crate) fn text_top(ctx: &egui::Context, centre_y: f32, galley: &egui::Galley
         .map_or_else(egui::FontId::default, |section| {
             section.format.font_id.clone()
         });
+    cap_middle_with(ctx, galley, cap_ink(ctx, &font))
+}
+
+/// How far below the baseline the middle of `font`'s capitals is (a
+/// negative number), from the ink of a capital "H". A component painting
+/// many texts in one font, such as a calendar's days, measures it once
+/// and passes it to [`text_with_ink`].
+pub(crate) fn cap_ink(ctx: &egui::Context, font: &egui::FontId) -> Option<f32> {
+    let h =
+        ctx.fonts_mut(|fonts| fonts.layout_no_wrap("H".to_owned(), font.clone(), Color32::WHITE));
+    h.rows
+        .first()
+        .and_then(|row| row.glyphs.first())
+        .filter(|glyph| !glyph.uv_rect.is_nothing())
+        .map(|glyph| glyph.uv_rect.offset.y + glyph.uv_rect.size.y / 2.0)
+}
+
+/// [`cap_middle`] with the font's [`cap_ink`] already measured.
+fn cap_middle_with(ctx: &egui::Context, galley: &egui::Galley, ink: Option<f32>) -> f32 {
+    let baseline = galley
+        .rows
+        .first()
+        .and_then(|row| row.glyphs.first())
+        .map(|glyph| glyph.pos.y);
+    match (baseline, ink) {
+        (Some(baseline), Some(ink)) => baseline + ink,
+        _ => {
+            let font = galley
+                .job
+                .sections
+                .first()
+                .map_or_else(egui::FontId::default, |section| {
+                    section.format.font_id.clone()
+                });
+            galley.size().y / 2.0 + cap_offset(ctx, &font)
+        }
+    }
+}
+
+/// The top at which to paint `galley` so its capitals are centred on
+/// `centre_y`, as the icons and controls beside them are, on the pixel
+/// grid: within half a pixel of the middle, half a pixel high where they
+/// cannot sit on it exactly (see [`cap_lift`]).
+pub(crate) fn text_top(ctx: &egui::Context, centre_y: f32, galley: &egui::Galley) -> f32 {
+    top_on_grid(ctx, centre_y - cap_middle(ctx, galley))
+}
+
+/// `ideal` on the pixel grid, half a pixel up where it falls between two.
+fn top_on_grid(ctx: &egui::Context, ideal: f32) -> f32 {
     let ppp = ctx.pixels_per_point();
-    let ideal = centre_y - galley.size().y / 2.0 - cap_offset(ctx, &font);
-    (ideal * ppp).floor() / ppp
+    (ideal * ppp - 0.5).ceil() / ppp
+}
+
+/// Paints `text` as [`Painter::text`] does, but centred on its capitals
+/// when `anchor` centres it vertically, as the controls' labels are (see
+/// [`text_top`]). Returns where it went.
+pub(crate) fn text(
+    painter: &Painter,
+    pos: egui::Pos2,
+    anchor: egui::Align2,
+    text: impl ToString,
+    font: egui::FontId,
+    color: Color32,
+) -> Rect {
+    let ink = cap_ink(painter.ctx(), &font);
+    text_with_ink(painter, pos, anchor, text, font, color, ink)
+}
+
+/// [`text`] with the font's [`cap_ink`] measured once by the caller.
+pub(crate) fn text_with_ink(
+    painter: &Painter,
+    pos: egui::Pos2,
+    anchor: egui::Align2,
+    text: impl ToString,
+    font: egui::FontId,
+    color: Color32,
+    ink: Option<f32>,
+) -> Rect {
+    let galley = painter.layout_no_wrap(text.to_string(), font, color);
+    let mut rect = anchor.anchor_size(pos, galley.size());
+    if anchor.y() == egui::Align::Center {
+        let ctx = painter.ctx();
+        let top = top_on_grid(ctx, pos.y - cap_middle_with(ctx, &galley, ink));
+        rect = rect.translate(egui::vec2(0.0, top - rect.top()));
+    }
+    painter.galley(rect.min, galley, color);
+    rect
+}
+
+/// Lays `add` out left to right in a row `height` points tall: the height
+/// of the controls it holds, which a group knows before it draws them.
+///
+/// [`Ui::horizontal`] starts a row at egui's interact size (20 points)
+/// and grows it downwards as taller controls arrive, so in a row of other
+/// controls, which egui centres on the row, a group drawn with it sinks
+/// below its neighbours by half the difference; and a group of controls
+/// shorter than 20 points comes out 20 tall.
+pub(crate) fn row<R>(
+    ui: &mut Ui,
+    height: f32,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R> {
+    let width = ui.available_size_before_wrap().x;
+    ui.allocate_ui_with_layout(
+        egui::vec2(width, height),
+        egui::Layout::left_to_right(egui::Align::Center),
+        add,
+    )
 }
 
 #[cfg(test)]
@@ -110,9 +218,9 @@ mod tests {
                 let glyph = &galley.rows[0].glyphs[0];
                 let ink_centre =
                     top + glyph.pos.y + glyph.uv_rect.offset.y + glyph.uv_rect.size.y / 2.0;
-                // On the middle, or up to a pixel above it, never below.
+                // Within half a pixel of the middle.
                 assert!(
-                    (99.0..=100.01).contains(&ink_centre),
+                    (99.5..=100.5).contains(&ink_centre),
                     "size {size}: capitals centred at {ink_centre}"
                 );
                 assert_eq!(top, top.round(), "size {size}: on the pixel grid");

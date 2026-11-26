@@ -526,7 +526,8 @@ impl<'a> Tree<'a> {
                                 angle,
                             );
                         }
-                        ui.add_space(4.0);
+                        let space = crate::theme::spacing(ui.ctx());
+                        ui.add_space(space.xsmall);
                     }
                     match row.item {
                         Some(item) => {
@@ -541,7 +542,8 @@ impl<'a> Tree<'a> {
                                 } else {
                                     glyphs::file(ui.painter(), rect.shrink(1.0), icon_color);
                                 }
-                                ui.add_space(8.0);
+                                let space = crate::theme::spacing(ui.ctx());
+                                ui.add_space(space.small);
                             }
                             content(ui, item);
                         }
@@ -554,7 +556,8 @@ impl<'a> Tree<'a> {
                                 rect.shrink(2.0),
                                 theme.muted_foreground,
                             );
-                            ui.add_space(8.0);
+                            let space = crate::theme::spacing(ui.ctx());
+                            ui.add_space(space.small);
                             ui.label(
                                 egui::RichText::new("Loading...").color(theme.muted_foreground),
                             );

@@ -197,7 +197,11 @@ pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
         rect.left() + 1.0 + padding,
         paint::text_top(ui.ctx(), rect.center().y, &galley),
     );
-    ui.painter().galley(position.round(), galley, color);
+    ui.painter().galley(
+        egui::emath::GuiRounding::round_to_pixels(position, ui.painter().pixels_per_point()),
+        galley,
+        color,
+    );
     if !trigger.clear {
         let icon_rect =
             Rect::from_center_size(trailing_center(ui.ctx(), rect, size), Vec2::splat(caret));
@@ -258,22 +262,22 @@ pub(crate) fn search_field(
     );
     list::search(ui.painter(), icon, theme.muted_foreground);
     let left = icon.right() + 6.0;
-    let line = list::line_height(text_size);
-    let field = Rect::from_min_max(
-        pos2(left, rect.center().y - line / 2.0),
-        pos2(rect.right() - padding, rect.center().y + line / 2.0),
+    // One line of the font, its capitals centred (`paint::line_rect`).
+    let field = crate::paint::line_rect(
+        ui.ctx(),
+        rect.center().y,
+        &FontId::proportional(text_size),
+        egui::Rangef::new(left, rect.right() - padding),
     );
-    // Centred on the capitals, not egui's text box (`paint::cap_offset`).
-    let field = field.translate(vec2(
-        0.0,
-        -crate::paint::cap_lift(ui.ctx(), &FontId::proportional(text_size)),
-    ));
     // A child that takes no room in the row it sits in, one line tall rather
     // than egui's 20-point control height, with the text in its middle.
     let mut field_ui = ui.new_child(egui::UiBuilder::new().max_rect(field).layout(
         egui::Layout::centered_and_justified(egui::Direction::TopDown),
     ));
     field_ui.spacing_mut().interact_size.y = field.height();
+    // Laid out as the text typed into it and `paint::line_rect` are,
+    // on the line's baseline, not centred in egui's rounded row.
+    field_ui.style_mut().override_text_valign = Some(egui::Align::BOTTOM);
     let response = field_ui.add(
         egui::TextEdit::singleline(query)
             .id(id)
@@ -281,7 +285,11 @@ pub(crate) fn search_field(
             .margin(egui::Margin::ZERO)
             .font(FontId::proportional(text_size))
             .text_color(theme.foreground)
-            .hint_text(egui::RichText::new(placeholder).color(theme.muted_foreground))
+            .hint_text(
+                egui::RichText::new(placeholder)
+                    .color(theme.muted_foreground)
+                    .font(FontId::proportional(text_size)),
+            )
             .desired_width(field.width())
             .event_filter(egui::EventFilter {
                 tab: false,
@@ -722,7 +730,7 @@ mod tests {
                 heights.push(response.rect.height());
             }
         });
-        assert_eq!(heights, vec![20.0, 24.0, 32.0, 44.0]);
+        assert_eq!(heights, vec![20.0, 24.0, 32.0, 32.0]);
     }
 
     #[test]

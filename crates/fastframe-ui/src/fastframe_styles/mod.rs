@@ -123,9 +123,11 @@ fn shape(dark: bool) -> Shape {
             paddings: [8.0, 10.0, 14.0, 16.0],
             text_sizes: [11.0, 12.0, 13.0, 14.0],
             icon_sizes: [12.0, 14.0, 15.0, 16.0],
-            field_heights: HEIGHTS,
+            gaps: [4.0, 6.0, 6.0, 6.0],
         },
         metrics: metrics(),
+        // shadcn's steps: the 4-point grid the controls sit on.
+        spacing: crate::Spacing::default(),
     }
 }
 

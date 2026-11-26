@@ -508,7 +508,8 @@ impl<'a> Alert<'a> {
                         Layout::top_down(egui::Align::Min),
                         |ui| {
                             ui.set_width(text_width);
-                            ui.spacing_mut().item_spacing = vec2(8.0, layout.line_gap);
+                            let space = crate::theme::spacing(ui.ctx());
+                            ui.spacing_mut().item_spacing = vec2(space.small, layout.line_gap);
                             if let Some(title) = title {
                                 ui.scope(|ui| {
                                     ui.style_mut().override_font_id =
@@ -524,9 +525,11 @@ impl<'a> Alert<'a> {
                                 egui::Label::new(self.message.color(layout.message_color)).wrap(),
                             );
                             if let Some(add_actions) = add_actions {
-                                ui.add_space(4.0);
+                                let space = crate::theme::spacing(ui.ctx());
+                                ui.add_space(space.xsmall);
                                 ui.horizontal_wrapped(|ui| {
-                                    ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+                                    let space = crate::theme::spacing(ui.ctx());
+                                    ui.spacing_mut().item_spacing = vec2(space.small, space.small);
                                     add_actions(ui);
                                 });
                             }
