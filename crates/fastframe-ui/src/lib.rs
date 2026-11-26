@@ -354,6 +354,10 @@ impl Size {
     }
 }
 
+/// The geometry checks over every look and size.
+#[cfg(test)]
+mod geometry_tests;
+
 /// Runs one frame of `add` in a fresh context, for tests.
 #[cfg(test)]
 pub(crate) fn test_ui(mut add: impl FnMut(&mut egui::Ui)) {
