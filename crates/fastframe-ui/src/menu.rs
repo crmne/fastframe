@@ -1450,7 +1450,18 @@ fn level<R>(
                 .inner_margin(Margin::same(EDGE as i8))
                 .show(ui, |ui| {
                     ui.set_min_width(min_width - 2.0 * EDGE);
-                    ui.set_max_width(max_width - 2.0 * EDGE);
+                    // After the sizing pass the area lays the menu out in
+                    // the size it measured, which is as wide as its widest
+                    // row. `set_max_width` sets the width rather than
+                    // capping it, so keep it to that measure, or every row
+                    // stretches to the max width and the area then
+                    // remembers that.
+                    let widest = max_width - 2.0 * EDGE;
+                    ui.set_max_width(if ui.is_sizing_pass() {
+                        widest
+                    } else {
+                        widest.min(ui.available_width())
+                    });
                     ui.spacing_mut().item_spacing = vec2(0.0, ROW_GAP);
                     ScrollArea::vertical()
                         .id_salt(id)
@@ -2150,6 +2161,57 @@ mod tests {
         harness.frame(Vec::new());
         assert!(!harness.open);
         assert_eq!(harness.focused().as_deref(), Some("trigger"));
+    }
+
+    /// The width of the open menu holding `labels` in each of `frames`
+    /// frames after the one that measures it, from its last row.
+    fn menu_widths(labels: &[&str], frames: usize) -> Vec<f32> {
+        let ctx = egui::Context::default();
+        (0..=frames)
+            .map(|_| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                    ..Default::default()
+                };
+                let mut width = 0.0;
+                let mut output = ctx.run_ui(input, |ui| {
+                    let trigger = ui.add(crate::Button::new("Save"));
+                    Menu::new().default_open(true).show(&trigger, |menu| {
+                        for label in labels {
+                            let row = menu.item(*label);
+                            width = row.rect.width() + 2.0 * EDGE;
+                        }
+                    });
+                });
+                output.textures_delta.clear();
+                width
+            })
+            .skip(1)
+            .collect()
+    }
+
+    #[test]
+    fn a_menu_is_as_wide_as_its_widest_row() {
+        // Short rows: the narrowest menu.
+        let short = menu_widths(&["Copy", "Cut"], 5);
+        assert!(
+            short.iter().all(|width| (width - MIN_WIDTH).abs() < 0.5),
+            "{short:?}"
+        );
+
+        // Wider than the minimum: the rows' own width, frame after frame,
+        // never the max width.
+        let long = ["Save as new file\u{2026}", "Save as template\u{2026}"];
+        let widths = menu_widths(&long, 5);
+        let measured = widths[0];
+        assert!(
+            measured > MIN_WIDTH && measured < MAX_WIDTH / 2.0,
+            "{widths:?}"
+        );
+        assert!(
+            widths.iter().all(|width| (width - measured).abs() < 0.5),
+            "{widths:?}"
+        );
     }
 
     #[test]
