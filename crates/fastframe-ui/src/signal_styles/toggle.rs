@@ -4,8 +4,9 @@
 use egui::{Color32, CornerRadius, Rect, Role, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
 use super::{KeyColors, focus_ring, glow, key, lip, lit_bar, neutral_key, well, well_fill};
+use crate::checkbox::{IndicatorColors, Part};
 use crate::color::with_opacity;
-use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, theme};
+use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens, theme};
 
 /// Signal's toggles. Each variant draws what the
 /// [`toggle_styles`](crate::toggle_styles) style of the same name asks
@@ -109,10 +110,11 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     let signal = toggle.fill(&theme);
     let radius = CornerRadius::from(5.0_f32.min(rect.height() / 2.0));
     // The slot: a well, lit with the signal as the switch turns on.
+    let colors = indicator_colors(&theme);
     let off = if toggle.state.hovered && toggle.state.enabled {
-        super::blend(theme.switch, theme.foreground, 0.08)
+        super::blend(colors.track.fill, theme.foreground, 0.08)
     } else {
-        theme.switch
+        colors.track.fill
     };
     if t > 0.0 && toggle.state.enabled && theme.dark {
         glow(
@@ -129,7 +131,7 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
         rect,
         radius,
         fill,
-        with_opacity(theme.foreground, 0.08 * (1.0 - t)),
+        with_opacity(colors.track.lines[0], 1.0 - t),
         &theme,
     );
     // The marks: an I where the thumb has left while on, an O while off.
@@ -161,20 +163,17 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
         pos2(rect.left() + inset + travel * t, rect.top() + inset),
         Vec2::splat(side),
     );
-    let mut colors = neutral_key(&theme, false);
-    colors.face = with_opacity(
-        theme.switch_thumb,
+    let mut thumb_colors = thumb_key(&theme);
+    thumb_colors.face = with_opacity(
+        thumb_colors.face,
         if toggle.state.enabled { 1.0 } else { 0.8 },
     );
-    if theme.dark {
-        colors.lip = Color32::from_rgb(120, 118, 112);
-    }
     let thumb_radius = CornerRadius::from((f32::from(radius.nw) - inset).max(2.0));
     key(
         painter,
         thumb,
         thumb_radius,
-        colors,
+        thumb_colors,
         if toggle.size == Size::XSmall {
             1.0
         } else {
@@ -208,16 +207,17 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
         }
         painter.rect_filled(rect, radius, with_opacity(fill, fade));
     } else {
+        let unchecked = indicator_colors(&theme).unchecked;
         let border = if toggle.state.hovered && toggle.state.enabled {
             super::blend(theme.input, theme.foreground, 0.35)
         } else {
-            super::blend(theme.input, theme.foreground, 0.15)
+            unchecked.lines[0]
         };
         well(
             painter,
             rect,
             radius,
-            with_opacity(well_fill(&theme), fade),
+            with_opacity(unchecked.fill, fade),
             with_opacity(border, fade),
             &theme,
         );
@@ -240,6 +240,35 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     toggle.paint_label(ui, label_color(ui, toggle));
     if toggle.state.focused {
         focus_ring(painter, rect, f32::from(radius.nw), &theme);
+    }
+}
+
+/// A switch's thumb: a small neutral key faced with the switch's thumb
+/// colour.
+fn thumb_key(theme: &Tokens) -> KeyColors {
+    let mut colors = neutral_key(theme, false);
+    colors.face = theme.switch_thumb;
+    if theme.dark {
+        colors.lip = Color32::from_rgb(120, 118, 112);
+    }
+    colors
+}
+
+/// What Signal paints an unchecked box, an off track and a thumb with: a
+/// well under a border, a switch-coloured slot with a faint edge, and a
+/// key on its lip.
+pub(crate) fn indicator_colors(theme: &Tokens) -> IndicatorColors {
+    let thumb = thumb_key(theme);
+    IndicatorColors {
+        unchecked: Part::outlined(
+            well_fill(theme),
+            super::blend(theme.input, theme.foreground, 0.15),
+        ),
+        track: Part::outlined(theme.switch, with_opacity(theme.foreground, 0.08)),
+        thumb: Part {
+            fill: thumb.face,
+            lines: [thumb.lip, thumb.edge.unwrap_or(Color32::TRANSPARENT)],
+        },
     }
 }
 

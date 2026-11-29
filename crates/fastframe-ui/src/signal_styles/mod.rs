@@ -55,6 +55,7 @@ pub use progress::Progress;
 pub use tabs::TabBar;
 pub use tag::Tag;
 pub use toggle::Toggle;
+pub(crate) use toggle::indicator_colors;
 
 pub(crate) use crate::fastframe_styles::{blend, font, hairline, snap};
 

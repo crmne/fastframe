@@ -4,8 +4,9 @@
 use egui::{Color32, CornerRadius, Rect, Role, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
 use super::{focus_ring, raised};
+use crate::checkbox::{IndicatorColors, Part};
 use crate::color::with_opacity;
-use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, theme};
+use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens, theme};
 
 /// fastframe's toggles. Each variant draws what the
 /// [`toggle_styles`](crate::toggle_styles) style of the same name asks
@@ -105,10 +106,11 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     let rect = toggle.indicator;
     let t = toggle.progress.clamp(0.0, 1.0);
     let on = toggle.fill(&theme).background;
+    let colors = indicator_colors(&theme);
     let off = if toggle.state.hovered && toggle.state.enabled {
-        super::blend(theme.switch, theme.foreground, 0.08)
+        super::blend(colors.track.fill, theme.foreground, 0.08)
     } else {
-        theme.switch
+        colors.track.fill
     };
     let mut fill = super::blend(off, on, t);
     let fade = if toggle.state.enabled { 1.0 } else { 0.45 };
@@ -119,7 +121,7 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     painter.rect_stroke(
         rect,
         CornerRadius::from(radius),
-        Stroke::new(1.0, with_opacity(theme.foreground, 0.06 * (1.0 - t))),
+        Stroke::new(1.0, with_opacity(colors.track.lines[0], 1.0 - t)),
         StrokeKind::Inside,
     );
     let inset = 2.0;
@@ -133,7 +135,7 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     );
     let thumb = Rect::from_center_size(centre, Vec2::splat(side));
     let thumb_fill = with_opacity(
-        theme.switch_thumb,
+        colors.thumb.fill,
         if toggle.state.enabled { 1.0 } else { 0.8 },
     );
     if toggle.state.enabled {
@@ -169,15 +171,12 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
         };
         painter.rect_filled(rect, radius, with_opacity(fill, fade));
     } else {
-        let well = if theme.dark {
-            with_opacity(Color32::BLACK, 0.2)
-        } else {
-            theme.popover
-        };
+        let unchecked = indicator_colors(&theme).unchecked;
+        let well = unchecked.fill;
         let border = if toggle.state.hovered && toggle.state.enabled {
             super::blend(theme.input, theme.foreground, 0.25)
         } else {
-            super::blend(theme.input, theme.foreground, 0.1)
+            unchecked.lines[0]
         };
         painter.rect(
             rect,
@@ -205,6 +204,27 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     toggle.paint_label(ui, label_color(ui, toggle));
     if toggle.state.focused {
         focus_ring(painter, rect, f32::from(radius.nw), &theme);
+    }
+}
+
+/// What fastframe paints an unchecked box, an off track and a thumb with:
+/// a well under a soft border, a switch-coloured track with a faint inner
+/// edge, and a thumb raised on a hairline (light) or a lit top (dark).
+pub(crate) fn indicator_colors(theme: &Tokens) -> IndicatorColors {
+    let well = if theme.dark {
+        with_opacity(Color32::BLACK, 0.2)
+    } else {
+        theme.popover
+    };
+    let thumb_line = if theme.dark {
+        super::blend(theme.switch_thumb, Color32::WHITE, 0.09)
+    } else {
+        super::edge(theme)
+    };
+    IndicatorColors {
+        unchecked: Part::outlined(well, super::blend(theme.input, theme.foreground, 0.1)),
+        track: Part::outlined(theme.switch, with_opacity(theme.foreground, 0.06)),
+        thumb: Part::outlined(theme.switch_thumb, thumb_line),
     }
 }
 

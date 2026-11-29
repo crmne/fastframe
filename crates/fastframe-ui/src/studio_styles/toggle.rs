@@ -4,8 +4,9 @@
 use egui::{Color32, CornerRadius, Rect, Role, Shape, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
 
 use super::{edge, face, focus_ring, well};
+use crate::checkbox::{IndicatorColors, Part};
 use crate::color::with_opacity;
-use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, theme};
+use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens, theme};
 
 /// Studio's toggles. Each variant draws what the
 /// [`toggle_styles`](crate::toggle_styles) style of the same name asks
@@ -114,8 +115,14 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     } else {
         accent.background
     };
-    let fill = super::blend(well(&theme), lit, t);
-    let border = super::blend(super::well_rim(&theme, hovered), accent.active, t);
+    let colors = indicator_colors(&theme);
+    let rim = if hovered {
+        super::well_rim(&theme, true)
+    } else {
+        colors.track.lines[0]
+    };
+    let fill = super::blend(colors.track.fill, lit, t);
+    let border = super::blend(rim, accent.active, t);
     painter.rect(
         rect,
         radius,
@@ -159,7 +166,7 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
         );
     }
     let cap_radius = CornerRadius::from(2.0_f32.min(side / 2.0));
-    let cap_fill = with_opacity(theme.switch_thumb, fade);
+    let cap_fill = with_opacity(colors.thumb.fill, fade);
     face(painter, cap, cap_radius, cap_fill, &theme);
     // A grip line down the cap's middle, as a fader cap has.
     painter.vline(
@@ -196,11 +203,17 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
             StrokeKind::Inside,
         );
     } else {
+        let unchecked = indicator_colors(&theme).unchecked;
+        let rim = if hovered {
+            super::well_rim(&theme, true)
+        } else {
+            unchecked.lines[0]
+        };
         painter.rect(
             rect,
             radius,
-            with_opacity(well(&theme), fade),
-            Stroke::new(1.0, with_opacity(super::well_rim(&theme, hovered), fade)),
+            with_opacity(unchecked.fill, fade),
+            Stroke::new(1.0, with_opacity(rim, fade)),
             StrokeKind::Inside,
         );
     }
@@ -219,6 +232,17 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
     toggle.paint_label(ui, label_color(ui, toggle));
     if toggle.state.focused {
         focus_ring(painter, rect, 2.0, &theme);
+    }
+}
+
+/// What Studio paints an unchecked box, an off track and a thumb with: a
+/// sunken well inside its rim, and a cap edged by a seam.
+pub(crate) fn indicator_colors(theme: &Tokens) -> IndicatorColors {
+    let sunken = Part::outlined(well(theme), super::well_rim(theme, false));
+    IndicatorColors {
+        unchecked: sunken,
+        track: sunken,
+        thumb: Part::outlined(theme.switch_thumb, edge(theme)),
     }
 }
 

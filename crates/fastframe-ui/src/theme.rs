@@ -1217,8 +1217,8 @@ mod tests {
         assert_eq!(dark.background, from_rgb(0x0a0a0a));
         assert_eq!(dark.primary.background, from_rgb(0xfafafa));
         // Darker and lighter than shadcn's, to stand 3:1 off the page.
-        assert_eq!(dark.input, from_rgb(0x606060));
-        assert_eq!(light.input, from_rgb(0x929292));
+        assert_eq!(dark.input, from_rgb(0x646464));
+        assert_eq!(light.input, from_rgb(0x8d8d8d));
     }
 
     #[test]

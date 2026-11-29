@@ -411,6 +411,19 @@ pub(crate) fn switch_look(
     }
 }
 
+/// What the default styles paint an unchecked box, an off track and a
+/// thumb with, as [`crate::checkbox::look`] and [`switch_look`] give them.
+pub(crate) fn indicator_colors(theme: &Tokens) -> crate::checkbox::IndicatorColors {
+    use crate::checkbox::Part;
+    let unchecked = crate::checkbox::look(theme, theme.primary, false, false);
+    let switch = switch_look(theme, false, None, false);
+    crate::checkbox::IndicatorColors {
+        unchecked: Part::outlined(unchecked.background, unchecked.border),
+        track: Part::fill(switch.track),
+        thumb: Part::fill(switch.thumb),
+    }
+}
+
 /// A switch track's corner radius: a pill unless the look's corners are
 /// sharper than four points, then the look's radius.
 pub(crate) fn track_radius(theme: &Tokens, height: f32) -> f32 {

@@ -52,6 +52,7 @@ pub use progress::Progress;
 pub use tabs::TabBar;
 pub use tag::Tag;
 pub use toggle::Toggle;
+pub(crate) use toggle::indicator_colors;
 
 use crate::color::with_opacity;
 use crate::environment::{

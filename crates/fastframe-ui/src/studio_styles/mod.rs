@@ -53,6 +53,7 @@ pub use progress::Progress;
 pub use tabs::TabBar;
 pub use tag::Tag;
 pub use toggle::Toggle;
+pub(crate) use toggle::indicator_colors;
 
 use crate::color::with_opacity;
 use crate::environment::{
@@ -319,15 +320,15 @@ pub(crate) fn well(theme: &Tokens) -> Color32 {
     theme.tab_bar_segmented
 }
 
-/// The rim round a sunken well: in dark themes a little lighter than the
-/// well, like light catching the lip of a recess, so an empty well reads
-/// on a dark panel; in light ones a grey line. Brighter under the
-/// pointer.
+/// The rim round a sunken well: the field edge, a little lighter in dark
+/// themes like light catching the lip of a recess, so an empty well, box
+/// or track stands 3:1 off the panel wherever the field edge does
+/// (WCAG 1.4.11). Brighter under the pointer.
 pub(crate) fn well_rim(theme: &Tokens, hovered: bool) -> Color32 {
-    let base = if theme.dark { well(theme) } else { edge(theme) };
+    let base = edge(theme);
     let lift = match (theme.dark, hovered) {
-        (true, false) => 0.2,
-        (true, true) => 0.34,
+        (true, false) => 0.05,
+        (true, true) => 0.2,
         (false, false) => 0.1,
         (false, true) => 0.32,
     };

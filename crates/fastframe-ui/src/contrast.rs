@@ -9,12 +9,13 @@ use egui::Color32;
 
 use crate::Tint;
 use crate::button::{self, Scheme, State};
+use crate::checkbox::{IndicatorColors, Part};
 use crate::color::{blend, contrast_ratio};
 use crate::theme::Colors;
 
 /// A pair of colours a component draws that stands too close: text under
-/// 4.5:1 against what it sits on, or a focus ring or a control's edge
-/// under 3:1. [`Colors::contrast_issues`] lists them.
+/// 4.5:1 against what it sits on, or a focus ring, a control's edge or a
+/// switch's thumb under 3:1. [`Colors::contrast_issues`] lists them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContrastIssue {
     /// What is drawn on what, and in which state, such as "danger button
@@ -92,9 +93,13 @@ impl Colors {
     /// the page, cards and popovers; tinted text on the page (ghost and
     /// link buttons, outlined tags) and in alerts; text on selected and
     /// hovered rows, the sidebar's active item, tabs, table headers, a
-    /// toggle button that is on, badges and selected text; and the focus
-    /// ring and input borders on the page. A see-through fill is painted
-    /// over the surface it sits on first.
+    /// toggle button that is on, badges and selected text; the focus ring
+    /// and input borders on the page; and, in each look, what someone must
+    /// see to use a checkbox or a switch (WCAG 1.4.11): an unchecked box
+    /// and an off track on the page, the thumb on its track off and on, and
+    /// the check mark on its fill. A part drawn with a border or a rim is
+    /// seen by whichever of its colours stands furthest off. A see-through
+    /// fill is painted over the surface it sits on first.
     ///
     /// ```
     /// use fastframe_ui::{Colors, ContrastIssue, Theme};
@@ -215,6 +220,8 @@ impl Pairs<'_> {
             page,
             ContrastIssue::EDGE,
         );
+
+        self.toggles();
     }
 
     /// Text on and in each tint: the looks' solid fills, the default
@@ -398,9 +405,149 @@ impl Pairs<'_> {
     }
 }
 
+impl Pairs<'_> {
+    /// What someone must see to use a checkbox or a switch, at 3:1, in
+    /// every look: an unchecked box and an off track on the page, the
+    /// thumb on the track off and on, and the check mark on the fill.
+    fn toggles(&mut self) {
+        let c = self.colors;
+        let page = c.background;
+        let tokens = crate::Tokens::new(c.clone(), crate::theme::Shape::default());
+        let looks: [(&str, IndicatorColors); 4] = [
+            ("shadcn", crate::toggle::indicator_colors(&tokens)),
+            (
+                "fastframe",
+                crate::fastframe_styles::indicator_colors(&tokens),
+            ),
+            ("Signal", crate::signal_styles::indicator_colors(&tokens)),
+            ("Studio", crate::studio_styles::indicator_colors(&tokens)),
+        ];
+        for (look, colors) in looks {
+            self.part(
+                || format!("{look} unchecked checkbox on the page"),
+                colors.unchecked,
+                page,
+            );
+            self.part(
+                || format!("{look} switch track, off, on the page"),
+                colors.track,
+                page,
+            );
+            let track = opaque(blend(opaque(page), colors.track.fill));
+            self.part(
+                || format!("{look} switch thumb on the track, off"),
+                colors.thumb,
+                track,
+            );
+        }
+        // On, the track and the box take the toggle's fill (the primary
+        // colour unless it has a tint) in every look, and the thumb keeps
+        // its colours. A tint is the app's choice for one toggle, so only
+        // the primary is held here, as the thumb is one colour for all.
+        let fill = c.primary;
+        let on = opaque(blend(opaque(page), fill.background));
+        for (look, colors) in looks {
+            self.part(
+                || format!("{look} switch thumb on the track, on"),
+                colors.thumb,
+                on,
+            );
+        }
+        self.pair(
+            || "check mark on the checked box".to_owned(),
+            fill.foreground,
+            fill.background,
+            page,
+            ContrastIssue::EDGE,
+        );
+    }
+
+    /// Checks that `part` stands 3:1 off `around` (opaque) by its fill or
+    /// any line drawn over it, reporting the colour that comes closest.
+    fn part(&mut self, pair: impl FnOnce() -> String, part: Part, around: Color32) {
+        let fill = opaque(blend(around, part.fill));
+        let best = part
+            .lines
+            .iter()
+            .map(|&line| opaque(blend(fill, line)))
+            .chain([fill])
+            .max_by(|a, b| contrast_ratio(*a, around).total_cmp(&contrast_ratio(*b, around)))
+            .unwrap_or(fill);
+        self.pair(pair, best, around, around, ContrastIssue::EDGE);
+    }
+}
+
 /// `color` with its alpha dropped, for a colour already painted over an
 /// opaque surface.
 fn opaque(color: Color32) -> Color32 {
     let [r, g, b, _] = color.to_srgba_unmultiplied();
     Color32::from_rgb(r, g, b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Theme;
+
+    fn issue<'a>(issues: &'a [ContrastIssue], pair: &str) -> Option<&'a ContrastIssue> {
+        issues.iter().find(|issue| issue.pair == pair)
+    }
+
+    #[test]
+    fn a_pale_off_switch_on_the_page_is_an_edge_issue() {
+        let mut colors = Theme::neutral().light;
+        colors.switch = Color32::from_rgb(0xe5, 0xe5, 0xe5);
+        let issues = colors.contrast_issues();
+        let track = issue(&issues, "shadcn switch track, off, on the page").unwrap();
+        assert_eq!(track.floor, ContrastIssue::EDGE);
+        assert_eq!(track.background, colors.background);
+        assert!(track.ratio < ContrastIssue::EDGE);
+        assert!(issue(&issues, "shadcn switch thumb on the track, off").is_some());
+    }
+
+    #[test]
+    fn a_thumb_the_colour_of_the_on_track_is_an_edge_issue() {
+        let mut colors = Theme::neutral().dark;
+        colors.switch_thumb = colors.primary.background;
+        let issues = colors.contrast_issues();
+        let thumb = issue(&issues, "shadcn switch thumb on the track, on").unwrap();
+        assert!(thumb.ratio < 1.1, "{thumb}");
+    }
+
+    #[test]
+    fn a_part_is_seen_by_its_strongest_line() {
+        let page = Color32::WHITE;
+        let grey = Color32::from_rgb(0x70, 0x70, 0x70);
+        let colors = Theme::neutral().light;
+        let mut issues = Vec::new();
+        let mut pairs = Pairs {
+            colors: &colors,
+            issues: &mut issues,
+        };
+        // A white well on a white page, outlined in grey, reads by its
+        // outline; without it, it does not.
+        pairs.part(|| "outlined".to_owned(), Part::outlined(page, grey), page);
+        pairs.part(|| "bare".to_owned(), Part::fill(page), page);
+        assert!(issue(&issues, "outlined").is_none());
+        assert!(issue(&issues, "bare").is_some());
+    }
+
+    #[test]
+    fn the_looks_own_themes_hold_their_toggles_to_three_to_one() {
+        for theme in [
+            Theme::neutral(),
+            Theme::fastframe(),
+            Theme::signal(),
+            Theme::studio(),
+        ] {
+            for colors in [&theme.light, &theme.dark] {
+                let toggles: Vec<_> = colors
+                    .contrast_issues()
+                    .into_iter()
+                    .filter(|issue| issue.pair.contains("switch") || issue.pair.contains("check"))
+                    .collect();
+                assert!(toggles.is_empty(), "{}: {toggles:?}", colors.name);
+            }
+        }
+    }
 }

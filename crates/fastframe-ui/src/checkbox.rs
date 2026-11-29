@@ -23,6 +23,49 @@ pub(crate) struct Look {
     pub(crate) label: Color32,
 }
 
+/// The colours one part of a control paints at rest: its fill, then the
+/// lines drawn over it (a border, a rim, a lip), [`Color32::TRANSPARENT`]
+/// where there are fewer. Someone sees the part by whichever of them
+/// stands furthest off what is round it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Part {
+    pub(crate) fill: Color32,
+    pub(crate) lines: [Color32; 2],
+}
+
+impl Part {
+    /// A part of one colour.
+    pub(crate) const fn fill(fill: Color32) -> Self {
+        Self {
+            fill,
+            lines: [Color32::TRANSPARENT; 2],
+        }
+    }
+
+    /// A part filled with `fill` and outlined with `line`.
+    pub(crate) const fn outlined(fill: Color32, line: Color32) -> Self {
+        Self {
+            fill,
+            lines: [line, Color32::TRANSPARENT],
+        }
+    }
+}
+
+/// What a look paints a checkbox's and a switch's parts with at rest, so
+/// [`Colors::contrast_issues`](crate::Colors::contrast_issues) can hold
+/// what someone must see to use them to WCAG's 3:1 (1.4.11): the box
+/// while unchecked and the track while off on the page, and the thumb on
+/// the track. Checked, the box and the track take the toggle's fill.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct IndicatorColors {
+    /// An unchecked box: its well and border.
+    pub(crate) unchecked: Part,
+    /// A switch's track while off.
+    pub(crate) track: Part,
+    /// A switch's thumb, off or on.
+    pub(crate) thumb: Part,
+}
+
 /// gpui-kit's `input_background`: the page in light themes, a faint wash
 /// of the input border in dark ones.
 pub(crate) fn input_background(theme: &Tokens) -> Color32 {

@@ -31,6 +31,22 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Adventure", "description list labels", 3.15),
     ("Adventure", "tab text", 4.11),
     ("Adventure", "input border on the page", 1.62),
+    ("Adventure", "shadcn switch track, off, on the page", 1.21),
+    ("Adventure", "shadcn switch thumb on the track, off", 1.21),
+    (
+        "Adventure",
+        "fastframe unchecked checkbox on the page",
+        2.21,
+    ),
+    (
+        "Adventure",
+        "fastframe switch track, off, on the page",
+        1.42,
+    ),
+    ("Adventure", "Signal unchecked checkbox on the page", 2.62),
+    ("Adventure", "Signal switch track, off, on the page", 1.52),
+    ("Adventure", "Studio unchecked checkbox on the page", 1.89),
+    ("Adventure", "Studio switch thumb on the track, off", 1.38),
     // Alduin
     (
         "Alduin",
@@ -72,6 +88,15 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Alduin", "description list labels", 4.43),
     ("Alduin", "selected text", 4.38),
     ("Alduin", "input border on the page", 1.93),
+    ("Alduin", "shadcn switch track, off, on the page", 1.34),
+    ("Alduin", "shadcn switch thumb on the track, off", 1.34),
+    ("Alduin", "fastframe unchecked checkbox on the page", 2.22),
+    ("Alduin", "fastframe switch track, off, on the page", 1.46),
+    ("Alduin", "Signal unchecked checkbox on the page", 2.36),
+    ("Alduin", "Signal switch track, off, on the page", 1.51),
+    ("Alduin", "Signal switch thumb on the track, off", 2.8),
+    ("Alduin", "Studio unchecked checkbox on the page", 2.06),
+    ("Alduin", "Studio switch thumb on the track, off", 1.67),
     // Asciinema
     ("Asciinema", "muted text on the page", 3.59),
     ("Asciinema", "muted text on cards", 3.53),
@@ -96,6 +121,22 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Asciinema", "description list labels", 3.4),
     ("Asciinema", "focus ring on the page", 2.82),
     ("Asciinema", "input border on the page", 1.64),
+    ("Asciinema", "shadcn switch track, off, on the page", 1.14),
+    ("Asciinema", "shadcn switch thumb on the track, off", 1.14),
+    (
+        "Asciinema",
+        "fastframe unchecked checkbox on the page",
+        2.07,
+    ),
+    (
+        "Asciinema",
+        "fastframe switch track, off, on the page",
+        1.29,
+    ),
+    ("Asciinema", "Signal unchecked checkbox on the page", 2.31),
+    ("Asciinema", "Signal switch track, off, on the page", 1.35),
+    ("Asciinema", "Studio unchecked checkbox on the page", 1.82),
+    ("Asciinema", "Studio switch thumb on the track, off", 1.55),
     // Aurora Light
     (
         "Aurora Light",
@@ -181,6 +222,41 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Aurora Light", "info text on the page", 2.43),
     ("Aurora Light", "info alert text", 2.34),
     ("Aurora Light", "input border on the page", 1.23),
+    (
+        "Aurora Light",
+        "shadcn switch thumb on the track, off",
+        1.23,
+    ),
+    (
+        "Aurora Light",
+        "fastframe unchecked checkbox on the page",
+        1.53,
+    ),
+    (
+        "Aurora Light",
+        "fastframe switch track, off, on the page",
+        1.4,
+    ),
+    (
+        "Aurora Light",
+        "Signal unchecked checkbox on the page",
+        1.72,
+    ),
+    (
+        "Aurora Light",
+        "Signal switch track, off, on the page",
+        1.46,
+    ),
+    (
+        "Aurora Light",
+        "Signal switch thumb on the track, off",
+        1.46,
+    ),
+    (
+        "Aurora Light",
+        "Studio switch thumb on the track, off",
+        1.13,
+    ),
     // Ayu Light
     ("Ayu Light", "muted text on the page", 2.58),
     ("Ayu Light", "links on the page", 2.31),
@@ -314,6 +390,22 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Ayu Light", "the sidebar's active item", 4.48),
     ("Ayu Light", "focus ring on the page", 2.06),
     ("Ayu Light", "input border on the page", 1.34),
+    ("Ayu Light", "shadcn switch track, off, on the page", 1.53),
+    ("Ayu Light", "shadcn switch thumb on the track, off", 1.53),
+    (
+        "Ayu Light",
+        "fastframe unchecked checkbox on the page",
+        1.51,
+    ),
+    (
+        "Ayu Light",
+        "fastframe switch track, off, on the page",
+        1.63,
+    ),
+    ("Ayu Light", "Signal unchecked checkbox on the page", 1.6),
+    ("Ayu Light", "Signal switch track, off, on the page", 1.67),
+    ("Ayu Light", "Studio switch thumb on the track, off", 1.16),
+    ("Ayu Light", "shadcn switch thumb on the track, on", 2.31),
     // Ayu Dark
     ("Ayu Dark", "muted text on the page", 2.4),
     ("Ayu Dark", "muted text on cards", 2.31),
@@ -335,6 +427,14 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Ayu Dark", "info text on the page", 3.82),
     ("Ayu Dark", "info alert text", 3.73),
     ("Ayu Dark", "input border on the page", 1.42),
+    ("Ayu Dark", "shadcn switch track, off, on the page", 1.29),
+    ("Ayu Dark", "shadcn switch thumb on the track, off", 1.29),
+    ("Ayu Dark", "fastframe unchecked checkbox on the page", 1.72),
+    ("Ayu Dark", "fastframe switch track, off, on the page", 1.45),
+    ("Ayu Dark", "Signal unchecked checkbox on the page", 1.92),
+    ("Ayu Dark", "Signal switch track, off, on the page", 1.51),
+    ("Ayu Dark", "Studio unchecked checkbox on the page", 1.57),
+    ("Ayu Dark", "Studio switch thumb on the track, off", 1.2),
     // Catppuccin Latte
     ("Catppuccin Latte", "muted text on the page", 2.2),
     ("Catppuccin Latte", "links on the page", 2.61),
@@ -454,8 +554,93 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Catppuccin Latte", "description list labels", 2.1),
     ("Catppuccin Latte", "tab text", 2.82),
     ("Catppuccin Latte", "input border on the page", 1.78),
+    (
+        "Catppuccin Latte",
+        "shadcn switch track, off, on the page",
+        1.25,
+    ),
+    (
+        "Catppuccin Latte",
+        "shadcn switch thumb on the track, off",
+        1.25,
+    ),
+    (
+        "Catppuccin Latte",
+        "fastframe unchecked checkbox on the page",
+        1.99,
+    ),
+    (
+        "Catppuccin Latte",
+        "fastframe switch track, off, on the page",
+        1.34,
+    ),
+    (
+        "Catppuccin Latte",
+        "Signal unchecked checkbox on the page",
+        2.11,
+    ),
+    (
+        "Catppuccin Latte",
+        "Signal switch track, off, on the page",
+        1.38,
+    ),
+    (
+        "Catppuccin Latte",
+        "Studio switch thumb on the track, off",
+        1.63,
+    ),
+    (
+        "Catppuccin Latte",
+        "shadcn switch thumb on the track, on",
+        2.61,
+    ),
     // Catppuccin Frappe
     ("Catppuccin Frappe", "input border on the page", 2.1),
+    (
+        "Catppuccin Frappe",
+        "shadcn switch track, off, on the page",
+        1.22,
+    ),
+    (
+        "Catppuccin Frappe",
+        "shadcn switch thumb on the track, off",
+        1.22,
+    ),
+    (
+        "Catppuccin Frappe",
+        "fastframe unchecked checkbox on the page",
+        2.53,
+    ),
+    (
+        "Catppuccin Frappe",
+        "fastframe switch track, off, on the page",
+        1.4,
+    ),
+    (
+        "Catppuccin Frappe",
+        "Signal unchecked checkbox on the page",
+        2.77,
+    ),
+    (
+        "Catppuccin Frappe",
+        "Signal switch track, off, on the page",
+        1.47,
+    ),
+    (
+        "Catppuccin Frappe",
+        "Signal switch thumb on the track, off",
+        2.71,
+    ),
+    (
+        "Catppuccin Frappe",
+        "Studio unchecked checkbox on the page",
+        2.31,
+    ),
+    (
+        "Catppuccin Frappe",
+        "Studio switch thumb on the track, off",
+        1.59,
+    ),
     // Everforest Light
     ("Everforest Light", "muted text on the page", 2.76),
     ("Everforest Light", "links on the page", 2.11),
@@ -598,6 +783,41 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Everforest Light", "selected text", 4.12),
     ("Everforest Light", "tab text", 3.87),
     ("Everforest Light", "input border on the page", 1.23),
+    (
+        "Everforest Light",
+        "shadcn switch track, off, on the page",
+        1.39,
+    ),
+    (
+        "Everforest Light",
+        "shadcn switch thumb on the track, off",
+        1.39,
+    ),
+    (
+        "Everforest Light",
+        "fastframe unchecked checkbox on the page",
+        1.38,
+    ),
+    (
+        "Everforest Light",
+        "fastframe switch track, off, on the page",
+        1.48,
+    ),
+    (
+        "Everforest Light",
+        "Signal unchecked checkbox on the page",
+        1.47,
+    ),
+    (
+        "Everforest Light",
+        "Signal switch track, off, on the page",
+        1.51,
+    ),
+    (
+        "Everforest Light",
+        "Studio switch thumb on the track, off",
+        1.17,
+    ),
     // Everforest Dark
     ("Everforest Dark", "muted text on the page", 3.01),
     ("Everforest Dark", "muted text on cards", 2.9),
@@ -639,6 +859,51 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Everforest Dark", "table header text", 2.63),
     ("Everforest Dark", "description list labels", 2.8),
     ("Everforest Dark", "input border on the page", 1.7),
+    (
+        "Everforest Dark",
+        "shadcn switch track, off, on the page",
+        1.2,
+    ),
+    (
+        "Everforest Dark",
+        "shadcn switch thumb on the track, off",
+        1.2,
+    ),
+    (
+        "Everforest Dark",
+        "fastframe unchecked checkbox on the page",
+        2.05,
+    ),
+    (
+        "Everforest Dark",
+        "fastframe switch track, off, on the page",
+        1.37,
+    ),
+    (
+        "Everforest Dark",
+        "Signal unchecked checkbox on the page",
+        2.25,
+    ),
+    (
+        "Everforest Dark",
+        "Signal switch track, off, on the page",
+        1.42,
+    ),
+    (
+        "Everforest Dark",
+        "Signal switch thumb on the track, off",
+        2.54,
+    ),
+    (
+        "Everforest Dark",
+        "Studio unchecked checkbox on the page",
+        1.87,
+    ),
+    (
+        "Everforest Dark",
+        "Studio switch thumb on the track, off",
+        1.48,
+    ),
     // Fahrenheit
     ("Fahrenheit", "links on the page", 1.73),
     ("Fahrenheit", "links on cards", 1.63),
@@ -655,6 +920,24 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Fahrenheit", "matched text in a list", 1.62),
     ("Fahrenheit", "focus ring on the page", 1.41),
     ("Fahrenheit", "input border on the page", 1.37),
+    ("Fahrenheit", "shadcn switch track, off, on the page", 1.23),
+    ("Fahrenheit", "shadcn switch thumb on the track, off", 1.23),
+    (
+        "Fahrenheit",
+        "fastframe unchecked checkbox on the page",
+        1.86,
+    ),
+    (
+        "Fahrenheit",
+        "fastframe switch track, off, on the page",
+        1.44,
+    ),
+    ("Fahrenheit", "Signal unchecked checkbox on the page", 2.21),
+    ("Fahrenheit", "Signal switch track, off, on the page", 1.54),
+    ("Fahrenheit", "Studio unchecked checkbox on the page", 1.59),
+    ("Fahrenheit", "Studio switch thumb on the track, off", 1.29),
+    ("Fahrenheit", "shadcn switch thumb on the track, on", 1.73),
+    ("Fahrenheit", "Signal switch thumb on the track, on", 2.68),
     // Flexoki Light
     ("Flexoki Light", "links on the page", 2.78),
     ("Flexoki Light", "links on cards", 2.66),
@@ -705,6 +988,46 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Flexoki Light", "badge count on red", 4.33),
     ("Flexoki Light", "tab text", 3.03),
     ("Flexoki Light", "input border on the page", 1.24),
+    (
+        "Flexoki Light",
+        "shadcn switch track, off, on the page",
+        1.39,
+    ),
+    (
+        "Flexoki Light",
+        "shadcn switch thumb on the track, off",
+        1.39,
+    ),
+    (
+        "Flexoki Light",
+        "fastframe unchecked checkbox on the page",
+        1.52,
+    ),
+    (
+        "Flexoki Light",
+        "fastframe switch track, off, on the page",
+        1.57,
+    ),
+    (
+        "Flexoki Light",
+        "Signal unchecked checkbox on the page",
+        1.7,
+    ),
+    (
+        "Flexoki Light",
+        "Signal switch track, off, on the page",
+        1.63,
+    ),
+    (
+        "Flexoki Light",
+        "Studio switch thumb on the track, off",
+        1.12,
+    ),
+    (
+        "Flexoki Light",
+        "shadcn switch thumb on the track, on",
+        2.78,
+    ),
     // Flexoki Dark
     ("Flexoki Dark", "links on the page", 4.2),
     ("Flexoki Dark", "links on cards", 4.03),
@@ -741,6 +1064,46 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Flexoki Dark", "info text on the page", 2.93),
     ("Flexoki Dark", "info alert text", 2.87),
     ("Flexoki Dark", "input border on the page", 1.28),
+    (
+        "Flexoki Dark",
+        "shadcn switch track, off, on the page",
+        1.24,
+    ),
+    (
+        "Flexoki Dark",
+        "shadcn switch thumb on the track, off",
+        1.24,
+    ),
+    (
+        "Flexoki Dark",
+        "fastframe unchecked checkbox on the page",
+        1.63,
+    ),
+    (
+        "Flexoki Dark",
+        "fastframe switch track, off, on the page",
+        1.42,
+    ),
+    (
+        "Flexoki Dark",
+        "Signal unchecked checkbox on the page",
+        1.85,
+    ),
+    (
+        "Flexoki Dark",
+        "Signal switch track, off, on the page",
+        1.48,
+    ),
+    (
+        "Flexoki Dark",
+        "Studio unchecked checkbox on the page",
+        1.43,
+    ),
+    (
+        "Flexoki Dark",
+        "Studio switch thumb on the track, off",
+        1.21,
+    ),
     // Gruvbox Light
     ("Gruvbox Light", "muted text on the page", 3.24),
     ("Gruvbox Light", "links on the page", 3.73),
@@ -839,6 +1202,36 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Gruvbox Light", "description list labels", 3.0),
     ("Gruvbox Light", "tab text", 2.68),
     ("Gruvbox Light", "input border on the page", 1.51),
+    (
+        "Gruvbox Light",
+        "shadcn switch thumb on the track, off",
+        1.51,
+    ),
+    (
+        "Gruvbox Light",
+        "fastframe unchecked checkbox on the page",
+        1.76,
+    ),
+    (
+        "Gruvbox Light",
+        "fastframe switch track, off, on the page",
+        1.66,
+    ),
+    (
+        "Gruvbox Light",
+        "Signal unchecked checkbox on the page",
+        1.9,
+    ),
+    (
+        "Gruvbox Light",
+        "Signal switch track, off, on the page",
+        1.7,
+    ),
+    (
+        "Gruvbox Light",
+        "Studio switch thumb on the track, off",
+        1.25,
+    ),
     // Gruvbox Dark
     ("Gruvbox Dark", "muted text on the page", 4.47),
     ("Gruvbox Dark", "muted text on cards", 4.34),
@@ -851,11 +1244,56 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Gruvbox Dark", "description list labels", 4.2),
     ("Gruvbox Dark", "tab text", 4.19),
     ("Gruvbox Dark", "input border on the page", 1.86),
+    ("Gruvbox Dark", "shadcn switch track, off, on the page", 1.3),
+    ("Gruvbox Dark", "shadcn switch thumb on the track, off", 1.3),
+    (
+        "Gruvbox Dark",
+        "fastframe unchecked checkbox on the page",
+        2.35,
+    ),
+    (
+        "Gruvbox Dark",
+        "fastframe switch track, off, on the page",
+        1.51,
+    ),
+    (
+        "Gruvbox Dark",
+        "Signal unchecked checkbox on the page",
+        2.61,
+    ),
+    (
+        "Gruvbox Dark",
+        "Signal switch track, off, on the page",
+        1.58,
+    ),
+    (
+        "Gruvbox Dark",
+        "Signal switch thumb on the track, off",
+        2.78,
+    ),
+    (
+        "Gruvbox Dark",
+        "Studio unchecked checkbox on the page",
+        2.08,
+    ),
+    (
+        "Gruvbox Dark",
+        "Studio switch thumb on the track, off",
+        1.67,
+    ),
     // Harper
     ("Harper", "muted text on the page", 4.12),
     ("Harper", "muted text on cards", 3.93),
     ("Harper", "description list labels", 3.89),
     ("Harper", "input border on the page", 1.65),
+    ("Harper", "shadcn switch track, off, on the page", 1.42),
+    ("Harper", "shadcn switch thumb on the track, off", 1.42),
+    ("Harper", "fastframe unchecked checkbox on the page", 1.96),
+    ("Harper", "fastframe switch track, off, on the page", 1.58),
+    ("Harper", "Signal unchecked checkbox on the page", 2.15),
+    ("Harper", "Signal switch track, off, on the page", 1.63),
+    ("Harper", "Studio unchecked checkbox on the page", 1.81),
+    ("Harper", "Studio switch thumb on the track, off", 1.36),
     // Hybrid Light
     (
         "Hybrid Light",
@@ -897,6 +1335,41 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Hybrid Light", "warning text on the page", 3.09),
     ("Hybrid Light", "warning alert text", 2.97),
     ("Hybrid Light", "input border on the page", 1.29),
+    (
+        "Hybrid Light",
+        "shadcn switch track, off, on the page",
+        1.37,
+    ),
+    (
+        "Hybrid Light",
+        "shadcn switch thumb on the track, off",
+        1.37,
+    ),
+    (
+        "Hybrid Light",
+        "fastframe unchecked checkbox on the page",
+        1.54,
+    ),
+    (
+        "Hybrid Light",
+        "fastframe switch track, off, on the page",
+        1.53,
+    ),
+    (
+        "Hybrid Light",
+        "Signal unchecked checkbox on the page",
+        1.71,
+    ),
+    (
+        "Hybrid Light",
+        "Signal switch track, off, on the page",
+        1.58,
+    ),
+    (
+        "Hybrid Light",
+        "Studio switch thumb on the track, off",
+        1.21,
+    ),
     // Hybrid Dark
     ("Hybrid Dark", "links on the page, hovered", 2.97),
     ("Hybrid Dark", "muted text on cards", 4.29),
@@ -941,11 +1414,46 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Hybrid Dark", "success alert text", 4.15),
     ("Hybrid Dark", "description list labels", 4.34),
     ("Hybrid Dark", "input border on the page", 1.38),
+    ("Hybrid Dark", "shadcn switch track, off, on the page", 1.36),
+    ("Hybrid Dark", "shadcn switch thumb on the track, off", 1.36),
+    (
+        "Hybrid Dark",
+        "fastframe unchecked checkbox on the page",
+        1.83,
+    ),
+    (
+        "Hybrid Dark",
+        "fastframe switch track, off, on the page",
+        1.61,
+    ),
+    ("Hybrid Dark", "Signal unchecked checkbox on the page", 2.1),
+    ("Hybrid Dark", "Signal switch track, off, on the page", 1.69),
+    ("Hybrid Dark", "Signal switch thumb on the track, off", 2.67),
+    ("Hybrid Dark", "Studio unchecked checkbox on the page", 1.59),
+    ("Hybrid Dark", "Studio switch thumb on the track, off", 1.3),
+    ("Hybrid Dark", "shadcn switch thumb on the track, on", 2.63),
     // Jellybeans
     ("Jellybeans", "muted text on the page", 4.01),
     ("Jellybeans", "muted text on cards", 3.71),
     ("Jellybeans", "description list labels", 3.83),
     ("Jellybeans", "input border on the page", 2.04),
+    ("Jellybeans", "shadcn switch track, off, on the page", 1.36),
+    ("Jellybeans", "shadcn switch thumb on the track, off", 1.36),
+    (
+        "Jellybeans",
+        "fastframe unchecked checkbox on the page",
+        2.6,
+    ),
+    (
+        "Jellybeans",
+        "fastframe switch track, off, on the page",
+        1.6,
+    ),
+    ("Jellybeans", "Signal unchecked checkbox on the page", 2.94),
+    ("Jellybeans", "Signal switch track, off, on the page", 1.68),
+    ("Jellybeans", "Signal switch thumb on the track, off", 2.95),
+    ("Jellybeans", "Studio unchecked checkbox on the page", 2.31),
+    ("Jellybeans", "Studio switch thumb on the track, off", 1.49),
     // Kibble
     ("Kibble", "muted text on the page", 4.26),
     ("Kibble", "muted text on cards", 4.07),
@@ -969,6 +1477,14 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Kibble", "matched text in a list", 2.75),
     ("Kibble", "description list labels", 4.11),
     ("Kibble", "input border on the page", 1.51),
+    ("Kibble", "shadcn switch track, off, on the page", 1.3),
+    ("Kibble", "shadcn switch thumb on the track, off", 1.3),
+    ("Kibble", "fastframe unchecked checkbox on the page", 2.06),
+    ("Kibble", "fastframe switch track, off, on the page", 1.56),
+    ("Kibble", "Signal unchecked checkbox on the page", 2.37),
+    ("Kibble", "Signal switch track, off, on the page", 1.63),
+    ("Kibble", "Studio unchecked checkbox on the page", 1.76),
+    ("Kibble", "Studio switch thumb on the track, off", 1.25),
     // macOS Classic Light
     ("macOS Classic Light", "muted text on cards", 4.3),
     ("macOS Classic Light", "warning text on the page", 2.63),
@@ -978,6 +1494,41 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("macOS Classic Light", "info alert text", 4.34),
     ("macOS Classic Light", "description list labels", 4.38),
     ("macOS Classic Light", "input border on the page", 1.44),
+    (
+        "macOS Classic Light",
+        "shadcn switch track, off, on the page",
+        1.34,
+    ),
+    (
+        "macOS Classic Light",
+        "shadcn switch thumb on the track, off",
+        1.34,
+    ),
+    (
+        "macOS Classic Light",
+        "fastframe unchecked checkbox on the page",
+        1.78,
+    ),
+    (
+        "macOS Classic Light",
+        "fastframe switch track, off, on the page",
+        1.53,
+    ),
+    (
+        "macOS Classic Light",
+        "Signal unchecked checkbox on the page",
+        1.99,
+    ),
+    (
+        "macOS Classic Light",
+        "Signal switch track, off, on the page",
+        1.59,
+    ),
+    (
+        "macOS Classic Light",
+        "Studio switch thumb on the track, off",
+        1.25,
+    ),
     // macOS Classic Dark
     (
         "macOS Classic Dark",
@@ -995,6 +1546,31 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         2.91,
     ),
     ("macOS Classic Dark", "input border on the page", 1.41),
+    (
+        "macOS Classic Dark",
+        "shadcn switch track, off, on the page",
+        1.61,
+    ),
+    (
+        "macOS Classic Dark",
+        "fastframe unchecked checkbox on the page",
+        1.82,
+    ),
+    (
+        "macOS Classic Dark",
+        "fastframe switch track, off, on the page",
+        1.88,
+    ),
+    (
+        "macOS Classic Dark",
+        "Signal unchecked checkbox on the page",
+        2.1,
+    ),
+    (
+        "macOS Classic Dark",
+        "Signal switch track, off, on the page",
+        1.97,
+    ),
     // Mellifluous Light
     ("Mellifluous Light", "muted text on the page", 2.84),
     ("Mellifluous Light", "muted text on cards", 2.61),
@@ -1074,6 +1650,41 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Mellifluous Light", "description list labels", 2.69),
     ("Mellifluous Light", "tab text", 3.89),
     ("Mellifluous Light", "input border on the page", 1.33),
+    (
+        "Mellifluous Light",
+        "shadcn switch track, off, on the page",
+        1.3,
+    ),
+    (
+        "Mellifluous Light",
+        "shadcn switch thumb on the track, off",
+        1.3,
+    ),
+    (
+        "Mellifluous Light",
+        "fastframe unchecked checkbox on the page",
+        1.54,
+    ),
+    (
+        "Mellifluous Light",
+        "fastframe switch track, off, on the page",
+        1.42,
+    ),
+    (
+        "Mellifluous Light",
+        "Signal unchecked checkbox on the page",
+        1.67,
+    ),
+    (
+        "Mellifluous Light",
+        "Signal switch track, off, on the page",
+        1.46,
+    ),
+    (
+        "Mellifluous Light",
+        "Studio switch thumb on the track, off",
+        1.25,
+    ),
     // Mellifluous Dark
     ("Mellifluous Dark", "links on the page", 3.11),
     ("Mellifluous Dark", "links on cards", 2.98),
@@ -1120,6 +1731,51 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Mellifluous Dark", "matched text in a list", 4.44),
     ("Mellifluous Dark", "description list labels", 4.47),
     ("Mellifluous Dark", "input border on the page", 1.79),
+    (
+        "Mellifluous Dark",
+        "shadcn switch track, off, on the page",
+        1.36,
+    ),
+    (
+        "Mellifluous Dark",
+        "shadcn switch thumb on the track, off",
+        1.36,
+    ),
+    (
+        "Mellifluous Dark",
+        "fastframe unchecked checkbox on the page",
+        2.12,
+    ),
+    (
+        "Mellifluous Dark",
+        "fastframe switch track, off, on the page",
+        1.51,
+    ),
+    (
+        "Mellifluous Dark",
+        "Signal unchecked checkbox on the page",
+        2.32,
+    ),
+    (
+        "Mellifluous Dark",
+        "Signal switch track, off, on the page",
+        1.57,
+    ),
+    (
+        "Mellifluous Dark",
+        "Signal switch thumb on the track, off",
+        2.82,
+    ),
+    (
+        "Mellifluous Dark",
+        "Studio unchecked checkbox on the page",
+        1.96,
+    ),
+    (
+        "Mellifluous Dark",
+        "Studio switch thumb on the track, off",
+        1.49,
+    ),
     // Molokai Light
     ("Molokai Light", "muted text on the page", 4.38),
     ("Molokai Light", "links on the page", 3.78),
@@ -1153,6 +1809,41 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Molokai Light", "description list labels", 4.17),
     ("Molokai Light", "focus ring on the page", 2.5),
     ("Molokai Light", "input border on the page", 1.29),
+    (
+        "Molokai Light",
+        "shadcn switch track, off, on the page",
+        1.6,
+    ),
+    (
+        "Molokai Light",
+        "shadcn switch thumb on the track, off",
+        1.6,
+    ),
+    (
+        "Molokai Light",
+        "fastframe unchecked checkbox on the page",
+        1.58,
+    ),
+    (
+        "Molokai Light",
+        "fastframe switch track, off, on the page",
+        1.8,
+    ),
+    (
+        "Molokai Light",
+        "Signal unchecked checkbox on the page",
+        1.78,
+    ),
+    (
+        "Molokai Light",
+        "Signal switch track, off, on the page",
+        1.88,
+    ),
+    (
+        "Molokai Light",
+        "Studio switch thumb on the track, off",
+        1.29,
+    ),
     // Molokai Dark
     ("Molokai Dark", "muted text on the page", 2.45),
     ("Molokai Dark", "links on the page", 3.5),
@@ -1186,6 +1877,51 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Molokai Dark", "matched text in a list", 2.19),
     ("Molokai Dark", "description list labels", 2.29),
     ("Molokai Dark", "input border on the page", 1.51),
+    (
+        "Molokai Dark",
+        "shadcn switch track, off, on the page",
+        1.35,
+    ),
+    (
+        "Molokai Dark",
+        "shadcn switch thumb on the track, off",
+        1.35,
+    ),
+    (
+        "Molokai Dark",
+        "fastframe unchecked checkbox on the page",
+        2.03,
+    ),
+    (
+        "Molokai Dark",
+        "fastframe switch track, off, on the page",
+        1.61,
+    ),
+    (
+        "Molokai Dark",
+        "Signal unchecked checkbox on the page",
+        2.34,
+    ),
+    (
+        "Molokai Dark",
+        "Signal switch track, off, on the page",
+        1.69,
+    ),
+    (
+        "Molokai Dark",
+        "Signal switch thumb on the track, off",
+        2.77,
+    ),
+    (
+        "Molokai Dark",
+        "Studio unchecked checkbox on the page",
+        1.74,
+    ),
+    (
+        "Molokai Dark",
+        "Studio switch thumb on the track, off",
+        1.25,
+    ),
     // Solarized Light
     ("Solarized Light", "muted text on the page", 2.48),
     ("Solarized Light", "muted text on cards", 2.37),
@@ -1221,6 +1957,36 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Solarized Light", "the sidebar's active item", 4.23),
     ("Solarized Light", "tab text", 3.64),
     ("Solarized Light", "input border on the page", 1.37),
+    (
+        "Solarized Light",
+        "shadcn switch thumb on the track, off",
+        1.37,
+    ),
+    (
+        "Solarized Light",
+        "fastframe unchecked checkbox on the page",
+        1.52,
+    ),
+    (
+        "Solarized Light",
+        "fastframe switch track, off, on the page",
+        1.46,
+    ),
+    (
+        "Solarized Light",
+        "Signal unchecked checkbox on the page",
+        1.61,
+    ),
+    (
+        "Solarized Light",
+        "Signal switch track, off, on the page",
+        1.49,
+    ),
+    (
+        "Solarized Light",
+        "Studio switch thumb on the track, off",
+        1.21,
+    ),
     // Solarized Dark
     ("Solarized Dark", "links on the page", 2.29),
     ("Solarized Dark", "links on cards", 2.21),
@@ -1235,6 +2001,56 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Solarized Dark", "info alert text", 2.89),
     ("Solarized Dark", "matched text in a list", 1.76),
     ("Solarized Dark", "input border on the page", 1.29),
+    (
+        "Solarized Dark",
+        "shadcn switch track, off, on the page",
+        1.29,
+    ),
+    (
+        "Solarized Dark",
+        "shadcn switch thumb on the track, off",
+        1.29,
+    ),
+    (
+        "Solarized Dark",
+        "fastframe unchecked checkbox on the page",
+        1.69,
+    ),
+    (
+        "Solarized Dark",
+        "fastframe switch track, off, on the page",
+        1.5,
+    ),
+    (
+        "Solarized Dark",
+        "Signal unchecked checkbox on the page",
+        1.97,
+    ),
+    (
+        "Solarized Dark",
+        "Signal switch track, off, on the page",
+        1.59,
+    ),
+    (
+        "Solarized Dark",
+        "Signal switch thumb on the track, off",
+        2.57,
+    ),
+    (
+        "Solarized Dark",
+        "Studio unchecked checkbox on the page",
+        1.47,
+    ),
+    (
+        "Solarized Dark",
+        "Studio switch thumb on the track, off",
+        1.15,
+    ),
+    (
+        "Solarized Dark",
+        "shadcn switch thumb on the track, on",
+        2.3,
+    ),
     // Spaceduck
     ("Spaceduck", "muted text on the page", 3.04),
     ("Spaceduck", "muted text on cards", 2.87),
@@ -1278,12 +2094,52 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Spaceduck", "badge count on red", 4.41),
     ("Spaceduck", "description list labels", 2.89),
     ("Spaceduck", "input border on the page", 1.37),
+    ("Spaceduck", "shadcn switch track, off, on the page", 1.4),
+    ("Spaceduck", "shadcn switch thumb on the track, off", 1.4),
+    (
+        "Spaceduck",
+        "fastframe unchecked checkbox on the page",
+        1.62,
+    ),
+    (
+        "Spaceduck",
+        "fastframe switch track, off, on the page",
+        1.54,
+    ),
+    ("Spaceduck", "Signal unchecked checkbox on the page", 1.78),
+    ("Spaceduck", "Signal switch track, off, on the page", 1.6),
+    ("Spaceduck", "Signal switch thumb on the track, off", 2.97),
+    ("Spaceduck", "Studio unchecked checkbox on the page", 1.49),
+    ("Spaceduck", "Studio switch thumb on the track, off", 1.28),
     // Tokyo Night
     ("Tokyo Night", "muted text on the page", 2.76),
     ("Tokyo Night", "muted text on cards", 2.59),
     ("Tokyo Night", "description list labels", 2.64),
     ("Tokyo Night", "input border on the page", 1.27),
+    ("Tokyo Night", "shadcn switch thumb on the track, off", 1.27),
+    (
+        "Tokyo Night",
+        "fastframe unchecked checkbox on the page",
+        1.62,
+    ),
+    (
+        "Tokyo Night",
+        "fastframe switch track, off, on the page",
+        1.45,
+    ),
+    ("Tokyo Night", "Signal unchecked checkbox on the page", 1.81),
+    ("Tokyo Night", "Signal switch track, off, on the page", 1.52),
+    ("Tokyo Night", "Signal switch thumb on the track, off", 2.96),
+    ("Tokyo Night", "Studio unchecked checkbox on the page", 1.43),
     // Twilight
     ("Twilight", "matched text in a list", 1.97),
     ("Twilight", "input border on the page", 1.72),
+    ("Twilight", "shadcn switch track, off, on the page", 1.28),
+    ("Twilight", "shadcn switch thumb on the track, off", 1.28),
+    ("Twilight", "fastframe unchecked checkbox on the page", 2.21),
+    ("Twilight", "fastframe switch track, off, on the page", 1.5),
+    ("Twilight", "Signal unchecked checkbox on the page", 2.51),
+    ("Twilight", "Signal switch track, off, on the page", 1.57),
+    ("Twilight", "Studio unchecked checkbox on the page", 1.95),
+    ("Twilight", "Studio switch thumb on the track, off", 1.41),
 ];
