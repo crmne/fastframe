@@ -1,7 +1,3 @@
-# Lets Takt run this workspace's jobs on any machine in the fleet, not only
-# the one holding the checkout: it ships the code and runs `cargo fetch` first.
-requires = ["cargo"]
-
-[prepare]
-command = "cargo fetch"
-inputs  = ["Cargo.lock", "rust-toolchain.toml"]
+# Takt runs this workspace's Linux jobs in the `ci` stage of the root
+# Dockerfile, on whichever machine is free. macOS and Windows jobs run on
+# their hosts (`--feature darwin`).
