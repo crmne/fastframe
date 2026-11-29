@@ -146,6 +146,9 @@ impl<'a> DropdownButton<'a> {
         } else {
             (None, None)
         };
+        // While the menu is open the whole button is held down, both
+        // halves in the one selected fill, as a whole dropdown button is.
+        let button = if open { button.selected(true) } else { button };
         let main = button
             .padding_sides(None, main_trailing)
             .corners(Corners {
@@ -261,6 +264,118 @@ mod tests {
         assert_eq!(main.union(caret).width(), whole.width());
         // Split by a line, the caret is a square of its own.
         assert_eq!(filled.size(), egui::vec2(32.0, 32.0));
+    }
+
+    /// The fills painted in `half` that cover most of it: what it reads as.
+    fn fills_in(shapes: &[egui::Shape], half: egui::Rect) -> Vec<Color32> {
+        let mut fills: Vec<Color32> = shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill.a() > 0
+                        && rect.blur_width == 0.0
+                        && half.expand(0.5).contains_rect(rect.rect)
+                        && rect.rect.area() > half.area() * 0.3 =>
+                {
+                    Some(rect.fill)
+                }
+                _ => None,
+            })
+            .collect();
+        fills.sort_by_key(|color| color.to_array());
+        fills.dedup();
+        fills
+    }
+
+    fn flatten(shape: egui::Shape, into: &mut Vec<egui::Shape>) {
+        match shape {
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    flatten(shape, into);
+                }
+            }
+            shape => into.push(shape),
+        }
+    }
+
+    #[test]
+    fn an_open_split_button_is_held_down_whole_in_every_look_and_tint() {
+        use crate::Tint;
+        use crate::geometry_tests::LOOKS;
+        let tints = [
+            ("primary", None),
+            ("danger", Some(Tint::Danger)),
+            ("warning", Some(Tint::Warning)),
+            ("success", Some(Tint::Success)),
+            ("info", Some(Tint::Info)),
+        ];
+        let mut failures = Vec::new();
+        for (look_name, look) in LOOKS {
+            for dark in [false, true] {
+                for (tint_name, tint) in tints {
+                    let ctx = egui::Context::default();
+                    crate::set_look(&ctx, look());
+                    crate::apply(&ctx, look().tokens(dark));
+                    ctx.global_style_mut(|style| style.animation_time = 0.0);
+                    let halves = std::cell::Cell::new((egui::Rect::NOTHING, egui::Rect::NOTHING));
+                    let open = std::cell::Cell::new(false);
+                    let run = |events: Vec<egui::Event>| {
+                        let input = egui::RawInput {
+                            events,
+                            ..Default::default()
+                        };
+                        let mut output = ctx.run_ui(input, |ui| {
+                            let button = match tint {
+                                Some(tint) => Button::new("Delete").tint(tint),
+                                None => Button::primary("Delete"),
+                            };
+                            let shown = DropdownButton::split(button).show(ui, |menu| {
+                                menu.item("Delete all");
+                            });
+                            halves.set((shown.response.rect, shown.caret.rect));
+                            open.set(shown.inner.is_some());
+                        });
+                        output.textures_delta.clear();
+                        let mut shapes = Vec::new();
+                        for clipped in output.shapes {
+                            flatten(clipped.shape, &mut shapes);
+                        }
+                        shapes
+                    };
+                    let closed = run(Vec::new());
+                    let (main, caret) = halves.get();
+                    let at = caret.center();
+                    let press = |pressed| egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    };
+                    run(vec![egui::Event::PointerMoved(at), press(true)]);
+                    run(vec![press(false)]);
+                    let shapes = run(Vec::new());
+                    let what = format!(
+                        "{tint_name} split button in {look_name} {}",
+                        if dark { "dark" } else { "light" }
+                    );
+                    if !open.get() {
+                        failures.push(format!("{what}: the menu did not open"));
+                        continue;
+                    }
+                    let (main_fills, caret_fills) =
+                        (fills_in(&shapes, main), fills_in(&shapes, caret));
+                    if main_fills.is_empty() || main_fills != caret_fills {
+                        failures.push(format!(
+                            "{what}: the main half reads {main_fills:?}, the caret {caret_fills:?}"
+                        ));
+                    }
+                    if main_fills == fills_in(&closed, main) {
+                        failures.push(format!("{what}: the main half is not held down"));
+                    }
+                }
+            }
+        }
+        assert!(failures.is_empty(), "{}", failures.join("\n"));
     }
 
     #[test]
