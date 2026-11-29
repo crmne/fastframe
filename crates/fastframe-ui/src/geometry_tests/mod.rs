@@ -6,6 +6,7 @@
 //! The components are listed in tables, so adding one is one line; a
 //! failure names the component, the look, the size and what was measured.
 
+mod capitals;
 mod controls;
 mod pixels;
 mod rows;

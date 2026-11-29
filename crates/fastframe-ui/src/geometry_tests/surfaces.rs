@@ -247,9 +247,8 @@ fn notifications_and_alerts_pad_their_text_evenly() {
         if let Some(text) = frame.text("Saved") {
             let label = frame.text_rect(text);
             if let Some(outer) = surface_around(&frame, label) {
-                // An egui label: its text box is centred, as egui centres
-                // one.
-                let centre = label.center().y;
+                // Centred on its capitals, as the controls' labels are.
+                let centre = frame.cap_centre(text);
                 failures.check(near(centre, outer.center().y), || {
                     format!(
                         "Alert in {look_name}: one line of text centred at {centre:.2}, its box at {:.2}",
@@ -289,8 +288,8 @@ fn a_settings_row_lines_its_title_up_with_its_control() {
             continue;
         };
         let title = frame.text_rect(text);
-        // An egui label: its text box is centred, as egui centres one.
-        let centre = title.center().y;
+        // Centred on its capitals, as the control's own label is.
+        let centre = frame.cap_centre(text);
         failures.check(near(centre, control.center().y), || {
             format!(
                 "{}: title centred at {centre:.2}, its control at {:.2}",

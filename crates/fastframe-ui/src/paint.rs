@@ -1,6 +1,9 @@
 //! Drawing shared by several components.
 
-use egui::{Color32, CornerRadius, Painter, Rect, Stroke, StrokeKind, Ui, pos2};
+use std::sync::Arc;
+
+use egui::layers::ShapeIdx;
+use egui::{Color32, CornerRadius, Galley, Painter, Rect, Shape, Stroke, StrokeKind, Ui, pos2};
 
 use crate::Tokens;
 use crate::color::with_opacity;
@@ -179,6 +182,97 @@ pub(crate) fn text_with_ink(
     }
     painter.galley(rect.min, galley, color);
     rect
+}
+
+/// How many shapes `ui`'s layer holds so far: where what is painted next
+/// starts, for [`centre_capitals`] and [`settle_on_capitals`].
+pub(crate) fn shape_count(ui: &Ui) -> ShapeIdx {
+    let layer = ui.layer_id();
+    ui.ctx().graphics(|graphics| {
+        graphics
+            .get(layer)
+            .map_or(ShapeIdx(0), egui::layers::PaintList::next_idx)
+    })
+}
+
+/// The texts painted on `ui`'s layer in `range`: each one's index, galley
+/// and top.
+fn texts_in(ui: &Ui, range: std::ops::Range<ShapeIdx>) -> Vec<(ShapeIdx, Arc<Galley>, f32)> {
+    let layer = ui.layer_id();
+    ui.ctx().graphics(|graphics| {
+        graphics.get(layer).map_or_else(Vec::new, |list| {
+            list.all_entries()
+                .enumerate()
+                .skip(range.start.0)
+                .take(range.end.0.saturating_sub(range.start.0))
+                .filter_map(|(index, clipped)| match &clipped.shape {
+                    Shape::Text(text) => Some((ShapeIdx(index), text.galley.clone(), text.pos.y)),
+                    _ => None,
+                })
+                .collect()
+        })
+    })
+}
+
+/// Moves each one-line text painted on `ui`'s layer since `start` whose
+/// box egui centred on `centre_y` so its capitals sit there instead, on
+/// the pixel grid, as [`text_top`] places a control's label: for a row
+/// whose labels its caller adds, such as a list's. A text egui put
+/// elsewhere (a title over a description) stays where it is, and so does
+/// the space each text was given.
+pub(crate) fn centre_capitals(ui: &Ui, start: ShapeIdx, centre_y: f32) {
+    let ctx = ui.ctx();
+    let end = shape_count(ui);
+    let moves: Vec<(ShapeIdx, f32)> = texts_in(ui, start..end)
+        .into_iter()
+        .filter(|(_, galley, top)| {
+            galley.rows.len() == 1 && (top + galley.rect.center().y - centre_y).abs() <= 1.0
+        })
+        .map(|(index, galley, top)| (index, text_top(ctx, centre_y, &galley) - top))
+        .filter(|(_, dy)| *dy != 0.0)
+        .collect();
+    if moves.is_empty() {
+        return;
+    }
+    let layer = ui.layer_id();
+    ctx.graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        for (index, dy) in moves {
+            list.mutate_shape(index, |clipped| {
+                if let Shape::Text(text) = &mut clipped.shape {
+                    text.pos.y += dy;
+                }
+            });
+        }
+    });
+}
+
+/// Moves a block of text painted on `ui`'s layer in `range` (a title over
+/// a description, say) together, so its first line's capitals sit on the
+/// middle of that line's box, on the pixel grid, as [`text_top`] places a
+/// control's label: a one-line block's capitals then land where egui
+/// centred its box, and a longer block's ink where it centred the block.
+/// The space the block was given stays where it is.
+pub(crate) fn settle_on_capitals(ui: &Ui, range: std::ops::Range<ShapeIdx>) {
+    let ctx = ui.ctx();
+    let Some((_, galley, top)) = texts_in(ui, range.clone()).into_iter().next() else {
+        return;
+    };
+    let Some(first) = galley.rows.first() else {
+        return;
+    };
+    let dy = text_top(ctx, top + first.rect().center().y, &galley) - top;
+    if dy == 0.0 {
+        return;
+    }
+    let layer = ui.layer_id();
+    ctx.graphics_mut(|graphics| {
+        graphics.entry(layer).transform_range(
+            range.start,
+            range.end,
+            egui::emath::TSTransform::from_translation(egui::vec2(0.0, dy)),
+        );
+    });
 }
 
 /// Lays `add` out left to right in a row `height` points tall: the height

@@ -381,7 +381,12 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
                                 Layout::top_down(Align::Min),
                                 |ui| {
                                     ui.set_width(text_width);
+                                    // Centred on its capitals, as the
+                                    // control beside it centres its own.
+                                    let start = crate::paint::shape_count(ui);
                                     texts(ui);
+                                    let end = crate::paint::shape_count(ui);
+                                    crate::paint::settle_on_capitals(ui, start..end);
                                 },
                             )
                             .response

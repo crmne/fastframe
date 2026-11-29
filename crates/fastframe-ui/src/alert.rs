@@ -75,10 +75,10 @@ pub struct AlertLayout {
     pub icon_size: f32,
     /// The space between the title, the message and the actions.
     pub line_gap: f32,
-    /// The title's font.
+    /// The title's font. The icon and the close button sit on the
+    /// capitals of the first line, the title's when it shows.
     pub title_font: FontId,
-    /// The message's font. The icon and the close button sit on its first
-    /// line.
+    /// The message's font.
     pub message_font: FontId,
     /// The title's colour.
     pub title_color: Color32,
@@ -473,10 +473,17 @@ impl<'a> Alert<'a> {
             .unwrap_or_default();
         let layout = style.layout(ui, self.tint, size);
         let id = ui.next_auto_id();
-        let line_height = ui.fonts_mut(|fonts| fonts.row_height(&layout.message_font));
+        let title = if layout.shows_title { self.title } else { None };
+        // The first line's height: the icon and the close button sit on
+        // its middle, where its capitals are.
+        let first_font = if title.is_some() {
+            &layout.title_font
+        } else {
+            &layout.message_font
+        };
+        let line_height = ui.fonts_mut(|fonts| fonts.row_height(first_font));
         let icon_side = layout.icon_size;
         let close_side = 20.0;
-        let title = if layout.shows_title { self.title } else { None };
         let label = match &title {
             Some(title) => format!("{}: {}", title.text(), self.message.text()),
             None => self.message.text().to_owned(),
@@ -510,6 +517,7 @@ impl<'a> Alert<'a> {
                             ui.set_width(text_width);
                             let space = crate::theme::spacing(ui.ctx());
                             ui.spacing_mut().item_spacing = vec2(space.small, layout.line_gap);
+                            let start = crate::paint::shape_count(ui);
                             if let Some(title) = title {
                                 ui.scope(|ui| {
                                     ui.style_mut().override_font_id =
@@ -524,6 +532,10 @@ impl<'a> Alert<'a> {
                             ui.add(
                                 egui::Label::new(self.message.color(layout.message_color)).wrap(),
                             );
+                            // The text centred on its capitals, as the
+                            // icon beside it is centred.
+                            let end = crate::paint::shape_count(ui);
+                            crate::paint::settle_on_capitals(ui, start..end);
                             if let Some(add_actions) = add_actions {
                                 let space = crate::theme::spacing(ui.ctx());
                                 ui.add_space(space.xsmall);

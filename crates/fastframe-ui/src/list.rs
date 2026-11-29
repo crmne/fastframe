@@ -550,7 +550,7 @@ impl<'a> List<'a> {
                     let shift = reorder
                         .as_mut()
                         .map_or(0.0, |reorder| reorder.shift(ui, id, index));
-                    let first_shape = reorder.as_ref().map(|_| shape_count(ui));
+                    let first_shape = reorder.as_ref().map(|_| crate::paint::shape_count(ui));
                     let response = list_item(
                         ui,
                         &theme,
@@ -673,16 +673,6 @@ impl<'a> List<'a> {
             moved: out.moved,
         }
     }
-}
-
-/// How many shapes the `Ui`'s layer holds so far.
-fn shape_count(ui: &Ui) -> egui::layers::ShapeIdx {
-    let layer = ui.layer_id();
-    ui.ctx().graphics(|graphics| {
-        graphics
-            .get(layer)
-            .map_or(egui::layers::ShapeIdx(0), egui::layers::PaintList::next_idx)
-    })
 }
 
 /// Moves what was painted on the `Ui`'s layer since `start` by `offset`,
@@ -1129,7 +1119,13 @@ pub(crate) fn list_item_with(
                 ui.allocate_ui_with_layout(
                     vec2(ui.available_width(), inner),
                     egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| add(ui, hovered),
+                    |ui| {
+                        // The labels the row's content adds, centred on
+                        // their capitals as the controls' are.
+                        let start = crate::paint::shape_count(ui);
+                        add(ui, hovered);
+                        crate::paint::centre_capitals(ui, start, ui.max_rect().center().y);
+                    },
                 );
             });
     });

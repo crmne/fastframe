@@ -1,6 +1,7 @@
-//! Rows: a list's, a tree's, a table's, a sidebar's, a command palette's
-//! and a settings group's rows are the height their metrics name, their
-//! fill sits as far in from both sides, and their text is centred in them.
+//! Rows: a list's, a tree's, a table's, a sidebar's and a command
+//! palette's rows are the height their metrics name, their fill sits as
+//! far in from both sides, and their text's capitals are centred in them,
+//! at 1x and 2x.
 
 use egui::{Rect, Shape, Ui};
 
@@ -11,16 +12,6 @@ use crate::{
     SidebarMenuItem, Size, Table, TableState, Tree, TreeItem, TreeState,
 };
 
-/// How a row's text is measured against its row.
-#[derive(Clone, Copy)]
-enum Text {
-    /// Drawn by the component: its capitals are centred.
-    Capitals,
-    /// An egui label the app adds to the row: its text box is centred, as
-    /// egui centres a label in a row.
-    Box,
-}
-
 /// One row of the table: a component with one row filled (selected or
 /// highlighted) reading `label`.
 struct Row {
@@ -28,7 +19,6 @@ struct Row {
     /// Draws the component; returns its rect.
     show: fn(&mut Ui) -> Rect,
     label: &'static str,
-    text: Text,
     /// The metrics it follows in a look.
     metrics: fn(&Look) -> RowMetrics,
     /// Whether the label starts at the row's padding (no icon or indent).
@@ -51,7 +41,6 @@ fn rows() -> Vec<Row> {
                     .rect
             },
             label: "Apple",
-            text: Text::Box,
             metrics: |look| look.light.metrics.list_row,
             padded: true,
         },
@@ -70,7 +59,6 @@ fn rows() -> Vec<Row> {
                     .rect
             },
             label: "Apple",
-            text: Text::Box,
             metrics: |look| look.light.metrics.tree_row,
             padded: true,
         },
@@ -86,7 +74,6 @@ fn rows() -> Vec<Row> {
                     .rect
             },
             label: "Inbox",
-            text: Text::Capitals,
             metrics: |look| look.light.metrics.sidebar_row,
             padded: true,
         },
@@ -104,7 +91,6 @@ fn rows() -> Vec<Row> {
                     .rect
             },
             label: "Calendar",
-            text: Text::Capitals,
             metrics: |look| look.light.metrics.command_row,
             padded: true,
         },
@@ -130,10 +116,13 @@ fn rows_are_their_metrics_height_with_their_text_centred() {
     let mut checks = 0;
     for (look_name, look) in LOOKS {
         let look = look();
-        for row in rows() {
+        for (row, ppp) in rows()
+            .iter()
+            .flat_map(|row| [1.0, 2.0].map(|ppp| (row, ppp)))
+        {
             let metrics = (row.metrics)(&look);
-            let (outer, frame) = draw(&look, 1.0, row.show);
-            let what = || format!("{} row in {look_name}", row.name);
+            let (outer, frame) = draw(&look, ppp, row.show);
+            let what = || format!("{} row in {look_name}, {ppp}x", row.name);
             let Some(text) = frame.text(row.label) else {
                 failures.check(false, || format!("{}: no text {:?}", what(), row.label));
                 continue;
@@ -152,14 +141,13 @@ fn rows_are_their_metrics_height_with_their_text_centred() {
                     metrics.height
                 )
             });
-            let centre = match row.text {
-                Text::Capitals => frame.cap_centre(text),
-                Text::Box => label.center().y,
-            };
+            // The list's and the tree's labels are the app's, egui's own,
+            // centred on their capitals as the components' are.
+            let centre = frame.cap_centre(text);
             checks += 1;
             failures.check(near(centre, fill.center().y), || {
                 format!(
-                    "{}: text centred at {centre:.2}, the row's middle is {:.2} ({:+.2})",
+                    "{}: capitals centred at {centre:.2}, the row's middle is {:.2} ({:+.2})",
                     what(),
                     fill.center().y,
                     centre - fill.center().y
