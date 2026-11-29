@@ -139,9 +139,17 @@ something on its own, to let go, as it would for a wheel turn.
 A moving list repaints every frame. An app whose renderer is not paced by
 the display asks for fewer with `Autoscroll::with_repaint_interval`.
 
-It came out of Spotifast and ZapFast. Each step starts from the list's
-stored offset, so a list that moves itself after drawing, as a chat does
-when rows above the screen change height, keeps that move (ZapFast).
+Call `begin` and `finish` once in each window's frame, around every list
+in it; a list drawn in an immediate viewport inside that frame does not
+autoscroll. `show` and `show_rows` scroll vertically and `show_horizontal`
+sideways whatever the `ScrollArea` allows, so a list locked in place is
+shown with `ScrollArea::show` while it is.
+
+It came out of Spotifast and ZapFast. A list shown through `show`,
+`show_rows` or `show_horizontal` steps from its stored offset, so a list
+that moves itself while drawing, as a chat does when rows above the screen
+change height, keeps that move (ZapFast). A noted list steps from where
+the gesture last moved it.
 
 ## How a gesture ends
 

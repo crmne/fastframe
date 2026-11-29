@@ -1085,8 +1085,9 @@ Behaviour changes: the click or Escape that stops a gesture no longer
 reaches the views, so it does not act on the row under the pointer or close
 what is behind the list. A middle press that starts a gesture stops any drag
 it began and clears egui's text selection. A `ScrollArea` steps from its
-stored offset rather than the gesture's own, so a list's own moves after
-drawing are kept, and takes each step when it is shown on the next frame.
+stored offset rather than the gesture's own, so a list's own moves while
+drawing are kept, and takes each step when it is shown on the next frame,
+replacing any offset the app sets on the area for that frame.
 
 ### ZapFast
 
