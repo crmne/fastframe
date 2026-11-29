@@ -207,26 +207,42 @@ impl egui::Plugin for Gate {
     fn input_hook(&mut self, _ctx: &Context, input: &mut egui::RawInput) {
         let viewport = input.viewport_id;
         input.events.retain(|event| {
-            let (held, pressed, repeat) = match *event {
+            let (held, pressed) = match *event {
                 egui::Event::PointerButton {
                     button, pressed, ..
-                } => (Held::Button(button), pressed, false),
+                } => (Held::Button(button), pressed),
                 egui::Event::Key {
                     key: egui::Key::Escape,
                     pressed,
-                    repeat,
                     ..
-                } => (Held::Escape, pressed, repeat),
+                } => (Held::Escape, pressed),
+                egui::Event::WindowFocused(false) => {
+                    // No release comes for what was held when the window
+                    // lost focus, so a press after it returns is fresh.
+                    self.held.retain(|&(kept, _)| kept != viewport);
+                    return true;
+                }
                 _ => return true,
             };
             if let Some(index) = self.held.iter().position(|&kept| kept == (viewport, held)) {
-                // A fresh press means the release never came, as when the
-                // window lost focus first: it is not the stopping press's.
-                if !pressed || !repeat {
-                    self.held.swap_remove(index);
-                }
-                if !pressed || repeat {
-                    return false;
+                match held {
+                    // egui-winit marks no key event as a repeat (egui works
+                    // that out after this hook), so every Escape press until
+                    // the release repeats the stopping one.
+                    Held::Escape => {
+                        if !pressed {
+                            self.held.swap_remove(index);
+                        }
+                        return false;
+                    }
+                    // A button does not repeat: a fresh press means its
+                    // release never came, so it is not the stopping press's.
+                    Held::Button(_) => {
+                        self.held.swap_remove(index);
+                        if !pressed {
+                            return false;
+                        }
+                    }
                 }
             }
             if pressed && self.armed == Some(viewport) {

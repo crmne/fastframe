@@ -433,7 +433,15 @@ fn the_escape_that_stops_the_gesture_reaches_nothing_behind_it() {
     let mut f = Fixture::new();
     f.middle(f.texts[0].center());
     assert!(f.controller.active());
-    for (pressed, repeat) in [(true, false), (true, true), (false, false)] {
+    // egui-winit sends the system's key repeats with `repeat: false`, and
+    // egui marks them only after the input hook.
+    for (pressed, repeat) in [
+        (true, false),
+        (true, false),
+        (true, false),
+        (true, true),
+        (false, false),
+    ] {
         f.frame(vec![escape(pressed, repeat)], true);
         assert!(!f.controller.active(), "Escape stops the gesture");
         assert!(!f.escaped, "the views never see that Escape");
@@ -445,6 +453,8 @@ fn the_escape_that_stops_the_gesture_reaches_nothing_behind_it() {
     f.middle(f.texts[0].center());
     f.frame(vec![escape(true, false)], true);
     assert!(!f.controller.active() && !f.escaped);
+    f.frame(vec![egui::Event::WindowFocused(false)], false);
+    f.frame(vec![egui::Event::WindowFocused(true)], true);
     f.frame(vec![escape(true, false)], true);
     assert!(f.escaped, "a fresh Escape reaches the views");
 }
