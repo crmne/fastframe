@@ -1,6 +1,7 @@
 //! A [`Render`] that plays rodio's mixer, with the `rodio` feature: the app
 //! adds rodio sources to the mixer, and the output plays what it mixes.
 
+use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use crate::Render;
@@ -111,13 +112,18 @@ impl Render for MixerRender {
         if self.source.is_some() && self.format == (sample_rate, channels) {
             return;
         }
-        let (mixer, source) = rodio::mixer::mixer(
-            rodio::ChannelCount::from(channels),
-            rodio::SampleRate::from(sample_rate),
-        );
-        self.source = Some(source);
         self.format = (sample_rate, channels);
         self.idle = true;
+        // rodio mixes only a real format. No stream has none, but `Render`
+        // takes plain numbers: without one there is no mixer, and silence.
+        let (Some(rodio_channels), Some(rodio_rate)) =
+            (NonZeroU16::new(channels), NonZeroU32::new(sample_rate))
+        else {
+            self.source = None;
+            return;
+        };
+        let (mixer, source) = rodio::mixer::mixer(rodio_channels, rodio_rate);
+        self.source = Some(source);
         self.slot.put(NewMixer {
             mixer,
             sample_rate,
@@ -152,6 +158,15 @@ mod tests {
 
     use rodio::buffer::SamplesBuffer;
 
+    /// rodio's buffer, in plain numbers.
+    fn samples(channels: u16, sample_rate: u32, data: Vec<f32>) -> SamplesBuffer {
+        SamplesBuffer::new(
+            NonZeroU16::new(channels).unwrap(),
+            NonZeroU32::new(sample_rate).unwrap(),
+            data,
+        )
+    }
+
     #[test]
     fn a_new_format_makes_a_new_mixer_and_the_same_one_keeps_it() {
         let (mut render, slot) = MixerRender::new();
@@ -163,9 +178,7 @@ mod tests {
         render.configure(48_000, 2);
         let first = slot.take().expect("a mixer for 48 kHz stereo");
         assert_eq!((first.sample_rate, first.channels), (48_000, 2));
-        first
-            .mixer
-            .add(SamplesBuffer::new(2, 48_000, vec![0.5_f32; 8]));
+        first.mixer.add(samples(2, 48_000, vec![0.5_f32; 8]));
         render.render(&mut out);
         assert_eq!(out, [0.5; 4]);
 
@@ -181,9 +194,7 @@ mod tests {
         assert_eq!((second.sample_rate, second.channels), (44_100, 1));
         render.render(&mut out);
         assert_eq!(out, [0.0; 4]);
-        second
-            .mixer
-            .add(SamplesBuffer::new(1, 44_100, vec![0.25_f32; 2]));
+        second.mixer.add(samples(1, 44_100, vec![0.25_f32; 2]));
         render.render(&mut out);
         assert_eq!(out, [0.25, 0.25, 0.0, 0.0]);
     }
@@ -199,7 +210,7 @@ mod tests {
         assert!(render.idle());
 
         // A sound longer than the block: playing.
-        mixer.add(SamplesBuffer::new(1, 48_000, vec![0.5_f32; 6]));
+        mixer.add(samples(1, 48_000, vec![0.5_f32; 6]));
         render.render(&mut out);
         assert!(!render.idle());
         // It ends within the next block: idle once it has.
@@ -208,9 +219,32 @@ mod tests {
         assert!(render.idle());
 
         // A sound queued while idle plays from the next block.
-        mixer.add(SamplesBuffer::new(1, 48_000, vec![0.5_f32; 8]));
+        mixer.add(samples(1, 48_000, vec![0.5_f32; 8]));
         render.render(&mut out);
         assert_eq!(out, [0.5; 4]);
         assert!(!render.idle());
+    }
+
+    #[test]
+    fn a_format_without_channels_or_rate_makes_no_mixer() {
+        let (mut render, slot) = MixerRender::new();
+        render.configure(48_000, 2);
+        assert!(slot.take().is_some());
+
+        let mut out = [1.0; 4];
+        for (sample_rate, channels) in [(0, 2), (48_000, 0)] {
+            render.configure(sample_rate, channels);
+            assert!(
+                slot.take().is_none(),
+                "no mixer for {sample_rate} Hz, {channels} channels"
+            );
+            render.render(&mut out);
+            assert_eq!(out, [0.0; 4]);
+            assert!(render.idle());
+        }
+
+        // A real format after it gets a mixer again.
+        render.configure(48_000, 2);
+        assert!(slot.take().is_some());
     }
 }
