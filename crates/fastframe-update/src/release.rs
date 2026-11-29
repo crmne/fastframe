@@ -332,10 +332,19 @@ pub(crate) fn target(
 /// or `<slug>-v<version>-<target>`.
 #[cfg(test)]
 pub(crate) fn stem(config: &UpdateConfig, version: &str, target: &str) -> String {
-    match config.asset_stem {
-        Some(name) => name(version, target),
-        None => folder(config, version, target),
-    }
+    stems(config, version, target).remove(0)
+}
+
+/// [`UpdateConfig::asset_stem`]'s name for `version`, when it has one that
+/// carries that version. A name that doesn't (one built from the running
+/// copy's own version, say) would keep naming the same files for every
+/// later release, letting a release pass off an older signed download as
+/// its own, so it's dropped and only the earlier names are looked for.
+fn configured(config: &UpdateConfig, version: &str, target: &str) -> Option<String> {
+    config
+        .asset_stem
+        .map(|name| name(version, target))
+        .filter(|stem| stem.contains(version))
 }
 
 /// `<slug>-v<version>-<target>`: the folder inside a portable archive,
@@ -374,25 +383,23 @@ pub(crate) fn appimage_name(config: &UpdateConfig, version: &str, target: &str) 
 }
 
 /// The AppImage names a release may use, preferred first: the
-/// [`UpdateConfig::asset_stem`] one, then the earlier pattern.
+/// [`UpdateConfig::asset_stem`] one (when it carries `version`), then the
+/// earlier pattern.
 pub(crate) fn appimage_names(config: &UpdateConfig, version: &str, target: &str) -> Vec<String> {
     let arch = target.split('-').next().unwrap_or(target);
     let name = config.appimage_name.unwrap_or(config.slug);
     let earlier = format!("{name}-{version}-{arch}.AppImage");
-    match config.asset_stem {
-        Some(stem) => vec![format!("{}.AppImage", stem(version, target)), earlier],
+    match configured(config, version, target) {
+        Some(stem) => vec![format!("{stem}.AppImage"), earlier],
         None => vec![earlier],
     }
 }
 
 /// The stems a release may give its downloads, preferred first:
-/// [`UpdateConfig::asset_stem`]'s, then `<slug>-v<version>-<target>`, which
+/// [`UpdateConfig::asset_stem`]'s (when it carries `version`), then `<slug>-v<version>-<target>`, which
 /// releases from before an app renamed its downloads carry.
 pub(crate) fn stems(config: &UpdateConfig, version: &str, target: &str) -> Vec<String> {
-    let mut stems = Vec::new();
-    if let Some(name) = config.asset_stem {
-        stems.push(name(version, target));
-    }
+    let mut stems: Vec<String> = configured(config, version, target).into_iter().collect();
     stems.push(folder(config, version, target));
     stems
 }
