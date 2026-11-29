@@ -113,8 +113,12 @@ that release's download for this copy, for a person to open by hand, and
    The package is streamed into a new staging
    folder and hashed; a portable executable is unpacked with `tar` and must answer
    `--version` correctly; a macOS disk image is mounted and its bundle must
-   have the same identifier, the release's version, the running app's
-   signing team and Gatekeeper's approval.
+   have the same identifier, the release's version, a signature that passes
+   `codesign --verify --deep --strict`, the running app's signing team and
+   Gatekeeper's approval. The installed app's team is read from its
+   signature without checking its files, since Finder metadata on an
+   installed copy fails strict verification and has no bearing on the
+   update.
    Disk images mount read-only without repeating their internal image checksum:
    the updater has already verified the signed SHA-256 before mounting, and
    the helper rechecks the staged SHA-256 before mounting during installation.

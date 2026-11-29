@@ -166,6 +166,7 @@ pub(crate) struct FakeHost {
     any_bundle: Option<BundleInfo>,
     teams: HashMap<PathBuf, String>,
     default_team: Option<String>,
+    unverifiable: Vec<PathBuf>,
     images: HashMap<PathBuf, Volume>,
     detach_fails: bool,
 }
@@ -196,6 +197,7 @@ impl Default for FakeHost {
             any_bundle: None,
             teams: HashMap::new(),
             default_team: None,
+            unverifiable: Vec::new(),
             images: HashMap::new(),
             detach_fails: false,
         }
@@ -329,6 +331,13 @@ impl FakeHost {
 
     pub(crate) fn with_default_team(mut self, team: &str) -> Self {
         self.default_team = Some(team.to_owned());
+        self
+    }
+
+    /// A bundle whose files fail strict signature verification, as one with
+    /// Finder metadata does, while its signature still names its team.
+    pub(crate) fn with_unverifiable_signature(mut self, bundle: &Path) -> Self {
+        self.unverifiable.push(bundle.to_owned());
         self
     }
 
@@ -486,6 +495,13 @@ impl Host for FakeHost {
     }
 
     fn signing_team(&self, bundle: &Path) -> Result<Option<String>> {
+        if self.unverifiable.iter().any(|path| path == bundle) {
+            bail!("The app signature could not be verified");
+        }
+        self.installed_team(bundle)
+    }
+
+    fn installed_team(&self, bundle: &Path) -> Result<Option<String>> {
         Ok(self
             .teams
             .get(bundle)

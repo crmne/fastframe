@@ -96,9 +96,14 @@ pub(crate) trait Host: Send + Sync {
     // macOS tools.
     /// A key of the bundle's Info.plist.
     fn plist(&self, bundle: &Path, key: &str) -> Result<String>;
-    /// Verifies the bundle's code signature and returns its team, if signed
-    /// by one.
+    /// Verifies the bundle's code signature strictly and returns its team,
+    /// if signed by one. For a bundle about to be installed.
     fn signing_team(&self, bundle: &Path) -> Result<Option<String>>;
+    /// The team the bundle's code signature names, read without checking
+    /// the bundle's files. For the installed copy, which the update
+    /// replaces: Finder metadata on it, or any other change to it, fails
+    /// strict verification but says nothing about the update.
+    fn installed_team(&self, bundle: &Path) -> Result<Option<String>>;
     /// Whether Gatekeeper would let the bundle run.
     fn assess(&self, bundle: &Path) -> Result<bool>;
     /// Mounts a disk image read-only at `mountpoint`. The caller must have
@@ -496,6 +501,10 @@ mod os {
                 verify.status.success(),
                 "The app signature could not be verified"
             );
+            self.installed_team(bundle)
+        }
+
+        fn installed_team(&self, bundle: &Path) -> Result<Option<String>> {
             let output = Command::new("/usr/bin/codesign")
                 .args(["--display", "--verbose=4"])
                 .arg(bundle)
