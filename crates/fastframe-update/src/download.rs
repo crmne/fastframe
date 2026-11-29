@@ -2349,7 +2349,12 @@ mod tests {
                 config,
                 transport: &transport,
                 source: &Source::github(),
-                host: &FakeHost::default().with_version_output("zapfast 0.17.0"),
+                host: &FakeHost::default()
+                    .with_version_output("zapfast 0.17.0")
+                    .with_archive_entry(
+                        "zapfast-v0.17.0-x86_64-unknown-linux-gnu/zapfast",
+                        b"the unpacked app",
+                    ),
                 platform,
                 arch: "x86_64",
             },
@@ -2448,6 +2453,109 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    /// A renamed archive still holds the app under the
+    /// `<slug>-v<version>-<target>` folder, whatever the archive is called.
+    #[test]
+    fn a_renamed_portable_archive_unpacks_from_its_usual_folder() {
+        for archive in [
+            "ZapFast-0.17.0-Linux-x64.tar.gz",
+            "zapfast-v0.17.0-x86_64-unknown-linux-gnu.tar.gz",
+        ] {
+            assert_eq!(
+                downloaded(
+                    &renamed_config(),
+                    &[archive],
+                    Kind::Portable,
+                    Platform::Linux
+                )
+                .unwrap(),
+                "the unpacked app"
+            );
+        }
+    }
+
+    /// An app whose names come from its own version rather than the one
+    /// asked for: every release would carry the same names, so a release
+    /// could pass off an older signed download as its own.
+    fn stale_config() -> UpdateConfig {
+        UpdateConfig {
+            asset_stem: Some(|_, target| format!("ZapFast-0.16.3-{target}")),
+            ..config()
+        }
+    }
+
+    const STALE: [&str; 3] = [
+        "ZapFast-0.16.3-x86_64-pc-windows-msvc.msi",
+        "ZapFast-0.16.3-x86_64-unknown-linux-gnu.AppImage",
+        "ZapFast-0.16.3-macos-universal.dmg",
+    ];
+
+    #[test]
+    fn names_without_the_version_asked_for_are_ignored() {
+        stale_config().validate().unwrap();
+        let release = Release {
+            version: VERSION.into(),
+            url: String::new(),
+            published_at: None,
+        };
+        let with_old: Vec<&str> = STALE.iter().chain(OLD.iter()).copied().collect();
+        for (platform, arch) in [
+            (Platform::Windows, "x86_64"),
+            (Platform::Linux, "x86_64"),
+            (Platform::MacOs, "aarch64"),
+        ] {
+            assert!(
+                verify(
+                    &stale_config(),
+                    &release_of(&STALE),
+                    &Source::github(),
+                    platform,
+                    arch,
+                    &release,
+                )
+                .is_err(),
+                "{platform:?}"
+            );
+        }
+        // Downloads take the usual names instead.
+        for (kind, platform, old) in [
+            (Kind::WindowsInstaller, Platform::Windows, OLD[0]),
+            (Kind::AppImage, Platform::Linux, OLD[1]),
+        ] {
+            assert_eq!(
+                downloaded(&stale_config(), &with_old, kind, platform).unwrap(),
+                old
+            );
+        }
+        for (names, wanted) in [(&STALE[..], None), (&with_old[..], Some(OLD[2]))] {
+            let transport = release_of(names);
+            let inputs = Inputs {
+                config: &stale_config(),
+                transport: &transport,
+                source: &Source::github(),
+                host: &FakeHost::default(),
+                platform: Platform::MacOs,
+                arch: "aarch64",
+            };
+            assert_eq!(
+                link(&inputs, Kind::MacBundle, VERSION).ok(),
+                wanted.map(|name| asset_url(VERSION, name))
+            );
+            assert_eq!(
+                appimage_listed(
+                    &stale_config(),
+                    &transport,
+                    &Source::github(),
+                    Platform::Linux,
+                    "x86_64",
+                    VERSION,
+                )
+                .unwrap(),
+                wanted.is_some()
+            );
+        }
     }
 
     #[test]
