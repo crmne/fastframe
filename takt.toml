@@ -1,0 +1,6 @@
+# Lets Takt run this workspace's jobs on any machine in the fleet, not only
+# the one holding the checkout: it ships the code and runs `cargo fetch` first.
+[prepare]
+command = "cargo fetch"
+inputs = ["Cargo.lock", "rust-toolchain.toml"]
+requires = ["cargo"]
