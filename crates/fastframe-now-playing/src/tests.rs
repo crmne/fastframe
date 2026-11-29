@@ -74,6 +74,25 @@ fn artwork_arriving_is_a_change_worth_sending() {
 }
 
 #[test]
+fn a_new_rate_is_a_change_worth_sending() {
+    let normal = playing();
+    assert_eq!(normal.rate, 1.0, "normal speed unless the app says");
+    let faster = State {
+        rate: 1.5,
+        ..normal.clone()
+    };
+    assert!(!same_but_position(&normal, &faster));
+    // Rates no client can use all mean normal speed, so they are no change.
+    for nonsense in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        let state = State {
+            rate: nonsense,
+            ..normal.clone()
+        };
+        assert!(same_but_position(&normal, &state), "{nonsense}");
+    }
+}
+
+#[test]
 fn an_artwork_url_escapes_what_a_url_would_read() {
     assert_eq!(
         file_url(Path::new("/Users/ada #1/Caches/art/0badc0de"), true),
@@ -93,7 +112,25 @@ fn an_artwork_url_escapes_what_a_url_would_read() {
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod mpris {
     use super::*;
-    use crate::mpris::{metadata, track_id_from_path, track_path, track_path_prefix};
+    use crate::mpris::{Rates, metadata, rates, track_id_from_path, track_path, track_path_prefix};
+
+    #[test]
+    fn the_rate_sits_in_a_range_that_holds_normal_speed() {
+        let range = |rate, minimum, maximum| Rates {
+            rate,
+            minimum,
+            maximum,
+        };
+        assert_eq!(rates(1.0), range(1.0, 1.0, 1.0));
+        assert_eq!(rates(1.5), range(1.5, 1.0, 1.5));
+        assert_eq!(rates(0.75), range(0.75, 0.75, 1.0));
+        assert_eq!(
+            rates(0.0),
+            range(1.0, 1.0, 1.0),
+            "pausing is the status's job"
+        );
+        assert_eq!(rates(f64::NAN), range(1.0, 1.0, 1.0));
+    }
 
     #[test]
     fn any_track_id_survives_the_bus() {

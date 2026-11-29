@@ -236,6 +236,12 @@ async fn publish(
             .set_can_seek(controls.seek && state.track.is_some())
             .await;
     }
+    if changed(&|p| crate::playback_rate(p.rate) == crate::playback_rate(state.rate)) {
+        let rates = rates(state.rate);
+        let _ = player.set_minimum_rate(rates.minimum).await;
+        let _ = player.set_maximum_rate(rates.maximum).await;
+        let _ = player.set_rate(rates.rate).await;
+    }
     if let Some(volume) = state.volume
         && (volume_requested
             || previous.is_none_or(|p| p.volume.is_none_or(|v| (v - volume).abs() >= 0.005)))
@@ -253,6 +259,27 @@ async fn publish(
         let _ = player.set_loop_status(loop_status(repeat)).await;
     }
     player.set_position(time(state.position));
+}
+
+/// The `Rate`, `MinimumRate` and `MaximumRate` MPRIS reports.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Rates {
+    pub(crate) rate: f64,
+    pub(crate) minimum: f64,
+    pub(crate) maximum: f64,
+}
+
+/// The rates for an app playing at `rate`. MPRIS wants normal speed inside
+/// the range, and only the app decides its speed (a client writing `Rate` is
+/// not heard), so the range runs from normal speed to the app's and no
+/// further, and offers clients no speed the app did not choose.
+pub(crate) fn rates(rate: f64) -> Rates {
+    let rate = crate::playback_rate(rate);
+    Rates {
+        rate,
+        minimum: rate.min(1.0),
+        maximum: rate.max(1.0),
+    }
 }
 
 fn playback_status(playback: Playback) -> PlaybackStatus {

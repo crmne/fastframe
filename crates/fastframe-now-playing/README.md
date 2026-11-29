@@ -75,6 +75,14 @@ not there yet; set `art_file` when it lands and the controls update.
 | Genres, BPM, rating, the track's URL | yes | | |
 | Volume, shuffle, repeat (when set) | yes | | |
 | Which controls are available now | yes | | |
+| Playback rate | yes | | |
+
+`State::rate` is how fast playback runs, `1.0` (the default) being normal
+speed. Set it for an app that plays faster or slower, so widgets that move
+the position on between updates keep up; MPRIS reports it as `Rate`, inside
+a `MinimumRate` and `MaximumRate` that span normal speed and the app's.
+souvlaki, which the Windows and macOS controls go through, has no way to
+pass a rate on, so they assume normal speed.
 
 `State::volume`, `shuffle` and `repeat` are `Option`s: leave them `None` for
 an app without them. `Controls` says what is available at the moment (no

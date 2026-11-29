@@ -179,7 +179,7 @@ impl Default for Controls {
 }
 
 /// Everything the controls show.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct State {
     /// Playing, paused or stopped.
     pub playback: Playback,
@@ -187,6 +187,12 @@ pub struct State {
     pub track: Option<Track>,
     /// How far into the track playback is.
     pub position: Duration,
+    /// How fast playback runs, `1.0` being normal speed and `1.5` half as
+    /// fast again. Clients move the position on by this much between
+    /// updates. Keep it at the speed the app plays at while paused too: the
+    /// playback status says it is paused. Anything other than a positive,
+    /// finite number counts as `1.0`. Only MPRIS reports it so far.
+    pub rate: f64,
     /// The volume from 0 to 1, for an app whose volume the controls may set.
     pub volume: Option<f64>,
     /// Shuffle, for an app that shuffles.
@@ -195,6 +201,33 @@ pub struct State {
     pub repeat: Option<Repeat>,
     /// What the controls offer.
     pub controls: Controls,
+}
+
+impl Default for State {
+    /// Stopped, with nothing loaded, at normal speed.
+    fn default() -> Self {
+        Self {
+            playback: Playback::default(),
+            track: None,
+            position: Duration::ZERO,
+            rate: 1.0,
+            volume: None,
+            shuffle: None,
+            repeat: None,
+            controls: Controls::default(),
+        }
+    }
+}
+
+/// The rate to report for `rate`: itself when it is a positive, finite
+/// number, and normal speed otherwise, since no client can extrapolate from
+/// zero, a negative or NaN.
+fn playback_rate(rate: f64) -> f64 {
+    if rate.is_finite() && rate > 0.0 {
+        rate
+    } else {
+        1.0
+    }
 }
 
 /// What the desktop asked for.
@@ -398,6 +431,7 @@ fn same_but_position(left: &State, right: &State) -> bool {
         && volume_same
         && left.shuffle == right.shuffle
         && left.repeat == right.repeat
+        && playback_rate(left.rate) == playback_rate(right.rate)
         && left.controls == right.controls
 }
 
