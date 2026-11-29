@@ -48,6 +48,8 @@ struct Input {
     focused: bool,
     pointer: Option<Pos2>,
     middle: bool,
+    /// Whether the middle button came up: another button's release neither
+    /// ends a held gesture nor makes a press a click.
     released: bool,
     cancel: bool,
     time: f64,
@@ -63,7 +65,7 @@ impl Input {
             focused: input.focused,
             pointer: input.pointer.hover_pos(),
             middle: input.pointer.button_pressed(egui::PointerButton::Middle),
-            released: input.pointer.any_released(),
+            released: input.pointer.button_released(egui::PointerButton::Middle),
             cancel: input.pointer.any_pressed()
                 || input.key_pressed(egui::Key::Escape)
                 || input

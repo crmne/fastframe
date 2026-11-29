@@ -704,6 +704,14 @@ fn releasing_a_held_middle_button_after_moving_stops_but_a_plain_click_keeps_scr
         f.frame(vec![egui::Event::PointerMoved(below)], true);
     }
     f.frame(
+        vec![button(below, egui::PointerButton::Secondary, false)],
+        true,
+    );
+    assert!(
+        f.controller.active(),
+        "another button's release, pressed before the gesture, leaves it alone"
+    );
+    f.frame(
         vec![button(below, egui::PointerButton::Middle, false)],
         true,
     );
