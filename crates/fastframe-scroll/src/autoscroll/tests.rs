@@ -75,6 +75,8 @@ impl Fixture {
             egui::RawInput {
                 screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(560.0, 340.0))),
                 time: Some(self.frame_number as f64 / self.frame_rate),
+                // As eframe does, from the display the window is on.
+                predicted_dt: (1.0 / self.frame_rate) as f32,
                 events,
                 focused,
                 ..Default::default()
