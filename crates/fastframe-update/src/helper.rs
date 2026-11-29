@@ -12,8 +12,8 @@ use anyhow::{Context, Result, bail, ensure};
 use crate::detect::Kind;
 use crate::host::Host;
 use crate::stage::{
-    self, HELPER_LOG, Handoff, INSTALLER_LOG, JOB, PREVIOUS, Prepared, READY, RESULT, STARTED,
-    Staged,
+    self, HELPER_LOG, Handoff, INSTALLER_LOG, JOB, MsiExit, PREVIOUS, Prepared, READY, RESULT,
+    STARTED, Staged,
 };
 use crate::{
     APPLY_UPDATE_FLAG, UPDATE_ERROR_FLAG, UPDATE_FAILURE_FLAG, UPDATE_RECEIPT_FLAG, UpdateConfig,
@@ -22,6 +22,11 @@ use crate::{
 /// What a restored app is told.
 pub(crate) const RESTORED: &str =
     "The update did not finish, so nothing changed. Restart to try again.";
+
+/// What the previous app is told when Windows finishes the update as it
+/// restarts.
+pub(crate) const RESTART_TO_FINISH: &str =
+    "The update is installed. Restart your computer to finish it.";
 
 /// Starts the helper and returns once it is watching this process. The app
 /// must quit soon after: the helper waits one minute.
@@ -185,11 +190,34 @@ pub(crate) fn run(config: &UpdateConfig, host: &dyn Host, job: &Path) -> Result<
         restore(config, &original, installed)?;
         let failure = format!("{message}: {error:#}");
         fs::write(original.file(RESULT), &failure)?;
-        restart_with_error(host, &original.installation.executable, arguments, &failure)?;
+        restart_with_error(
+            host,
+            &original.installation.executable,
+            arguments,
+            RESTORED,
+            &failure,
+        )?;
         Err(error)
     };
     let executable = match replace(config, host, &original) {
-        Ok(executable) => executable,
+        Ok(Replaced::Now(executable)) => executable,
+        Ok(Replaced::AtRestart(reason)) => {
+            // Nothing to roll back: Windows puts the new files in place as
+            // it restarts, and the previous app still runs until then.
+            let outcome = format!(
+                "Restart Windows to finish the update to {}: {reason}",
+                original.version
+            );
+            fs::write(original.file(RESULT), &outcome)?;
+            restart_with_error(
+                host,
+                &original.installation.executable,
+                &handoff.arguments,
+                RESTART_TO_FINISH,
+                &outcome,
+            )?;
+            return Ok(());
+        }
         Err(error) => return fail(error, "Update failed", &handoff.arguments, None),
     };
     if executable != original.installation.executable {
@@ -260,8 +288,18 @@ pub(crate) fn run(config: &UpdateConfig, host: &dyn Host, job: &Path) -> Result<
     Ok(())
 }
 
-/// Replaces the installation and returns the executable to relaunch.
-fn replace(config: &UpdateConfig, host: &dyn Host, staged: &Staged) -> Result<PathBuf> {
+/// What `replace` did.
+#[derive(Debug, PartialEq, Eq)]
+enum Replaced {
+    /// Installed; the executable to relaunch.
+    Now(PathBuf),
+    /// Installed, but Windows puts the new executable in place only as it
+    /// restarts. Why, in the helper's words.
+    AtRestart(String),
+}
+
+/// Replaces the installation.
+fn replace(config: &UpdateConfig, host: &dyn Host, staged: &Staged) -> Result<Replaced> {
     ensure!(
         stage::hash(&staged.payload)? == staged.sha256,
         "The staged update checksum changed"
@@ -269,7 +307,7 @@ fn replace(config: &UpdateConfig, host: &dyn Host, staged: &Staged) -> Result<Pa
     let target = &staged.installation.executable;
     let backup = staged.file(PREVIOUS);
     match staged.installation.kind {
-        Kind::MacBundle => return crate::macos::replace(config, host, staged),
+        Kind::MacBundle => return crate::macos::replace(config, host, staged).map(Replaced::Now),
         Kind::Portable => {
             ensure!(!backup.exists(), "This update was already applied");
             stage::backup_current(target, &backup).context("Cannot back up the current app")?;
@@ -290,7 +328,7 @@ fn replace(config: &UpdateConfig, host: &dyn Host, staged: &Staged) -> Result<Pa
                         .context("Could not restore the previous app")?;
                     return Err(error).context("Could not rename the app");
                 }
-                return Ok(installed);
+                return Ok(Replaced::Now(installed));
             }
         }
         Kind::AppImage => {
@@ -310,30 +348,75 @@ fn replace(config: &UpdateConfig, host: &dyn Host, staged: &Staged) -> Result<Pa
             stage::backup_current(target, &backup).context("Cannot back up the current app")?;
             let directory = target.parent().context("Missing installation directory")?;
             let log = staged.file(INSTALLER_LOG);
-            let installed = if stage::is_msi(&staged.payload) {
-                stage::msi_succeeded(host.run_msiexec(&stage::msi_command_line(
-                    &staged.payload,
-                    directory,
-                    &log,
-                ))?)
+            if stage::is_msi(&staged.payload) {
+                if let Some(reason) = install_msi(config, host, staged, directory, &log)? {
+                    return Ok(Replaced::AtRestart(reason));
+                }
             } else {
-                host.run_installer(
-                    &staged.payload,
-                    &stage::installer_arguments(directory, &log),
-                )?
-            };
-            ensure!(
-                installed,
-                "The installer failed. See the update installer log."
-            );
+                ensure!(
+                    host.run_installer(
+                        &staged.payload,
+                        &stage::installer_arguments(directory, &log),
+                    )?,
+                    INSTALLER_FAILED
+                );
+            }
             // An app still running under a legacy name comes back under its
             // own, which the setup program installed beside it.
             if let Some(own) = crate::rename::own_executable(config, target) {
-                return Ok(own);
+                return Ok(Replaced::Now(own));
             }
         }
     }
-    Ok(target.clone())
+    Ok(Replaced::Now(target.clone()))
+}
+
+const INSTALLER_FAILED: &str = "The installer failed. See the update installer log.";
+
+/// Runs a Windows Installer package into `directory`, and checks that the
+/// executable it leaves is no longer the one backed up as `previous`, so the
+/// relaunch never starts the old app as if it were the update. Returns why,
+/// when Windows replaces the executable only as it restarts.
+fn install_msi(
+    config: &UpdateConfig,
+    host: &dyn Host,
+    staged: &Staged,
+    directory: &Path,
+    log: &Path,
+) -> Result<Option<String>> {
+    let target = &staged.installation.executable;
+    let backup = staged.file(PREVIOUS);
+    let unchanged = || -> Result<bool> {
+        let installed =
+            crate::rename::own_executable(config, target).unwrap_or_else(|| target.clone());
+        Ok(stage::hash(&installed)? == stage::hash(&backup)?)
+    };
+    let package = &staged.payload;
+    let mut exit =
+        stage::msi_exit(host.run_msiexec(&stage::msi_command_line(package, directory, log))?);
+    ensure!(exit != MsiExit::Failed, INSTALLER_FAILED);
+    if exit == MsiExit::Installed && unchanged()? {
+        // Spotifast #1055: Windows Installer has this very package
+        // registered already, from an earlier attempt whose rollback put
+        // only the previous executable back. Installing it again then
+        // checks the product, replaces nothing and succeeds, so it is
+        // installed again in full.
+        exit = stage::msi_exit(
+            host.run_msiexec(&stage::msi_reinstall_command_line(package, directory, log))?,
+        );
+        ensure!(exit != MsiExit::Failed, INSTALLER_FAILED);
+    }
+    if !unchanged()? {
+        return Ok(None);
+    }
+    ensure!(
+        exit == MsiExit::RestartPending,
+        "The installer left the previous version in place. See the update installer log."
+    );
+    Ok(Some(format!(
+        "Windows Installer asked for a restart and replaces {} then",
+        target.display()
+    )))
 }
 
 /// Puts the previous version back, if a backup was taken. `installed` is the
@@ -365,15 +448,18 @@ fn restore(config: &UpdateConfig, staged: &Staged, installed: Option<&Path>) -> 
     Ok(())
 }
 
+/// Starts the previous app again with `message` for the user and `failure`
+/// for its log.
 fn restart_with_error(
     host: &dyn Host,
     executable: &Path,
     arguments: &[String],
+    message: &str,
     failure: &str,
 ) -> Result<()> {
     let mut arguments: Vec<OsString> = arguments.iter().map(OsString::from).collect();
     arguments.push(UPDATE_ERROR_FLAG.into());
-    arguments.push(RESTORED.into());
+    arguments.push(message.into());
     arguments.push(UPDATE_FAILURE_FLAG.into());
     arguments.push(failure.into());
     host.spawn(executable, &arguments, app_directory(executable), None)
@@ -795,21 +881,16 @@ mod tests {
     /// never comes, restores the previous app.
     #[test]
     fn a_windows_installer_package_runs_through_msiexec() {
-        fn msi(root: &Path) -> Staged {
-            let mut staged = staged(root);
-            staged.installation.kind = Kind::WindowsInstaller;
-            let payload = staged.file("zapfast-v0.17.0-x86_64-pc-windows-msvc.msi");
-            fs::rename(&staged.payload, &payload).unwrap();
-            staged.payload = payload;
-            staged
-        }
         for code in [Some(0), Some(3010)] {
             let root = tempfile::tempdir().unwrap();
-            let staged = msi(root.path());
+            let staged = msi_update(root.path());
             let job = write_job(&staged);
             let host = FakeHost::default()
                 .on_spawn(Behaviour::Acknowledge)
-                .msiexec_exits_with(code);
+                .then_msiexec(
+                    code,
+                    Some((&staged.installation.executable, b"new executable")),
+                );
             run(&ZAPFAST, &host, &job).unwrap();
             assert!(host.installers().is_empty(), "no setup program");
             let directory = root.path().canonicalize().unwrap();
@@ -833,23 +914,136 @@ mod tests {
             (Some(0), Behaviour::Exit(false)),
         ] {
             let root = tempfile::tempdir().unwrap();
-            let staged = msi(root.path());
+            let staged = msi_update(root.path());
             let job = write_job(&staged);
-            let host = FakeHost::default()
-                .on_spawn(behaviour)
-                .msiexec_exits_with(code);
+            let host = FakeHost::default().on_spawn(behaviour).then_msiexec(
+                code,
+                Some((&staged.installation.executable, b"new executable")),
+            );
             assert!(run(&ZAPFAST, &host, &job).is_err(), "{code:?}");
             assert_eq!(
                 fs::read(&staged.installation.executable).unwrap(),
                 b"old executable"
             );
             let spawned = host.spawned();
+            assert_eq!(
+                spawned.last().unwrap().arguments[1..3],
+                [OsString::from("--update-error"), RESTORED.into()]
+            );
+        }
+    }
+
+    fn msi_update(root: &Path) -> Staged {
+        let mut staged = staged(root);
+        staged.installation.kind = Kind::WindowsInstaller;
+        let payload = staged.file("zapfast-v0.17.0-x86_64-pc-windows-msvc.msi");
+        fs::rename(&staged.payload, &payload).unwrap();
+        staged.payload = payload;
+        staged
+    }
+
+    /// Spotifast #1055: a rollback put the previous executable back while
+    /// Windows Installer kept the new version registered. Installing the
+    /// same package again then exits 0 having replaced nothing, so the
+    /// helper relaunched the previous app as the update, which refused the
+    /// receipt ("The updated app reports the wrong version") and was rolled
+    /// back again, on every attempt. Now the helper sees the executable is
+    /// unchanged and installs the package again in full.
+    #[test]
+    fn a_package_windows_installer_already_registered_is_installed_again() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = msi_update(root.path());
+        let job = write_job(&staged);
+        let executable = &staged.installation.executable;
+        let host = FakeHost::default()
+            .on_spawn(Behaviour::Acknowledge)
+            .then_msiexec(Some(0), None)
+            .then_msiexec(Some(0), Some((executable, b"new executable")));
+        run(&ZAPFAST, &host, &job).unwrap();
+        let directory = root.path().canonicalize().unwrap();
+        let log = staged.file(INSTALLER_LOG);
+        assert_eq!(
+            host.msiexec_runs(),
+            [
+                stage::msi_command_line(&staged.payload, &directory, &log),
+                stage::msi_reinstall_command_line(&staged.payload, &directory, &log),
+            ]
+        );
+        assert_eq!(fs::read(executable).unwrap(), b"new executable");
+        assert_eq!(
+            fs::read_to_string(staged.file(RESULT)).unwrap(),
+            "Updated to 0.17.0"
+        );
+        let spawned = host.spawned();
+        assert_eq!(spawned.len(), 1, "only the updated app");
+        assert!(
+            spawned[0]
+                .arguments
+                .contains(&OsString::from("--update-receipt"))
+        );
+
+        // Installing it again changes nothing either: a failure, rolled
+        // back, and never a relaunch of the previous app as the update.
+        let root = tempfile::tempdir().unwrap();
+        let staged = msi_update(root.path());
+        let job = write_job(&staged);
+        let host = FakeHost::default()
+            .on_spawn(Behaviour::Acknowledge)
+            .msiexec_exits_with(Some(0));
+        let error = run(&ZAPFAST, &host, &job).unwrap_err();
+        assert!(
+            error.to_string().contains("left the previous version"),
+            "{error:#}"
+        );
+        assert_eq!(host.msiexec_runs().len(), 2);
+        let spawned = host.spawned();
+        assert_eq!(spawned.len(), 1, "only the restart");
+        assert_eq!(
+            spawned[0].arguments[1..3],
+            [OsString::from("--update-error"), RESTORED.into()]
+        );
+    }
+
+    /// Exit code 3010 (or 1641) with the executable unchanged: Windows
+    /// replaces it when it restarts. Rolling back would undo nothing and
+    /// leave Windows Installer with the new version registered, so the
+    /// helper restarts the previous app and says a restart finishes the
+    /// update.
+    #[test]
+    fn an_update_windows_finishes_at_restart_is_not_rolled_back() {
+        for script in [
+            vec![Some(3010)],
+            vec![Some(1641)],
+            vec![Some(0), Some(3010)],
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let staged = msi_update(root.path());
+            let job = write_job(&staged);
+            let mut host = FakeHost::default().on_spawn(Behaviour::Acknowledge);
+            for code in &script {
+                host = host.then_msiexec(*code, None);
+            }
+            run(&ZAPFAST, &host, &job).unwrap();
+            assert_eq!(host.msiexec_runs().len(), script.len(), "{script:?}");
+            let executable = &staged.installation.executable;
+            assert_eq!(fs::read(executable).unwrap(), b"old executable");
+            let result = fs::read_to_string(staged.file(RESULT)).unwrap();
             assert!(
-                spawned
-                    .last()
-                    .unwrap()
-                    .arguments
-                    .contains(&OsString::from("--update-error"))
+                result.starts_with("Restart Windows to finish the update to 0.17.0: "),
+                "{result}"
+            );
+            let spawned = host.spawned();
+            assert_eq!(spawned.len(), 1, "{script:?}");
+            assert_eq!(&spawned[0].executable, executable);
+            assert_eq!(
+                spawned[0].arguments,
+                [
+                    OsString::from("--verbose"),
+                    "--update-error".into(),
+                    RESTART_TO_FINISH.into(),
+                    "--update-failure".into(),
+                    result.into(),
+                ]
             );
         }
     }

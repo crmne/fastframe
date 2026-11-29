@@ -24,9 +24,12 @@ pub struct Launch {
     /// ready to roll back. Apps also use it to show the window even when
     /// they would start hidden.
     pub receipt: Option<Receipt>,
-    /// Set when the helper restored the previous version: a message for the
+    /// Set when the helper restarted the previous version: a message for the
     /// user. The helper sends English; an app that translates can match
-    /// [`Launch::RESTORED`].
+    /// [`Launch::RESTORED`] (the update was rolled back) and
+    /// [`Launch::RESTART_TO_FINISH`] (Windows finishes the update when it
+    /// restarts). Helpers from fastframe 0.17.1 and older send only the
+    /// first.
     pub error: Option<String>,
     /// Set alongside `error`: which step failed and why, in the helper's
     /// words, for the app's log or error reports rather than the user. It can
@@ -37,6 +40,10 @@ pub struct Launch {
 impl Launch {
     /// The message the helper passes to a restored app.
     pub const RESTORED: &'static str = crate::helper::RESTORED;
+    /// The message the helper passes when Windows Installer installed the
+    /// update but replaces the app only as Windows restarts. Nothing was
+    /// rolled back, and the running app is still the previous version.
+    pub const RESTART_TO_FINISH: &'static str = crate::helper::RESTART_TO_FINISH;
 }
 
 /// Proof that the helper relaunched this app after an update.

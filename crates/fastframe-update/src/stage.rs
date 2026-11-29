@@ -21,7 +21,7 @@
 //! | `mounted-<16 hex digits>` | helper, download | a disk image mount point |
 //! | `failed.app` | helper | a rolled-back macOS bundle |
 //! | `started` | relaunched app | it opened its window |
-//! | `result.txt` | helper | `Updated to <version>`, or why it failed |
+//! | `result.txt` | helper | `Updated to <version>`, `Restart Windows to finish the update to <version>: <why>`, or why it failed |
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Write};
@@ -405,10 +405,41 @@ pub(crate) fn msi_command_line(package: &Path, installation: &Path, log: &Path) 
     )
 }
 
-/// Whether `msiexec` installed the package: 0, or 3010 when Windows wants a
-/// restart to finish replacing a file in use (`/norestart` defers it).
-pub(crate) fn msi_succeeded(code: Option<i32>) -> bool {
-    matches!(code, Some(0 | 3010))
+/// The `msiexec` command line that installs `package` again over a product
+/// Windows Installer already has registered at this version, appending to
+/// the same `log`. Given the same package once more, `/i` only checks the
+/// registered product and replaces nothing; `REINSTALL=ALL` with
+/// `REINSTALLMODE=vamus` rewrites every file and re-caches the package.
+pub(crate) fn msi_reinstall_command_line(
+    package: &Path,
+    installation: &Path,
+    log: &Path,
+) -> String {
+    let install = msi_command_line(package, installation, log);
+    format!(
+        "{} REINSTALL=ALL REINSTALLMODE=vamus",
+        install.replacen(" /l*v ", " /l*v+ ", 1)
+    )
+}
+
+/// How an `msiexec` run ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MsiExit {
+    /// 0: installed.
+    Installed,
+    /// 3010, or 1641 when Windows Installer started the restart itself: a
+    /// file in use is replaced when Windows restarts.
+    RestartPending,
+    /// Anything else, or no exit code.
+    Failed,
+}
+
+pub(crate) fn msi_exit(code: Option<i32>) -> MsiExit {
+    match code {
+        Some(0) => MsiExit::Installed,
+        Some(1641 | 3010) => MsiExit::RestartPending,
+        _ => MsiExit::Failed,
+    }
 }
 
 impl Staged {
@@ -675,12 +706,25 @@ mod tests {
     }
 
     #[test]
-    fn msiexec_succeeds_with_or_without_a_pending_restart() {
-        assert!(msi_succeeded(Some(0)));
-        assert!(msi_succeeded(Some(3010)));
+    fn a_reinstall_rewrites_every_file_and_appends_to_the_log() {
+        assert_eq!(
+            msi_reinstall_command_line(
+                Path::new(r"\\?\C:\Apps\.zapfast-update-0\zapfast.msi"),
+                Path::new(r"C:\Apps"),
+                Path::new(r"C:\Apps\.zapfast-update-0\installer.log"),
+            ),
+            r#"/i "C:\Apps\.zapfast-update-0\zapfast.msi" /qn /norestart /l*v+ "C:\Apps\.zapfast-update-0\installer.log" INSTALLFOLDER="C:\Apps" REINSTALL=ALL REINSTALLMODE=vamus"#
+        );
+    }
+
+    #[test]
+    fn msiexec_installs_now_or_at_the_next_restart() {
+        assert_eq!(msi_exit(Some(0)), MsiExit::Installed);
+        assert_eq!(msi_exit(Some(3010)), MsiExit::RestartPending);
+        assert_eq!(msi_exit(Some(1641)), MsiExit::RestartPending);
         // 1602 cancelled, 1603 failed, 1618 another install running.
         for code in [Some(1), Some(1602), Some(1603), Some(1618), None] {
-            assert!(!msi_succeeded(code), "{code:?}");
+            assert_eq!(msi_exit(code), MsiExit::Failed, "{code:?}");
         }
     }
 
