@@ -178,7 +178,7 @@ impl Breadcrumb {
         let chevron = 14.0;
         let last = self.items.len().saturating_sub(1);
         let mut clicked = None;
-        let inner = ui.horizontal(|ui| {
+        let inner = crate::paint::left_to_right(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(gap, 0.0);
             for (position, crumb) in crumbs(self.items.len(), self.max_items)
                 .into_iter()

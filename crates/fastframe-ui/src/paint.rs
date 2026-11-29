@@ -296,9 +296,62 @@ pub(crate) fn row<R>(
     )
 }
 
+/// Lays `add` out left to right, also where the parent lays out right to
+/// left: [`Ui::horizontal`] follows the parent's direction, so a
+/// component built of parts (pagination's buttons, a breadcrumb's crumbs)
+/// would show them in reverse at the end of a right-to-left row, as in a
+/// footer's right-hand side. There the row takes the size it took on the
+/// frame before, at the parent's end and on its centre line, and a frame
+/// whose size changed is drawn again before it shows.
+pub(crate) fn left_to_right<R>(
+    ui: &mut Ui,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> egui::InnerResponse<R> {
+    if !ui.layout().prefer_right_to_left() {
+        return ui.horizontal(add);
+    }
+    let id = ui.next_auto_id().with("fastframe-left-to-right");
+    let last: Option<egui::Vec2> = ui.data(|data| data.get_temp(id));
+    let shown = ui.allocate_ui_with_layout(
+        last.unwrap_or(egui::Vec2::ZERO),
+        egui::Layout::left_to_right(egui::Align::Center),
+        add,
+    );
+    let size = shown.response.rect.size();
+    if last.is_none_or(|last| (last - size).length() > 0.5) {
+        ui.data_mut(|data| data.insert_temp(id, size));
+        ui.ctx().request_discard("fastframe-ui row width changed");
+        ui.ctx().request_repaint();
+    }
+    shown
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_row_keeps_its_order_at_the_end_of_a_right_to_left_parent() {
+        let ctx = egui::Context::default();
+        let (mut first, mut second, mut parent) = (Rect::NOTHING, Rect::NOTHING, Rect::NOTHING);
+        for _ in 0..4 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    parent = ui.max_rect();
+                    left_to_right(ui, |ui| {
+                        first = ui.button("First").rect;
+                        second = ui.button("Second").rect;
+                    });
+                });
+            });
+            output.textures_delta.clear();
+        }
+        assert!(first.right() <= second.left(), "{first:?} then {second:?}");
+        assert!(
+            (second.right() - parent.right()).abs() <= 0.5,
+            "at the end: {second:?}"
+        );
+    }
 
     #[test]
     fn text_top_centres_the_capitals() {

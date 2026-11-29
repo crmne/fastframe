@@ -146,7 +146,7 @@ impl egui::Widget for Pagination<'_> {
         let id = ui.next_auto_id();
 
         let shown = Frame::new().inner_margin(Margin::same(8)).show(ui, |ui| {
-            ui.horizontal(|ui| {
+            crate::paint::left_to_right(ui, |ui| {
                 let space = crate::theme::spacing(ui.ctx());
                 ui.spacing_mut().item_spacing.x = space.xsmall;
                 let previous = (!disabled && current > 1).then(|| current - 1);
@@ -261,6 +261,36 @@ fn nav(button: Button<'static>, size: Size, disabled: bool) -> Button<'static> {
 mod tests {
     use super::*;
     use PageItem::{Ellipsis, Page};
+
+    #[test]
+    fn at_the_end_of_a_right_to_left_row_it_still_reads_left_to_right() {
+        let ctx = egui::Context::default();
+        let mut page = 2;
+        let mut shapes = Vec::new();
+        for _ in 0..4 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add(Pagination::new(&mut page, 3));
+                });
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes;
+        }
+        let mut lefts = std::collections::HashMap::new();
+        let mut stack: Vec<egui::Shape> = shapes.into_iter().map(|clipped| clipped.shape).collect();
+        while let Some(shape) = stack.pop() {
+            match shape {
+                egui::Shape::Vec(shapes) => stack.extend(shapes),
+                egui::Shape::Text(text) => {
+                    lefts.insert(text.galley.job.text.clone(), text.pos.x);
+                }
+                _ => {}
+            }
+        }
+        assert!(lefts["Previous"] < lefts["1"], "{lefts:?}");
+        assert!(lefts["1"] < lefts["3"], "{lefts:?}");
+        assert!(lefts["3"] < lefts["Next"], "{lefts:?}");
+    }
 
     #[test]
     fn a_single_page_has_no_page_buttons() {
