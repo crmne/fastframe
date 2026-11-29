@@ -9,7 +9,6 @@ rust-version.workspace = true
 license = "MIT AND Apache-2.0 AND ISC"
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["egui", "components", "widgets", "theme", "gpui-kit"]
 categories = ["gui"]
