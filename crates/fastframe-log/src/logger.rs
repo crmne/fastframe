@@ -34,6 +34,7 @@ pub struct Logging {
     version: &'static str,
     filter: String,
     file: Option<PathBuf>,
+    max_file_size: u64,
     panic_log: Option<PathBuf>,
     panic_message: PanicMessage,
     redact: Option<Redactor>,
@@ -51,6 +52,7 @@ impl Logging {
             version,
             filter: "warn".to_owned(),
             file: None,
+            max_file_size: DEFAULT_MAX_FILE_SIZE,
             panic_log: None,
             panic_message: PanicMessage::Omit,
             redact: None,
@@ -76,8 +78,28 @@ impl Logging {
     /// log is one, the earlier run's file goes to the first of
     /// `app.previous.2.log`, `app.previous.3.log` and so on that no running
     /// copy writes.
+    ///
+    /// No file grows past [`Logging::max_file_size`] (10 MiB by default):
+    /// see there for what happens when one fills up.
     pub fn file(mut self, path: impl Into<PathBuf>) -> Self {
         self.file = Some(path.into());
+        self
+    }
+
+    /// The size the log file is kept under, in bytes: 10 MiB unless set.
+    ///
+    /// When the next line would take the file past it, the file becomes
+    /// `app.1.log` (replacing an older one) and a new `app.log` starts, so
+    /// a run keeps its latest lines, between one and two files' worth.
+    /// A copy of the app whose log another copy moved aside starts that
+    /// file over instead, as its new name is not known. A single line longer
+    /// than the limit is still written whole, into a file of its own.
+    ///
+    /// At start-up, an earlier run's log more than ten times the limit, left
+    /// by a version without one, is deleted rather than kept, to give the
+    /// disk back.
+    pub fn max_file_size(mut self, bytes: u64) -> Self {
+        self.max_file_size = bytes;
         self
     }
 
@@ -147,15 +169,12 @@ impl Logging {
         builder.parse_filters(rust_log.unwrap_or(&self.filter));
         let mut file_error = None;
         if let Some(path) = &self.file {
-            keep_earlier_log(path);
-            let mut options = std::fs::OpenOptions::new();
-            options.write(true).create(true).truncate(true);
-            match make_folder(path).and_then(|()| open_private(path, &mut options)) {
+            keep_earlier_log(path, self.max_file_size);
+            match make_folder(path).and_then(|()| open_log(path)) {
                 Ok(file) => {
-                    hold(&file);
                     builder.target(env_logger::Target::Pipe(Box::new(Tee {
                         stderr: std::io::stderr(),
-                        file,
+                        file: LogFile::new(path.clone(), file, self.max_file_size),
                     })));
                 }
                 Err(error) => file_error = Some((path.clone(), error)),
@@ -168,6 +187,37 @@ impl Logging {
         });
         (builder.build(), file_error)
     }
+}
+
+/// The default [`Logging::max_file_size`]: 10 MiB.
+const DEFAULT_MAX_FILE_SIZE: u64 = 10 * 1024 * 1024;
+
+/// How many times the size limit an earlier run's log may be before it is
+/// deleted at start-up instead of kept. Only a version without a limit
+/// leaves one that big.
+const HUGE_LOG_FACTOR: u64 = 10;
+
+/// Creates the run's log at `path`, empty and readable by the user alone,
+/// and marks it as in use ([`hold`]).
+fn open_log(path: &Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    let file = open_private(path, &mut options)?;
+    hold(&file);
+    Ok(file)
+}
+
+/// Where a full log goes when [`Logging::max_file_size`] starts a new one:
+/// `app.log` becomes `app.1.log`, and a name without an extension gains
+/// `.1`.
+fn rotated_log(path: &Path) -> PathBuf {
+    let mut name = path.file_stem().unwrap_or_default().to_os_string();
+    name.push(".1");
+    if let Some(extension) = path.extension() {
+        name.push(".");
+        name.push(extension);
+    }
+    path.with_file_name(name)
 }
 
 /// Where [`Logging::file`] keeps the earlier run's log: `app.log` becomes
@@ -201,7 +251,11 @@ fn kept_log(path: &Path, number: usize) -> PathBuf {
 ///
 /// The earlier run's log is worth more than a failed rename: the new file is
 /// made either way.
-fn keep_earlier_log(path: &Path) {
+///
+/// Kept logs no running copy writes that are more than [`HUGE_LOG_FACTOR`]
+/// times `limit` are deleted: a version without a size limit left them, and
+/// they can fill the disk.
+fn keep_earlier_log(path: &Path, limit: u64) {
     let Some(kept) = (1..)
         .map(|number| kept_log(path, number))
         .find(|kept| !in_use(kept))
@@ -211,6 +265,17 @@ fn keep_earlier_log(path: &Path) {
     if std::fs::rename(path, &kept).is_ok() {
         // A version before logs were private left it readable by others.
         make_private(&kept);
+    }
+    let huge = limit.saturating_mul(HUGE_LOG_FACTOR);
+    for kept in (1..)
+        .map(|number| kept_log(path, number))
+        .take_while(|kept| std::fs::symlink_metadata(kept).is_ok())
+    {
+        let too_big = std::fs::symlink_metadata(&kept)
+            .is_ok_and(|found| found.is_file() && found.len() > huge);
+        if too_big && !in_use(&kept) {
+            let _ = std::fs::remove_file(&kept);
+        }
     }
 }
 
@@ -281,6 +346,99 @@ fn line(timestamp: impl Display, record: &log::Record<'_>, redact: Option<Redact
         record.level(),
         record.target()
     )
+}
+
+/// The run's log file, started over once it is full
+/// ([`Logging::max_file_size`]).
+///
+/// It counts the bytes it writes instead of asking the system for the
+/// file's size, so a line costs no more than the write itself.
+struct LogFile {
+    path: PathBuf,
+    /// `None` once a new file could not be made: lines then go to stderr
+    /// alone.
+    file: Option<std::fs::File>,
+    written: u64,
+    limit: u64,
+}
+
+impl LogFile {
+    /// `file`, just created empty at `path`.
+    fn new(path: PathBuf, file: std::fs::File, limit: u64) -> Self {
+        Self {
+            path,
+            file: Some(file),
+            written: 0,
+            limit,
+        }
+    }
+
+    /// Moves the full log to [`rotated_log`] and starts a new one at the
+    /// log's path, or, when another copy of the app moved this log aside,
+    /// starts it over where it is.
+    fn start_over(&mut self) {
+        let Some(mut file) = self.file.take() else {
+            return;
+        };
+        self.written = 0;
+        if !is_at(&file, &self.path) {
+            // Its new name is not known here, and the file at the path is
+            // another copy's.
+            let emptied = file
+                .set_len(0)
+                .and_then(|()| std::io::Seek::rewind(&mut file));
+            self.file = emptied.is_ok().then_some(file);
+            return;
+        }
+        // Windows renames no open file, so it is closed first.
+        drop(file);
+        // When the rename fails the new file replaces the full one: a short
+        // log is better than one without a limit.
+        let _ = std::fs::rename(&self.path, rotated_log(&self.path));
+        self.file = open_log(&self.path).ok();
+    }
+}
+
+impl Write for LogFile {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let size = u64::try_from(buf.len()).unwrap_or(u64::MAX);
+        if self.written > 0 && self.written.saturating_add(size) > self.limit {
+            self.start_over();
+        }
+        if let Some(file) = &mut self.file {
+            file.write_all(buf)?;
+            self.written = self.written.saturating_add(size);
+        }
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.file.as_mut().map_or(Ok(()), Write::flush)
+    }
+}
+
+/// Whether the open `file` is still the one at `path`, and not moved aside
+/// by a copy of the app started later.
+#[cfg(unix)]
+fn is_at(file: &std::fs::File, path: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (file.metadata(), std::fs::symlink_metadata(path)) {
+        (Ok(open), Ok(found)) => open.dev() == found.dev() && open.ino() == found.ino(),
+        _ => false,
+    }
+}
+
+/// Whether the open `file` is still the one at `path`. Without a stable file
+/// identity in the standard library here, its size and creation time stand
+/// in: another copy's log matching both is unlikely.
+#[cfg(not(unix))]
+fn is_at(file: &std::fs::File, path: &Path) -> bool {
+    match (file.metadata(), std::fs::metadata(path)) {
+        (Ok(open), Ok(found)) => {
+            open.len() == found.len() && open.created().ok() == found.created().ok()
+        }
+        _ => false,
+    }
 }
 
 /// Writes to stderr and to the run's log file.
@@ -621,5 +779,160 @@ mod tests {
         let (_, error) = Logging::new("zapfast", "1.0.0").file(&path).build(None);
         std::fs::remove_dir_all(dir).unwrap();
         assert_eq!(error.map(|(failed, _)| failed), Some(path));
+    }
+
+    #[test]
+    fn a_full_log_is_named_after_the_log() {
+        assert_eq!(
+            rotated_log(Path::new("/state/zapfast.log")),
+            Path::new("/state/zapfast.1.log")
+        );
+        assert_eq!(
+            rotated_log(Path::new("/state/log")),
+            Path::new("/state/log.1")
+        );
+    }
+
+    /// A fresh folder for one test, named after it and this process.
+    fn folder(test: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("fastframe-log-{test}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn log_file(path: &Path, limit: u64) -> LogFile {
+        LogFile::new(path.to_owned(), open_log(path).unwrap(), limit)
+    }
+
+    /// A file may reach the limit exactly; the line that would pass it
+    /// starts the next file, and the full one replaces an older full one.
+    #[test]
+    fn a_full_log_moves_aside_and_a_new_one_starts() {
+        let dir = folder("rotate");
+        let path = dir.join("app.log");
+        std::fs::write(dir.join("app.1.log"), "an older full log\n").unwrap();
+        let mut log = log_file(&path, 13);
+        log.write_all(b"first\n").unwrap();
+        log.write_all(b"second\n").unwrap();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        let at_the_limit = [read("app.log"), read("app.1.log")];
+        log.write_all(b"third\n").unwrap();
+        let after_one = [read("app.log"), read("app.1.log")];
+        log.write_all(b"fourth\n").unwrap();
+        log.write_all(b"fifth\n").unwrap();
+        let after_two = [read("app.log"), read("app.1.log")];
+        #[cfg(unix)]
+        let mode = crate::tests::mode(&path);
+        drop(log);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(at_the_limit, ["first\nsecond\n", "an older full log\n"]);
+        assert_eq!(after_one, ["third\n", "first\nsecond\n"]);
+        assert_eq!(after_two, ["fifth\n", "third\nfourth\n"]);
+        #[cfg(unix)]
+        assert_eq!(mode, 0o600, "the new log is private too");
+    }
+
+    #[test]
+    fn a_line_longer_than_the_limit_is_written_whole() {
+        let dir = folder("long");
+        let path = dir.join("app.log");
+        let mut log = log_file(&path, 4);
+        log.write_all(b"a long line\n").unwrap();
+        let first = std::fs::read_to_string(&path).unwrap();
+        log.write_all(b"next\n").unwrap();
+        let logs = [
+            std::fs::read_to_string(&path).unwrap(),
+            std::fs::read_to_string(dir.join("app.1.log")).unwrap(),
+        ];
+        drop(log);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(first, "a long line\n");
+        assert_eq!(logs, ["next\n", "a long line\n"]);
+    }
+
+    /// The incident this guards against: one warning repeated for days
+    /// filled users' disks with a single log.
+    #[test]
+    fn a_repeated_warning_never_grows_the_log_past_its_limit() {
+        let dir = folder("repeat");
+        let path = dir.join("app.log");
+        let (logger, error) = Logging::new("zapfast", "1.0.0")
+            .file(&path)
+            .max_file_size(200)
+            .build(None);
+        assert!(error.is_none(), "{error:?}");
+        for _ in 0..20 {
+            log_through(&logger, "the same warning again");
+        }
+        let sizes = ["app.log", "app.1.log", "app.previous.log"]
+            .map(|name| std::fs::metadata(dir.join(name)).map_or(0, |found| found.len()));
+        drop(logger);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(sizes[0] > 0 && sizes[0] <= 200, "{sizes:?}");
+        assert!(sizes[1] > 150 && sizes[1] <= 200, "{sizes:?}");
+        assert_eq!(sizes[2], 0, "nothing else is written: {sizes:?}");
+    }
+
+    /// A later copy moved this copy's log aside: the file at the log's path
+    /// is the later copy's and stays as it is, and this copy's log starts
+    /// over where it now is. Unix only: elsewhere files are told apart by
+    /// size and creation time, which this test cannot control.
+    #[cfg(unix)]
+    #[test]
+    fn a_log_another_copy_moved_aside_starts_over_in_place() {
+        let dir = folder("moved");
+        let path = dir.join("app.log");
+        let mut log = log_file(&path, 12);
+        log.write_all(b"first\n").unwrap();
+        std::fs::rename(&path, dir.join("app.previous.log")).unwrap();
+        std::fs::write(&path, "the later copy's log\n").unwrap();
+        log.write_all(b"second\n").unwrap();
+        log.write_all(b"3rd\n").unwrap();
+        let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+        let logs = [read("app.log"), read("app.previous.log"), read("app.1.log")];
+        drop(log);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(logs, ["the later copy's log\n", "second\n3rd\n", ""]);
+    }
+
+    /// Logs from a version without a limit reached 155 GB: at start-up, kept
+    /// logs over ten times the limit are deleted, and smaller ones kept.
+    #[test]
+    fn huge_logs_from_an_earlier_version_are_deleted_at_start_up() {
+        let dir = folder("huge");
+        let path = dir.join("app.log");
+        std::fs::write(&path, "x".repeat(101)).unwrap();
+        std::fs::write(dir.join("app.previous.log"), "x".repeat(500)).unwrap();
+        std::fs::write(dir.join("app.previous.2.log"), "y".repeat(101)).unwrap();
+        std::fs::write(dir.join("app.previous.3.log"), "z".repeat(100)).unwrap();
+        let (logger, error) = Logging::new("zapfast", "1.0.0")
+            .file(&path)
+            .max_file_size(10)
+            .build(None);
+        let exists = [
+            "app.previous.log",
+            "app.previous.2.log",
+            "app.previous.3.log",
+        ]
+        .map(|name| dir.join(name).exists());
+        drop(logger);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(error.is_none(), "{error:?}");
+        assert_eq!(exists, [false, false, true]);
+    }
+
+    #[test]
+    fn an_earlier_log_over_the_limit_but_not_huge_is_kept() {
+        let dir = folder("over");
+        let path = dir.join("app.log");
+        std::fs::write(&path, "x".repeat(50)).unwrap();
+        let (logger, _) = Logging::new("zapfast", "1.0.0")
+            .file(&path)
+            .max_file_size(10)
+            .build(None);
+        let kept = std::fs::read_to_string(dir.join("app.previous.log")).unwrap_or_default();
+        drop(logger);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(kept.len(), 50);
     }
 }

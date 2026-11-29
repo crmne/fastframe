@@ -18,6 +18,8 @@ fastframe_log::Logging::new("zapfast", env!("CARGO_PKG_VERSION"))
     // by the user alone on Unix; the earlier run's file is kept as
     // zapfast.previous.log. Leave it out for demo runs (stderr only).
     .file(dirs.log_file())
+    // Optional: the size the file is kept under (10 MiB by default).
+    .max_file_size(10 * 1024 * 1024)
     // One line per panic, appended.
     .panic_log(dirs.panic_log())
     // Optional: rewrite the lines of chatty or private targets.
@@ -36,6 +38,23 @@ up, at info under the app's name as its target, so a filter such as
 name and version are passed in; this crate's version is not the app's.
 
 Lines look like `[2026-09-25T10:00:00Z WARN zapfast::backend] message`.
+
+## Size limit
+
+No log file grows past 10 MiB (change it with `.max_file_size(bytes)`).
+The writer counts the bytes it writes, so a line costs no more than the
+write. When the next line would take `zapfast.log` past the limit, the file
+becomes `zapfast.1.log` (replacing an older one) and a new `zapfast.log`
+starts, so a run keeps its latest lines: between one and two files' worth.
+A single line longer than the limit is still written whole, into a file of
+its own.
+
+At start-up, kept logs of earlier runs that are more than ten times the
+limit are deleted instead of kept. Only a version without a limit wrote
+them, and they reached tens of gigabytes when one warning repeated for days.
+
+A copy of the app whose log a later copy moved aside (see below) does not
+know its new name, so it starts that file over when it fills up instead.
 
 ## Several copies at once
 
