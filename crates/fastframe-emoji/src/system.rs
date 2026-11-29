@@ -3,14 +3,15 @@
 //! - macOS: Apple Color Emoji, at the same path since OS X 10.7.
 //! - Linux and other Unix: fontconfig's answer for `emoji:color=true`,
 //!   asked through `fc-match` as `fastframe-text` asks for hinting, else
-//!   the first colour bitmap face a scan of the font directories finds,
-//!   in the order fontconfig's own configuration prefers emoji families.
+//!   the first colour face a scan of the font directories finds, in the
+//!   order fontconfig's own configuration prefers emoji families, bitmap
+//!   faces before COLR ones.
 //! - Windows: Segoe UI Emoji is drawn through DirectWrite (`windows.rs`),
 //!   not from its file.
 
 use std::path::{Path, PathBuf};
 
-use crate::bitmap::{BitmapFont, Bytes};
+use crate::font::{Bytes, EmojiFont};
 
 /// Maps a font file read-only.
 #[cfg_attr(
@@ -33,7 +34,7 @@ pub(crate) fn map(path: &Path) -> Option<memmap2::Mmap> {
     unsafe { memmap2::Mmap::map(&file) }.ok()
 }
 
-/// Opens a colour bitmap face from a file, logging why one is refused.
+/// Opens a colour emoji face from a file, logging why one is refused.
 #[cfg_attr(
     windows,
     allow(
@@ -41,9 +42,9 @@ pub(crate) fn map(path: &Path) -> Option<memmap2::Mmap> {
         reason = "Windows draws its own emoji font through DirectWrite"
     )
 )]
-pub(crate) fn open(path: &Path, index: u32) -> Option<BitmapFont> {
+pub(crate) fn open(path: &Path, index: u32) -> Option<EmojiFont> {
     let map = map(path)?;
-    match BitmapFont::new(Bytes::Mapped(map), index, path.display().to_string()) {
+    match EmojiFont::new(Bytes::Mapped(map), index, path.display().to_string()) {
         Ok(font) => Some(font),
         Err(reason) => {
             log::debug!("{} is not a colour emoji font: {reason}", path.display());
@@ -52,21 +53,22 @@ pub(crate) fn open(path: &Path, index: u32) -> Option<BitmapFont> {
     }
 }
 
-/// The system's colour bitmap emoji font, if it has one this can draw.
+/// The system's colour emoji font, if it has one this can draw.
 #[cfg(target_os = "macos")]
-pub(crate) fn bitmap_font() -> Option<BitmapFont> {
+pub(crate) fn emoji_font() -> Option<EmojiFont> {
     open(Path::new("/System/Library/Fonts/Apple Color Emoji.ttc"), 0)
 }
 
 /// Windows' own emoji font is drawn by DirectWrite instead.
 #[cfg(windows)]
-pub(crate) fn bitmap_font() -> Option<BitmapFont> {
+pub(crate) fn emoji_font() -> Option<EmojiFont> {
     None
 }
 
-/// The system's colour bitmap emoji font, if it has one this can draw.
+/// The system's colour emoji font, if it has one this can draw: the
+/// desktop's choice whatever its kind, else the scan's.
 #[cfg(not(any(target_os = "macos", windows)))]
-pub(crate) fn bitmap_font() -> Option<BitmapFont> {
+pub(crate) fn emoji_font() -> Option<EmojiFont> {
     if let Some((path, index)) = ask_fontconfig()
         && let Some(font) = open(&path, index)
     {
@@ -77,7 +79,28 @@ pub(crate) fn bitmap_font() -> Option<BitmapFont> {
         collect(&dir, 0, &mut found);
     }
     rank(&mut found);
-    found.iter().find_map(|path| open(path, 0))
+    prefer_bitmaps(
+        found.iter().filter_map(|path| open(path, 0)),
+        EmojiFont::is_bitmap,
+    )
+}
+
+/// The first bitmap font of `fonts`, else the first of any kind. A scan
+/// that found a CBDT font before COLR was drawn finds the same one, and a
+/// COLR font named earlier does not displace it.
+#[cfg_attr(any(target_os = "macos", windows), allow(dead_code))]
+fn prefer_bitmaps<T>(
+    fonts: impl IntoIterator<Item = T>,
+    is_bitmap: impl Fn(&T) -> bool,
+) -> Option<T> {
+    let mut first = None;
+    for font in fonts {
+        if is_bitmap(&font) {
+            return Some(font);
+        }
+        first.get_or_insert(font);
+    }
+    first
 }
 
 /// fontconfig's colour emoji face: `fc-match` answers with the desktop's
@@ -164,7 +187,11 @@ fn names_emoji(path: &Path) -> bool {
     let font = [".ttf", ".otf", ".ttc"]
         .iter()
         .any(|extension| name.ends_with(extension));
-    font && (name.contains("emoji") || name.contains("joypixels"))
+    // Fedora's Noto-COLRv1.ttf and Segoe UI Emoji's seguiemj.ttf do not
+    // say "emoji".
+    font && ["emoji", "joypixels", "colr", "seguiemj"]
+        .iter()
+        .any(|word| name.contains(word))
 }
 
 /// Orders emoji fonts by fontconfig's preference, then by path so two
@@ -218,6 +245,8 @@ mod tests {
         assert!(names_emoji(Path::new("/f/NotoColorEmoji.ttf")));
         assert!(names_emoji(Path::new("/f/JoyPixels.TTF")));
         assert!(names_emoji(Path::new("/f/Twemoji.otf")));
+        assert!(names_emoji(Path::new("/f/Noto-COLRv1.ttf")));
+        assert!(names_emoji(Path::new("/f/seguiemj.ttf")));
         assert!(!names_emoji(Path::new("/f/NotoSans-Regular.ttf")));
         assert!(!names_emoji(Path::new("/f/emoji.txt")));
         let mut found = vec![
@@ -236,6 +265,19 @@ mod tests {
                 PathBuf::from("/b/SomeEmoji.ttf"),
             ]
         );
+    }
+
+    #[test]
+    fn a_scan_prefers_bitmap_fonts_to_colr_ones() {
+        let is_bitmap = |font: &(&str, bool)| font.1;
+        let fonts = [("Fluent", false), ("Noto", true), ("Twemoji", true)];
+        assert_eq!(prefer_bitmaps(fonts, is_bitmap), Some(("Noto", true)));
+        let colr_only = [("Fluent", false), ("Segoe", false)];
+        assert_eq!(
+            prefer_bitmaps(colr_only, is_bitmap),
+            Some(("Fluent", false))
+        );
+        assert_eq!(prefer_bitmaps([], is_bitmap), None);
     }
 
     #[test]

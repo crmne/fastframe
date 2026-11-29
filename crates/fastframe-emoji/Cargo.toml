@@ -23,6 +23,13 @@ harfrust = "0.12"
 # Decodes the PNGs inside CBDT and sbix strikes. Already in the apps' trees
 # (egui_extras, resvg) at this version.
 png = "0.18"
+# Draws COLR v0 and v1 glyphs (Noto-COLRv1, Segoe UI Emoji, Fluent Emoji),
+# sweep gradients included. epaint 0.37 always depends on vello_cpu 0.2, so
+# every app already compiles it; `text` adds glifo, the glyph drawing
+# epaint's own `color_fonts` feature uses. Chosen over tiny-skia, which
+# would be a second rasteriser in the tree and lacks sweep gradients before
+# 0.12 (resvg holds the apps at 0.11).
+vello_cpu = { version = "0.2", default-features = false, features = ["std", "text", "u8_pipeline"] }
 # Grapheme clusters, so a joined sequence is one emoji. Already in egui's tree.
 unicode-segmentation = "1"
 # Maps the system emoji font (Apple's is 190 MB) instead of reading it.

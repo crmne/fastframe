@@ -78,7 +78,7 @@ Apps choose:
 ```rust
 EmojiSetup::default()
     .system(true)        // the platform's emoji font (the default)
-    .bundled(noto)       // a CBDT or sbix font for what it lacks
+    .bundled(noto)       // a CBDT, sbix or COLR font for what it lacks
     .synchronous(demo)   // draw inside the frame, for screenshot tests
     .install();
 fastframe_emoji::prewarm(ctx, picker_page);   // queue pictures early
@@ -89,7 +89,7 @@ let picture = fastframe_emoji::get().render("👍🏽", 48); // outside egui
 
 | Platform | System font | Joined by | Drawn by |
 | --- | --- | --- | --- |
-| Linux | fontconfig's `emoji:color=true` (asked through `fc-match`), else a colour bitmap face found in the font directories, in fontconfig's order of preference | harfrust (GSUB) | skrifa's CBDT strikes |
+| Linux | fontconfig's `emoji:color=true` (asked through `fc-match`), else a colour face found in the font directories, in fontconfig's order of preference, bitmap faces first | harfrust (GSUB) | skrifa's CBDT strikes, or vello_cpu for COLR v0 and v1 (Noto-COLRv1, Fluent Emoji, Segoe UI Emoji) |
 | macOS | `/System/Library/Fonts/Apple Color Emoji.ttc`, mapped | harfrust (AAT `morx`) | skrifa's sbix strikes |
 | Windows | Segoe UI Emoji | DirectWrite | Direct2D (COLR) |
 
@@ -119,5 +119,5 @@ joining Apple's sequences with harfrust over a mapped font is GM's
 
 ## Licences
 
-The code is MIT. The test fixture is a subset of Noto Color Emoji, under
-the SIL Open Font License 1.1.
+The code is MIT. The test fixtures include subsets of Noto Color Emoji and
+Noto-COLRv1, under the SIL Open Font License 1.1.

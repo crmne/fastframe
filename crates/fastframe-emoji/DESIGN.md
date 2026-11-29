@@ -66,10 +66,10 @@ system font's partial one.
 
 | Platform | System source | How sequences join | Pixels |
 | --- | --- | --- | --- |
-| Linux | fontconfig's `emoji` match, else a scan of the font directories for a colour bitmap face (Noto Color Emoji, Twemoji, JoyPixels...) | harfrust applies GSUB | CBDT PNGs through skrifa |
+| Linux | fontconfig's `emoji` match, whatever its kind, else a scan of the font directories for a colour face (Noto Color Emoji, Twemoji, JoyPixels...), bitmap faces before COLR ones | harfrust applies GSUB | CBDT PNGs through skrifa, or COLR paint graphs through vello_cpu |
 | macOS | `/System/Library/Fonts/Apple Color Emoji.ttc`, memory-mapped | harfrust applies AAT `morx` (PR #279) | sbix PNGs through skrifa |
 | Windows | Segoe UI Emoji through DirectWrite (PR #229) | DirectWrite | Direct2D into a WIC bitmap (COLR) |
-| All | the app's bundled font | harfrust | CBDT through skrifa |
+| All | the app's bundled font | harfrust | CBDT through skrifa, or COLR through vello_cpu |
 
 Linux and macOS share one pure-Rust path: shape the cluster with harfrust,
 require exactly one advancing glyph (zero-advance layer glyphs are allowed:
@@ -95,9 +95,23 @@ mirrored), which skrifa does not read. And CoreText draws every Apple
 picture an eighth of an em below the position its data give, so the
 pictures are framed that way too.
 
-Windows keeps DirectWrite: Segoe UI Emoji is COLR outlines, which a
-pure-Rust painter could only draw by carrying a vector rasterizer with
-gradients. The drawing and the "is it one picture" test are PR #229's,
+COLR fonts (Fedora's Noto-COLRv1, Fluent Emoji, Segoe UI Emoji installed
+on Linux) take the same path, with the cell's glyphs drawn by vello_cpu
+instead of composited from strikes (fastframe issue #81). vello_cpu walks each
+glyph's paint graph with skrifa's `ColorPainter`, v0 layers and v1
+gradients alike, sweep gradients included; it is what epaint 0.37 draws
+COLR glyphs with, and epaint depends on it whatever its features, so the
+apps already compile it. tiny-skia was the other candidate: the apps
+compile 0.11 through resvg, which has no sweep gradients, and 0.12 would
+be a second copy. A font with colour bitmaps is drawn from them even if it
+also has COLR. fontconfig's answer is taken whatever its kind, since it is
+the desktop's choice; the directory scan, used only without one, prefers a
+bitmap face, so a machine that drew a CBDT font before still does. A layer
+in the text's colour (palette index 0xFFFF) is drawn black, as a picture
+has no text colour.
+
+Windows keeps DirectWrite: it is the system's own drawing of Segoe UI
+Emoji, and needs no font file read. The drawing and the "is it one picture" test are PR #229's,
 including Windows 11's families built from overlapping part glyphs, and its
 lesson that the COM factories must never be released. Segoe has no country
 flags, so they come from the bundled font.

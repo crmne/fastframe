@@ -335,7 +335,7 @@ mod tests {
     fn install() {
         EmojiSetup::default()
             .system(false)
-            .bundled(crate::bitmap::tests::NOTO_SUBSET)
+            .bundled(crate::font::tests::NOTO_SUBSET)
             .synchronous(true)
             .install();
         assert!(available());

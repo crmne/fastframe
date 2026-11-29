@@ -5,7 +5,8 @@
 //! with a picture of it. The picture comes from the platform's emoji font,
 //! else from a font the app bundles:
 //!
-//! - Linux: fontconfig's colour emoji face (Noto Color Emoji and the like).
+//! - Linux: fontconfig's colour emoji face: a bitmap one (Noto Color Emoji
+//!   and the like) or a COLR one (Noto-COLRv1, Fluent Emoji).
 //! - macOS: Apple Color Emoji, memory-mapped; its `morx` sequences are
 //!   joined by harfrust.
 //! - Windows: Segoe UI Emoji, drawn by DirectWrite.
@@ -25,7 +26,8 @@
 //! frame (see [`paint_cluster`]).
 //! [`Emoji::render`] draws a picture outside egui.
 
-mod bitmap;
+mod colr;
+mod font;
 mod paint;
 mod plugin;
 mod raster;
@@ -72,7 +74,7 @@ impl EmojiSetup {
         self
     }
 
-    /// A colour bitmap emoji font (CBDT or sbix, such as Noto Color Emoji)
+    /// A colour emoji font (CBDT, sbix or COLR, such as Noto Color Emoji)
     /// for what the platform's font lacks: a sequence newer than the
     /// system, the country flags Segoe UI Emoji does not have, or a Linux
     /// desktop without an emoji font.
@@ -109,13 +111,13 @@ impl EmojiSetup {
             if let Some(renderer) = windows::DirectWrite::probe() {
                 sources.push(Source::DirectWrite(renderer));
             }
-            if let Some(font) = system::bitmap_font() {
-                sources.push(Source::Bitmap(Box::new(font)));
+            if let Some(font) = system::emoji_font() {
+                sources.push(Source::Font(Box::new(font)));
             }
         }
         if let Some(bytes) = self.bundled {
-            match bitmap::BitmapFont::new(bitmap::Bytes::Static(bytes), 0, "bundled".into()) {
-                Ok(font) => sources.push(Source::Bitmap(Box::new(font))),
+            match font::EmojiFont::new(font::Bytes::Static(bytes), 0, "bundled".into()) {
+                Ok(font) => sources.push(Source::Font(Box::new(font))),
                 Err(reason) => log::warn!("the bundled emoji font is unusable: {reason}"),
             }
         }
@@ -194,7 +196,7 @@ impl std::fmt::Debug for Emoji {
 
 enum Source {
     /// Boxed: a font's shaper data is large beside the DirectWrite handle.
-    Bitmap(Box<bitmap::BitmapFont>),
+    Font(Box<font::EmojiFont>),
     #[cfg(windows)]
     DirectWrite(windows::DirectWrite),
 }
@@ -202,7 +204,7 @@ enum Source {
 impl Source {
     fn name(&self) -> String {
         match self {
-            Self::Bitmap(font) => font.name.clone(),
+            Self::Font(font) => font.name.clone(),
             #[cfg(windows)]
             Self::DirectWrite(_) => "Segoe UI Emoji".to_owned(),
         }
@@ -210,7 +212,7 @@ impl Source {
 
     fn render(&self, cluster: &str, height: u32) -> Option<Picture> {
         match self {
-            Self::Bitmap(font) => font.render(cluster, height),
+            Self::Font(font) => font.render(cluster, height),
             #[cfg(windows)]
             Self::DirectWrite(renderer) => renderer.render(cluster, height),
         }
@@ -263,7 +265,7 @@ mod tests {
     fn bundled_only() -> Emoji {
         EmojiSetup::default()
             .system(false)
-            .bundled(bitmap::tests::NOTO_SUBSET)
+            .bundled(font::tests::NOTO_SUBSET)
             .load()
     }
 

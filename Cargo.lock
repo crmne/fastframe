@@ -1309,6 +1309,7 @@ dependencies = [
  "skrifa",
  "tempfile",
  "unicode-segmentation",
+ "vello_cpu",
  "windows 0.62.2",
  "windows-core",
  "windows-numerics",
