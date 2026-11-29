@@ -12,4 +12,16 @@ RUN apt-get update \
 
 RUN rustup component add rustfmt clippy
 
+# Windows cross-checks (`cargo xwin clippy --target x86_64-pc-windows-msvc`),
+# so they run on any machine. xwin downloads the MSVC CRT and Windows SDK on
+# first use into XWIN_CACHE_DIR, a volume, so later jobs reuse it.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends lld llvm \
+    && rm -rf /var/lib/apt/lists/* \
+    && rustup target add x86_64-pc-windows-msvc \
+    && cargo install --locked cargo-xwin --version 0.23.1 \
+    && rm -rf /usr/local/cargo/registry
+ENV XWIN_CACHE_DIR=/xwin-cache
+VOLUME /xwin-cache
+
 WORKDIR /workspace
