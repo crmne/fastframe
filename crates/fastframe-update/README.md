@@ -103,8 +103,8 @@ that release's download for this copy, for a person to open by hand, and
    the user owns updates itself unless the app sets `appimage: false`
    (below).
 3. `download` reads the release by tag and requires the one asset named for
-   this platform and installation, plus `checksums.txt` and, with a publisher
-   key, `checksums.txt.sig`. The checksum file and signature are fetched
+   this platform and installation (see [Download names](#download-names)),
+   plus `checksums.txt` and, with a publisher key, `checksums.txt.sig`. The checksum file and signature are fetched
    concurrently. The signature is checked before anything is parsed or
    written. Package writes are batched in a bounded 256 KiB buffer, flushed
    and synced before validation. Unchanged packages retain the digest verified
@@ -183,7 +183,8 @@ when it was downloaded, and the folder is the app's own (0700, beside it).
 
 A Windows installation updates through `<slug>-v<version>-<target>.msi`
 when the release has one, and through `-setup.exe` (Inno Setup) when it
-does not. The package is verified against the signed checksums like any
+does not (or under the app's own names, see
+[Download names](#download-names)). The package is verified against the signed checksums like any
 other asset. The helper runs
 
 ```text
@@ -235,7 +236,8 @@ with `appimage: true`). The release must list
 `<name>-<version>-<arch>.AppImage` (`x86_64` or `aarch64`, the name
 native-packages gives it) in the signed `checksums.txt`. `<name>` is the
 slug, or `appimage_name` when native-packages names the AppImage after a
-package rather than the program:
+package rather than the program (and `asset_stem`, below, can name it
+`<stem>.AppImage` instead):
 
 ```rust
 pub const UPDATES: UpdateConfig = UpdateConfig {
@@ -445,6 +447,55 @@ executable only runs on Apple silicon, and an x86_64 one (an Intel Mac, or
 an older universal build under Rosetta) has no image to update to. Linux and
 Windows asset names do not change.
 
+## Download names
+
+A release names its downloads `<slug>-v<version>-<target>` plus the
+extension (`.dmg`, `.msi`, `-setup.exe`, `.tar.gz`, `.zip`), and its
+AppImages `<slug or appimage_name>-<version>-<arch>.AppImage`. An app that
+wants names people read sets `asset_stem`, a function from the version
+(`1.2.3`) and the target (`macos-universal`, `x86_64-pc-windows-msvc`,
+`aarch64-unknown-linux-gnu`, ...) to the name without its extension:
+
+```rust
+fn asset_stem(version: &str, target: &str) -> String {
+    let system = match target {
+        "macos-universal" => "macOS",
+        "x86_64-pc-windows-msvc" => "Windows-x64",
+        "aarch64-pc-windows-msvc" => "Windows-arm64",
+        "x86_64-unknown-linux-gnu" => "Linux-x64",
+        "aarch64-unknown-linux-gnu" => "Linux-arm64",
+        other => other,
+    };
+    format!("ZapFast-{version}-{system}")
+}
+
+pub const UPDATES: UpdateConfig = UpdateConfig {
+    asset_stem: Some(asset_stem),
+    ..UpdateConfig::new("crmne/zapfast", "ZapFast", "zapfast", env!("CARGO_PKG_VERSION"))
+};
+```
+
+Every download, the AppImage included, then takes the stem plus its
+extension (`ZapFast-1.2.3-Windows-x64.msi`, `ZapFast-1.2.3-Linux-x64.AppImage`).
+The folder inside a portable archive stays `<slug>-v<version>-<target>`, and
+the `--version` probe still expects `<slug> <version>`.
+
+- Build the name from the version the function is given, never from
+  `env!("CARGO_PKG_VERSION")`. The signed `checksums.txt` lists names, so the
+  version in the name ties the signature to that release. `validate` refuses
+  a function whose names leave out the version or repeat across targets, and
+  a name that does not contain the version being checked or downloaded is
+  ignored, as if `asset_stem` were `None`: otherwise every later release
+  would look for the same files, and one could offer an older signed
+  installer as its own.
+- When a release has no download under the new name, the updater falls back
+  to the earlier `<slug>-v<version>-<target>` (and AppImage) names, so
+  releases from before the rename still verify, link and download.
+- Copies installed before the rename only know the earlier names. A release
+  that sets `asset_stem` should keep attaching its downloads under the
+  earlier names too, and list both in `checksums.txt`, until those copies
+  have updated. Copies that know the new names take them first.
+
 ## Renamed apps
 
 An app that changed its name lists the old ones in `legacy_names` (and, on
@@ -494,7 +545,7 @@ installs reads the receipt. These must not change without a transition:
 | Files in it | `staged.json`, `checksums.txt`, `checksums.txt.sig`, `handoff.json`, `ready`, `started`, `result.txt`, `previous`, `helper`/`helper.exe`/`helper.app`, `helper.log`, `installer.log`, `mounted-<hex>`, `failed.app` |
 | `handoff.json` | compact JSON: `{"prepared":{"installation":{"executable":…,"kind":"Portable"\|"WindowsInstaller"\|"MacBundle"\|"AppImage"},"directory":…,"payload":…,"sha256":…,"version":…},"parent":<pid>,"arguments":[…]}`. `AppImage` is newer than the others: only a helper that knows it writes it, and only the newer app it installs reads it back. |
 | Markers | `<name>-portable.txt` containing `<name>-portable-v1`; `<name>-installer.txt` containing `<name>-installer-v1` |
-| Assets | `<slug>-v<version>-<target>.tar.gz` (Linux), `.zip` (Windows portable), `.msi` or else `-setup.exe` (Windows installer), `<slug>-v<version>-macos-universal.dmg` (or `-macos-arm64.dmg` with `MacTarget::Arm64Only`), `<slug or appimage_name>-<version>-<arch>.AppImage` (unless `appimage: false`; `x86_64`, `aarch64`); targets `x86_64`/`aarch64` `-unknown-linux-gnu` and `-pc-windows-msvc` |
+| Assets | `<slug>-v<version>-<target>.tar.gz` (Linux), `.zip` (Windows portable), `.msi` or else `-setup.exe` (Windows installer), `<slug>-v<version>-macos-universal.dmg` (or `-macos-arm64.dmg` with `MacTarget::Arm64Only`), `<slug or appimage_name>-<version>-<arch>.AppImage` (unless `appimage: false`; `x86_64`, `aarch64`); targets `x86_64`/`aarch64` `-unknown-linux-gnu` and `-pc-windows-msvc`. With `asset_stem`, its name (which must contain the version) plus the same extensions, `.AppImage` included, tried before these |
 | Archive layout | `<slug>-v<version>-<target>/<slug>[.exe]`, or `<portable_executable>[.exe]` in place of the second `<slug>` |
 | Checksums | `checksums.txt` in `sha256sum` format; `checksums.txt.sig` is a raw 64-byte Ed25519 signature over its exact bytes |
 | Version probe | `<slug or legacy name> <version>` on standard output |
