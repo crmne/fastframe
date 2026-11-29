@@ -1,6 +1,8 @@
 //! The tray-icon item shared by Windows and macOS.
 
-use tray_icon::menu::{Menu, MenuEvent, PredefinedMenuItem};
+use std::sync::Arc;
+
+use tray_icon::menu::{Menu, MenuEvent, MenuEventHandler, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
 use crate::{Config, Look, MenuItem, Router};
@@ -42,14 +44,19 @@ impl Item {
         let result = Icon::from_rgba(pixels, size, size)
             .map_err(|error| error.to_string())
             .and_then(|icon| {
-                self.icon
-                    .set_icon(Some(icon))
-                    .map_err(|error| error.to_string())
+                #[cfg(target_os = "macos")]
+                let set = if template {
+                    self.icon.set_icon_templated(Some(icon))
+                } else {
+                    self.icon.set_icon(Some(icon))
+                };
+                #[cfg(not(target_os = "macos"))]
+                let set = {
+                    let _ = template;
+                    self.icon.set_icon(Some(icon))
+                };
+                set.map_err(|error| error.to_string())
             });
-        #[cfg(target_os = "macos")]
-        self.icon.set_icon_as_template(template);
-        #[cfg(not(target_os = "macos"))]
-        let _ = template;
         if let Err(error) = result {
             log::warn!("the tray icon could not be changed: {error}");
         }
@@ -153,18 +160,29 @@ pub(crate) fn build(
     // menu opens on right click (Spotifast #310), while left click shows the
     // window.
     let left_click = crate::native_left_click(cfg!(target_os = "macos"));
-    let icon = TrayIconBuilder::new()
-        .with_icon(icon)
-        .with_icon_as_template(template)
+    let builder = TrayIconBuilder::new();
+    #[cfg(target_os = "macos")]
+    let builder = if template {
+        builder.with_icon_templated(icon)
+    } else {
+        builder.with_icon(icon)
+    };
+    #[cfg(not(target_os = "macos"))]
+    let builder = {
+        let _ = template;
+        builder.with_icon(icon)
+    };
+    let icon = builder
         .with_tooltip(&config.title)
         .with_menu(Box::new(entries.menu.clone()))
         .with_menu_on_left_click(left_click.is_none())
         .build()?;
 
     router.install();
-    MenuEvent::set_event_handler(Some(|event: MenuEvent| {
-        crate::claim_menu_event(&event.id.0);
-    }));
+    // muda keeps the last handler it is given, so the tray takes the one
+    // installed before it (the app's own menus') and passes it the rest.
+    let previous = MenuEvent::set_event_handler(None);
+    MenuEvent::set_event_handler(Some(menu_handler(previous)));
     TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
         if let TrayIconEvent::Click {
             button: MouseButton::Left,
@@ -178,6 +196,47 @@ pub(crate) fn build(
     }));
 
     Ok(Item { icon, entries })
+}
+
+/// muda's process-wide handler while the tray is up: the tray's own ids go
+/// to the tray, and every other event to `previous`, the handler installed
+/// before it.
+fn menu_handler(previous: Option<MenuEventHandler>) -> MenuEventHandler {
+    Arc::new(move |event: MenuEvent| {
+        if !crate::claim_menu_event(&event.id.0)
+            && let Some(previous) = &previous
+        {
+            previous(event);
+        }
+    })
+}
+
+#[cfg(test)]
+mod handler_tests {
+    use std::sync::Mutex;
+
+    use tray_icon::menu::MenuId;
+
+    use super::*;
+
+    #[test]
+    fn events_the_tray_does_not_claim_go_to_the_handler_before_it() {
+        let heard = Arc::new(Mutex::new(Vec::new()));
+        let app: MenuEventHandler = Arc::new({
+            let heard = Arc::clone(&heard);
+            move |event: MenuEvent| heard.lock().unwrap().push(event.id.0)
+        });
+        let handler = menu_handler(Some(app));
+        handler(MenuEvent {
+            id: MenuId::new("app-about"),
+        });
+        assert_eq!(*heard.lock().unwrap(), ["app-about"]);
+
+        // Without an earlier handler the event is dropped, not a panic.
+        menu_handler(None)(MenuEvent {
+            id: MenuId::new("app-about"),
+        });
+    }
 }
 
 // muda menus can be made off the main thread on Windows only; macOS needs

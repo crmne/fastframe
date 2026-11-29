@@ -624,18 +624,20 @@ pub fn idle(duration: Duration) {
 /// and returns whether it was.
 ///
 /// The tray installs muda's process-wide handler when it makes its item
-/// (Windows: [`Tray::spawn`]; macOS: the first [`Tray::attach`]). muda keeps
-/// the first handler it is given and silently ignores later ones, so an app
-/// with its own handler, for its macOS menu bar say, installs it before then
-/// (ZapFast #215) and calls this first:
+/// (Windows: [`Tray::spawn`]; macOS: the first [`Tray::attach`]), and passes
+/// the handler it found there every event that is not its own. muda keeps the
+/// last handler it is given, so an app with its own handler, for its macOS
+/// menu bar say, that installs it after the tray replaces the tray's, and
+/// must call this first (ZapFast #215). Calling it first works in either
+/// order:
 ///
 /// ```ignore
-/// MenuEvent::set_event_handler(Some(|event: MenuEvent| {
+/// MenuEvent::set_event_handler(Some(Arc::new(|event: MenuEvent| {
 ///     if fastframe_tray::claim_menu_event(&event.id.0) {
 ///         return;
 ///     }
 ///     // The app's own menu ids.
-/// }));
+/// })));
 /// ```
 ///
 /// Always `false` on Linux, where the tray does not use muda.
