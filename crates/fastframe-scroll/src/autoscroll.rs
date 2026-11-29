@@ -51,6 +51,8 @@ struct Input {
     released: bool,
     cancel: bool,
     time: f64,
+    /// egui's guess at how long this frame takes.
+    predicted_dt: f32,
 }
 
 impl Input {
@@ -69,6 +71,7 @@ impl Input {
                     .iter()
                     .any(|event| matches!(event, egui::Event::MouseWheel { .. })),
             time: input.time,
+            predicted_dt: input.predicted_dt,
         })
     }
 }
@@ -127,6 +130,10 @@ struct Active {
     time: f64,
     /// Kept while the pointer is outside the window, as in Chromium.
     velocity: Vec2,
+    /// Whether the last step moved the list and so asked for the next
+    /// frame. Otherwise the time since that step was spent waiting, with
+    /// the list still, and is not the next step's to cover.
+    moving: bool,
     /// Where the gesture has moved the list, fractions included, for a
     /// noted list that scrolls in whole rows.
     offset: Vec2,
@@ -403,7 +410,12 @@ impl Autoscroll {
                 self.active = None;
                 return true;
             }
-            let dt = (owner.input.time - active.time).clamp(0.0, MAX_STEP) as f32;
+            let elapsed = (owner.input.time - active.time).clamp(0.0, MAX_STEP) as f32;
+            let dt = if active.moving {
+                elapsed
+            } else {
+                elapsed.min(owner.input.predicted_dt)
+            };
             active.time = owner.input.time;
             let mut velocity = active.velocity;
             if owner.max.x <= 0.0 {
@@ -430,6 +442,7 @@ impl Autoscroll {
                 active.offset = offset;
                 moved
             };
+            active.moving = moved;
             if moved {
                 match self.repaint {
                     Some(interval) => ctx.request_repaint_after(interval),
@@ -470,6 +483,7 @@ impl Autoscroll {
             anchor: position,
             time: owner.input.time,
             velocity: Vec2::ZERO,
+            moving: false,
             offset: owner.offset,
             next: None,
             mode: if frame.released() {

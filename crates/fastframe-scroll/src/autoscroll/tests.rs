@@ -778,6 +778,28 @@ fn speed_follows_chromium_and_the_time_that_actually_passed() {
 }
 
 #[test]
+fn a_wait_with_the_list_still_does_not_make_the_next_step_jump() {
+    let mut f = Fixture::new();
+    let anchor = f.texts[0].center();
+    f.middle(anchor);
+    // The pointer rests in the dead zone and nothing asks for a frame, so
+    // the next one comes seconds later, when the pointer moves on.
+    f.frame_number += 3 * 60;
+    let pointer = 100.0_f32;
+    f.frame(
+        vec![egui::Event::PointerMoved(anchor + egui::vec2(0.0, pointer))],
+        true,
+    );
+    f.frame(vec![], true);
+    let first = f.offsets()[0].y;
+    let frame = 0.04 * pointer.powf(2.2) / 60.0;
+    assert!(
+        first > 0.0 && first < frame * 1.5,
+        "the first step covers one frame, not the wait: {first} instead of {frame}"
+    );
+}
+
+#[test]
 fn the_cursor_matches_chromium() {
     use egui::CursorIcon::*;
     let both = egui::vec2(100.0, 100.0);
