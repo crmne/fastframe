@@ -222,9 +222,11 @@ pub struct UpdateConfig {
     /// `Chat-with-Work-Desktop-1.2.3-Windows-x64.msi`. It replaces
     /// [`UpdateConfig::appimage_name`]'s pattern too. The folder inside a
     /// portable archive keeps `<slug>-v<version>-<target>`, and the
-    /// `--version` probe still expects `<slug> <version>`. Keep the version
-    /// in the name: the signed `checksums.txt` lists names, so a name with
-    /// the version binds the signature to that release. The earlier
+    /// `--version` probe still expects `<slug> <version>`. Build the name
+    /// from the version argument, not the app's own version: the signed
+    /// `checksums.txt` lists names, so a name with the version binds the
+    /// signature to that release, and a name that lacks the version being
+    /// downloaded is ignored, as if this were `None`. The earlier
     /// `<slug>-v<version>-<target>` names (and `appimage_name`'s) are still
     /// taken when a release has no file under the new one. Copies installed
     /// before look only for the names their own version computes, so a
