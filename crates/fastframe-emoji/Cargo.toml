@@ -33,9 +33,11 @@ vello_cpu = { version = "0.4", default-features = false, features = ["std", "tex
 unicode-segmentation = "1"
 # Maps the system emoji font (Apple's is 190 MB) instead of reading it.
 memmap2 = "0.9"
+log.workspace = true
+
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
 # The platform's font directories, for the Linux emoji font scan.
 fastframe-fonts = { path = "../fastframe-fonts", default-features = false }
-log.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # DirectWrite and Direct2D draw Segoe UI Emoji's COLR glyphs. The version cpal
