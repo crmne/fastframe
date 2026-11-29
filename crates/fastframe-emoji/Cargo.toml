@@ -7,7 +7,6 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["egui", "emoji", "fonts", "colour", "text"]
 categories = ["gui"]
@@ -15,35 +14,42 @@ categories = ["gui"]
 [dependencies]
 egui.workspace = true
 # Reads the emoji fonts' bitmap strikes and metrics. The parser epaint 0.37
-# already uses, at its version.
-skrifa = "0.44"
+# uses, at a newer version than its 0.44, so the apps build both until egui
+# moves.
+skrifa = "0.50"
 # Joins emoji sequences: GSUB ligatures (Noto) and AAT `morx` (Apple). The
-# shaper epaint 0.37 already uses, at its version.
-harfrust = "0.12"
+# shaper epaint 0.37 uses, at a newer version than its 0.12, so the apps
+# build both until egui moves.
+harfrust = "0.16"
 # Decodes the PNGs inside CBDT and sbix strikes. Already in the apps' trees
 # (egui_extras, resvg) at this version.
 png = "0.18"
 # Draws COLR v0 and v1 glyphs (Noto-COLRv1, Segoe UI Emoji, Fluent Emoji),
-# sweep gradients included. epaint 0.37 always depends on vello_cpu 0.2, so
-# every app already compiles it; `text` adds glifo, the glyph drawing
-# epaint's own `color_fonts` feature uses. Chosen over tiny-skia, which
+# sweep gradients included. epaint 0.37 always depends on vello_cpu, at 0.2,
+# so the apps build both until egui moves; `text` adds glifo, the glyph
+# drawing epaint's own `color_fonts` feature uses. Chosen over tiny-skia, which
 # would be a second rasteriser in the tree and lacks sweep gradients before
 # 0.12 (resvg holds the apps at 0.11).
-vello_cpu = { version = "0.2", default-features = false, features = ["std", "text", "u8_pipeline"] }
+vello_cpu = { version = "0.4", default-features = false, features = ["std", "text", "u8_pipeline"] }
 # Grapheme clusters, so a joined sequence is one emoji. Already in egui's tree.
 unicode-segmentation = "1"
 # Maps the system emoji font (Apple's is 190 MB) instead of reading it.
 memmap2 = "0.9"
+log.workspace = true
+
+[target.'cfg(not(any(target_os = "macos", windows)))'.dependencies]
 # The platform's font directories, for the Linux emoji font scan.
 fastframe-fonts = { path = "../fastframe-fonts", default-features = false }
-log.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # DirectWrite and Direct2D draw Segoe UI Emoji's COLR glyphs. The version cpal
 # and ZapFast already use; windows-sys has no COM interfaces.
 windows = { version = "0.62", features = ["Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_System_Com"] }
 # COM implementation support and the vector type Direct2D takes. Already in
-# the tree through `windows`.
+# the tree through `windows`. Held at the versions windows 0.62 is built on:
+# windows-core and windows-numerics 0.100 have no windows release to go with
+# them, and with them the COM traits and `Vector2` this crate hands windows'
+# interfaces no longer match, so it does not compile. They move with windows.
 windows-core = "0.62"
 windows-numerics = "0.3"
 

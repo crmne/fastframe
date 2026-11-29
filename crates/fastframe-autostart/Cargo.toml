@@ -7,16 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["autostart", "login", "startup", "tray", "desktop"]
 categories = ["gui", "os"]
 
-[dependencies]
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 # Why a registration could not be read or made.
 log.workspace = true
-
-[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 # The autostart entry is replaced atomically, never left half written.
 fastframe-file = { path = "../fastframe-file" }
 # Inside a Flatpak, the background portal registers the app instead: the

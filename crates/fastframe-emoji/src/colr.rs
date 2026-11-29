@@ -33,11 +33,16 @@ pub(crate) fn draw(
     let mut context = RenderContext::new(width, height);
     let mut resources = Resources::new();
     context.set_paint(OpaqueColor::<Srgb>::BLACK);
-    context
+    // A glyph vello_cpu cannot draw is left blank and the rest are drawn,
+    // so a picture that comes out empty is refused by its coverage.
+    if let Err(error) = context
         .glyph_run(&mut resources, font)
         .font_size(scale)
         .hint(false)
-        .fill_glyphs(glyphs.iter().copied());
+        .fill_glyphs(glyphs.iter().copied())
+    {
+        log::debug!("COLR glyphs left out: {error}");
+    }
     let mut pixmap = Pixmap::new(width, height);
     context.render(&mut pixmap, &mut resources);
     // vello_cpu's pixmap holds premultiplied RGBA8, rows top to bottom, as

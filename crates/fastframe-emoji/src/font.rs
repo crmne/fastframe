@@ -67,7 +67,8 @@ enum Kind {
 pub(crate) struct EmojiFont {
     /// The file and face, shared with vello_cpu for COLR glyphs.
     data: FontData,
-    shaper: harfrust::ShaperData,
+    /// The same file, as harfrust reads it to shape.
+    shaping: harfrust::Font,
     kind: Kind,
     /// For the log.
     pub(crate) name: String,
@@ -77,7 +78,8 @@ impl EmojiFont {
     /// Opens a face that draws U+1F600 in colour, or says why not. A face
     /// with colour bitmaps is drawn from them, else from its COLR table.
     pub(crate) fn new(bytes: Bytes, index: u32, name: String) -> Result<Self, &'static str> {
-        let blob = Blob::new(Arc::new(bytes));
+        let bytes: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(bytes);
+        let blob = Blob::new(bytes.clone());
         let font = FontRef::from_index(blob.data(), index).map_err(|_| "not a font")?;
         let grinning = font.charmap().map('\u{1F600}').ok_or("no emoji")?;
         let bitmaps = BitmapStrikes::new(&font)
@@ -91,10 +93,11 @@ impl EmojiFont {
         } else {
             return Err("no colour glyphs");
         };
-        let shaper = harfrust::ShaperData::new(&font);
+        let shaping =
+            harfrust::Font::new(harfrust::font::Blob::from(bytes), index).ok_or("not a font")?;
         Ok(Self {
             data: FontData::new(blob, index),
-            shaper,
+            shaping,
             kind,
             name,
         })
@@ -117,12 +120,12 @@ impl EmojiFont {
     /// in font units, when they form one picture: every glyph known, and
     /// exactly one that advances. Glyphs that do not advance are layers
     /// drawn with it (Apple draws a couple as a layer under a glyph).
-    fn shape(&self, font: &FontRef<'_>, cluster: &str) -> Option<Vec<Placed>> {
-        let shaper = self.shaper.shaper(font).build();
-        let mut buffer = harfrust::UnicodeBuffer::new();
-        buffer.push_str(cluster);
-        buffer.guess_segment_properties();
-        let shaped = shaper.shape(buffer, harfrust::ShapeOptions::new());
+    fn shape(&self, cluster: &str) -> Option<Vec<Placed>> {
+        let shaper = harfrust::ShaperFont::new(&self.shaping);
+        let mut shaped = harfrust::Buffer::new();
+        shaped.push_str(cluster);
+        shaped.guess_segment_properties();
+        harfrust::shape(&shaper, &mut shaped, harfrust::ShapeOptions::new()).ok()?;
         let mut placed = Vec::new();
         let mut pen = 0i32;
         let mut advancing = 0;
@@ -148,7 +151,7 @@ impl EmojiFont {
     /// the font does not join it into one.
     pub(crate) fn render(&self, cluster: &str, height: u32) -> Option<Picture> {
         let font = self.font()?;
-        let placed = self.shape(&font, cluster)?;
+        let placed = self.shape(cluster)?;
         let metrics = font.metrics(Size::unscaled(), LocationRef::default());
         let units = f32::from(metrics.units_per_em);
         let (ascent, descent) = (metrics.ascent / units, metrics.descent / units);

@@ -18,14 +18,17 @@ use souvlaki::{
 
 use crate::{App, Command, Controller, Playback, State, Wake, file_url};
 
-/// What a control event asks of the app. `track_id` is the track showing,
-/// for a "set position" to name.
-pub(crate) fn command_for(event: MediaControlEvent, track_id: &str) -> Command {
+/// What a control event asks of the app, or `None` for one it does not
+/// take: shuffle (macOS asks since souvlaki 0.9, but the crate publishes
+/// shuffle on Linux only, so it stays as souvlaki 0.8 left it) and any event
+/// souvlaki adds later. `track_id` is the track showing, for a "set
+/// position" to name.
+pub(crate) fn command_for(event: MediaControlEvent, track_id: &str) -> Option<Command> {
     let step = |direction: SeekDirection, ms: i64| match direction {
         SeekDirection::Forward => Command::SeekBy(ms),
         SeekDirection::Backward => Command::SeekBy(-ms),
     };
-    match event {
+    Some(match event {
         MediaControlEvent::Play => Command::Play,
         MediaControlEvent::Pause => Command::Pause,
         MediaControlEvent::Toggle => Command::PlayPause,
@@ -45,7 +48,8 @@ pub(crate) fn command_for(event: MediaControlEvent, track_id: &str) -> Command {
         MediaControlEvent::OpenUri(uri) => Command::OpenUri(uri),
         MediaControlEvent::Raise => Command::Raise,
         MediaControlEvent::Quit => Command::Quit,
-    }
+        _ => return None,
+    })
 }
 
 /// Whether a remembered, paused track should make the app the Now Playing
@@ -86,7 +90,9 @@ impl Bridge {
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .clone();
-                if sender.send(command_for(event, &id)).is_ok() {
+                if let Some(command) = command_for(event, &id)
+                    && sender.send(command).is_ok()
+                {
                     wake();
                 }
             })

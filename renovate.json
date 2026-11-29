@@ -1,4 +1,12 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>crmne/github-automation//renovate/default"]
+  "extends": ["github>crmne/github-automation//renovate/default"],
+  "packageRules": [
+    {
+      "description": "fastframe-emoji's windows-core and windows-numerics must be the ones the windows crate is built on, or its COM traits and Direct2D types do not match. They move with windows, by hand.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["windows-core", "windows-numerics"],
+      "enabled": false
+    }
+  ]
 }
