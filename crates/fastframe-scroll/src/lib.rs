@@ -1,16 +1,17 @@
 //! Scrolling for egui apps that feels like the platform's.
 //!
 //! egui scrolls 40 points per wheel notch, a third of what Chrome scrolls
-//! on Linux, and on Linux a touchpad's deltas reach it one to one, with no
-//! momentum: scrolling there feels slow next to macOS, where the system adds
-//! acceleration and momentum before egui sees a delta. [`Scrolling`] makes up
-//! for both, once per frame, before the app lays anything out:
+//! on Linux, and on Linux a touchpad stops dead when the fingers lift:
+//! scrolling there feels slow next to macOS, where the system adds momentum
+//! before egui sees a delta. [`Scrolling`] makes up for both, once per frame,
+//! before the app lays anything out:
 //!
 //! - a wheel notch scrolls as far as it does in Chrome: [`WHEEL_STEP`]
 //!   points, and on Windows the lines a notch scrolls in the system's mouse
 //!   settings, unless the app set its own step;
-//! - on Linux, touchpad gestures go [`TOUCHPAD_SCALE`] times further and
-//!   glide on after the fingers lift, slowing down, as on macOS. The
+//! - on Linux, touchpad gestures glide on after the fingers lift, slowing
+//!   down, as on macOS. egui-winit already scrolls them as far as GTK does,
+//!   so by default they are not scaled again ([`TOUCHPAD_SCALE`]); the
 //!   [`TOUCHPAD_SCALE_ENV`] variable or [`Scrolling::set_touchpad_scale`]
 //!   picks another factor, for a touchpad or a system scroll speed the
 //!   default does not suit;
@@ -80,9 +81,20 @@ fn platform_step() -> f32 {
 #[cfg(windows)]
 mod windows;
 
-/// How much further a Linux touchpad gesture scrolls than its deltas say, to
-/// match a macOS touchpad.
-pub const TOUCHPAD_SCALE: f32 = 1.8;
+/// How much further a Linux touchpad gesture scrolls than egui's deltas say.
+///
+/// Wayland reports a touchpad's scrolling in surface pixels and leaves the
+/// speed to the toolkit. egui-winit scales those deltas as GTK 4 does, 2.5
+/// times (emilk/egui, carried in crmne/egui until a release has it), so they
+/// already scroll as far as the desktop's other apps and are taken as they
+/// come. This used to be 1.8, applied to the unscaled deltas: 72% of GTK's
+/// speed. An app on an egui-winit without that change scrolls a Wayland
+/// touchpad 1.8 times slower than it did.
+///
+/// On X11, winit reports touchpad scrolling in wheel lines, as the X driver
+/// counts them, so neither egui-winit nor this scale touches it: it follows
+/// the wheel step, and GTK treats it as wheel scrolling too.
+pub const TOUCHPAD_SCALE: f32 = 1.0;
 
 /// Environment variable that replaces [`TOUCHPAD_SCALE`] when it holds a
 /// positive number, such as `FASTFRAME_TOUCHPAD_SCALE=3`. Linux has no

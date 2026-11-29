@@ -3,10 +3,9 @@
 Scrolling for egui apps that feels like the platform's.
 
 egui scrolls 40 points per wheel notch, a third of what Chrome scrolls on
-Linux and less than on Windows. On Linux, a touchpad's deltas reach egui one to one and stop dead
-when the fingers lift, so scrolling there feels slow next to macOS, where
-the system adds acceleration and momentum first. `Scrolling` makes up for
-both:
+Linux and less than on Windows. On Linux, a touchpad stops dead when the
+fingers lift, so scrolling there feels slow next to macOS, where the system
+adds momentum first. `Scrolling` makes up for both:
 
 - **A wheel notch scrolls as far as in Chrome**, unless the app set its own
   `line_scroll_speed` first: 120 points on Linux, 100 on Windows for its
@@ -16,12 +15,15 @@ both:
   `WHEEL_STEP` is the platform's default and `windows_step` the Windows
   mapping. A setting of a screen at a time scrolls the default instead,
   since egui cannot scroll a page per notch.
-- **Linux touchpad gestures go 1.8 times further** (`TOUCHPAD_SCALE`) and
-  **glide on after the fingers lift**, slowing down until they stop.
+- **Linux touchpad gestures glide on after the fingers lift**, slowing down
+  until they stop. egui-winit scrolls a Wayland touchpad as far as GTK 4
+  does (2.5 times its surface-pixel deltas; emilk/egui, carried in
+  crmne/egui until a release has it), so by default gestures are not scaled
+  again (`TOUCHPAD_SCALE` is 1).
   `FASTFRAME_TOUCHPAD_SCALE` (a positive number, such as
-  `FASTFRAME_TOUCHPAD_SCALE=3`) or `Scrolling::set_touchpad_scale` picks
-  another factor: Linux has no system-wide touchpad scroll speed apps can
-  read, so this is where scrolling is matched to other apps. A
+  `FASTFRAME_TOUCHPAD_SCALE=1.5`) or `Scrolling::set_touchpad_scale` picks
+  another factor on top: Linux has no system-wide touchpad scroll speed apps
+  can read. A
   press or a wheel notch stops a glide. Fingers that rest on the pad before
   lifting do not fling the page.
 - **A touchpad gesture holds the axis it started on**, so a vertical swipe
@@ -31,7 +33,9 @@ both:
 
 macOS touchpads already have the system's acceleration and momentum, and
 Windows sends precision touchpads as wheel lines, so neither is scaled or
-given a glide. Scroll direction (natural scrolling) is the system's setting,
+given a glide. X11 sends touchpads as wheel lines too (the X driver turns
+finger travel into lines), so there a touchpad follows the wheel step and
+gets no scale or glide either. Scroll direction (natural scrolling) is the system's setting,
 which the deltas already follow.
 
 It came out of Spotifast and ZapFast, which each had a copy. This one keeps
