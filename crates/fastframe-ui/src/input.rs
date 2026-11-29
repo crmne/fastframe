@@ -904,7 +904,10 @@ impl<'a> Input<'a> {
 
         let id = self.id.unwrap_or_else(|| match self.id_salt {
             Some(salt) => ui.make_persistent_id(salt),
-            None => ui.scope_id().with("input"),
+            // Positional, as egui's own widgets are: the scope alone is
+            // shared by every field in one ui and by sibling uis (a form's
+            // fields), whose fields would then share their text state.
+            None => ui.next_auto_id().with("input"),
         });
         let edit_id = id.with("edit");
         let origin = ui.max_rect().min;
@@ -1492,6 +1495,25 @@ impl<'a> InputGroup<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fields_side_by_side_or_in_sibling_uis_have_their_own_ids() {
+        let ctx = egui::Context::default();
+        let mut ids = Vec::new();
+        test_frame(&ctx, egui::RawInput::default(), |ui| {
+            ids.clear();
+            let (mut a, mut b, mut c) = (String::new(), String::new(), String::new());
+            ids.push(ui.add(Input::new(&mut a)).id);
+            ids.push(ui.add(Input::new(&mut b)).id);
+            let rect = ui.available_rect_before_wrap();
+            let mut sibling = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+            ids.push(sibling.add(Input::new(&mut c)).id);
+            let mut other = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+            ids.push(other.add(Input::new(&mut c)).id);
+        });
+        let unique: std::collections::HashSet<_> = ids.iter().collect();
+        assert_eq!(unique.len(), ids.len(), "{ids:?}");
+    }
 
     #[test]
     fn the_text_sits_in_the_middle_of_its_field() {
