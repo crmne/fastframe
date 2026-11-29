@@ -217,32 +217,37 @@ mod native {
     fn control_events_become_commands() {
         assert_eq!(
             command_for(MediaControlEvent::Toggle, ""),
-            Command::PlayPause
+            Some(Command::PlayPause)
         );
         assert_eq!(
             command_for(MediaControlEvent::Seek(SeekDirection::Backward), ""),
-            Command::SeekBy(-SEEK_STEP_MS)
+            Some(Command::SeekBy(-SEEK_STEP_MS))
         );
         assert_eq!(
             command_for(
                 MediaControlEvent::SeekBy(SeekDirection::Forward, Duration::from_secs(5)),
                 ""
             ),
-            Command::SeekBy(5_000)
+            Some(Command::SeekBy(5_000))
         );
         assert_eq!(
             command_for(
                 MediaControlEvent::SetPosition(MediaPosition(Duration::from_secs(30))),
                 "track-1"
             ),
-            Command::SetPosition {
+            Some(Command::SetPosition {
                 track_id: "track-1".into(),
                 position: Duration::from_secs(30),
-            }
+            })
         );
         assert_eq!(
             command_for(MediaControlEvent::SetVolume(1.5), ""),
-            Command::SetVolume(1.0)
+            Some(Command::SetVolume(1.0))
+        );
+        assert_eq!(
+            command_for(MediaControlEvent::SetShuffle(true), ""),
+            None,
+            "shuffle is published on Linux only"
         );
     }
 
