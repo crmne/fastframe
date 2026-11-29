@@ -37,6 +37,12 @@ both themes. The light specimen uses a validated local font.
 Run it with `cargo run -p fastframe-fonts --example fonts`, or append
 `-- /path/to/font.ttf` to try a local face. Installed fallback faces vary by platform.
 
+The fastframe-ui components run in the [gallery](gallery), beside six
+made-up test apps (mail, settings, music, tracker, code, chat) that combine
+them as real applications do. Open one with
+`cargo run -p fastframe-gallery -- app mail --look studio --dark`; the
+gallery's README lists the apps, the flags and the spacing checks.
+
 ## Start with fonts and text
 
 Requires **Rust 1.98+** and **egui 0.37**. fastframe is not on crates.io yet;

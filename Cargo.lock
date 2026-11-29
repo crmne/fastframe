@@ -1375,6 +1375,7 @@ dependencies = [
  "fastframe-ui-dock",
  "fastframe-ui-editor",
  "log",
+ "png",
  "wasm-bindgen-futures",
  "web-sys",
 ]

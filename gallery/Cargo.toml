@@ -30,5 +30,10 @@ env_logger.workspace = true
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = ["Document", "HtmlCanvasElement", "Location", "Window"] }
 
+[dev-dependencies]
+# Writes the test apps' contact sheets. Already in the gallery's tree
+# through eframe's image loading, at this version.
+png = "0.18"
+
 [lints]
 workspace = true

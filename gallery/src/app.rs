@@ -145,6 +145,12 @@ impl Gallery {
                 entry(ui, index, story.name, &mut self.selected);
                 index += 1;
             }
+            ui.add_space(12.0);
+            ui.label(egui::RichText::new("Test apps").small().weak());
+            for story in stories::test_apps::STORIES {
+                entry(ui, index, story.name, &mut self.selected);
+                index += 1;
+            }
             for (app, specimens) in stories::specimens::APPS {
                 if specimens.is_empty() {
                     continue;

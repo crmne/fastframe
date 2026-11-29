@@ -8,34 +8,111 @@
 //! the look (shadcn's when absent) and `&theme=catppuccin` its theme (the
 //! look's own when absent; any built-in theme or bundled preset, by name
 //! in lower case with dashes, such as `signal-orange`). Natively,
-//! `FASTFRAME_LOOK=fastframe` and `FASTFRAME_THEME=catppuccin` do the same.
+//! `--look fastframe`, `--theme catppuccin` and `--dark` or `--light` do
+//! the same (as do `FASTFRAME_LOOK` and `FASTFRAME_THEME`), and
+//! `app mail` (or `settings`, `music`, `tracker`, `code`, `chat`) opens
+//! one test app alone in a window of its own.
 
 mod app;
 mod stories;
 
+/// The command line: an optional story or `app <name>`, and the look,
+/// theme and appearance flags.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct Args {
+    positional: Vec<String>,
+    look: Option<String>,
+    theme: Option<String>,
+    dark: Option<bool>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn args() -> Args {
+    let mut args = Args {
+        look: std::env::var("FASTFRAME_LOOK").ok(),
+        theme: std::env::var("FASTFRAME_THEME").ok(),
+        ..Args::default()
+    };
+    let mut words = std::env::args().skip(1);
+    while let Some(word) = words.next() {
+        match word.as_str() {
+            "--look" => args.look = words.next(),
+            "--theme" => args.theme = words.next(),
+            "--dark" => args.dark = Some(true),
+            "--light" => args.dark = Some(false),
+            _ => args.positional.push(word),
+        }
+    }
+    args
+}
+
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     env_logger::init();
+    let args = args();
+    if args.positional.first().map(String::as_str) == Some("app") {
+        return test_app(args);
+    }
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_title("fastframe-ui gallery")
             .with_inner_size([1100.0, 760.0]),
         ..Default::default()
     };
-    let story = std::env::args().nth(1);
-    let look = std::env::var("FASTFRAME_LOOK").ok();
-    let theme = std::env::var("FASTFRAME_THEME").ok();
     eframe::run_native(
         "fastframe-ui gallery",
         options,
         Box::new(move |cc| {
             Ok(Box::new(app::Gallery::new(
                 cc,
-                story.as_deref(),
-                None,
-                look.as_deref(),
-                theme.as_deref(),
+                args.positional.first().map(String::as_str),
+                args.dark,
+                args.look.as_deref(),
+                args.theme.as_deref(),
             )))
+        }),
+    )
+}
+
+/// `app <name>`: one test app alone in a window of its own size.
+#[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::print_stderr, reason = "a command-line error")]
+fn test_app(args: Args) -> eframe::Result {
+    use stories::test_apps::{Standalone, WINDOW};
+
+    let name = args.positional.get(1).map_or("", String::as_str);
+    let Some(standalone) = Standalone::named(name) else {
+        eprintln!(
+            "Unknown test app {name:?}. Choose one of: {}",
+            Standalone::names().join(", ")
+        );
+        std::process::exit(2);
+    };
+    let options = eframe::NativeOptions {
+        viewport: egui::ViewportBuilder::default()
+            .with_title(format!("fastframe-ui test app: {name}"))
+            .with_inner_size([WINDOW.x, WINDOW.y]),
+        ..Default::default()
+    };
+    eframe::run_native(
+        "fastframe-ui test app",
+        options,
+        Box::new(move |cc| {
+            cc.egui_ctx
+                .set_fonts(fastframe_fonts::FontSetup::default().definitions());
+            let theme = args.theme.as_deref().and_then(|name| {
+                fastframe_ui::Theme::all()
+                    .into_iter()
+                    .find(|theme| app::slug(&theme.name) == app::slug(name))
+            });
+            let look = app::look_named(args.look.as_deref().unwrap_or("shadcn"), theme);
+            fastframe_ui::set_look(&cc.egui_ctx, look);
+            let dark = args
+                .dark
+                .unwrap_or_else(|| cc.egui_ctx.global_style().visuals.dark_mode);
+            fastframe_ui::apply(&cc.egui_ctx, fastframe_ui::look(&cc.egui_ctx).tokens(dark));
+            Ok(Box::new(standalone))
         }),
     )
 }

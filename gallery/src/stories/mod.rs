@@ -75,6 +75,7 @@ mod stepper;
 mod table;
 mod tabs;
 mod tag;
+pub(crate) mod test_apps;
 mod text_view;
 mod textarea;
 mod time_field;
@@ -216,6 +217,7 @@ pub(crate) const ALL: &[Story] = &[
 #[derive(Default)]
 pub(crate) struct State {
     pub(crate) specimens: specimens::State,
+    pub(crate) test_apps: test_apps::State,
     pub(crate) alert: alert::State,
     pub(crate) attachment: attachment::State,
     pub(crate) avatar: avatar::State,
@@ -336,10 +338,11 @@ pub(crate) fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui
     ui.add_space(8.0);
 }
 
-/// Every story the gallery shows: the components, then each app's
-/// specimens.
+/// Every story the gallery shows: the components, the test apps, then
+/// each app's specimens.
 pub(crate) fn everything() -> Vec<&'static Story> {
     ALL.iter()
+        .chain(test_apps::STORIES.iter())
         .chain(
             specimens::APPS
                 .iter()

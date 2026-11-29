@@ -6,7 +6,9 @@ file loads unchanged, and the 21 themes gpui-kit bundles come with the crate.
 
 Each component has a page on [fastframe.dev](https://fastframe.dev/components/)
 that runs it in the browser beside its code. To see them all locally, run the
-gallery: `cargo run -p fastframe-gallery`.
+gallery: `cargo run -p fastframe-gallery`. To see components together in
+whole windows, run one of the gallery's [test apps](../../gallery/README.md):
+`cargo run -p fastframe-gallery -- app mail --look fastframe --dark`.
 
 ```toml
 [dependencies]
