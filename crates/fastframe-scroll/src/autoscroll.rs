@@ -32,10 +32,15 @@ const MAX_STEP: f64 = 0.1;
 
 /// Whether middle-click autoscroll is on: always on Windows, on Linux only
 /// when the user chose it, because a middle click there usually pastes the
-/// primary selection, and never on macOS.
+/// primary selection, and never on macOS. FreeBSD counts as Linux, as for
+/// the touchpad.
 #[must_use]
 pub fn enabled(chosen_on_linux: bool) -> bool {
-    enabled_for(cfg!(windows), cfg!(target_os = "linux"), chosen_on_linux)
+    enabled_for(
+        cfg!(windows),
+        cfg!(any(target_os = "linux", target_os = "freebsd")),
+        chosen_on_linux,
+    )
 }
 
 const fn enabled_for(windows: bool, linux: bool, chosen_on_linux: bool) -> bool {
