@@ -183,6 +183,41 @@ mod tests {
     }
 
     #[test]
+    fn a_text_area_is_a_whole_number_of_points_tall() {
+        for rows in 1..=4 {
+            let tall = match rows {
+                1 => height("one", |text| Textarea::new(text).rows(1)),
+                2 => height("one", |text| Textarea::new(text).rows(2)),
+                3 => height("one", |text| Textarea::new(text).rows(3)),
+                _ => height("one", |text| Textarea::new(text).rows(4)),
+            };
+            assert_eq!(tall, tall.round(), "{rows} rows: {tall} points tall");
+        }
+    }
+
+    #[test]
+    fn a_text_area_ends_on_a_whole_pixel_in_every_look() {
+        for look in [crate::Look::shadcn, crate::Look::studio] {
+            for ppp in [1.0, 2.0] {
+                let ctx = egui::Context::default();
+                ctx.set_pixels_per_point(ppp);
+                crate::set_look(&ctx, look());
+                let mut rect = egui::Rect::NOTHING;
+                for _ in 0..2 {
+                    crate::input::test_frame(&ctx, egui::RawInput::default(), |ui| {
+                        let mut text = "one".to_owned();
+                        rect = ui
+                            .add(Textarea::new(&mut text).rows(4).id_salt("textarea"))
+                            .rect;
+                    });
+                }
+                let pixels = rect.height() * ppp;
+                assert!((pixels - pixels.round()).abs() < 0.01, "{rect:?} at {ppp}x");
+            }
+        }
+    }
+
+    #[test]
     fn a_fixed_text_area_keeps_its_rows() {
         let short = height("one", |text| Textarea::new(text).rows(3));
         let long = height("1\n2\n3\n4\n5\n6", |text| Textarea::new(text).rows(3));

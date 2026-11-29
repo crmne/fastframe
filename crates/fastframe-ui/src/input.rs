@@ -1053,7 +1053,10 @@ impl<'a> Input<'a> {
             let rows = multi
                 .max_rows
                 .map_or(rows, |most| rows.min(most.max(multi.min_rows)));
-            let max_height = rows as f32 * row_height;
+            // Whole pixels tall, so the field's edge and everything below
+            // it stay on the pixel grid: a row of text is rarely a whole
+            // number of points.
+            let max_height = (rows as f32 * row_height * ppp).ceil() / ppp;
             let text = &mut *self.text;
             let readonly = self.readonly;
             let char_limit = self.char_limit;
@@ -1084,7 +1087,9 @@ impl<'a> Input<'a> {
                     }
                     edit.show(ui).response.response
                 });
-            let mut bottom = output.inner_rect.bottom();
+            // The scroll area shrinks to its text, which is rarely a whole
+            // number of pixels tall: the field ends on the next pixel.
+            let mut bottom = (output.inner_rect.bottom() * ppp).ceil() / ppp;
             if multi.counter {
                 let count = self.text.chars().count();
                 let label = counter_text(count, self.char_limit);

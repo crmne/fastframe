@@ -295,7 +295,11 @@ impl FormUi<'_> {
             (galley, label_font.clone())
         });
         if let (Some((galley, _)), false) = (&label, horizontal) {
-            y += galley.size().y + inner_gap;
+            // A label's line is rarely whole pixels tall: the control
+            // starts on the next pixel, so it and the fields after it
+            // stay on the grid.
+            let ppp = self.ui.pixels_per_point();
+            y = ((y + galley.size().y + inner_gap) * ppp).ceil() / ppp;
         }
 
         let control_rect =
@@ -391,6 +395,41 @@ impl FormUi<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_vertical_forms_controls_start_on_whole_pixels() {
+        for look in [
+            crate::Look::shadcn,
+            crate::Look::signal,
+            crate::Look::studio,
+        ] {
+            for ppp in [1.0, 2.0] {
+                let ctx = egui::Context::default();
+                ctx.set_pixels_per_point(ppp);
+                crate::set_look(&ctx, look());
+                let mut tops = Vec::new();
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    tops.clear();
+                    Form::vertical().show(ui, |form| {
+                        for label in ["Title", "Description", "Label"] {
+                            form.field(Field::new().label(label), |ui| {
+                                let (rect, _) = ui.allocate_exact_size(
+                                    egui::vec2(100.0, 20.0),
+                                    egui::Sense::hover(),
+                                );
+                                tops.push(rect.top());
+                            });
+                        }
+                    });
+                });
+                output.textures_delta.clear();
+                for top in tops {
+                    let pixels = top * ppp;
+                    assert!((pixels - pixels.round()).abs() < 0.01, "{top} at {ppp}x");
+                }
+            }
+        }
+    }
 
     #[test]
     fn gaps_follow_the_size() {
