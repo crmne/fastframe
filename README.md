@@ -45,8 +45,8 @@ pin every fastframe crate to the same release tag:
 ```toml
 [dependencies]
 egui = "0.37.0"
-fastframe-fonts = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1" }
-fastframe-text = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1" }
+fastframe-fonts = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
+fastframe-text = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
 ```
 
 At startup, before the first frame:
