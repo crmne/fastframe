@@ -59,31 +59,26 @@ pub(crate) struct Metrics {
     pub(crate) text_size: f32,
 }
 
-/// gpui-kit's toolbar sizes: 28 points tall with 4 of padding when extra
-/// small, 32 when small (the default), 48 with 8 of padding otherwise.
-pub(crate) fn metrics(size: Size) -> Metrics {
-    match size {
-        Size::XSmall => Metrics {
-            min_height: 28.0,
-            padding: 4.0,
-            gap: 4.0,
-            item_height: 20.0,
-            text_size: 12.0,
-        },
-        Size::Small => Metrics {
-            min_height: 32.0,
-            padding: 4.0,
-            gap: 4.0,
-            item_height: 24.0,
-            text_size: 14.0,
-        },
-        Size::Medium | Size::Large => Metrics {
-            min_height: 48.0,
-            padding: 8.0,
-            gap: 8.0,
-            item_height: 32.0,
-            text_size: 14.0,
-        },
+/// A toolbar's measurements at `size` in the look `shape`: its items are
+/// the look's controls of that size, in their text size, a small step of
+/// the look's spacing apart and from the edges (its `xsmall` step when
+/// extra small or small, its `small` step otherwise). In the shadcn look
+/// these are gpui-kit's toolbar sizes: 28 points tall with 4 of padding
+/// when extra small, 32 when small (the default), 48 with 8 of padding
+/// otherwise.
+pub(crate) fn metrics(shape: &crate::Shape, size: Size) -> Metrics {
+    let controls = &shape.controls;
+    let step = match size {
+        Size::XSmall | Size::Small => shape.spacing.xsmall,
+        Size::Medium | Size::Large => shape.spacing.small,
+    };
+    let item_height = controls.height(size);
+    Metrics {
+        min_height: item_height + 2.0 * step,
+        padding: step,
+        gap: step,
+        item_height,
+        text_size: controls.text_size(size),
     }
 }
 
@@ -153,7 +148,7 @@ impl Toolbar {
         add: impl FnOnce(&mut ToolbarUi<'_>) -> R,
     ) -> InnerResponse<R> {
         let theme = theme(ui.ctx());
-        let metrics = metrics(self.size);
+        let metrics = metrics(&theme.shape, self.size);
         let id = self
             .id_salt
             .map_or_else(|| ui.next_auto_id(), |salt| ui.make_persistent_id(salt))
@@ -337,10 +332,12 @@ mod tests {
 
     #[test]
     fn sizes_follow_gpui_kit() {
-        assert_eq!(metrics(Size::XSmall).min_height, 28.0);
-        assert_eq!(metrics(Size::Small).min_height, 32.0);
-        assert_eq!(metrics(Size::Medium).min_height, 48.0);
-        assert_eq!(metrics(Size::Medium).padding, 8.0);
+        let shape = crate::Shape::default();
+        assert_eq!(metrics(&shape, Size::XSmall).min_height, 28.0);
+        assert_eq!(metrics(&shape, Size::Small).min_height, 32.0);
+        assert_eq!(metrics(&shape, Size::Medium).min_height, 48.0);
+        assert_eq!(metrics(&shape, Size::Medium).padding, 8.0);
+        assert_eq!(metrics(&shape, Size::Small).text_size, 14.0);
         assert_eq!(Toolbar::new().size(Size::Large).size, Size::Medium);
     }
 
@@ -369,5 +366,27 @@ mod tests {
             output.textures_delta.clear();
         }
         assert_eq!(sizes, (32.0, 24.0));
+    }
+
+    #[test]
+    fn a_toolbar_follows_the_looks_controls_and_spacing() {
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, crate::Look::studio());
+        let shape = crate::theme(&ctx).shape.clone();
+        let mut sizes = (0.0, 0.0);
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let shown =
+                    Toolbar::new().show(ui, |bar| bar.button(Button::new("Undo")).rect.height());
+                sizes = (shown.response.rect.height(), shown.inner);
+            });
+            output.textures_delta.clear();
+        }
+        let item = shape.controls.height(Size::Small);
+        assert_eq!(sizes, (item + 2.0 * shape.spacing.xsmall, item));
+        assert_eq!(
+            metrics(&shape, Size::Small).text_size,
+            shape.controls.text_size(Size::Small)
+        );
     }
 }
