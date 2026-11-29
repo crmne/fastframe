@@ -343,7 +343,8 @@ fn another_windows_frame_leaves_the_gesture_alone() {
     let below = anchor + egui::vec2(0.0, 40.0);
     f.frame(vec![egui::Event::PointerMoved(below)], true);
     assert!(f.controller.active());
-    // A second window, without the list, draws a frame of its own.
+    // A second window, without the list, draws a frame of its own, with a
+    // wheel turned over it.
     let ctx = f.ctx.clone();
     let second = ViewportId::from_hash_of("second window");
     let mut output = ctx.run_ui(
@@ -352,6 +353,13 @@ fn another_windows_frame_leaves_the_gesture_alone() {
             viewports: std::iter::once((second, egui::ViewportInfo::default())).collect(),
             screen_rect: Some(Rect::from_min_size(Pos2::ZERO, egui::vec2(200.0, 200.0))),
             time: Some(f.frame_number as f64 / f.frame_rate),
+            events: vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0.0, -20.0),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers: egui::Modifiers::NONE,
+            }],
             ..Default::default()
         },
         |ui| {

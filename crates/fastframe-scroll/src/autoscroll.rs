@@ -331,10 +331,11 @@ impl Autoscroll {
         let root = Input::read(ctx);
         let stopped = gate(ctx, |gate| std::mem::take(&mut gate.stopped));
         self.cancelled = self.active.is_some_and(|active| {
+            // Another window's wheel turn or press leaves the gesture
+            // alone, as its frames do: clicking there takes the focus.
             !enabled
                 || stopped
-                || root.cancel
-                || (active.viewport == root.viewport && !root.focused)
+                || (active.viewport == root.viewport && (root.cancel || !root.focused))
         });
         if self.cancelled {
             self.active = None;
