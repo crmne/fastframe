@@ -190,10 +190,25 @@ other asset. The helper runs
 %SystemRoot%\System32\msiexec.exe /i "<package>" /qn /norestart /l*v "<staging folder>\installer.log" INSTALLFOLDER="<folder the app runs from>"
 ```
 
-and counts exit codes 0 and 3010 (a restart is due) as installed. Anything
-else rolls back as a failed setup program does. Everything around it is
-unchanged: the helper waits for the app to exit, keeps `previous`, and
-relaunches the app for its receipt.
+and counts exit codes 0, and 3010 or 1641 (a restart is due), as
+installed. Anything else rolls back as a failed setup program does.
+Everything around it is unchanged: the helper waits for the app to exit,
+keeps `previous`, and relaunches the app for its receipt.
+
+Before the relaunch the helper checks that the executable is no longer the
+one it backed up as `previous`:
+
+- Exit code 0 with the executable unchanged means Windows Installer already
+  had this package registered (an earlier attempt installed it, and its
+  rollback put back only the previous executable), so it only checked the
+  product. The helper runs the package again with `REINSTALL=ALL
+  REINSTALLMODE=vamus`, appending to `installer.log`, and checks again.
+- A pending restart with the executable unchanged means Windows replaces it
+  as it restarts. Nothing is rolled back: the helper restarts the previous
+  app with `--update-error` set to `Launch::RESTART_TO_FINISH` and writes
+  `Restart Windows to finish the update to <version>` to `result.txt`.
+- Exit code 0 with the executable still unchanged after that second run
+  fails and rolls back.
 
 What the app's package must do:
 
@@ -474,6 +489,7 @@ installs reads the receipt. These must not change without a transition:
 | Helper command | exactly `<app> --apply-update <path to handoff.json>` |
 | Relaunch | `<arguments> --update-receipt <path to handoff.json>` |
 | Restart after rollback | `<arguments> --update-error "The update did not finish, so nothing changed. Restart to try again." --update-failure "<which step failed and why>"` |
+| Restart when Windows finishes the update | `<arguments> --update-error "The update is installed. Restart your computer to finish it." --update-failure "Restart Windows to finish the update to <version>: <why>"` |
 | Staging folder | `.<slug>-update-<16 lowercase hex digits>` beside the executable, or beside the bundle on macOS; 0700 |
 | Files in it | `staged.json`, `checksums.txt`, `checksums.txt.sig`, `handoff.json`, `ready`, `started`, `result.txt`, `previous`, `helper`/`helper.exe`/`helper.app`, `helper.log`, `installer.log`, `mounted-<hex>`, `failed.app` |
 | `handoff.json` | compact JSON: `{"prepared":{"installation":{"executable":…,"kind":"Portable"\|"WindowsInstaller"\|"MacBundle"\|"AppImage"},"directory":…,"payload":…,"sha256":…,"version":…},"parent":<pid>,"arguments":[…]}`. `AppImage` is newer than the others: only a helper that knows it writes it, and only the newer app it installs reads it back. |

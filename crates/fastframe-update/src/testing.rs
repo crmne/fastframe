@@ -1,6 +1,6 @@
 //! Fakes for the network and the operating system.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::ffi::OsString;
 use std::fs::{self, File, OpenOptions};
 use std::path::{Path, PathBuf};
@@ -141,6 +141,9 @@ type Volume = Box<dyn Fn(&Path) + Send + Sync>;
 /// The folders, old target and new target of a shortcut repointing.
 pub(crate) type Repointed = (Vec<PathBuf>, PathBuf, PathBuf);
 
+/// An `msiexec` run: its exit code, and the file it writes with its contents.
+type MsiRun = (Option<i32>, Option<(PathBuf, Vec<u8>)>);
+
 /// The operating system, as the tests want it.
 pub(crate) struct FakeHost {
     current_exe: Option<PathBuf>,
@@ -160,6 +163,7 @@ pub(crate) struct FakeHost {
     installer_fails: bool,
     installers: Mutex<Vec<(PathBuf, Vec<String>)>>,
     msiexec_exit: Option<i32>,
+    msiexec_script: Mutex<VecDeque<MsiRun>>,
     msiexec: Mutex<Vec<String>>,
     repointed: Mutex<Vec<Repointed>>,
     bundles: HashMap<PathBuf, BundleInfo>,
@@ -191,6 +195,7 @@ impl Default for FakeHost {
             installer_fails: false,
             installers: Mutex::default(),
             msiexec_exit: Some(0),
+            msiexec_script: Mutex::default(),
             msiexec: Mutex::default(),
             repointed: Mutex::default(),
             bundles: HashMap::new(),
@@ -282,8 +287,27 @@ impl FakeHost {
         lock(&self.installers).clone()
     }
 
+    /// How every `msiexec` run not set up with [`Self::then_msiexec`] ends;
+    /// it writes nothing.
     pub(crate) fn msiexec_exits_with(mut self, code: Option<i32>) -> Self {
         self.msiexec_exit = code;
+        self
+    }
+
+    /// What the next `msiexec` run does: writes `installs` (a file and its
+    /// contents), when given, and exits with `code`.
+    pub(crate) fn then_msiexec(
+        mut self,
+        code: Option<i32>,
+        installs: Option<(&Path, &[u8])>,
+    ) -> Self {
+        self.msiexec_script
+            .get_mut()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .push_back((
+                code,
+                installs.map(|(file, contents)| (file.to_owned(), contents.to_vec())),
+            ));
         self
     }
 
@@ -471,7 +495,13 @@ impl Host for FakeHost {
 
     fn run_msiexec(&self, command_line: &str) -> Result<Option<i32>> {
         lock(&self.msiexec).push(command_line.to_owned());
-        Ok(self.msiexec_exit)
+        let Some((code, installs)) = lock(&self.msiexec_script).pop_front() else {
+            return Ok(self.msiexec_exit);
+        };
+        if let Some((file, contents)) = installs {
+            fs::write(file, contents)?;
+        }
+        Ok(code)
     }
 
     fn repoint_windows_shortcuts(&self, folders: &[PathBuf], old: &Path, new: &Path) -> Result<()> {
