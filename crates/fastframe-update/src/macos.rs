@@ -126,9 +126,14 @@ pub(crate) fn team_identifier(display: &str) -> Option<String> {
 }
 
 /// Checks a candidate bundle before it may replace the installation: same
-/// identity, the expected version, and when the running app is signed by a
-/// team, the same team and Gatekeeper's approval. Then asks the executable
-/// for its version.
+/// identity, the expected version, a signature that passes strict
+/// verification, and when the installed app is signed by a team, the same
+/// team and Gatekeeper's approval. Then asks the executable for its version.
+///
+/// Only the candidate is verified strictly. The installed app's team is read
+/// from its signature without checking its files: Finder metadata on an
+/// installed copy fails `codesign --strict` (Spotifast #1164 and #1234) and
+/// would otherwise refuse every update, with no way out inside the app.
 fn validate(
     config: &UpdateConfig,
     host: &dyn Host,
@@ -147,7 +152,7 @@ fn validate(
     );
     let incoming = host.signing_team(bundle)?;
     let current = bundle_root(config, &installation.executable).context("Missing app bundle")?;
-    if let Some(current) = host.signing_team(current)? {
+    if let Some(current) = host.installed_team(current)? {
         ensure!(
             incoming.as_deref() == Some(current.as_str()),
             "The update was signed by a different publisher"
@@ -677,6 +682,63 @@ mod tests {
             b"old executable"
         );
         assert!(!staged.file(PREVIOUS).exists());
+    }
+
+    /// Spotifast #1164 and #1234: Finder metadata on the installed copy
+    /// fails `codesign --verify --strict`, which refused every update with
+    /// "The app signature could not be verified" before it was downloaded.
+    /// Only the incoming bundle has to pass strict verification; the
+    /// installed one only names the team the update must match.
+    #[test]
+    fn only_the_incoming_bundle_must_pass_strict_signature_verification() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = installed(root.path());
+        let app = root.path().join("ZapFast.app");
+        let host = |unverifiable: &Path| {
+            FakeHost::default()
+                .with_image(&staged.payload, |volume| {
+                    bundle(
+                        &volume.join("ZapFast.app"),
+                        "zapfast",
+                        b"new executable",
+                        b"new metadata",
+                    );
+                })
+                .with_any_bundle("me.paolino.fastsapp", "zapfast", "0.17.0")
+                .with_version_output("zapfast 0.17.0")
+                .with_default_team("TEAMONE")
+                .with_unverifiable_signature(unverifiable)
+        };
+        validate_download(
+            &ZAPFAST,
+            &host(&app),
+            &staged.payload,
+            &staged.installation,
+            "0.17.0",
+        )
+        .unwrap();
+        let candidate = staged.file("ZapFast.app");
+        let error = replace(&ZAPFAST, &host(&candidate), &staged).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("signature could not be verified"),
+            "{error:#}"
+        );
+        assert_eq!(
+            fs::read(app.join("Contents/MacOS/zapfast")).unwrap(),
+            b"old executable"
+        );
+        assert!(!staged.file(PREVIOUS).exists());
+        // The refused copy is left in the staging folder, which goes as a
+        // whole; clear it to try again in the same one.
+        fs::remove_dir_all(&candidate).unwrap();
+        let executable = replace(&ZAPFAST, &host(&app), &staged).unwrap();
+        assert_eq!(
+            fs::read(executable).unwrap(),
+            b"new executable",
+            "an installed copy that fails strict verification is replaced"
+        );
     }
 
     #[test]
