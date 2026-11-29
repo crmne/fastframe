@@ -74,6 +74,19 @@ pub(crate) fn slot_starts(measured: &Measured, left: f32, right: f32, gap: f32) 
     [left, center_start.max(space_left), right - r.unwrap_or(0.0)]
 }
 
+/// Where each slot ends, for the starts [`slot_starts`] gave: a slot
+/// stops `gap` short of the next slot that was used, so an item that
+/// takes the room it is offered (a search field) leaves the slots after
+/// it theirs, and the last one runs to the bar's end.
+pub(crate) fn slot_ends(measured: &Measured, starts: [f32; 3], right: f32, gap: f32) -> [f32; 3] {
+    let end = |from: usize| {
+        (from..3)
+            .find(|index| measured.widths[*index].is_some())
+            .map_or(right, |index| starts[index] - gap)
+    };
+    [end(1), end(2), right]
+}
+
 /// A bar with left, centre and right slots, each a left-to-right row.
 pub(crate) struct SlotBar {
     id: Id,
@@ -139,8 +152,15 @@ impl SlotBar {
             self.content,
             self.id,
         );
+        let ends = slot_ends(&self.last, starts, self.content.right(), self.gap);
+        let ppp = parent.pixels_per_point();
         self.uis[index].get_or_insert_with(|| {
-            let rect = Rect::from_min_max(pos2(starts[index].round(), content.top()), content.max);
+            // On whole pixels, and never past the bar's end: the right slot
+            // starts on the pixel at or before its measured start, so its
+            // last item's ink stays inside the content.
+            let start = (starts[index] * ppp).floor() / ppp;
+            let end = ends[index].max(start);
+            let rect = Rect::from_min_max(pos2(start, content.top()), pos2(end, content.bottom()));
             let mut child = parent.new_child(
                 UiBuilder::new()
                     .id_salt(id.with(index))
@@ -356,6 +376,47 @@ mod tests {
             8.0,
         );
         assert_eq!(starts[1], 158.0);
+    }
+
+    #[test]
+    fn each_slot_stops_short_of_the_next_one_used() {
+        let both = measured(Some(50.0), None, Some(60.0));
+        let starts = slot_starts(&both, 8.0, 392.0, 8.0);
+        assert_eq!(slot_ends(&both, starts, 392.0, 8.0), [324.0, 324.0, 392.0]);
+        let all = measured(Some(50.0), Some(40.0), Some(60.0));
+        let starts = slot_starts(&all, 8.0, 392.0, 8.0);
+        let ends = slot_ends(&all, starts, 392.0, 8.0);
+        assert_eq!(ends[0], starts[1] - 8.0);
+        assert_eq!(ends[1], starts[2] - 8.0);
+        // Alone, the left slot has the whole bar.
+        let alone = measured(Some(50.0), None, None);
+        let starts = slot_starts(&alone, 8.0, 392.0, 8.0);
+        assert_eq!(slot_ends(&alone, starts, 392.0, 8.0)[0], 392.0);
+    }
+
+    #[test]
+    fn a_field_filling_the_left_slot_leaves_the_right_slot_its_room() {
+        let ctx = egui::Context::default();
+        let (mut field, mut button) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        for _ in 0..4 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.set_width(400.0);
+                crate::Toolbar::new().show(ui, |bar| {
+                    let mut text = String::new();
+                    field = bar.add(crate::Input::search(&mut text).small()).rect;
+                    bar.right(|bar| {
+                        button = bar.button(crate::Button::new("Unread")).rect;
+                    });
+                });
+            });
+            output.textures_delta.clear();
+        }
+        assert!(
+            field.right() <= button.left() - 4.0 + 0.01,
+            "the field ends at {}, the button starts at {}",
+            field.right(),
+            button.left()
+        );
     }
 
     #[test]
