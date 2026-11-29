@@ -7,7 +7,6 @@ rust-version.workspace = true
 license = "MIT AND ISC"
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["egui", "icons", "svg", "lucide"]
 categories = ["gui"]
