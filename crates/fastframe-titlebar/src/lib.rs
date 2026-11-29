@@ -215,7 +215,7 @@ pub struct Style {
     pub icon: egui::Color32,
     /// Linux: the round buttons' fill.
     pub button: egui::Color32,
-    /// Windows: the height of the header the buttons are centred in.
+    /// Windows: the height of the header the buttons fill.
     pub header_height: f32,
 }
 
@@ -576,8 +576,11 @@ fn resize_direction(
         position.y - window.top(),
         window.bottom() - position.y,
     ];
-    let mut x = i8::from(right <= RESIZE_BORDER) - i8::from(left <= RESIZE_BORDER);
-    let mut y = i8::from(bottom <= RESIZE_BORDER) - i8::from(top <= RESIZE_BORDER);
+    // The border is the first RESIZE_BORDER points in from each edge, so on
+    // a restored window the caption buttons, which start where it ends,
+    // share no row with it.
+    let mut x = i8::from(right < RESIZE_BORDER) - i8::from(left < RESIZE_BORDER);
+    let mut y = i8::from(bottom < RESIZE_BORDER) - i8::from(top < RESIZE_BORDER);
     // Near a corner, an edge press resizes both ways.
     if y != 0 {
         x = i8::from(right <= RESIZE_CORNER) - i8::from(left <= RESIZE_CORNER);

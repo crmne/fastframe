@@ -140,6 +140,11 @@ fn windows_buttons_reach_the_edges_the_resize_border_leaves() {
     let window = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
     let at = |x, y| resize_direction(window, pos2(x, y));
     assert_eq!(at(800.0 - inset - 0.5, inset + 0.5), None, "the buttons");
+    assert_eq!(
+        at(800.0 - inset - 0.5, inset),
+        None,
+        "the buttons' top row is not also the resize border"
+    );
     assert_eq!(at(700.0, inset - 0.5), Some((D::North, C::ResizeVertical)));
     assert_eq!(
         at(800.0 - inset + 0.5, 20.0),
