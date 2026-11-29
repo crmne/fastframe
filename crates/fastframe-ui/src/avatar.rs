@@ -335,6 +335,9 @@ impl egui::Widget for Avatar<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let side = self.side();
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
+        // Centred in a taller row, the circle would sit between pixels and
+        // blur its edge: drawn on them.
+        let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
         let spoken = self.spoken();
         response.widget_info(|| WidgetInfo::labeled(Role::Image, ui.is_enabled(), &spoken));
         if ui.is_rect_visible(rect) {
@@ -499,6 +502,47 @@ impl egui::Widget for AvatarGroup<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_avatar_after_text_of_any_width_draws_on_whole_pixels() {
+        for ppp in [1.0, 2.0] {
+            let ctx = egui::Context::default();
+            ctx.set_pixels_per_point(ppp);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.horizontal(|ui| {
+                    ui.allocate_exact_size(egui::vec2(10.3, 33.0), Sense::hover());
+                    ui.add(Avatar::new().name("Ada Lovelace"));
+                });
+            });
+            output.textures_delta.clear();
+            let mut centres = Vec::new();
+            let mut stack: Vec<egui::Shape> = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    egui::Shape::Vec(shapes) => stack.extend(shapes),
+                    egui::Shape::Circle(circle) => {
+                        centres.push(circle.center - Vec2::splat(circle.radius))
+                    }
+                    egui::Shape::Rect(rect) => centres.push(rect.rect.min),
+                    _ => {}
+                }
+            }
+            assert!(!centres.is_empty());
+            for corner in centres {
+                for value in [corner.x, corner.y] {
+                    let pixels = value * ppp;
+                    assert!(
+                        (pixels - pixels.round()).abs() < 0.01,
+                        "{corner:?} at {ppp}x"
+                    );
+                }
+            }
+        }
+    }
 
     /// WCAG 2.1 relative luminance.
     fn luminance(color: Color32) -> f32 {

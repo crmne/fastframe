@@ -442,6 +442,9 @@ impl egui::Widget for Tag<'_> {
             line + 2.0 * padding_y + 2.0,
         );
         let (rect, response) = ui.allocate_exact_size(desired, Sense::hover());
+        // After text of any width, the box would start between pixels and
+        // blur its edge: drawn on whole pixels.
+        let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
         let text = galley.text().to_owned();
         response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &text));
         if !ui.is_rect_visible(rect) {
@@ -477,6 +480,41 @@ impl egui::Widget for Tag<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tag_after_text_of_any_width_draws_on_whole_pixels() {
+        for ppp in [1.0, 2.0] {
+            let ctx = egui::Context::default();
+            ctx.set_pixels_per_point(ppp);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.horizontal(|ui| {
+                    ui.allocate_exact_size(egui::vec2(10.3, 1.0), Sense::hover());
+                    ui.add(Tag::new("Draft"));
+                });
+            });
+            output.textures_delta.clear();
+            let mut boxes = Vec::new();
+            let mut stack: Vec<egui::Shape> = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    egui::Shape::Vec(shapes) => stack.extend(shapes),
+                    egui::Shape::Rect(rect) => boxes.push(rect.rect),
+                    _ => {}
+                }
+            }
+            assert!(!boxes.is_empty());
+            for rect in boxes {
+                for edge in [rect.left(), rect.right(), rect.top(), rect.bottom()] {
+                    let pixels = edge * ppp;
+                    assert!((pixels - pixels.round()).abs() < 0.01, "{rect:?} at {ppp}x");
+                }
+            }
+        }
+    }
 
     #[test]
     fn status_tags_fill_with_their_colour() {

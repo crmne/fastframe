@@ -163,6 +163,9 @@ impl egui::Widget for Kbd {
             )
         };
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
+        // Centred in a taller row, or after text of any width, the box
+        // would start between pixels and blur its edge: drawn on them.
+        let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
         response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &text));
         if !ui.is_rect_visible(rect) {
             return response;
@@ -191,6 +194,41 @@ impl egui::Widget for Kbd {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_key_after_text_of_any_width_draws_on_whole_pixels() {
+        for ppp in [1.0, 2.0] {
+            let ctx = egui::Context::default();
+            ctx.set_pixels_per_point(ppp);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.horizontal(|ui| {
+                    ui.allocate_exact_size(egui::vec2(10.3, 1.0), Sense::hover());
+                    ui.add(Kbd::new("Ctrl K"));
+                });
+            });
+            output.textures_delta.clear();
+            let mut boxes = Vec::new();
+            let mut stack: Vec<egui::Shape> = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    egui::Shape::Vec(shapes) => stack.extend(shapes),
+                    egui::Shape::Rect(rect) => boxes.push(rect.rect),
+                    _ => {}
+                }
+            }
+            assert!(!boxes.is_empty());
+            for rect in boxes {
+                for edge in [rect.left(), rect.right(), rect.top(), rect.bottom()] {
+                    let pixels = edge * ppp;
+                    assert!((pixels - pixels.round()).abs() < 0.01, "{rect:?} at {ppp}x");
+                }
+            }
+        }
+    }
 
     fn shortcut(modifiers: Modifiers, key: Key) -> KeyboardShortcut {
         KeyboardShortcut::new(modifiers, key)
