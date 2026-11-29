@@ -7,7 +7,7 @@
 //! payloads. This crate sets up the logger the way ZapFast and Spotifast do:
 //!
 //! - every line goes to stderr and, when asked, to a file created fresh for
-//!   this run;
+//!   this run and never larger than its size limit (10 MiB unless set);
 //! - `RUST_LOG` overrides the app's default filter;
 //! - an optional [`Redactor`] rewrites the lines of chosen targets (a
 //!   protocol library that quotes what it received, say) before they are
