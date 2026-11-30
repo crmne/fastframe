@@ -191,7 +191,8 @@ impl Label {
     /// Draws the text in `role`'s size, weight and line height, like
     /// SwiftUI's `.font(.caption)`. Without it, a label takes the role set
     /// around it with [`UiExt::text_style`](crate::UiExt::text_style), or
-    /// [`TextRole::Body`].
+    /// the font and colour of the bar it sits in (a status bar's caption,
+    /// a toolbar's text), or [`TextRole::Body`].
     pub fn font(mut self, role: TextRole) -> Self {
         self.role = Some(role);
         self
@@ -246,17 +247,29 @@ impl Label {
 impl egui::Widget for Label {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
-        let (font, line_height) = match self.text_size {
-            Some(size) => (FontId::proportional(size), line_height(size)),
-            None => {
-                let role = self
-                    .role
-                    .or_else(|| text_role(ui.ctx()))
-                    .unwrap_or(TextRole::Body);
+        // A role or size of its own, else the role set around it, else the
+        // font the surrounding bar gives its text (a status bar's caption),
+        // else body text.
+        let inherited = ui.style().override_font_id.clone();
+        let (font, line_height) = match (self.text_size, self.role.or_else(|| text_role(ui.ctx())))
+        {
+            (Some(size), _) => (FontId::proportional(size), line_height(size)),
+            (None, Some(role)) => {
                 let style = theme.shape.text_styles.get(role);
                 (style.font_id(ui.ctx()), style.line_height)
             }
+            (None, None) => match inherited {
+                Some(font) => {
+                    let height = line_height(font.size);
+                    (font, height)
+                }
+                None => {
+                    let style = theme.shape.text_styles.get(TextRole::Body);
+                    (style.font_id(ui.ctx()), style.line_height)
+                }
+            },
         };
+        let inherited_color = ui.visuals().override_text_color;
         let (full, primary) = self.shown();
         let highlights = self.highlight_ranges(&full);
         let align = self.align.unwrap_or(if base_rtl(&full) {
@@ -268,7 +281,7 @@ impl egui::Widget for Label {
         let mut job = LayoutJob::default();
         let line_height = Some(line_height);
         for (range, part) in parts(primary, full.len(), &highlights) {
-            let color = match (part, self.color) {
+            let color = match (part, self.color.or(inherited_color)) {
                 (Part::Primary, Some(color)) => color,
                 (part, _) => part_color(&theme, part),
             };
@@ -348,6 +361,32 @@ mod tests {
         assert_eq!(match_ranges("Café Crème", "CRÈ"), vec![6..10]);
         assert_eq!(match_ranges("İstanbul", "i̇s"), vec![0..3]);
         assert_eq!(match_ranges("İstanbul", "i"), Vec::<Range<usize>>::new());
+    }
+
+    /// In a status bar a label takes the bar's caption font and muted
+    /// colour, as plain egui labels there do; a role of its own wins.
+    #[test]
+    fn a_label_takes_the_font_of_the_bar_it_sits_in() {
+        let mut fonts = Vec::new();
+        crate::test_ui(|ui| {
+            fonts.clear();
+            crate::StatusBar::new().show(ui, |bar| {
+                bar.left(|ui| {
+                    let plain = ui.add(Label::new("2 warnings"));
+                    let titled = ui.add(Label::new("Title").font(TextRole::Title3));
+                    fonts.push((plain.rect.height(), titled.rect.height()));
+                });
+            });
+        });
+        let theme = crate::Tokens::light();
+        let caption = theme.shape.text_styles.caption;
+        let (plain, titled) = fonts[0];
+        assert!(
+            (plain - line_height(caption.size)).abs() < 0.5,
+            "{plain} for a {}-point caption",
+            caption.size
+        );
+        assert!(titled > plain);
     }
 
     #[test]
