@@ -43,16 +43,17 @@ pub(crate) struct Stack {
 /// What an [`Inset`] records.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum InsetKind {
-    /// A panel the app pads: its padding is a step of the scale, a panel
-    /// of the same role pads alike in every app, and its content starts
-    /// the look's content inset in from its side (and from its top, for
-    /// a page).
+    /// A panel the app pads: its padding is a step of the scale or one of
+    /// the look's insets, a panel of the same role pads alike in every
+    /// app, and its content starts on the look's text line (its content
+    /// inset) in from its side; a page's starts the look's page inset in
+    /// from its side and its top.
     Panel,
     /// A bar across a pane (a toolbar, a status bar): its first item
-    /// starts, and its last ends, the content inset from its sides.
+    /// starts, and its last ends, the look's bar inset from its sides.
     Bar,
     /// A bar whose start belongs to the platform (a title bar, after the
-    /// traffic lights on macOS): its last item ends the content inset
+    /// traffic lights on macOS): its last item ends the look's bar inset
     /// from its side.
     Trailing,
 }

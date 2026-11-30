@@ -103,10 +103,16 @@ pub(crate) fn window(ui: &mut egui::Ui, state: &mut super::State, app: &TestApp)
     );
 }
 
-/// The look's content inset: how far every pane's content, bar and page
-/// sits in from the pane's sides.
+/// The look's content inset: its text line, how far a panel's text (a
+/// composer, a pane's header) sits in from the pane's sides.
 pub(crate) fn inset(ui: &egui::Ui) -> f32 {
     theme(ui.ctx()).shape.metrics.content_inset
+}
+
+/// The look's page inset: how far a page's content (a detail pane, a
+/// list of songs or issues) sits in from the pane's edges.
+pub(crate) fn page_inset(ui: &egui::Ui) -> f32 {
+    theme(ui.ctx()).shape.metrics.page_inset
 }
 
 /// A panel's content inside `padding` (across, then down), recorded as

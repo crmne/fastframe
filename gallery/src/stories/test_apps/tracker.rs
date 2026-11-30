@@ -11,7 +11,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_row, inset, padded};
+use super::{Probe, TestApp, centred_row, inset, padded, page_inset};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Tracker",
@@ -266,7 +266,8 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         })
     });
     probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
-    padded(ui, probe, "page", egui::vec2(inset, inset), |ui, probe| {
+    let page = page_inset(ui);
+    padded(ui, probe, "page", egui::vec2(page, page), |ui, probe| {
         ui.spacing_mut().item_spacing.y = spacing.medium;
         let query = state.search.to_lowercase();
         let shown: Vec<&Issue> = ISSUES

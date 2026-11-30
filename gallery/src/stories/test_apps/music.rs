@@ -11,7 +11,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_stack, inset, padded};
+use super::{Probe, TestApp, centred_stack, inset, padded, page_inset};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Music",
@@ -171,7 +171,6 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
 fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
     let theme = theme(ui.ctx());
     let spacing = theme.shape.spacing;
-    let inset = inset(ui);
     let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
         let view = bar.add(
             Picker::new("view", &mut state.view)
@@ -197,7 +196,8 @@ fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
         })
     });
     probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
-    padded(ui, probe, "page", egui::vec2(inset, inset), |ui, probe| {
+    let page = page_inset(ui);
+    padded(ui, probe, "page", egui::vec2(page, page), |ui, probe| {
         ui.spacing_mut().item_spacing.y = spacing.medium;
         let heading = ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = spacing.xxsmall;

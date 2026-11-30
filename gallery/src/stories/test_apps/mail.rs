@@ -11,7 +11,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_row, centred_stack, inset, padded};
+use super::{Probe, TestApp, centred_row, centred_stack, padded, page_inset};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Mail",
@@ -280,8 +280,8 @@ fn message_view(ui: &mut egui::Ui, probe: &mut Probe, list: &ListState, reply: &
         })
     });
     probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
-    let inset = inset(ui);
-    padded(ui, probe, "page", egui::vec2(inset, inset), |ui, probe| {
+    let page = page_inset(ui);
+    padded(ui, probe, "page", egui::vec2(page, page), |ui, probe| {
         ui.spacing_mut().item_spacing.y = spacing.medium;
         let title = ui.add(Label::new(message.subject).font(TextRole::Title3));
         let header = centred_row(ui, |ui| {

@@ -350,6 +350,32 @@ mod tests {
     }
 
     #[test]
+    fn its_items_sit_the_looks_bar_inset_in() {
+        let ctx = egui::Context::default();
+        let mut look = crate::Look::shadcn();
+        for shape in [&mut look.light, &mut look.dark] {
+            shape.metrics.bar_inset = 20.0;
+            shape.metrics.content_inset = 12.0;
+        }
+        crate::set_look(&ctx, look);
+        let mut edges = (0.0, 0.0);
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let shown = Toolbar::new().show(ui, |bar| {
+                    let first = bar.button(Button::new("Undo")).rect;
+                    let last = bar.right(|bar| bar.button(Button::new("Share"))).rect;
+                    (first, last)
+                });
+                let rect = shown.response.rect;
+                let (first, last) = shown.inner;
+                edges = (first.left() - rect.left(), rect.right() - last.right());
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(edges, (20.0, 20.0));
+    }
+
+    #[test]
     fn arrows_stop_at_the_ends() {
         assert_eq!(step_focus(3, 0, true), Some(1));
         assert_eq!(step_focus(3, 2, true), None);

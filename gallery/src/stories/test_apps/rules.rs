@@ -4,8 +4,10 @@
 //!
 //! - Controls side by side share a height and a centre line, and their
 //!   text sits on one line of capitals.
-//! - Panels, bars and pages start their content the look's content inset
-//!   in from the pane's sides, so edges line up down a window.
+//! - Bars start and end their items the look's bar inset in from their
+//!   ends, pages pad their content by the look's page inset, and other
+//!   panels start their content on the look's text line (its content
+//!   inset), so edges line up down a window.
 //! - The gaps an app chooses, and the padding of its panels, are steps of
 //!   the look's spacing scale, and a panel of one role pads alike in
 //!   every app.
@@ -127,6 +129,14 @@ fn check(
     let tokens = fastframe_ui::theme(&drawn.ctx);
     let scale = tokens.shape.spacing.scale();
     let on_scale = |gap: f32| scale.iter().any(|step| near(*step, gap, HALF));
+    let metrics = tokens.shape.metrics;
+    // A panel may pad by one of the look's insets, which need not be a
+    // step of its scale (macOS's 20-point pages, Studio's 10-point line).
+    let an_inset = |value: f32| {
+        [metrics.content_inset, metrics.bar_inset, metrics.page_inset]
+            .iter()
+            .any(|inset| near(*inset, value, HALF))
+    };
     let all_texts = texts(&drawn.shapes);
     let what = case.name();
 
@@ -279,26 +289,33 @@ fn check(
         }
     }
 
-    // One content inset: panels, bars and pages start their content the
-    // look's inset in from the pane's sides, so edges line up down a
-    // window.
-    let content_inset = tokens.shape.metrics.content_inset;
+    // The look's edges: bars end their items its bar inset in, pages
+    // pad by its page inset, and other panels start their content on its
+    // text line, so edges line up down a window.
     for inset in &drawn.probe.insets {
         let left = inset.content.left() - inset.outer.left();
         let top = inset.content.top() - inset.outer.top();
         let right = inset.outer.right() - inset.content.right();
-        let sides: &[(&str, f32)] = match inset.kind {
-            InsetKind::Panel if inset.role == "page" => &[("left", left), ("top", top)],
-            InsetKind::Panel => &[("left", left)],
-            InsetKind::Bar => &[("left", left), ("right", right)],
-            InsetKind::Trailing => &[("right", right)],
+        let (edge, name, sides): (f32, &str, &[(&str, f32)]) = match inset.kind {
+            InsetKind::Panel if inset.role == "page" => (
+                metrics.page_inset,
+                "page inset",
+                &[("left", left), ("top", top)],
+            ),
+            InsetKind::Panel => (metrics.content_inset, "content inset", &[("left", left)]),
+            InsetKind::Bar => (
+                metrics.bar_inset,
+                "bar inset",
+                &[("left", left), ("right", right)],
+            ),
+            InsetKind::Trailing => (metrics.bar_inset, "bar inset", &[("right", right)]),
         };
         for (side, value) in sides {
-            if !near(*value, content_inset, 1.0 / ppp) {
+            if !near(*value, edge, 1.0 / ppp) {
                 findings.add(
-                    "one content inset",
+                    "the look's edges",
                     format!(
-                        "{what}: a {}'s content is {value} from its {side}, not the look's {content_inset}",
+                        "{what}: a {}'s content is {value} from its {side}, not the look's {name} {edge}",
                         inset.role
                     ),
                 );
@@ -316,7 +333,7 @@ fn check(
         let left = inset.content.left() - inset.outer.left();
         let top = inset.content.top() - inset.outer.top();
         for (side, value) in [("left", left), ("top", top)] {
-            if value != 0.0 && !on_scale(value) {
+            if value != 0.0 && !on_scale(value) && !an_inset(value) {
                 findings.add(
                     "padding on the scale",
                     format!("{what}: a {} panel's {side} padding is {value}", inset.role),
