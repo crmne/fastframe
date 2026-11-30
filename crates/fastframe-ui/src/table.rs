@@ -1873,12 +1873,14 @@ mod tests {
     }
 
     #[test]
-    fn sizes_follow_gpui_kits_table() {
+    fn sizes_follow_shadcns_table() {
         let table = Tokens::light().shape.metrics.table;
-        assert_eq!(table.at(Size::XSmall).0, 26.0);
-        assert_eq!(table.at(Size::Small).0, 30.0);
-        assert_eq!(table.at(Size::Medium), (32.0, vec2(8.0, 4.0)));
-        assert_eq!(table.at(Size::Large), (40.0, vec2(12.0, 8.0)));
+        assert_eq!(table.at(Size::XSmall).0, 28.0);
+        assert_eq!(table.at(Size::Small).0, 32.0);
+        // `p-2` round a 20-point line, under an `h-10` head.
+        assert_eq!(table.at(Size::Medium), (36.0, vec2(8.0, 8.0)));
+        assert_eq!(table.header_height(Size::Medium), 40.0);
+        assert_eq!(table.at(Size::Large), (40.0, vec2(12.0, 10.0)));
     }
 
     #[test]

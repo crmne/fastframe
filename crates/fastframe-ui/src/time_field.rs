@@ -849,6 +849,6 @@ mod tests {
                 heights.push(ui.add(TimeField::new(&mut time).size(size)).rect.height());
             }
         });
-        assert_eq!(heights, vec![24.0, 32.0, 32.0]);
+        assert_eq!(heights, vec![32.0, 36.0, 40.0]);
     }
 }

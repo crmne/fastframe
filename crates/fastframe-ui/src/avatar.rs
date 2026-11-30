@@ -195,8 +195,8 @@ fn avatar_size(size: Size) -> f32 {
     match size {
         Size::XSmall => 16.0,
         Size::Small => 24.0,
-        Size::Medium => 48.0,
-        Size::Large => 80.0,
+        Size::Medium => 32.0,
+        Size::Large => 40.0,
     }
 }
 
@@ -691,6 +691,6 @@ mod tests {
                 .ellipsis();
             sides.push(ui.add(group).rect.width());
         });
-        assert_eq!(sides, vec![16.0, 24.0, 48.0, 80.0, 100.0, 168.0]);
+        assert_eq!(sides, vec![16.0, 24.0, 32.0, 40.0, 100.0, 112.0]);
     }
 }

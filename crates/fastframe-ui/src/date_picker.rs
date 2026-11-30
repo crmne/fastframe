@@ -946,7 +946,7 @@ mod tests {
             let mut range = DateRange::default();
             heights.push(ui.add(DatePicker::range(&mut range)).rect.height());
         });
-        assert_eq!(heights, vec![24.0, 32.0]);
+        assert_eq!(heights, vec![32.0, 36.0]);
     }
 
     #[test]

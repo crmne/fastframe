@@ -730,7 +730,7 @@ mod tests {
                 heights.push(response.rect.height());
             }
         });
-        assert_eq!(heights, vec![20.0, 24.0, 32.0, 32.0]);
+        assert_eq!(heights, vec![24.0, 32.0, 36.0, 40.0]);
     }
 
     #[test]

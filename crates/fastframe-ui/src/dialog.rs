@@ -24,8 +24,8 @@ const MARGIN: f32 = 16.0;
 /// How far each dialog opened over another sits below it, in points.
 const STACK_OFFSET: f32 = 16.0;
 
-/// A dialog's default width, in points (gpui-kit's 448).
-const DEFAULT_WIDTH: f32 = 448.0;
+/// A dialog's default width, in points (shadcn's `sm:max-w-lg`).
+const DEFAULT_WIDTH: f32 = 512.0;
 
 /// A dialog's smallest height, in points (gpui-kit's `min_h_24`).
 const MIN_HEIGHT: f32 = 96.0;
@@ -198,7 +198,7 @@ impl<'a> Dialog<'a> {
         self
     }
 
-    /// The width, in points, 448 by default. It narrows to fit a small
+    /// The width, in points, 512 by default. It narrows to fit a small
     /// window.
     pub fn width(mut self, width: f32) -> Self {
         self.width = width;
@@ -743,7 +743,7 @@ impl<'a> AlertDialog<'a> {
         self
     }
 
-    /// The width, in points, 448 by default.
+    /// The width, in points, 512 by default.
     pub fn width(mut self, width: f32) -> Self {
         self.dialog = self.dialog.width(width);
         self

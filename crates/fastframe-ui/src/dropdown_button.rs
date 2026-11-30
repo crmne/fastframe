@@ -257,13 +257,13 @@ mod tests {
         });
         let (whole, main, caret, filled) = shown[0];
         assert_eq!(main.right(), caret.left());
-        assert_eq!(caret.height(), 32.0);
+        assert_eq!(caret.height(), 36.0);
         // Half the gap after the label, half before the chevron, then the
-        // padding: 3 + 16 + 10.
-        assert_eq!(caret.width(), 29.0);
+        // padding: 4 + 16 + 16.
+        assert_eq!(caret.width(), 36.0);
         assert_eq!(main.union(caret).width(), whole.width());
         // Split by a line, the caret is a square of its own.
-        assert_eq!(filled.size(), egui::vec2(32.0, 32.0));
+        assert_eq!(filled.size(), egui::vec2(36.0, 36.0));
     }
 
     /// The fills painted in `half` that cover most of it: what it reads as.

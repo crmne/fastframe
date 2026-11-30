@@ -444,9 +444,9 @@ impl SidebarUi<'_> {
         (inner, child.min_rect())
     }
 
-    /// The header at the top: the look's
-    /// [`content_inset`](crate::Metrics::content_inset) in from the edges
-    /// (12 points in shadcn's), 8 on the rail.
+    /// The header at the top: as far in from the edges as the rows' fills
+    /// (the look's [`sidebar_row`](crate::Metrics::sidebar_row) inset, 8
+    /// points in shadcn's), 8 on the rail.
     pub fn header<R>(&mut self, add: impl FnOnce(&mut SidebarUi<'_>) -> R) -> R {
         let padding = self.padding();
         let top_padding = padding;
@@ -1493,7 +1493,7 @@ mod tests {
     }
 
     #[test]
-    fn rows_are_28_points_tall_and_32_on_the_rail() {
+    fn rows_are_the_looks_height_and_32_on_the_rail() {
         let mut heights = Vec::new();
         for collapsed in [false, true] {
             crate::test_ui(|ui| {
@@ -1505,7 +1505,8 @@ mod tests {
                 });
             });
         }
-        assert_eq!(heights[0].y, 28.0);
+        // shadcn's `SidebarMenuButton h-8`.
+        assert_eq!(heights[0].y, 32.0);
         assert_eq!(heights[1], Vec2::splat(32.0));
     }
 

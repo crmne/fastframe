@@ -273,8 +273,8 @@ type ResolvedStyle = crate::environment::Styled<'static, dyn MenuStyle>;
 const HINT_GAP: f32 = 12.0;
 /// The space between a submenu's label and its chevron (`gap_2`).
 const CHEVRON_GAP: f32 = 8.0;
-/// The thickness of a separator's line.
-const SEPARATOR_LINE: f32 = 2.0;
+/// The thickness of a separator's line (`h-px`).
+const SEPARATOR_LINE: f32 = 1.0;
 /// The narrowest a menu draws (8 rem).
 const MIN_WIDTH: f32 = 128.0;
 /// The widest a menu draws before labels end in an ellipsis (31.25 rem).

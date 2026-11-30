@@ -340,7 +340,7 @@ mod tests {
     }
 
     #[test]
-    fn the_bar_is_34_points_tall() {
+    fn the_bar_is_the_looks_height() {
         let mut height = 0.0;
         crate::test_ui(|ui| {
             height = TitleBar::new()
@@ -350,7 +350,9 @@ mod tests {
                 .rect
                 .height();
         });
-        assert_eq!(height, TITLE_BAR_HEIGHT);
+        // shadcn's dashboard header.
+        assert_eq!(height, 48.0);
+        assert_eq!(height, Tokens::light().shape.metrics.title_bar.height);
     }
 
     #[test]
@@ -361,6 +363,6 @@ mod tests {
                 .under_content(|_, rect| seen = Some(rect))
                 .show(ui, |_| {});
         });
-        assert_eq!(seen.map(|rect| rect.height()), Some(TITLE_BAR_HEIGHT));
+        assert_eq!(seen.map(|rect| rect.height()), Some(48.0));
     }
 }

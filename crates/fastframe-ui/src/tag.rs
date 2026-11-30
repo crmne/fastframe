@@ -415,13 +415,15 @@ pub(crate) fn colors(theme: &crate::theme::Colors, colors: Colors, outline: bool
 }
 
 /// The text size and the horizontal and vertical padding of a tag:
-/// gpui-kit's, and an extra small tag compact enough (16 points) to sit
-/// in a dense table row beside its text without making the row taller.
+/// shadcn's badge at the default size (`px-2 py-0.5 text-xs`, 22 points
+/// with its border), and an extra small tag compact enough (16 points) to
+/// sit in a dense table row beside its text without making the row
+/// taller.
 fn metrics(size: Size) -> (f32, f32, f32) {
     match size {
         Size::XSmall => (10.0, 4.0, 0.5),
         Size::Small => (10.0, 6.0, 2.0),
-        Size::Medium => (12.0, 10.0, 4.0),
+        Size::Medium => (12.0, 8.0, 2.5),
         Size::Large => (14.0, 10.0, 4.0),
     }
 }
@@ -559,14 +561,14 @@ mod tests {
     }
 
     #[test]
-    fn tags_are_as_tall_as_gpui_kit_draws_them() {
+    fn tags_are_as_tall_as_shadcns_badge() {
         let mut heights = Vec::new();
         crate::test_ui(|ui| {
             heights.push(ui.add(Tag::new("Tag").small()).rect.height());
             heights.push(ui.add(Tag::new("Tag")).rect.height());
             heights.push(ui.add(Tag::new("Tag").size(Size::Large)).rect.height());
         });
-        assert_eq!(heights, vec![19.0, 25.0, 28.0]);
+        assert_eq!(heights, vec![19.0, 22.0, 28.0]);
         let mut compact = 0.0;
         crate::test_ui(|ui| {
             compact = ui.add(Tag::new("Tag").size(Size::XSmall)).rect.height();

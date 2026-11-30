@@ -39,28 +39,22 @@ impl TabVariant {
                 if underline {
                     26.0
                 } else {
-                    20.0
+                    24.0
                 }
             }
             Size::Small => {
                 if underline {
                     30.0
                 } else {
-                    24.0
-                }
-            }
-            Size::Medium => {
-                if underline {
-                    36.0
-                } else {
                     32.0
                 }
             }
+            Size::Medium => 36.0,
             Size::Large => {
                 if underline {
                     44.0
                 } else {
-                    32.0
+                    40.0
                 }
             }
         }
@@ -71,16 +65,16 @@ impl TabVariant {
     pub(crate) fn inner_height(self, size: Size) -> f32 {
         use TabVariant as V;
         match (size, self) {
-            (Size::XSmall, V::Tab | V::Outline | V::Pill) => 18.0,
-            (Size::XSmall, V::Segmented) => 16.0,
-            (Size::XSmall, V::Underline) => 20.0,
-            (Size::Small, V::Tab | V::Outline | V::Pill | V::Underline) => 22.0,
-            (Size::Small, V::Segmented) => 18.0,
-            (Size::Medium, V::Tab) => 30.0,
-            (Size::Medium, V::Outline | V::Pill | V::Underline) => 26.0,
-            (Size::Medium, V::Segmented) => 24.0,
-            (Size::Large, V::Tab | V::Outline | V::Pill) => 32.0,
-            (Size::Large, V::Segmented) => 28.0,
+            (Size::XSmall, _) => 20.0,
+            (Size::Small, V::Tab) => 30.0,
+            (Size::Small, V::Outline | V::Pill | V::Segmented) => 26.0,
+            (Size::Small, V::Underline) => 22.0,
+            (Size::Medium, V::Tab) => 34.0,
+            // shadcn's `TabsList h-9 p-[3px]`: 30-point triggers.
+            (Size::Medium, V::Outline | V::Pill | V::Segmented) => 30.0,
+            (Size::Medium, V::Underline) => 26.0,
+            (Size::Large, V::Tab) => 38.0,
+            (Size::Large, V::Outline | V::Pill | V::Segmented) => 34.0,
             (Size::Large, V::Underline) => 32.0,
         }
     }
@@ -89,6 +83,14 @@ impl TabVariant {
     pub(crate) fn padding(self, size: Size) -> f32 {
         if self == Self::Underline {
             return 0.0;
+        }
+        // shadcn's trigger `px-2`.
+        if self == Self::Segmented {
+            return match size {
+                Size::XSmall => 6.0,
+                Size::Small | Size::Medium => 8.0,
+                Size::Large => 10.0,
+            };
         }
         match size {
             Size::XSmall => 8.0,
@@ -108,7 +110,7 @@ impl TabVariant {
                 Size::Large => 16.0,
             },
             Self::Pill => 4.0,
-            Self::Segmented => 2.0,
+            Self::Segmented => 0.0,
             Self::Underline => match size {
                 Size::XSmall => 10.0,
                 Size::Small => 12.0,
@@ -125,8 +127,7 @@ impl TabVariant {
         }
         match size {
             Size::XSmall => 2.0,
-            Size::Small => 3.0,
-            Size::Medium | Size::Large => 4.0,
+            Size::Small | Size::Medium | Size::Large => 3.0,
         }
     }
 
@@ -1367,11 +1368,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tabs_are_as_tall_as_gpui_kit_draws_them() {
-        assert_eq!(TabVariant::Tab.height(Size::Medium), 32.0);
+    fn tabs_are_as_tall_as_shadcns_tab_list() {
+        assert_eq!(TabVariant::Tab.height(Size::Medium), 36.0);
         assert_eq!(TabVariant::Underline.height(Size::Medium), 36.0);
         assert_eq!(TabVariant::Underline.height(Size::Large), 44.0);
-        assert_eq!(TabVariant::Segmented.inner_height(Size::Medium), 24.0);
+        assert_eq!(TabVariant::Segmented.inner_height(Size::Medium), 30.0);
         let theme = Tokens::light();
         assert_eq!(
             TabVariant::Segmented.inner_radius(Size::Medium, &theme),
@@ -1491,7 +1492,7 @@ mod tests {
             rects.push(response.response.rect);
         });
         assert_eq!(rects[0].width(), 300.0);
-        assert_eq!(rects[0].height(), 32.0);
+        assert_eq!(rects[0].height(), 36.0);
     }
 
     /// An underlined bar's line runs across the whole pane in every look,
@@ -1545,7 +1546,7 @@ mod tests {
                 });
             });
         });
-        assert_eq!(heights, vec![(44.0, 24.0)]);
+        assert_eq!(heights, vec![(44.0, 32.0)]);
     }
 
     #[test]

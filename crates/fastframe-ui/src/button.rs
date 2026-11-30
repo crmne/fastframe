@@ -1465,7 +1465,7 @@ mod tests {
                 heights.push(ui.add(Button::new("Save").size(size)).rect.height());
             }
         });
-        assert_eq!(heights, vec![20.0, 24.0, 32.0]);
+        assert_eq!(heights, vec![24.0, 32.0, 36.0]);
     }
 
     #[test]

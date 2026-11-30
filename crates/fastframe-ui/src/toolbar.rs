@@ -339,11 +339,12 @@ mod tests {
     use super::*;
 
     #[test]
-    fn sizes_follow_gpui_kit() {
+    fn sizes_follow_shadcns_controls() {
         let shape = crate::Shape::default();
-        assert_eq!(metrics(&shape, Size::XSmall).min_height, 28.0);
-        assert_eq!(metrics(&shape, Size::Small).min_height, 32.0);
-        assert_eq!(metrics(&shape, Size::Medium).min_height, 48.0);
+        assert_eq!(metrics(&shape, Size::XSmall).min_height, 32.0);
+        assert_eq!(metrics(&shape, Size::Small).min_height, 40.0);
+        // Mail's column headers: `p-2` round `size-9` buttons.
+        assert_eq!(metrics(&shape, Size::Medium).min_height, 52.0);
         assert_eq!(metrics(&shape, Size::Medium).padding, 8.0);
         assert_eq!(metrics(&shape, Size::Small).text_size, 14.0);
         assert_eq!(Toolbar::new().size(Size::Large).size, Size::Medium);
@@ -384,7 +385,7 @@ mod tests {
     }
 
     #[test]
-    fn a_small_toolbar_is_32_points_tall_with_small_buttons() {
+    fn a_small_toolbar_is_40_points_tall_with_small_buttons() {
         let ctx = egui::Context::default();
         let mut sizes = (0.0, 0.0);
         for _ in 0..3 {
@@ -399,7 +400,7 @@ mod tests {
             });
             output.textures_delta.clear();
         }
-        assert_eq!(sizes, (32.0, 24.0));
+        assert_eq!(sizes, (40.0, 32.0));
     }
 
     #[test]

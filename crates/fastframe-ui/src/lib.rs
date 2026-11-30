@@ -295,18 +295,20 @@ pub use split_view::{
 
 /// How large a component draws: its height, padding and text size.
 ///
-/// The heights follow gpui-kit: 20, 24 and 32 points, with `Large` as tall
-/// as `Medium` but with wider padding and larger text.
+/// The values here are the shadcn look's, shadcn/ui's button and input
+/// sizes (`apps/v4/registry/new-york-v4/ui/button.tsx`): 24, 32, 36 and
+/// 40 points tall. Other looks set their own in
+/// [`ControlSizes`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Size {
-    /// 20 points tall, 12-point text.
+    /// 24 points tall, 12-point text (`xs`).
     XSmall,
-    /// 24 points tall, 14-point text.
+    /// 32 points tall, 14-point text (`sm`).
     Small,
-    /// 32 points tall, 14-point text. The default.
+    /// 36 points tall, 14-point text (`default`). The default.
     #[default]
     Medium,
-    /// 32 points tall with wider padding, 16-point text.
+    /// 40 points tall with wider padding, 14-point text (`lg`).
     Large,
 }
 
@@ -315,9 +317,10 @@ impl Size {
     #[must_use]
     pub fn height(self) -> f32 {
         match self {
-            Self::XSmall => 20.0,
-            Self::Small => 24.0,
-            Self::Medium | Self::Large => 32.0,
+            Self::XSmall => 24.0,
+            Self::Small => 32.0,
+            Self::Medium => 36.0,
+            Self::Large => 40.0,
         }
     }
 
@@ -326,8 +329,7 @@ impl Size {
     pub fn text_size(self) -> f32 {
         match self {
             Self::XSmall => 12.0,
-            Self::Small | Self::Medium => 14.0,
-            Self::Large => 16.0,
+            Self::Small | Self::Medium | Self::Large => 14.0,
         }
     }
 
@@ -335,10 +337,10 @@ impl Size {
     #[must_use]
     pub fn padding(self) -> f32 {
         match self {
-            Self::XSmall => 4.0,
-            Self::Small => 8.0,
-            Self::Medium => 10.0,
-            Self::Large => 12.0,
+            Self::XSmall => 8.0,
+            Self::Small => 12.0,
+            Self::Medium => 16.0,
+            Self::Large => 24.0,
         }
     }
 
@@ -347,9 +349,7 @@ impl Size {
     pub fn icon_size(self) -> f32 {
         match self {
             Self::XSmall => 12.0,
-            Self::Small => 14.0,
-            Self::Medium => 16.0,
-            Self::Large => 18.0,
+            Self::Small | Self::Medium | Self::Large => 16.0,
         }
     }
 }

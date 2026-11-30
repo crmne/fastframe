@@ -383,8 +383,8 @@ impl Default for Spacing {
 }
 
 impl Default for Shape {
-    /// shadcn's shape, as gpui-kit draws it: 6 and 8 point corners,
-    /// shadows, 14-point text and gpui-kit's control sizes.
+    /// shadcn's shape: 6 and 8 point corners, shadows, 14-point text and
+    /// shadcn/ui's control sizes.
     fn default() -> Self {
         Self {
             radius: 6.0,
@@ -486,7 +486,7 @@ impl Tokens {
 /// The metrics of each control [`Size`](crate::Size) in a look: its
 /// height, horizontal padding, text size, icon size and the gap between
 /// an icon and its label, indexed `[XSmall, Small, Medium, Large]`. The
-/// default is gpui-kit's, which [`Size::height`](crate::Size::height) and
+/// default is shadcn/ui's, which [`Size::height`](crate::Size::height) and
 /// its siblings give.
 ///
 /// Every control of a size is exactly its height: a button, a dropdown
@@ -549,7 +549,8 @@ impl Default for ControlSizes {
             paddings: all.map(Size::padding),
             text_sizes: all.map(Size::text_size),
             icon_sizes: all.map(Size::icon_size),
-            gaps: [4.0, 6.0, 6.0, 6.0],
+            // `gap-1`, `gap-1.5`, then `gap-2` (`ui/button.tsx`).
+            gaps: [4.0, 6.0, 8.0, 8.0],
         }
     }
 }

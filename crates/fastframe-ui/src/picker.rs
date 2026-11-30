@@ -1035,7 +1035,7 @@ mod tests {
                 .ui(ui)
                 .rect;
         });
-        assert_eq!(bar.height(), 32.0);
+        assert_eq!(bar.height(), 36.0);
         assert!(
             (bar.width() - 3.0 * one.width()).abs() < 0.01,
             "{bar:?} {one:?}"
@@ -1108,6 +1108,6 @@ mod tests {
                     .height();
             });
         });
-        assert_eq!(height, 32.0);
+        assert_eq!(height, 36.0);
     }
 }

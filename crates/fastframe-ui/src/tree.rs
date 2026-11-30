@@ -824,8 +824,8 @@ mod tests {
 
     #[test]
     fn guides_run_under_each_levels_chevron() {
-        assert_eq!(guide_x(&Tokens::light(), 0.0, 0), 20.0);
-        assert_eq!(guide_x(&Tokens::light(), 0.0, 2), 52.0);
+        assert_eq!(guide_x(&Tokens::light(), 0.0, 0), 24.0);
+        assert_eq!(guide_x(&Tokens::light(), 0.0, 2), 56.0);
     }
 
     #[test]

@@ -568,6 +568,6 @@ mod tests {
                 .rect
                 .height();
         });
-        assert_eq!(height, 32.0);
+        assert_eq!(height, 36.0);
     }
 }

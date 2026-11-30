@@ -326,7 +326,7 @@ mod tests {
             rects.push((row.rect, column.rect));
         });
         let (row, column) = rects[0];
-        assert_eq!(row.height(), 32.0);
-        assert_eq!(column.height(), 64.0);
+        assert_eq!(row.height(), 36.0);
+        assert_eq!(column.height(), 72.0);
     }
 }

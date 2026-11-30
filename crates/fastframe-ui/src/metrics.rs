@@ -3,7 +3,8 @@
 //! how round their corners are.
 //!
 //! A look's [`Shape::metrics`](crate::Shape::metrics) holds them. The
-//! defaults are gpui-kit's, so the shadcn look draws as gpui-kit does; a
+//! defaults are shadcn/ui's (its `new-york-v4` components and example
+//! apps), so the shadcn look spaces things as shadcn apps do; a
 //! [`Look`](crate::Look) sets its own, as
 //! [`Look::fastframe`](crate::Look::fastframe) does. Colours stay in the
 //! theme, shadows in [`Elevation`](crate::Elevation) and text in
@@ -203,19 +204,17 @@ pub struct SettingsMetrics {
 /// own. See the [module](self).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
-    /// How far a window's content sits in from the edges of the pane
-    /// holding it, in points: the first and last items of a toolbar, a
-    /// title bar and a status bar, a tab strip, the fill of a sidebar's
-    /// rows and its header, a list row's content and a page's padding
-    /// all start this far in, so their edges line up down a window. An
-    /// item's edge is its box (a field's or button's outline, a row's
-    /// fill), or its text when it has none. 12 points.
+    /// The text line: how far the text and icons of a sidebar's rows, a
+    /// list's rows and a tab strip sit in from the edges of the pane
+    /// holding them, so they line up down a window. A row's fill sits
+    /// its [`inset`](RowMetrics::inset) in, and its text its padding
+    /// further: the two add up to this. 16 points.
     pub content_inset: f32,
     /// How far the first and last items of a toolbar, a title bar and a
-    /// status bar sit in from the bar's ends, in points.
+    /// status bar sit in from the bar's ends, in points (16).
     pub bar_inset: f32,
     /// How far a page's content (a detail pane, a form, a sheet's body)
-    /// sits in from the pane's edges, in points.
+    /// sits in from the pane's edges, in points (16).
     pub page_inset: f32,
     /// A [`Toolbar`](crate::Toolbar) at each [`Size`]
     /// (`[XSmall, Small, Medium, Large]`; a large toolbar draws as a
@@ -237,24 +236,24 @@ pub struct Metrics {
     pub form_row_gaps: [f32; 4],
     /// The space left and right of the text in a combobox's or a menu
     /// picker's field, by [`Size`] (`[XSmall, Small, Medium, Large]`):
-    /// 4, 8, 10 and 12.
+    /// 8, then 12 (shadcn's `px-3`).
     pub field_paddings: [f32; 4],
     /// The space inside a bordered
     /// [`DescriptionList`](crate::DescriptionList)'s cells, by [`Size`]:
     /// 4 by 2 when small or extra small, 8 by 4, and 12 by 6 when large.
     pub description_cell_paddings: [Vec2; 4],
-    /// A [`List`](crate::List) row: 28 points at least, 12 by 4 of
+    /// A [`List`](crate::List) row: 28 points at least, 16 by 4 of
     /// padding, edge to edge with square corners.
     pub list_row: RowMetrics,
-    /// A [`Tree`](crate::Tree) row: 28 points, 12 by 4 of padding before
-    /// its indent, the look's radius.
+    /// A [`Tree`](crate::Tree) row: 28 points, 8 by 4 of padding before
+    /// its indent, 8 in, the look's radius.
     pub tree_row: RowMetrics,
     /// How far each level of a tree is indented, in points (16).
     pub tree_indent: f32,
-    /// A sidebar's menu row: 28 points, 8 across, the look's radius, 12
-    /// in from the sidebar's sides (its padding, the look's
-    /// [`content_inset`](Self::content_inset); 8 when collapsed to a
-    /// rail).
+    /// A sidebar's menu row: 32 points, 8 across, the look's radius, 8
+    /// in from the sidebar's sides (its padding; 8 when collapsed to a
+    /// rail too), so its text is on the
+    /// [`content_inset`](Self::content_inset) line.
     pub sidebar_row: RowMetrics,
     /// The space between a sidebar's rows, and between a group's label
     /// and its first row, in points.
@@ -268,18 +267,18 @@ pub struct Metrics {
     pub command_row: RowMetrics,
     /// A table's rows and cells.
     pub table: TableMetrics,
-    /// A [`Tooltip`](crate::Tooltip): 8 by 2 of padding, the look's
+    /// A [`Tooltip`](crate::Tooltip): 12 by 6 of padding, the look's
     /// radius.
     pub tooltip: SurfaceMetrics,
-    /// A [`Popover`](crate::Popover) and a hover card: 12 of padding, the
+    /// A [`Popover`](crate::Popover) and a hover card: 16 of padding, the
     /// look's radius.
     pub popover: SurfaceMetrics,
-    /// A [`Dialog`](crate::Dialog) and an alert dialog: 16 of padding
+    /// A [`Dialog`](crate::Dialog) and an alert dialog: 24 of padding
     /// unless the dialog sets its own, the large radius.
     pub dialog: SurfaceMetrics,
-    /// A [`Sheet`](crate::Sheet)'s header and footer: 16 across, 12 down.
+    /// A [`Sheet`](crate::Sheet)'s header and footer: 16 of padding.
     pub sheet: SurfaceMetrics,
-    /// A notification (toast): 16 by 14 of padding, the large radius.
+    /// A notification (toast): 16 of padding, the large radius.
     pub notification: SurfaceMetrics,
     /// A [`Settings`](crate::Settings) page's groups and rows.
     pub settings: SettingsMetrics,
@@ -303,42 +302,49 @@ pub(crate) const fn bar(height: f32, padding: f32, gap: f32) -> BarMetrics {
 }
 
 impl Default for MenuMetrics {
-    /// gpui-kit's menu: 26-point rows (20 small) 2 apart, 4 of padding,
-    /// 8 at the rows' ends and 12-point icons.
+    /// shadcn's dropdown menu (`ui/dropdown-menu.tsx`): 32-point rows
+    /// back to back (28 small), 4 of padding, 8 at the rows' ends, 16-point
+    /// icons 8 from the label, and 9-point separators.
     fn default() -> Self {
         Self {
-            row_height: 26.0,
-            small_row_height: 20.0,
-            label_height: 20.0,
-            row_gap: 2.0,
+            row_height: 32.0,
+            small_row_height: 28.0,
+            label_height: 32.0,
+            row_gap: 0.0,
             padding: 4.0,
             inset: 8.0,
-            icon: 12.0,
-            icon_gap: 4.0,
-            separator: 6.0,
+            icon: 16.0,
+            icon_gap: 8.0,
+            separator: 9.0,
         }
     }
 }
 
 impl Default for Metrics {
-    /// gpui-kit's measurements.
+    /// shadcn/ui's measurements, from its `new-york-v4` components and its
+    /// example apps (Mail, Tasks, the dashboard and sidebar blocks).
     fn default() -> Self {
         Self {
-            content_inset: 12.0,
-            bar_inset: 12.0,
-            page_inset: 12.0,
+            // `p-4` and `px-4`: Mail, sidebar-07, a sheet's body.
+            content_inset: 16.0,
+            bar_inset: 16.0,
+            page_inset: 16.0,
+            // Each size's controls with `p-1` or `p-2` round them and
+            // `gap-2` between (Mail's 52-point column headers at Medium).
             toolbars: [
-                bar(28.0, 4.0, 4.0),
                 bar(32.0, 4.0, 4.0),
-                bar(48.0, 8.0, 8.0),
-                bar(48.0, 8.0, 8.0),
+                bar(40.0, 4.0, 8.0),
+                bar(52.0, 8.0, 8.0),
+                bar(52.0, 8.0, 8.0),
             ],
-            title_bar: bar(34.0, 0.0, 8.0),
-            status_bar: bar(0.0, 4.0, 8.0),
+            // dashboard-01's `--header-height`.
+            title_bar: bar(48.0, 0.0, 8.0),
+            status_bar: bar(24.0, 4.0, 8.0),
             menu: MenuMetrics::default(),
             popover_offset: 4.0,
-            form_row_gaps: [6.0, 6.0, 8.0, 12.0],
-            field_paddings: [4.0, 8.0, 10.0, 12.0],
+            // dialog-demo's `gap-4` between fields at the default size.
+            form_row_gaps: [8.0, 12.0, 16.0, 24.0],
+            field_paddings: [8.0, 12.0, 12.0, 12.0],
             description_cell_paddings: [
                 vec2(4.0, 2.0),
                 vec2(4.0, 2.0),
@@ -347,25 +353,27 @@ impl Default for Metrics {
             ],
             list_row: RowMetrics {
                 height: 28.0,
-                padding: vec2(12.0, 4.0),
+                padding: vec2(16.0, 4.0),
                 radius: Corner::NONE,
                 inset: 0.0,
             },
             tree_row: RowMetrics {
                 height: 28.0,
-                padding: vec2(12.0, 4.0),
+                padding: vec2(8.0, 4.0),
                 radius: Corner::Radius(1.0),
-                inset: 0.0,
+                inset: 8.0,
             },
             tree_indent: 16.0,
+            // `SidebarGroup p-2`, `SidebarMenuButton h-8 p-2`, `gap-1`.
             sidebar_row: RowMetrics {
-                height: 28.0,
+                height: 32.0,
                 padding: vec2(8.0, 0.0),
                 radius: Corner::Radius(1.0),
-                inset: 12.0,
+                inset: 8.0,
             },
-            sidebar_row_gap: 8.0,
-            sidebar_group_gap: 12.0,
+            sidebar_row_gap: 4.0,
+            // A group's `p-2`, the content's `gap-2` and the next `p-2`.
+            sidebar_group_gap: 24.0,
             command_row: RowMetrics {
                 height: 32.0,
                 padding: vec2(8.0, 0.0),
@@ -373,38 +381,42 @@ impl Default for Metrics {
                 inset: 0.0,
             },
             table: TableMetrics {
-                row_heights: [26.0, 30.0, 32.0, 40.0],
-                header_heights: [26.0, 30.0, 32.0, 40.0],
+                // A cell's `p-2` round a 20-point line, under an `h-10`
+                // header.
+                row_heights: [28.0, 32.0, 36.0, 40.0],
+                header_heights: [32.0, 36.0, 40.0, 44.0],
                 cell_paddings: [
-                    vec2(4.0, 2.0),
-                    vec2(6.0, 3.0),
                     vec2(8.0, 4.0),
-                    vec2(12.0, 8.0),
+                    vec2(8.0, 6.0),
+                    vec2(8.0, 8.0),
+                    vec2(12.0, 10.0),
                 ],
                 radius: Corner::Radius(1.0),
             },
             tooltip: SurfaceMetrics {
-                padding: vec2(8.0, 2.0),
+                padding: vec2(12.0, 6.0),
                 radius: Corner::Radius(1.0),
             },
             popover: SurfaceMetrics {
-                padding: vec2(12.0, 12.0),
+                padding: vec2(16.0, 16.0),
                 radius: Corner::Radius(1.0),
             },
             dialog: SurfaceMetrics {
-                padding: vec2(16.0, 16.0),
+                padding: vec2(24.0, 24.0),
                 radius: Corner::LargeRadius(1.0),
             },
             sheet: SurfaceMetrics {
-                padding: vec2(16.0, 12.0),
+                padding: vec2(16.0, 16.0),
                 radius: Corner::NONE,
             },
             notification: SurfaceMetrics {
-                padding: vec2(16.0, 14.0),
+                padding: vec2(16.0, 16.0),
                 radius: Corner::LargeRadius(1.0),
             },
+            // The Forms example: flat sections 32 apart, fields 24 apart,
+            // on a page padded as a wide one (`lg:px-6`).
             settings: SettingsMetrics {
-                page: vec2(12.0, 16.0),
+                page: vec2(24.0, 24.0),
                 group_gap: 32.0,
                 group: SurfaceMetrics {
                     padding: Vec2::ZERO,
@@ -412,7 +424,7 @@ impl Default for Metrics {
                 },
                 row_height: 0.0,
                 row_padding: 0.0,
-                row_gap: 16.0,
+                row_gap: 24.0,
             },
             empty: SurfaceMetrics {
                 padding: vec2(24.0, 24.0),
@@ -452,14 +464,29 @@ mod tests {
         assert_eq!(Corner::NONE.resolve(&theme, 30.0), 0.0);
     }
 
-    /// In every built-in look a sidebar's row fills and a list row's
+    /// In shadcn's look a sidebar's and a list's rows put their text on
+    /// the content inset, a row's fill its inset in and its text its
+    /// padding further, so the text lines up down a window
+    /// (`SidebarGroup p-2` and `SidebarMenuButton p-2`: 8 and 16).
+    #[test]
+    fn shadcns_rows_put_their_text_on_the_content_inset() {
+        let look = crate::Look::shadcn();
+        for shape in [&look.light, &look.dark] {
+            let metrics = shape.metrics;
+            for row in [metrics.sidebar_row, metrics.list_row, metrics.tree_row] {
+                assert_eq!(row.inset + row.padding.x, metrics.content_inset);
+            }
+            assert_eq!(metrics.sidebar_row.inset, 8.0);
+        }
+    }
+
+    /// In the other built-in looks a sidebar's row fills and a list row's
     /// content start at the content inset, as the toolbars, title bar and
     /// pages do, so their edges line up down a window; and the inset is a
     /// step of the look's spacing.
     #[test]
     fn rows_line_up_with_the_content_inset() {
         for look in [
-            crate::Look::shadcn(),
             crate::Look::fastframe(),
             crate::Look::signal(),
             crate::Look::studio(),
@@ -480,11 +507,19 @@ mod tests {
     }
 
     #[test]
-    fn the_defaults_are_gpui_kits() {
+    fn the_defaults_are_shadcns() {
         let metrics = Tokens::dark().shape.metrics;
         assert_eq!(metrics, Metrics::default());
-        assert_eq!(metrics.table.at(Size::Medium), (32.0, vec2(8.0, 4.0)));
-        assert_eq!(metrics.list_row.height, 28.0);
-        assert_eq!(metrics.tooltip.margin(), egui::Margin::symmetric(8, 2));
+        // `ui/table.tsx`: `p-2` cells round a 20-point line, `h-10` head.
+        assert_eq!(metrics.table.at(Size::Medium), (36.0, vec2(8.0, 8.0)));
+        assert_eq!(metrics.table.header_height(Size::Medium), 40.0);
+        // `ui/tooltip.tsx`: `px-3 py-1.5`.
+        assert_eq!(metrics.tooltip.margin(), egui::Margin::symmetric(12, 6));
+        // `ui/dropdown-menu.tsx`: `py-1.5` rows back to back.
+        assert_eq!((metrics.menu.row_height, metrics.menu.row_gap), (32.0, 0.0));
+        // `ui/sidebar.tsx`: fills 8 in, text on the 16-point line.
+        assert_eq!(metrics.sidebar_row.inset, 8.0);
+        assert_eq!(metrics.content_inset, 16.0);
+        assert_eq!(metrics.toolbars[Size::Medium as usize].height, 52.0);
     }
 }

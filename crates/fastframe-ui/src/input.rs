@@ -1654,10 +1654,10 @@ mod tests {
     #[test]
     fn inputs_are_as_tall_as_buttons() {
         let ctx = egui::Context::default();
-        assert_eq!(input_height(&ctx, Size::XSmall), 20.0);
-        assert_eq!(input_height(&ctx, Size::Small), 24.0);
-        assert_eq!(input_height(&ctx, Size::Medium), 32.0);
-        assert_eq!(input_height(&ctx, Size::Large), 32.0);
+        assert_eq!(input_height(&ctx, Size::XSmall), 24.0);
+        assert_eq!(input_height(&ctx, Size::Small), 32.0);
+        assert_eq!(input_height(&ctx, Size::Medium), 36.0);
+        assert_eq!(input_height(&ctx, Size::Large), 40.0);
     }
 
     #[test]
@@ -1670,7 +1670,7 @@ mod tests {
             }
         });
         let heights: Vec<f32> = rects.iter().map(|rect| rect.height()).collect();
-        assert_eq!(heights, vec![20.0, 24.0, 32.0, 32.0]);
+        assert_eq!(heights, vec![24.0, 32.0, 36.0, 40.0]);
         assert!(rects.iter().all(|rect| rect.width() == 200.0));
     }
 
@@ -1688,7 +1688,7 @@ mod tests {
                 .rect
                 .height();
         });
-        assert_eq!(height, 32.0 + 24.0 + 8.0);
+        assert_eq!(height, 36.0 + 24.0 + 8.0);
     }
 
     #[test]

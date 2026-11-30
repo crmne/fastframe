@@ -782,7 +782,7 @@ mod tests {
                 .show(ui, |ui, _| rects.push((available, ui.max_rect())));
         });
         let (available, slide) = rects[0];
-        assert_eq!(slide.width(), available - 2.0 * (32.0 + GAP));
+        assert_eq!(slide.width(), available - 2.0 * (36.0 + GAP));
         assert_eq!(slide.width(), slide.height());
     }
 }

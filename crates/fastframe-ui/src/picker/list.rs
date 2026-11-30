@@ -78,10 +78,12 @@ impl Metrics {
     /// trigger's: both sit a 1-point border plus the input's padding in
     /// from their edge, the surface's padding taking its share.
     pub(crate) fn dropdown(theme: &Tokens, size: Size) -> Self {
+        // shadcn's select item, `py-1.5` round a 20-point line at the
+        // default size.
         let padding_y = match size {
             Size::Large => 8.0,
-            Size::Medium | Size::XSmall => 4.0,
-            Size::Small => 2.0,
+            Size::Medium => 6.0,
+            Size::Small | Size::XSmall => 4.0,
         };
         let text_size = theme.shape.controls.text_size(size);
         Self {
@@ -968,14 +970,14 @@ mod tests {
     fn dropdown_rows_line_up_with_the_trigger_text() {
         let theme = Tokens::light();
         let medium = Metrics::dropdown(&theme, Size::Medium);
-        assert_eq!(medium.height, 28.0);
+        assert_eq!(medium.height, 32.0);
         assert_eq!(
             1.0 + PADDING + medium.padding_x,
             1.0 + theme.shape.metrics.field_paddings[Size::Medium as usize]
         );
-        assert_eq!(Metrics::dropdown(&theme, Size::Small).height, 24.0);
-        assert_eq!(Metrics::dropdown(&theme, Size::Large).height, 40.0);
-        assert_eq!(input_height(&egui::Context::default(), Size::Large), 32.0);
+        assert_eq!(Metrics::dropdown(&theme, Size::Small).height, 28.0);
+        assert_eq!(Metrics::dropdown(&theme, Size::Large).height, 36.0);
+        assert_eq!(input_height(&egui::Context::default(), Size::Large), 40.0);
     }
 
     #[test]

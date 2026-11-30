@@ -431,9 +431,10 @@ mod tests {
     #[test]
     fn gaps_follow_the_size() {
         let theme = crate::Tokens::light();
-        assert_eq!(form_gap(&theme, Size::Small), 6.0);
-        assert_eq!(form_gap(&theme, Size::Medium), 8.0);
-        assert_eq!(form_gap(&theme, Size::Large), 12.0);
+        // shadcn's dialog-demo: fields `gap-4` apart at the default size.
+        assert_eq!(form_gap(&theme, Size::Small), 12.0);
+        assert_eq!(form_gap(&theme, Size::Medium), 16.0);
+        assert_eq!(form_gap(&theme, Size::Large), 24.0);
         assert_eq!(field_gap(Size::Medium, false), 2.0);
         assert_eq!(field_gap(Size::Medium, true), 4.0);
         assert_eq!(field_gap(Size::Large, true), 8.0);
@@ -504,9 +505,9 @@ mod tests {
                 }
             });
         });
-        // Two columns of 200 with 24 between them.
-        assert_eq!(rects[1].left() - rects[0].left(), 224.0);
+        // Two columns of 188 with 48 between them.
+        assert_eq!(rects[1].left() - rects[0].left(), 236.0);
         assert_eq!(rects[2].left(), rects[0].left());
-        assert_eq!(rects[2].top() - rects[0].top(), 32.0 + 8.0);
+        assert_eq!(rects[2].top() - rects[0].top(), 32.0 + 16.0);
     }
 }

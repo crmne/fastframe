@@ -891,7 +891,7 @@ mod tests {
                     .height(),
             );
         });
-        assert_eq!(heights, vec![32.0, 24.0]);
+        assert_eq!(heights, vec![36.0, 32.0]);
     }
 
     #[test]

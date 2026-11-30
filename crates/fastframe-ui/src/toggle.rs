@@ -362,11 +362,13 @@ pub mod toggle_styles {
     }
 }
 
-/// A switch's track size and thumb side, in points, from gpui-kit.
+/// A switch's track size and thumb side, in points: shadcn's tracks
+/// (`ui/switch.tsx`, 32 by 18; `sm` 24 by 14), the thumb inset 2 all
+/// round.
 pub(crate) fn switch_metrics(size: Size) -> (Vec2, f32) {
     match size {
-        Size::XSmall | Size::Small => (vec2(28.0, 16.0), 12.0),
-        Size::Medium => (vec2(36.0, 20.0), 16.0),
+        Size::XSmall | Size::Small => (vec2(24.0, 14.0), 10.0),
+        Size::Medium => (vec2(32.0, 18.0), 14.0),
         Size::Large => (vec2(44.0, 24.0), 20.0),
     }
 }
@@ -914,8 +916,8 @@ mod tests {
     #[test]
     fn the_thumb_travels_from_inset_to_inset() {
         assert_eq!(thumb_offset(Size::Medium, 0.0), 2.0);
-        assert_eq!(thumb_offset(Size::Medium, 1.0), 36.0 - 16.0 - 2.0);
-        assert_eq!(thumb_offset(Size::Small, 1.0), 28.0 - 12.0 - 2.0);
+        assert_eq!(thumb_offset(Size::Medium, 1.0), 32.0 - 14.0 - 2.0);
+        assert_eq!(thumb_offset(Size::Small, 1.0), 24.0 - 10.0 - 2.0);
         assert_eq!(thumb_offset(Size::Large, 2.0), 44.0 - 20.0 - 2.0);
     }
 
@@ -985,7 +987,7 @@ mod tests {
         });
         assert_eq!(
             sizes,
-            vec![vec2(28.0, 16.0), vec2(36.0, 20.0), vec2(44.0, 24.0)]
+            vec![vec2(24.0, 14.0), vec2(32.0, 18.0), vec2(44.0, 24.0)]
         );
         assert_eq!(checkbox, Vec2::splat(16.0));
     }
@@ -997,8 +999,8 @@ mod tests {
             let mut on = true;
             row = ui.add(Toggle::new(&mut on, "Wi-Fi").label_first()).rect;
         });
-        assert!(row.width() > 36.0 + 8.0);
-        assert_eq!(row.height(), 20.0);
+        assert!(row.width() > 32.0 + 8.0);
+        assert_eq!(row.height(), 18.0);
     }
 
     #[test]
@@ -1076,7 +1078,7 @@ mod tests {
             });
         });
         let heights: Vec<f32> = rects.iter().map(Rect::height).collect();
-        assert_eq!(heights, vec![20.0, 24.0, 32.0, 32.0]);
+        assert_eq!(heights, vec![24.0, 32.0, 36.0, 40.0]);
         assert!(rects.iter().all(|rect| rect.width() >= rect.height()));
     }
 
