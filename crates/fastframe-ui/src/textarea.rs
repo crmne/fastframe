@@ -47,7 +47,9 @@ impl<'a> Textarea<'a> {
         }
     }
 
-    /// Shows exactly this many rows, scrolling past them.
+    /// Shows exactly this many rows, scrolling past them. One row is as
+    /// tall as a one-line [`Input`](crate::Input) of the same size, so it
+    /// lines up with the buttons beside it.
     pub fn rows(mut self, rows: usize) -> Self {
         self.multiline.min_rows = rows.max(1);
         self.multiline.max_rows = Some(rows.max(1));
@@ -215,6 +217,14 @@ mod tests {
                 assert!((pixels - pixels.round()).abs() < 0.01, "{rect:?} at {ppp}x");
             }
         }
+    }
+
+    #[test]
+    fn a_one_row_text_area_is_as_tall_as_a_field() {
+        let one = height("", |text| Textarea::new(text).rows(1));
+        assert_eq!(one, Size::Medium.height());
+        let grow = height("", |text| Textarea::new(text).auto_grow(1, 4));
+        assert_eq!(grow, Size::Medium.height());
     }
 
     #[test]

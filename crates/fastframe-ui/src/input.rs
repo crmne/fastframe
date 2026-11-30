@@ -1029,9 +1029,39 @@ impl<'a> Input<'a> {
             .font(font.clone());
 
         let response = if let Some(multi) = self.multiline {
-            let padding_y = input_padding_y(size);
+            // The rows the text takes once wrapped, held between the field's
+            // least and most rows; past the most, the field scrolls.
+            let wrapped_rows = ui
+                .painter()
+                .layout(
+                    self.text.clone(),
+                    font.clone(),
+                    foreground,
+                    width - 2.0 * padding,
+                )
+                .rows
+                .len()
+                .max(1);
+            let rows = wrapped_rows.max(multi.min_rows);
+            let rows = multi
+                .max_rows
+                .map_or(rows, |most| rows.min(most.max(multi.min_rows)));
+            // Whole pixels tall, so the field's edge and everything below
+            // it stay on the pixel grid: a row of text is rarely a whole
+            // number of points.
+            let max_height = (rows as f32 * row_height * ppp).ceil() / ppp;
+            // One row is exactly as tall as a one-line field of its size,
+            // so it lines up with the buttons beside it (a chat's
+            // composer); more rows pad as the size says.
+            let (padding_top, padding_bottom) =
+                if rows == 1 && !multi.counter && max_height <= height {
+                    let top = ((height - max_height) / 2.0 * ppp).floor() / ppp;
+                    (top, height - max_height - top)
+                } else {
+                    (input_padding_y(size), input_padding_y(size))
+                };
             let inner = Rect::from_min_max(
-                pos2(origin.x + padding, y + padding_y),
+                pos2(origin.x + padding, y + padding_top),
                 pos2(origin.x + width - padding, f32::INFINITY),
             );
             let mut child = ui.new_child(
@@ -1044,22 +1074,6 @@ impl<'a> Input<'a> {
                 child.disable();
             }
             style_text(&mut child, theme);
-            // The rows the text takes once wrapped, held between the field's
-            // least and most rows; past the most, the field scrolls.
-            let wrapped_rows = child
-                .painter()
-                .layout(self.text.clone(), font.clone(), foreground, inner.width())
-                .rows
-                .len()
-                .max(1);
-            let rows = wrapped_rows.max(multi.min_rows);
-            let rows = multi
-                .max_rows
-                .map_or(rows, |most| rows.min(most.max(multi.min_rows)));
-            // Whole pixels tall, so the field's edge and everything below
-            // it stay on the pixel grid: a row of text is rarely a whole
-            // number of points.
-            let max_height = (rows as f32 * row_height * ppp).ceil() / ppp;
             let text = &mut *self.text;
             let readonly = self.readonly;
             let char_limit = self.char_limit;
@@ -1105,7 +1119,7 @@ impl<'a> Input<'a> {
                 bottom = pos.y + galley.size().y;
                 ui.painter().galley(pos, galley, theme.muted_foreground);
             }
-            y = bottom + padding_y;
+            y = bottom + padding_bottom;
             output.inner
         } else {
             let row = Rect::from_min_size(pos2(origin.x, y), vec2(width, height));

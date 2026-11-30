@@ -25,6 +25,9 @@ pub(crate) struct Line {
     pub(crate) name: String,
     pub(crate) kind: LineKind,
     pub(crate) items: Vec<Rect>,
+    /// Which items take focus: controls (fields, buttons, pickers), which
+    /// share a height with the controls beside them whatever the line.
+    pub(crate) focusable: Vec<bool>,
     /// Whether the gaps between the items are the app's own choice from
     /// the look's scale, so the checks hold them to it.
     pub(crate) gaps: bool,
@@ -108,10 +111,15 @@ impl Probe {
         items: impl IntoIterator<Item = &'a Response>,
         gaps: bool,
     ) {
+        let items: Vec<&Response> = items.into_iter().collect();
         self.lines.push(Line {
             name: name.into(),
             kind,
-            items: items.into_iter().map(|response| response.rect).collect(),
+            items: items.iter().map(|response| response.rect).collect(),
+            focusable: items
+                .iter()
+                .map(|response| response.sense.is_focusable())
+                .collect(),
             gaps,
         });
     }

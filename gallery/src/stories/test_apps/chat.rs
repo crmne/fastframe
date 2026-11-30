@@ -207,14 +207,18 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                 let input = centred_row(ui, |ui| {
                     ui.spacing_mut().item_spacing.x = spacing.small;
                     let attach = ui.add(Button::new("Attach").style(&button_styles::Outline));
-                    let field = Textarea::new(&mut state.draft)
-                        .placeholder("Write a message")
-                        .rows(1)
-                        .width(ui.available_width() - 80.0)
-                        .show(ui)
-                        .response;
-                    let send = ui.add(Button::primary("Send"));
-                    probe.centred("composer", [&attach, &field, &send]);
+                    // Send ends at the bar's edge and the field takes what
+                    // is left between the two buttons.
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        let send = ui.add(Button::primary("Send"));
+                        let field = Textarea::new(&mut state.draft)
+                            .placeholder("Write a message")
+                            .rows(1)
+                            .width(ui.available_width())
+                            .show(ui)
+                            .response;
+                        probe.controls("composer", [&attach, &field, &send]);
+                    });
                 });
                 probe.stack("composer", [files.response.rect, input.response.rect]);
             },

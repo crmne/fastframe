@@ -148,6 +148,28 @@ fn check(
                 );
             }
         }
+        // Controls side by side share a height in any row, not only one
+        // recorded as a row of controls: a field beside buttons, a picker
+        // beside a toolbar's button. A slider, which stands as tall as its
+        // track, is the one control that does not.
+        if line.kind != LineKind::Controls {
+            let track = tokens.shape.metrics.slider.track;
+            let heights: Vec<f32> = line
+                .items
+                .iter()
+                .zip(&line.focusable)
+                .filter(|(rect, focusable)| {
+                    **focusable && rect.is_positive() && !near(rect.height(), track, HALF)
+                })
+                .map(|(rect, _)| rect.height())
+                .collect();
+            if heights.iter().any(|h| !near(*h, heights[0], HALF)) {
+                findings.add(
+                    "one height",
+                    format!("{what}: {}: controls {heights:?} tall", line.name),
+                );
+            }
+        }
         let centres: Vec<f32> = items.iter().map(|rect| rect.center().y).collect();
         if line.kind != LineKind::Capitals && centres.iter().any(|c| !near(*c, centres[0], HALF)) {
             let offsets: Vec<f32> = centres.iter().map(|c| c - centres[0]).collect();
@@ -445,16 +467,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         "one line of capitals",
         "title and tag",
         "tags keep gpui-kit's heights and 10-point text in every look",
-    ),
-    (
-        "one centre line",
-        ": composer:",
-        "a one-row text area is taller than the buttons beside it; field heights stay as they are for now",
-    ),
-    (
-        "one line of capitals",
-        ": composer:",
-        "a one-row text area is taller than the buttons beside it; field heights stay as they are for now",
     ),
     (
         "nothing overlaps",
