@@ -56,6 +56,10 @@ pub(crate) fn paint(drawn: &Drawn, size: egui::Vec2) -> Canvas {
     canvas
 }
 
+/// Subpixel steps per pixel: vertices snap to this grid, so the edge tests
+/// below are exact integer arithmetic.
+const SUBPIXEL: f64 = 256.0;
+
 fn triangles(
     canvas: &mut Canvas,
     mesh: &Mesh,
@@ -64,39 +68,67 @@ fn triangles(
     clip: [i64; 4],
 ) {
     for triangle in mesh.indices.as_chunks::<3>().0 {
-        let v = [
+        let mut v = [
             &mesh.vertices[triangle[0] as usize],
             &mesh.vertices[triangle[1] as usize],
             &mesh.vertices[triangle[2] as usize],
         ];
-        let p = v.map(|vertex| (vertex.pos.x * ppp, vertex.pos.y * ppp));
-        let area = edge(p[0], p[1], p[2]);
-        if area.abs() < 1e-9 {
+        let snap = |value: f32| (f64::from(value * ppp) * SUBPIXEL).round() as i64;
+        let mut p = v.map(|vertex| (snap(vertex.pos.x), snap(vertex.pos.y)));
+        let mut area = edge(p[0], p[1], p[2]);
+        if area == 0 {
             continue;
         }
-        let min_x = (p.iter().map(|p| p.0).fold(f32::MAX, f32::min).floor() as i64).max(clip[0]);
-        let max_x = (p.iter().map(|p| p.0).fold(f32::MIN, f32::max).ceil() as i64).min(clip[2]);
-        let min_y = (p.iter().map(|p| p.1).fold(f32::MAX, f32::min).floor() as i64).max(clip[1]);
-        let max_y = (p.iter().map(|p| p.1).fold(f32::MIN, f32::max).ceil() as i64).min(clip[3]);
+        // One winding, so every edge's inside is on the same side.
+        if area < 0 {
+            v.swap(1, 2);
+            p.swap(1, 2);
+            area = -area;
+        }
+        let pixel = |value: i64, floor: bool| {
+            let pixels = value as f64 / SUBPIXEL;
+            (if floor { pixels.floor() } else { pixels.ceil() }) as i64
+        };
+        let min_x = pixel(p.iter().map(|p| p.0).min().unwrap_or(0), true).max(clip[0]);
+        let max_x = pixel(p.iter().map(|p| p.0).max().unwrap_or(0), false).min(clip[2]);
+        let min_y = pixel(p.iter().map(|p| p.1).min().unwrap_or(0), true).max(clip[1]);
+        let max_y = pixel(p.iter().map(|p| p.1).max().unwrap_or(0), false).min(clip[3]);
         let colours = v.map(|vertex| vertex.color.to_array().map(|c| f32::from(c) / 255.0));
+        // A pixel centre exactly on an edge two triangles share belongs to
+        // one of them (the top-left rule), so a mesh's triangles cover
+        // each pixel once: no seams, no doubled feathering.
+        let owns = |a: (i64, i64), b: (i64, i64)| {
+            let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+            dy < 0 || (dy == 0 && dx > 0)
+        };
+        let bias = [
+            i64::from(!owns(p[1], p[2])),
+            i64::from(!owns(p[2], p[0])),
+            i64::from(!owns(p[0], p[1])),
+        ];
+        let half = (SUBPIXEL / 2.0) as i64;
+        let step = SUBPIXEL as i64;
         for y in min_y..max_y {
             for x in min_x..max_x {
-                let centre = (x as f32 + 0.5, y as f32 + 0.5);
-                let w0 = edge(p[1], p[2], centre) / area;
-                let w1 = edge(p[2], p[0], centre) / area;
-                let w2 = edge(p[0], p[1], centre) / area;
-                if w0 < -1e-6 || w1 < -1e-6 || w2 < -1e-6 {
+                let centre = (x * step + half, y * step + half);
+                let e = [
+                    edge(p[1], p[2], centre),
+                    edge(p[2], p[0], centre),
+                    edge(p[0], p[1], centre),
+                ];
+                if (0..3).any(|i| e[i] - bias[i] < 0) {
                     continue;
                 }
+                let w = e.map(|e| (e as f64 / area as f64) as f32);
                 let mut colour = [0.0; 4];
                 for (channel, value) in colour.iter_mut().enumerate() {
-                    *value = w0 * colours[0][channel]
-                        + w1 * colours[1][channel]
-                        + w2 * colours[2][channel];
+                    *value = w[0] * colours[0][channel]
+                        + w[1] * colours[1][channel]
+                        + w[2] * colours[2][channel];
                 }
                 if let Some(texture) = texture {
-                    let u = w0 * v[0].uv.x + w1 * v[1].uv.x + w2 * v[2].uv.x;
-                    let t = w0 * v[0].uv.y + w1 * v[1].uv.y + w2 * v[2].uv.y;
+                    let u = w[0] * v[0].uv.x + w[1] * v[1].uv.x + w[2] * v[2].uv.x;
+                    let t = w[0] * v[0].uv.y + w[1] * v[1].uv.y + w[2] * v[2].uv.y;
                     let texel = sample(texture, u, t);
                     for channel in 0..4 {
                         colour[channel] *= texel[channel];
@@ -115,7 +147,7 @@ fn triangles(
     }
 }
 
-fn edge(a: (f32, f32), b: (f32, f32), c: (f32, f32)) -> f32 {
+fn edge(a: (i64, i64), b: (i64, i64), c: (i64, i64)) -> i64 {
     (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)
 }
 
@@ -136,4 +168,38 @@ fn sample(texture: &egui::ColorImage, u: f32, v: f32) -> [f32; 4] {
         out[channel] = top + (bottom - top) * fy;
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A half-transparent quad split along a diagonal that runs through
+    /// pixel centres: each pixel is painted once, so none is lighter (a
+    /// seam) or darker (painted twice) than the rest.
+    #[test]
+    fn triangles_sharing_an_edge_cover_each_pixel_once() {
+        let mut mesh = Mesh::default();
+        let colour = egui::Color32::from_black_alpha(128);
+        for pos in [(0.0, 0.0), (7.0, 0.0), (7.0, 7.0), (0.0, 7.0)] {
+            mesh.colored_vertex(egui::pos2(pos.0, pos.1), colour);
+        }
+        mesh.add_triangle(0, 1, 2);
+        mesh.add_triangle(0, 2, 3);
+        let mut canvas = Canvas {
+            width: 14,
+            height: 14,
+            pixels: vec![[1.0, 1.0, 1.0, 1.0]; 14 * 14],
+        };
+        // At 2x the diagonal crosses pixel centres exactly.
+        triangles(&mut canvas, &mesh, None, 2.0, [0, 0, 14, 14]);
+        let first = canvas.pixels[0];
+        assert!(first[0] < 0.6 && first[0] > 0.4, "{first:?}");
+        for (index, pixel) in canvas.pixels.iter().enumerate() {
+            assert!(
+                (pixel[0] - first[0]).abs() < 1e-4,
+                "pixel {index}: {pixel:?} against {first:?}"
+            );
+        }
+    }
 }
