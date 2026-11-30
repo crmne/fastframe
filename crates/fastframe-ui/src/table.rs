@@ -39,6 +39,34 @@ impl ColumnSort {
     }
 }
 
+/// Each column's width: the one the user dragged it to, else its own,
+/// within its limits; a [`Column::fill`] column the user has not dragged
+/// takes an equal share of what is left of `available`, at least its own
+/// width.
+fn column_widths(columns: &[Column], dragged: &BTreeMap<String, f32>, available: f32) -> Vec<f32> {
+    let filling = |column: &Column| column.fill && !dragged.contains_key(&column.key);
+    let mut widths: Vec<f32> = columns
+        .iter()
+        .map(|column| column.clamp(*dragged.get(&column.key).unwrap_or(&column.width)))
+        .collect();
+    let fills = columns.iter().filter(|column| filling(column)).count();
+    if fills > 0 {
+        let taken: f32 = columns
+            .iter()
+            .zip(&widths)
+            .filter(|(column, _)| !filling(column))
+            .map(|(_, width)| width)
+            .sum();
+        let share = ((available - taken) / fills as f32).floor();
+        for (column, width) in columns.iter().zip(&mut widths) {
+            if filling(column) {
+                *width = column.clamp(share.max(*width));
+            }
+        }
+    }
+    widths
+}
+
 /// One column of a [`Table`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Column {
@@ -52,6 +80,7 @@ pub struct Column {
     fixed: bool,
     resizable: bool,
     editable: bool,
+    fill: bool,
 }
 
 impl Column {
@@ -69,6 +98,7 @@ impl Column {
             fixed: false,
             resizable: true,
             editable: false,
+            fill: false,
         }
     }
 
@@ -125,6 +155,16 @@ impl Column {
     /// Whether its width can be dragged (`true`).
     pub fn resizable(mut self, resizable: bool) -> Self {
         self.resizable = resizable;
+        self
+    }
+
+    /// Takes the width the table has left once the other columns have
+    /// theirs (never less than its own width), so a table across a page
+    /// ends with this column rather than an empty one. Several such
+    /// columns share what is left. Once the user drags its width, it
+    /// keeps that width.
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
         self
     }
 
@@ -600,12 +640,14 @@ impl<'a> Table<'a> {
         );
         let mut events = Events::default();
 
-        // Columns: fixed ones first, at the widths the user left them.
-        let widths: Vec<f32> = self
-            .columns
-            .iter()
-            .map(|column| column.clamp(*state.widths.get(&column.key).unwrap_or(&column.width)))
-            .collect();
+        // Columns: fixed ones first, at the widths the user left them, and
+        // the filling ones sharing what the table has left.
+        let border = if self.bordered { 1.0 } else { 0.0 };
+        let widths = column_widths(
+            self.columns,
+            &state.widths,
+            ui.available_width() - 2.0 * border,
+        );
         let order: Vec<usize> = (0..self.columns.len())
             .filter(|&index| self.columns[index].fixed)
             .chain((0..self.columns.len()).filter(|&index| !self.columns[index].fixed))
@@ -626,7 +668,6 @@ impl<'a> Table<'a> {
             self.keys(ui, state, delegate, rows, id, &mut events);
         }
 
-        let border = if self.bordered { 1.0 } else { 0.0 };
         let content_height = header_height
             + rows.max(if self.loading { 5 } else { 0 }) as f32 * row_height
             + footer_height;
@@ -1801,6 +1842,31 @@ impl ColumnPresets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fill_column_takes_what_the_table_has_left() {
+        let columns = [
+            Column::new("id", "#").width(56.0),
+            Column::new("title", "Title").width(200.0).fill(),
+            Column::new("when", "When").width(80.0),
+        ];
+        let none = BTreeMap::new();
+        assert_eq!(
+            column_widths(&columns, &none, 1000.0),
+            vec![56.0, 864.0, 80.0]
+        );
+        // Never narrower than its own width.
+        assert_eq!(
+            column_widths(&columns, &none, 200.0),
+            vec![56.0, 200.0, 80.0]
+        );
+        // A width the user dragged it to stays.
+        let dragged = BTreeMap::from([("title".to_owned(), 300.0)]);
+        assert_eq!(
+            column_widths(&columns, &dragged, 1000.0),
+            vec![56.0, 300.0, 80.0]
+        );
+    }
 
     #[test]
     fn sizes_follow_gpui_kits_table() {

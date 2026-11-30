@@ -215,7 +215,7 @@ fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
             .filter(|song| song.0.to_lowercase().contains(&query))
             .collect();
         let columns = [
-            Column::new("title", "Title").width(200.0),
+            Column::new("title", "Title").width(200.0).fill(),
             Column::new("artist", "Artist").width(160.0),
             Column::new("album", "Album").width(130.0),
             Column::new("time", "Time").width(64.0).text_right(),

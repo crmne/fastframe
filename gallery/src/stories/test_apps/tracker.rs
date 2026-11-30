@@ -275,7 +275,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             .collect();
         let columns = [
             Column::new("id", "#").width(56.0).text_right(),
-            Column::new("title", "Title").width(330.0),
+            Column::new("title", "Title").width(330.0).fill(),
             Column::new("status", "Status").width(110.0),
             Column::new("assignee", "Assignee").width(160.0),
             Column::new("updated", "Updated").width(80.0).text_right(),
