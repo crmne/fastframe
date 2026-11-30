@@ -121,7 +121,7 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
             painter,
             rect,
             radius,
-            with_opacity(signal.background, t),
+            with_opacity(signal.background, t * super::glow_share(signal.background)),
             &theme,
         );
     }
@@ -203,7 +203,13 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
             signal.background
         };
         if toggle.state.enabled && theme.dark {
-            glow(painter, rect, radius, fill, &theme);
+            glow(
+                painter,
+                rect,
+                radius,
+                with_opacity(fill, super::glow_share(fill)),
+                &theme,
+            );
         }
         painter.rect_filled(rect, radius, with_opacity(fill, fade));
     } else {

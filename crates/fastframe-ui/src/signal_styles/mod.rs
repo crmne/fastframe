@@ -448,13 +448,24 @@ pub(crate) fn glow_shape(
     color: Color32,
     theme: &Tokens,
 ) -> Shape {
+    let strength = if theme.dark { 0.55 } else { 0.3 };
     let shadow = Shadow {
         offset: [0, 0],
         blur: if theme.dark { 10 } else { 6 },
         spread: 0,
-        color: with_opacity(color, if theme.dark { 0.55 } else { 0.3 }),
+        color: with_opacity(color, strength),
     };
     Shape::Rect(shadow.as_shape(rect, radius))
+}
+
+/// How much of its glow a lit control in `color` casts: none for a grey,
+/// all of it from a modest saturation up. A theme whose primary is near
+/// white or grey would otherwise wrap every switch that is on in a grey
+/// fog.
+pub(crate) fn glow_share(color: Color32) -> f32 {
+    let [r, g, b, _] = color.to_srgba_unmultiplied();
+    let chroma = f32::from(r.max(g).max(b) - r.min(g).min(b)) / 255.0;
+    (chroma * 3.0).min(1.0)
 }
 
 /// An LED: a lit dot of `color` with its glow, or a dark socket when
@@ -546,6 +557,14 @@ mod tests {
     use super::*;
     use crate::environment::Styled;
     use crate::set_look;
+
+    #[test]
+    fn only_a_coloured_signal_glows() {
+        assert!(glow_share(Color32::from_rgb(240, 240, 238)) < 0.05);
+        assert!(glow_share(Color32::from_gray(128)) < f32::EPSILON);
+        assert_eq!(glow_share(Color32::from_rgb(255, 106, 0)), 1.0);
+        assert_eq!(glow_share(Color32::from_rgb(37, 99, 235)), 1.0);
+    }
 
     #[test]
     fn the_look_is_dense_and_has_both_appearances() {
