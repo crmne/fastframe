@@ -16,7 +16,8 @@ const HUES: u64 = 12;
 ///
 /// The same name always gets the same colour. Twelve hues at one
 /// lightness keep every avatar at the same weight and its initials
-/// legible in light and dark themes.
+/// legible in light and dark themes. The initials stand in for the image
+/// while it loads, and for good if it fails to.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, photo: egui::Image<'static>) {
@@ -25,6 +26,13 @@ const HUES: u64 = 12;
 /// ui.add(Avatar::new().name("Jason Lee"));
 /// ui.add(Avatar::new().name("Jason Lee").image(photo).size(Size::Large));
 /// ui.add(Avatar::new().size(Size::Small));
+///
+/// // A colour that follows an id rather than a name that can change, and
+/// // a click that opens the person's profile.
+/// let hue = 210.0;
+/// if ui.add(Avatar::new().name("Jason Lee").hue(hue).sense(egui::Sense::click())).clicked() {
+///     // ...
+/// }
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(avatar)`"]
@@ -37,6 +45,8 @@ pub struct Avatar<'a> {
     diameter: Option<f32>,
     radius: Option<f32>,
     stroke: Option<Stroke>,
+    hue: Option<f32>,
+    sense: Sense,
     overflow: bool,
 }
 
@@ -58,6 +68,8 @@ impl<'a> Avatar<'a> {
             diameter: None,
             radius: None,
             stroke: None,
+            hue: None,
+            sense: Sense::hover(),
             overflow: false,
         }
     }
@@ -124,18 +136,41 @@ impl<'a> Avatar<'a> {
         self
     }
 
+    /// The hue of the avatar's colours, in degrees, instead of one picked
+    /// from the name: for a colour that follows an id rather than a name
+    /// that can change. Without a name, the placeholder icon sits on that
+    /// colour too. Lightness and chroma stay the avatar's own, so the
+    /// initials stay legible on any hue.
+    pub fn hue(mut self, degrees: f32) -> Self {
+        self.hue = Some(degrees.rem_euclid(360.0));
+        self
+    }
+
+    /// How it responds to the pointer: [`Sense::hover`] by default. With
+    /// [`Sense::click`] it is a button: it takes the keyboard focus, shows
+    /// the focus ring and is announced as a button named after the person.
+    pub fn sense(mut self, sense: Sense) -> Self {
+        self.sense = sense;
+        self
+    }
+
     fn side(&self) -> f32 {
         self.diameter
             .unwrap_or_else(|| avatar_size(self.size))
             .round()
     }
 
-    /// The colours of a named avatar's initials, picked from the whole
-    /// name, so two people with the same initials still tell apart.
+    /// The colours of a named avatar's initials, from the hue it was
+    /// given or else picked from the whole name, so two people with the
+    /// same initials still tell apart.
     fn identity(&self, dark: bool) -> Option<Identity> {
-        match &self.name {
-            Some(name) if !self.overflow => Some(identity_colors(name, dark)),
-            _ => None,
+        if self.overflow {
+            return None;
+        }
+        match (self.hue, &self.name) {
+            (Some(hue), _) => Some(identity_for_hue(hue, dark)),
+            (None, Some(name)) => Some(identity_colors(name, dark)),
+            (None, None) => None,
         }
     }
 
@@ -149,25 +184,30 @@ impl<'a> Avatar<'a> {
         let radius = self.radius.unwrap_or(side / 2.0).min(side / 2.0);
         let painter = ui.painter();
         let identity = self.identity(theme.dark);
-        let background = match (identity, self.overflow) {
-            (_, true) => theme.secondary.background,
-            (Some(identity), false) if self.image.is_none() => identity.background,
+        // Until the image has loaded (or when it cannot), the initials or
+        // the icon stand in for it, rather than a spinner or an error.
+        let image = self
+            .image
+            .as_ref()
+            .filter(|image| image_ready(ui.ctx(), image, rect.size()));
+        let background = match identity {
+            Some(identity) if image.is_none() => identity.background,
             _ => theme.secondary.background,
         };
-        // The tinted border belongs to the initials; an image or the icon
-        // keeps the neutral one.
+        // The tinted border belongs to the initials (or an icon on a
+        // hue); an image keeps the neutral one.
         let border = match identity {
-            Some(identity) if self.image.is_none() => identity.border,
+            Some(identity) if image.is_none() => identity.border,
             _ => theme.border,
         };
         painter.rect_filled(rect, CornerRadius::from(radius), background);
 
-        if let Some(image) = &self.image {
+        if let Some(image) = image {
             image
                 .clone()
                 .corner_radius(CornerRadius::from(radius))
                 .paint_at(ui, rect);
-        } else if self.overflow || identity.is_some() {
+        } else if self.overflow || (identity.is_some() && !self.initials.is_empty()) {
             let color = identity.map_or(theme.muted_foreground, |identity| identity.foreground);
             let font = initials_font(ui, self.size, self.diameter, side);
             let text = if self.overflow {
@@ -180,18 +220,24 @@ impl<'a> Avatar<'a> {
             painter.galley_with_override_text_color(position, galley, color);
         } else {
             let icon = Rect::from_center_size(rect.center(), Vec2::splat(side * 0.6));
+            let ink = identity.map_or(theme.background, |identity| identity.foreground);
             match &self.placeholder {
-                Some(placeholder) => placeholder
-                    .clone()
-                    .tint(theme.background)
-                    .paint_at(ui, icon),
-                None => paint_person(painter, icon, theme.background),
+                Some(placeholder) => placeholder.clone().tint(ink).paint_at(ui, icon),
+                None => paint_person(painter, icon, ink),
             }
         }
 
         let stroke = self.stroke.unwrap_or(Stroke::new(1.0, border));
         painter.rect_stroke(rect, CornerRadius::from(radius), stroke, StrokeKind::Inside);
     }
+}
+
+/// Whether `image` has its texture at `size`, asking for it if not.
+fn image_ready(ctx: &egui::Context, image: &Image<'_>, size: Vec2) -> bool {
+    matches!(
+        image.load_for_size(ctx, size),
+        Ok(egui::load::TexturePoll::Ready { .. })
+    )
 }
 
 /// An avatar's diameter for `size`, in points.
@@ -350,14 +396,27 @@ pub(crate) fn oklch(lightness: f32, chroma: f32, hue: f32) -> Color32 {
 impl egui::Widget for Avatar<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let side = self.side();
-        let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
+        // Allocated with its sense, not given one later: a second
+        // registration under the same id would take a clickable avatar's
+        // keyboard focus away every frame.
+        let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), self.sense);
         // Centred in a taller row, the circle would sit between pixels and
         // blur its edge: drawn on them.
         let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
         let spoken = self.spoken();
-        response.widget_info(|| WidgetInfo::labeled(Role::Image, ui.is_enabled(), &spoken));
+        let role = if self.sense.senses_click() {
+            Role::Button
+        } else {
+            Role::Image
+        };
+        response.widget_info(|| WidgetInfo::labeled(role, ui.is_enabled(), &spoken));
         if ui.is_rect_visible(rect) {
-            self.paint(ui, &theme(ui.ctx()), rect);
+            let theme = theme(ui.ctx());
+            self.paint(ui, &theme, rect);
+            if response.has_focus() {
+                let radius = self.radius.unwrap_or(side / 2.0).min(side / 2.0);
+                crate::paint::focus_ring(ui.painter(), rect, radius, &theme);
+            }
         }
         response
     }
@@ -724,6 +783,139 @@ mod tests {
             assert_eq!(font, FontId::new(30.0, semibold.clone()));
         });
         output.textures_delta.clear();
+    }
+
+    /// The shapes `add` painted in the light theme, flattened.
+    fn painted(mut add: impl FnMut(&mut Ui)) -> Vec<egui::Shape> {
+        let ctx = egui::Context::default();
+        crate::set_tokens(&ctx, Tokens::light());
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| add(ui));
+        output.textures_delta.clear();
+        let mut shapes = Vec::new();
+        let mut stack: Vec<egui::Shape> = output
+            .shapes
+            .into_iter()
+            .map(|clipped| clipped.shape)
+            .collect();
+        while let Some(shape) = stack.pop() {
+            match shape {
+                egui::Shape::Vec(inner) => stack.extend(inner),
+                shape => shapes.push(shape),
+            }
+        }
+        shapes
+    }
+
+    fn texts(shapes: &[egui::Shape]) -> Vec<String> {
+        shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn filled_with(shapes: &[egui::Shape], fill: Color32) -> bool {
+        shapes
+            .iter()
+            .any(|shape| matches!(shape, egui::Shape::Rect(rect) if rect.fill == fill))
+    }
+
+    /// ZapFast shows a person's initials until their picture has loaded,
+    /// and keeps them when it cannot: never a spinner or an error mark.
+    #[test]
+    fn an_image_that_has_not_loaded_shows_the_initials() {
+        let shapes = painted(|ui| {
+            ui.add(
+                Avatar::new()
+                    .name("Jason Lee")
+                    .image(Image::new("file://no/such/picture.png")),
+            );
+        });
+        assert_eq!(texts(&shapes), ["JL"]);
+        let identity = identity_colors("Jason Lee", false);
+        assert!(filled_with(&shapes, identity.background));
+    }
+
+    #[test]
+    fn a_given_hue_colours_the_avatar_whatever_its_name() {
+        for name in ["Jason Lee", "Julia Lopez"] {
+            let avatar = Avatar::new().name(name).hue(210.0);
+            assert_eq!(avatar.identity(true), Some(identity_for_hue(210.0, true)));
+        }
+        // Any angle lands on the ring.
+        assert_eq!(Avatar::new().hue(-150.0).hue, Some(210.0));
+        assert_eq!(Avatar::new().hue(570.0).hue, Some(210.0));
+        // With no name, the icon sits on the hue.
+        let shapes = painted(|ui| {
+            ui.add(Avatar::new().hue(30.0));
+        });
+        let identity = identity_for_hue(30.0, false);
+        assert!(filled_with(&shapes, identity.background));
+        assert!(texts(&shapes).is_empty());
+    }
+
+    /// A clickable avatar is allocated with its sense, so it keeps the
+    /// keyboard focus from frame to frame, clicks from the keyboard, and
+    /// is announced as a button.
+    #[test]
+    fn a_clickable_avatar_keeps_the_keyboard_focus() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let id = std::cell::Cell::new(egui::Id::NULL);
+        let clicks = std::cell::Cell::new(0);
+        let frame = |events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let response = ui.add(Avatar::new().name("Jason Lee").sense(Sense::click()));
+                id.set(response.id);
+                if response.clicked() {
+                    clicks.set(clicks.get() + 1);
+                }
+            });
+            output.textures_delta.clear();
+            output
+        };
+        frame(Vec::new());
+        let id = id.get();
+        ctx.memory_mut(|memory| memory.request_focus(id));
+        for _ in 0..3 {
+            frame(Vec::new());
+        }
+        assert!(ctx.memory(|memory| memory.has_focus(id)));
+        let press = |pressed| egui::Event::Key {
+            key: egui::Key::Enter,
+            physical_key: None,
+            pressed,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![press(true), press(false)]);
+        let output = frame(Vec::new());
+        assert_eq!(clicks.get(), 1);
+        let update = output
+            .platform_output
+            .accesskit_update
+            .expect("accesskit is on");
+        let role = update
+            .nodes
+            .iter()
+            .find(|(node, _)| *node == id.accesskit_id())
+            .map(|(_, node)| node.role());
+        assert_eq!(role, Some(egui::accesskit::Role::Button));
+    }
+
+    #[test]
+    fn a_plain_avatar_takes_no_clicks() {
+        let mut sense = None;
+        crate::test_ui(|ui| {
+            sense = Some(ui.add(Avatar::new().name("Jason Lee")).sense);
+        });
+        assert_eq!(sense, Some(Sense::hover()));
     }
 
     #[test]
