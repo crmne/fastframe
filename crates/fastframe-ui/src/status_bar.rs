@@ -91,6 +91,7 @@ pub(crate) fn slot_ends(measured: &Measured, starts: [f32; 3], right: f32, gap: 
 pub(crate) struct SlotBar {
     id: Id,
     content: Rect,
+    clip: Rect,
     gap: f32,
     last: Measured,
     used: [bool; 3],
@@ -110,6 +111,7 @@ impl SlotBar {
         Self {
             id,
             content,
+            clip: content,
             gap,
             last,
             used: [false; 3],
@@ -117,6 +119,15 @@ impl SlotBar {
             font: None,
             text_color: None,
         }
+    }
+
+    /// Clips the slots to `bar` rather than to their content, so what an
+    /// item draws round itself (a raised button's shadow, a lit edge, a
+    /// focus ring) shows in the bar's padding instead of being cut off
+    /// along its top and bottom.
+    pub(crate) fn clip_to(mut self, bar: Rect) -> Self {
+        self.clip = bar;
+        self
     }
 
     /// The height the slots took on the last frame, or `fallback` before
@@ -145,11 +156,12 @@ impl SlotBar {
             self.content.right(),
             self.gap,
         );
-        let (font, color, gap, content, id) = (
+        let (font, color, gap, content, clip, id) = (
             self.font.clone(),
             self.text_color,
             self.gap,
             self.content,
+            self.clip,
             self.id,
         );
         let ends = slot_ends(&self.last, starts, self.content.right(), self.gap);
@@ -167,7 +179,7 @@ impl SlotBar {
                     .max_rect(rect)
                     .layout(Layout::left_to_right(Align::Center)),
             );
-            child.set_clip_rect(content.intersect(parent.clip_rect()));
+            child.set_clip_rect(clip.intersect(parent.clip_rect()));
             child.spacing_mut().item_spacing.x = gap;
             if let Some(font) = font {
                 child.style_mut().override_font_id = Some(font);
@@ -318,10 +330,12 @@ impl StatusBar {
             Stroke::new(1.0, theme.status_bar_border),
         );
         let content = rect.shrink2(Vec2::new(theme.shape.metrics.bar_inset, padding_y));
-        let slots = SlotBar::new(ui, id, content, bar.gap).text_style(
-            theme.shape.text_styles.caption.font_id(ui.ctx()),
-            theme.muted_foreground,
-        );
+        let slots = SlotBar::new(ui, id, content, bar.gap)
+            .clip_to(rect)
+            .text_style(
+                theme.shape.text_styles.caption.font_id(ui.ctx()),
+                theme.muted_foreground,
+            );
         let mut bar = StatusBarUi { ui, slots };
         let inner = add(&mut bar);
         let StatusBarUi { ui, slots } = bar;

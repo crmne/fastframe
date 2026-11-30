@@ -182,7 +182,10 @@ impl Toolbar {
             theme.shape.metrics.bar_inset
         };
         let content = rect.shrink2(Vec2::new(across, padding_y));
+        // Clipped to the bar, not its content: a raised button's shadow and
+        // a focus ring show in the bar's padding, not cut off at its items.
         let slots = SlotBar::new(ui, id, content, metrics.gap)
+            .clip_to(rect)
             .text_style(FontId::proportional(metrics.text_size), theme.foreground);
         let mut bar = ToolbarUi {
             ui,
@@ -432,5 +435,54 @@ mod tests {
             metrics(&shape, Size::Small).text_size,
             shape.controls.text_size(Size::Small)
         );
+    }
+
+    /// In every look and at every size a toolbar centres its controls,
+    /// plain and filled, between its top and bottom, and leaves its
+    /// padding to what they draw round themselves: the rows they sit in
+    /// clip to the bar, so a raised button's shadow and lit edge are not
+    /// cut off along its top (fastframe's Delete looked jammed against
+    /// the bar's top edge when they were).
+    #[test]
+    fn every_bar_centres_its_controls_and_clips_to_itself() {
+        for look in [
+            crate::Look::shadcn(),
+            crate::Look::fastframe(),
+            crate::Look::signal(),
+            crate::Look::studio(),
+        ] {
+            let name = look.name.clone();
+            let ctx = egui::Context::default();
+            crate::set_look(&ctx, look);
+            for size in [Size::XSmall, Size::Small, Size::Medium] {
+                let mut seen = None;
+                for _ in 0..3 {
+                    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                        let shown = Toolbar::new().size(size).show(ui, |bar| {
+                            let ghost = bar.button(Button::new("Reply")).rect;
+                            bar.right(|bar| {
+                                let filled = bar.button(Button::destructive("Delete")).rect;
+                                (ghost, filled, bar.ui().clip_rect())
+                            })
+                        });
+                        seen = Some((shown.response.rect, shown.inner));
+                    });
+                    output.textures_delta.clear();
+                }
+                let (bar, (ghost, filled, clip)) = seen.expect("drawn");
+                for item in [ghost, filled] {
+                    let above = item.top() - bar.top();
+                    let below = bar.bottom() - item.bottom();
+                    assert!(
+                        (above - below).abs() <= 0.5,
+                        "{name} {size:?}: {above} above, {below} below"
+                    );
+                }
+                assert!(
+                    clip.top() <= bar.top() && clip.bottom() >= bar.bottom(),
+                    "{name} {size:?}: items clipped to {clip:?} in a bar at {bar:?}"
+                );
+            }
+        }
     }
 }
