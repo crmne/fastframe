@@ -85,15 +85,17 @@ them, else the look's.
   shadcn/ui's own components and example apps are (36-point controls,
   content 16 in), and the default. Its theme is Neutral.
 - `Look::fastframe()`: fastframe-ui's own, from the desktop look its apps
-  share: 28-point controls, pill buttons, raised surfaces, tracked
-  captions, spaced as macOS 14 and 15 are (fills 10 in, text 16, pages
-  20). Its theme is fastframe. Its styles are in `fastframe_styles`;
+  share: pill buttons, raised surfaces, tracked captions, laid out as
+  macOS 14 and 15 are (fills inset from a pane's edges, text further in,
+  rows back to back) at shadcn's size: 36-point controls, 14-point text,
+  fills 12 in, text 20, pages 24. Its theme is fastframe. Its styles are in `fastframe_styles`;
   the design note is `docs/research/2026-11-25-fastframe-look.md`.
 - `Look::signal()` and `Look::studio()`: two more of fastframe-ui's own,
   in `signal_styles` and `studio_styles`, in the Signal and Studio themes.
-  Signal is spaced as fastframe is; Studio as Logic Pro and Final Cut Pro
-  are, with small controls in taller rows and bars, and regions told
-  apart by tone.
+  Signal is spaced as fastframe is. Studio is the denser, darker one: a
+  step under shadcn's controls (32 at the default size), 13-point text,
+  flat groups split by hairlines, its chrome one shade off the content
+  and its cyan on what is on, chosen or focused.
 - `Look::new(name, light, dark).style::<Key>(..).replace::<Key, BuiltIn>(..)`:
   your own, giving a default style for a component or replacing one of its
   built-in styles wherever it is drawn.
@@ -115,13 +117,13 @@ every colour by gpui-kit's names). Each look's own:
 - `Theme::fastframe()`: warm paper and graphite, ink as the primary, and
   the logo's orange only on the focus ring, the caret and selected text.
 - `Theme::neutral()`: shadcn/ui's neutral theme, ink as the primary.
-- `Theme::signal()` and `Theme::studio()`: their looks' greys, ink as the
-  primary.
+- `Theme::signal()`: its look's warm greys, ink as the primary.
+- `Theme::studio()`: its look's cool greys, cyan as the primary.
 
 Then shadcn/ui's colour themes on the neutral greys: `orange()` (the
 logo's), `blue()`, `green()`, `violet()`, `rose()` and `cyan()`; and the
-colours Signal and Studio had before turning neutral, `signal_orange()` and
-`studio_cyan()`. Each keeps text on its primary at WCAG AA, and every
+colours Signal had before turning neutral, `signal_orange()`, and
+`studio_cyan()`, the same colours as `studio()`. Each keeps text on its primary at WCAG AA, and every
 look's own keeps its focus ring at 3:1 against the page.
 
 - `Theme::built_in()`, `Theme::all()` (with the presets) and

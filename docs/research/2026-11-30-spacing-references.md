@@ -3,7 +3,10 @@
 Follows `2026-11-29-spacing.md`. That note measured our looks against
 gpui-kit; this one moves each look onto the reference it is named after:
 shadcn/ui for the shadcn look, pre-Tahoe macOS for fastframe and Signal,
-and Logic Pro and Final Cut Pro for Studio. All values are in points (one
+and Logic Pro and Final Cut Pro for Studio. The last section,
+"Scaled to shadcn", supersedes the sizes in the fastframe, Signal and
+Studio tables: those looks now keep their references' layout at shadcn's
+scale. All values are in points (one
 CSS pixel taken as one point). Read 30 November 2026.
 
 ## What became per look
@@ -115,3 +118,37 @@ that changes by level.
 
 Studio's themes set the new `toolbar.background` colour, which fills a
 pane's toolbar; other themes leave it transparent.
+
+## Scaled to shadcn
+
+Later the same day the maintainer read the renders side by side: the
+fastframe and Signal looks read as small text, Studio as tiny, grey and
+boxy, and shadcn as normal-sized. Apple's metrics assume SF at 13 points
+on a Retina Mac viewed at a Mac's distance; drawn with Inter, on other
+displays and next to web apps, they read a size small. Apple's values
+times 1.25 land almost exactly on shadcn's (20, 24, 28 and 32-point
+controls become 25, 30, 35 and 40; 22-point menu rows 27.5; 28-point
+sidebar rows 35), so shadcn's ladder is now the base of every look, and
+the macOS and Logic references keep only their proportions and layout.
+Thirteen times 1.25 is 16, too large for body text, so the looks take
+shadcn's 14.
+
+| What | shadcn | fastframe and Signal | Studio |
+| --- | --- | --- | --- |
+| Body, secondary text | 14, 12 | 14 on 18, 12 on 16 | 13 on 17, 12 on 16 |
+| Controls xs / sm / md / lg | 24 / 32 / 36 / 40 | 24 / 32 / 36 / 40 | 22 / 28 / 32 / 36 |
+| Fill inset, text line, page, bar ends | 8, 16, 16, 16 | 12, 20, 24, 16 | 6, 12, 16, 12 |
+| Sidebar rows | 32, 4 apart | 32, back to back | 28, back to back |
+| Menu rows | 32 | 28 | 28 |
+| Table rows, header | 28 / 32 / 36 / 40, 40 | 28 / 28 / 32 / 36, 36 | 24 / 24 / 28 / 32, 28 |
+| Toolbars sm / md, title bar, status bar | 40 / 52, 48, 24 | 40 / 52, 48, 28 | 36 / 44, 44, 28 |
+| Settings rows | flat, 24 apart | 44 (about 58 with a subtitle), hairlines | 32 (about 48 with a subtitle), hairlines, flat groups |
+
+fastframe and Signal keep macOS's structure: the selection fill inset
+from the pane's edges with the text on its own line further in, sidebar
+rows back to back, hairline-split settings rows and toolbar items 8
+apart. Studio stays the denser sibling, a step under shadcn, but drops
+the inspector blocks and the tone-stepped regions: its settings groups
+are flat under their titles, its chrome (title bar, sidebar, toolbars,
+status bar) is one shade off the content, and its own theme lights state
+in its cyan instead of ink.
