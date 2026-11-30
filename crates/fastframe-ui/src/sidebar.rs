@@ -1011,19 +1011,25 @@ pub(crate) fn item_look(
     }
 }
 
-/// A count pill ending at `end`, centred on its y, as gpui-kit's badge
-/// draws a count. Returns its width.
+/// A count pill ending at `end`, centred on its y, as a
+/// [`Badge`](crate::Badge) draws a count: a circle for one digit, padded
+/// for more, its text in the badge's colour for the fill. Returns its
+/// width.
 fn count_pill(painter: &Painter, end: Pos2, text: &str, color: Color32) -> f32 {
-    let galley =
-        painter.layout_no_wrap(text.to_owned(), FontId::proportional(10.0), Color32::WHITE);
-    let size = vec2((galley.size().x + 6.0).max(16.0).round(), 16.0);
+    let galley = painter.layout_no_wrap(
+        text.to_owned(),
+        FontId::proportional(10.0),
+        crate::badge::ink(color),
+    );
+    let size = vec2(crate::badge::count_width(galley.size().x, 16.0), 16.0);
     let rect =
         Rect::from_min_size(pos2(end.x - size.x, end.y - size.y / 2.0), size).round_to_pixels(1.0);
     painter.rect_filled(rect, CornerRadius::from(8.0), color);
+    // The badge's own text colour, as a Badge picks it for the fill.
     painter.galley(
         (rect.center() - galley.size() / 2.0).round(),
         galley,
-        Color32::WHITE,
+        crate::badge::ink(color),
     );
     size.x
 }
@@ -1033,7 +1039,7 @@ fn count_pill(painter: &Painter, end: Pos2, text: &str, color: Color32) -> f32 {
 /// stay inside the 48-point rail (Solco's `rail_badge_rect`).
 pub(crate) fn rail_badge_rect(center: Pos2, text_width: f32) -> Rect {
     let height = 14.0;
-    let width = (text_width + 4.0).max(height).round();
+    let width = crate::badge::count_width(text_width, height);
     // The rail's edge is 24 points from the icon's centre; leave the ring.
     let reach = 24.0 - 1.0 - 1.5;
     let left = (center.x + 1.0).min(center.x + reach - width);
@@ -1043,15 +1049,19 @@ pub(crate) fn rail_badge_rect(center: Pos2, text_width: f32) -> Rect {
 /// A count over the top right of a rail icon, cut out of it by a ring of
 /// the sidebar's colour.
 fn rail_badge(painter: &Painter, center: Pos2, text: &str, color: Color32, ring: Color32) {
-    let galley =
-        painter.layout_no_wrap(text.to_owned(), FontId::proportional(10.0), Color32::WHITE);
+    let galley = painter.layout_no_wrap(
+        text.to_owned(),
+        FontId::proportional(10.0),
+        crate::badge::ink(color),
+    );
     let rect = rail_badge_rect(center, galley.size().x).round_to_pixels(1.0);
     painter.rect_filled(rect.expand(1.5), CornerRadius::from(8.5), ring);
     painter.rect_filled(rect, CornerRadius::from(7.0), color);
+    // The badge's own text colour, as a Badge picks it for the fill.
     painter.galley(
         (rect.center() - galley.size() / 2.0).round(),
         galley,
-        Color32::WHITE,
+        crate::badge::ink(color),
     );
 }
 

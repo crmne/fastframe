@@ -304,12 +304,21 @@ impl<'a> Badge<'a> {
                     FontId::proportional(10.0),
                     Color32::WHITE,
                 );
-                let badge_size = vec2((galley.size().x + 4.0).max(14.0).round(), 14.0);
-                let (top, right) = count_offset(size, text.len());
-                let rect = Rect::from_min_size(
-                    pos2(content.right() + right - badge_size.x, content.top() + top),
-                    badge_size,
-                )
+                let badge_size = vec2(count_width(galley.size().x, 14.0), 14.0);
+                let rect = match size {
+                    // On a small control (an icon button) the count
+                    // centres on its corner, clear of the icon inside.
+                    Size::Small | Size::XSmall => {
+                        Rect::from_center_size(content.right_top(), badge_size)
+                    }
+                    Size::Medium | Size::Large => {
+                        let (top, right) = count_offset(size, text.len());
+                        Rect::from_min_size(
+                            pos2(content.right() + right - badge_size.x, content.top() + top),
+                            badge_size,
+                        )
+                    }
+                }
                 .round_to_pixels(ppp);
                 let spoken = Some(self.label.unwrap_or_else(|| self.count.to_string()));
                 (rect, spoken, BadgeMark::Count, Some(galley), None, 0.0)
@@ -379,6 +388,13 @@ pub(crate) fn count_text(count: usize, max: usize) -> Option<String> {
 /// Where a count sits against its content's top right corner, as gpui-kit
 /// places it: `(top, right)` in points, for a count `chars` long. A
 /// positive `right` pushes the badge past the corner.
+/// The width of a count's pill `height` points tall around text
+/// `text_width` across: a circle for one digit, and four points either
+/// side of a longer count, so "12" or "99+" do not fill it to the edge.
+pub(crate) fn count_width(text_width: f32, height: f32) -> f32 {
+    (text_width + 8.0).max(height).round()
+}
+
 fn count_offset(size: Size, chars: usize) -> (f32, f32) {
     let chars = chars as f32;
     match size {
@@ -414,8 +430,29 @@ mod tests {
     fn longer_counts_push_further_past_the_corner() {
         assert_eq!(count_offset(Size::Medium, 1), (-3.0, 3.0));
         assert_eq!(count_offset(Size::Medium, 3), (-3.0, 9.0));
-        assert_eq!(count_offset(Size::Small, 2), (-4.0, 8.0));
         assert_eq!(count_offset(Size::Large, 3), (2.0, 3.0));
+    }
+
+    #[test]
+    fn one_digit_is_a_circle_and_more_a_padded_pill() {
+        assert_eq!(count_width(6.0, 14.0), 14.0);
+        assert_eq!(count_width(12.4, 14.0), 20.0);
+        assert_eq!(count_width(12.4, 16.0), 20.0);
+    }
+
+    #[test]
+    fn a_small_controls_count_centres_on_its_corner() {
+        let mut found = None;
+        crate::test_ui(|ui| {
+            let small = Badge::new()
+                .count(4)
+                .small()
+                .show(ui, |ui| ui.add_sized([24.0, 24.0], egui::Label::new("x")));
+            let badge = ui.ctx().read_response(small.id.with("badge"));
+            found = badge.map(|badge| (small.rect, badge.rect));
+        });
+        let (element, badge) = found.expect("a count badge has a node");
+        assert!((badge.center() - element.right_top()).length() <= 0.5);
     }
 
     #[test]
