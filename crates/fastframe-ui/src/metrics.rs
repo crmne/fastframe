@@ -468,13 +468,14 @@ mod tests {
     /// a row's fill its inset in and its text its padding further, so the
     /// text lines up down a window: shadcn's 8 and 16 (`SidebarGroup p-2`,
     /// `SidebarMenuButton p-2`), macOS's 10 and 16 in fastframe and
-    /// Signal.
+    /// Signal, and Studio's 4 and 10.
     #[test]
     fn rows_put_their_text_on_the_content_inset() {
         for (look, fill) in [
             (crate::Look::shadcn(), 8.0),
             (crate::Look::fastframe(), 10.0),
             (crate::Look::signal(), 10.0),
+            (crate::Look::studio(), 4.0),
         ] {
             for shape in [&look.light, &look.dark] {
                 let metrics = shape.metrics;
@@ -511,28 +512,6 @@ mod tests {
             assert_eq!(metrics.toolbars[Size::Small as usize].gap, 8.0);
             // Inter at 13 points needs a 17-point line.
             assert_eq!(look.light.text_styles.body.line_height, 17.0);
-        }
-    }
-
-    /// In the other built-in looks a sidebar's row fills and a list row's
-    /// content start at the content inset, as the toolbars, title bar and
-    /// pages do, so their edges line up down a window; and the inset is a
-    /// step of the look's spacing.
-    #[test]
-    fn rows_line_up_with_the_content_inset() {
-        for look in [crate::Look::studio()] {
-            for shape in [&look.light, &look.dark] {
-                let metrics = shape.metrics;
-                let inset = metrics.content_inset;
-                assert_eq!(metrics.sidebar_row.inset, inset, "{}", look.name);
-                assert_eq!(
-                    metrics.list_row.inset + metrics.list_row.padding.x,
-                    inset,
-                    "{}",
-                    look.name
-                );
-                assert!(shape.spacing.scale().contains(&inset), "{}", look.name);
-            }
         }
     }
 

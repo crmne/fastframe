@@ -61,7 +61,8 @@ impl MenuStyle for Menu {
         Frame::new()
             .fill(theme.popover)
             .stroke(Stroke::new(1.0, theme.border))
-            .corner_radius(CornerRadius::from(theme.shape.radius_lg))
+            // Final Cut's popovers and menus: 6-point corners.
+            .corner_radius(CornerRadius::from(6.0))
             .inner_margin(Margin::same(3))
             .shadow(super::elevation(theme).popover)
     }

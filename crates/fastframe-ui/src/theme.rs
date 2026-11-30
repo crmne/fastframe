@@ -257,6 +257,10 @@ pub struct Colors {
     pub status_bar: Color32,
     /// Status bar top border.
     pub status_bar_border: Color32,
+    /// The fill of a [`Toolbar`](crate::Toolbar) across a pane, so a
+    /// pane's header reads as a region of its own: transparent unless the
+    /// theme sets `toolbar.background`, as Studio's do.
+    pub toolbar: Color32,
     /// Scrollbar track.
     pub scrollbar: Color32,
     /// Scrollbar thumb.
@@ -1175,6 +1179,7 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
         title_bar_border,
         status_bar: or("status_bar", title_bar),
         status_bar_border: or("status_bar_border", title_bar_border),
+        toolbar: or("toolbar", Color32::TRANSPARENT),
         scrollbar: or("scrollbar", background),
         scrollbar_thumb,
         scrollbar_thumb_hover: or("scrollbar_thumb_hover", scrollbar_thumb),

@@ -162,6 +162,10 @@ impl Toolbar {
         let enabled = ui.is_enabled() && !self.disabled;
         let label = self.label.unwrap_or_default();
         response.widget_info(|| WidgetInfo::labeled(Role::Toolbar, enabled, &label));
+        if !self.bordered && theme.toolbar.a() > 0 {
+            // A pane header in its own tone, where the theme gives one.
+            ui.painter().rect_filled(rect, 0.0, theme.toolbar);
+        }
         if self.bordered {
             ui.painter().rect_stroke(
                 rect,
@@ -418,7 +422,12 @@ mod tests {
             output.textures_delta.clear();
         }
         let item = shape.controls.height(Size::Small);
-        assert_eq!(sizes, (item + 2.0 * shape.spacing.xsmall, item));
+        // Studio's 32-point bar round its 18-point small controls.
+        assert_eq!(
+            sizes,
+            (shape.metrics.toolbars[Size::Small as usize].height, item)
+        );
+        assert_eq!(sizes, (32.0, 18.0));
         assert_eq!(
             metrics(&shape, Size::Small).text_size,
             shape.controls.text_size(Size::Small)
