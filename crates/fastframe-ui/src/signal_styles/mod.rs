@@ -36,9 +36,7 @@ mod toggle;
 
 use std::sync::Arc;
 
-use egui::{
-    Color32, CornerRadius, Painter, Pos2, Rect, Shadow, Shape, Stroke, StrokeKind, Vec2, vec2,
-};
+use egui::{Color32, CornerRadius, Painter, Pos2, Rect, Shadow, Shape, Stroke, StrokeKind, vec2};
 
 pub use alert::Alert;
 pub use badge::Badge;
@@ -65,10 +63,7 @@ use crate::environment::{
     DragStyleKey, EditableTextStyleKey, GroupBoxStyleKey, InputStyleKey, MenuStyleKey,
     PickerStyleKey, ProgressStyleKey, TabBarStyleKey, TagStyleKey, ToggleStyleKey,
 };
-use crate::metrics::{
-    CalendarMetrics, Corner, MenuMetrics, Metrics, RowMetrics, SettingsMetrics, SliderMetrics,
-    SurfaceMetrics, TableMetrics, bar,
-};
+use crate::metrics::{Corner, Metrics, RowMetrics};
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
 use crate::{
@@ -78,26 +73,26 @@ use crate::{
     toggle_styles,
 };
 
-/// The control heights, `[XSmall, Small, Medium, Large]`: desktop
-/// density, 28 points at the default size, the lip included.
-pub(crate) const HEIGHTS: [f32; 4] = [20.0, 24.0, 28.0, 32.0];
+/// The control heights, `[XSmall, Small, Medium, Large]`: shadcn's 24,
+/// 32, 36 and 40, the lip included.
+pub(crate) const HEIGHTS: [f32; 4] = [24.0, 32.0, 36.0, 40.0];
 
 /// The Signal shape for a dark (`true`) or light appearance: its
 /// corners, sizes, type, motion and depth.
 fn shape(dark: bool) -> crate::Shape {
     let mut shape = crate::Shape {
-        radius: 5.0,
-        radius_lg: 8.0,
+        radius: 6.0,
+        radius_lg: 10.0,
         shadow: true,
-        font_size: 13.0,
+        font_size: 14.0,
         ..crate::Shape::default()
     };
     shape.controls = ControlSizes {
         heights: HEIGHTS,
-        paddings: [7.0, 9.0, 12.0, 14.0],
-        text_sizes: [11.0, 12.0, 13.0, 14.0],
-        icon_sizes: [12.0, 14.0, 15.0, 16.0],
-        gaps: [4.0, 6.0, 6.0, 6.0],
+        paddings: [8.0, 12.0, 14.0, 18.0],
+        text_sizes: [12.0, 13.0, 14.0, 15.0],
+        icon_sizes: [14.0, 16.0, 16.0, 18.0],
+        gaps: [4.0, 6.0, 8.0, 8.0],
     };
     shape.text_styles = text_styles();
     shape.metrics = metrics();
@@ -141,110 +136,31 @@ fn shape(dark: bool) -> crate::Shape {
     shape
 }
 
-/// Signal's rows and surfaces: fastframe's density with Signal's corners,
-/// 5 points on rows and keys, 8 on panels, never round.
+/// Signal's rows and surfaces: fastframe's geometry (macOS's layout at
+/// shadcn's scale) with Signal's corners, the look's radius on rows and
+/// keys and the large one on panels, never round.
 fn metrics() -> Metrics {
-    let row = |padding: Vec2, inset: f32| RowMetrics {
-        height: HEIGHTS[2],
-        padding,
-        radius: Corner::Radius(1.0),
-        inset,
-    };
-    let surface = |x: f32, y: f32, radius: Corner| SurfaceMetrics {
-        padding: vec2(x, y),
-        radius,
-    };
-    Metrics {
-        // macOS's three lines: selection fills 10 in, text and icons
-        // 16 (the row's padding on the fill), pages 20; bar ends 12.
-        content_inset: 16.0,
-        bar_inset: 12.0,
-        page_inset: 20.0,
-        // Toolbar items 8 apart, as macOS spaces them.
-        toolbars: [
-            bar(28.0, 4.0, 8.0),
-            bar(32.0, 4.0, 8.0),
-            bar(44.0, 8.0, 8.0),
-            bar(48.0, 8.0, 8.0),
-        ],
-        // A compact window toolbar.
-        title_bar: bar(38.0, 0.0, 8.0),
-        status_bar: bar(24.0, 4.0, 8.0),
-        // macOS's menu: 22-point rows back to back, 5 of padding, labels
-        // 15 from its edge, 9-point separators.
-        menu: MenuMetrics {
-            row_height: 22.0,
-            small_row_height: 20.0,
-            label_height: 22.0,
-            row_gap: 0.0,
-            padding: 5.0,
-            inset: 10.0,
-            icon: 12.0,
-            icon_gap: 6.0,
-            separator: 9.0,
-        },
-        popover_offset: 4.0,
-        form_row_gaps: [6.0, 6.0, 8.0, 12.0],
-        field_paddings: [6.0, 8.0, 10.0, 12.0],
-        description_cell_paddings: [
-            vec2(6.0, 2.0),
-            vec2(6.0, 3.0),
-            vec2(10.0, 5.0),
-            vec2(12.0, 6.0),
-        ],
-        list_row: row(vec2(6.0, 4.0), 10.0),
-        tree_row: row(vec2(6.0, 4.0), 10.0),
-        tree_indent: 16.0,
-        // Source-list rows back to back; a group's 32-point label row
-        // is the space between groups.
-        sidebar_row: row(vec2(6.0, 0.0), 10.0),
-        sidebar_row_gap: 0.0,
-        sidebar_group_gap: 0.0,
-        command_row: row(vec2(10.0, 0.0), 4.0),
-        table: TableMetrics {
-            // macOS's table rows, under a 28-point header.
-            row_heights: [20.0, 20.0, 24.0, 28.0],
-            header_heights: [28.0; 4],
-            cell_paddings: [
-                vec2(6.0, 1.0),
-                vec2(6.0, 1.0),
-                vec2(8.0, 3.0),
-                vec2(10.0, 5.0),
-            ],
-            radius: Corner::LargeRadius(1.0),
-        },
-        tooltip: surface(8.0, 4.0, Corner::Radius(1.0)),
-        popover: surface(12.0, 12.0, Corner::LargeRadius(1.0)),
-        dialog: surface(20.0, 20.0, Corner::LargeRadius(1.0)),
-        sheet: surface(20.0, 16.0, Corner::NONE),
-        notification: surface(14.0, 12.0, Corner::LargeRadius(1.0)),
-        // System Settings' forms: rows 36 (50 with a subtitle) split by
-        // hairlines, 10 across, groups 10 apart, pages 20 in.
-        settings: SettingsMetrics {
-            page: vec2(20.0, 20.0),
-            group_gap: 10.0,
-            group: SurfaceMetrics {
-                padding: vec2(10.0, 0.0),
-                radius: Corner::LargeRadius(1.0),
-            },
-            row_height: 36.0,
-            row_padding: 6.0,
-            row_gap: 0.0,
-        },
-        empty: surface(24.0, 24.0, Corner::LargeRadius(1.0)),
-        calendar: CalendarMetrics {
-            cells: [24.0, 24.0, 28.0, 32.0],
-            radii: [Corner::Radius(1.0); 4],
-        },
-        slider: SliderMetrics {
-            bar: 4.0,
-            thumb: 16.0,
-            track: 24.0,
-        },
+    let mut metrics = crate::fastframe_styles::metrics();
+    for row in [
+        &mut metrics.list_row,
+        &mut metrics.tree_row,
+        &mut metrics.sidebar_row,
+    ] {
+        row.radius = Corner::Radius(1.0);
     }
+    metrics.command_row = RowMetrics {
+        inset: 4.0,
+        radius: Corner::Radius(1.0),
+        ..metrics.command_row
+    };
+    metrics.tooltip.radius = Corner::Radius(1.0);
+    metrics.dialog.radius = Corner::LargeRadius(1.0);
+    metrics.settings.group.radius = Corner::LargeRadius(1.0);
+    metrics.calendar.radii = [Corner::Radius(1.0); 4];
+    metrics
 }
 
-/// The type scale: Inter at 13 points; titles bold and set tight, a
+/// The type scale: Inter at 14 points; titles bold and set tight, a
 /// confident voice (ZapFast's and Spotifast's bold titles); captions in
 /// widely tracked capitals, like the silkscreen labels on a panel.
 fn text_styles() -> TextStyles {
@@ -255,16 +171,16 @@ fn text_styles() -> TextStyles {
         ..style(size, Weight::Bold, line)
     };
     TextStyles {
-        large_title: tight(26.0, 32.0, -0.6),
-        title: tight(21.0, 26.0, -0.45),
-        title2: tight(17.0, 22.0, -0.3),
-        title3: tight(15.0, 20.0, -0.2),
-        headline: style(13.0, Weight::SemiBold, 17.0),
-        body: style(13.0, Weight::Regular, 17.0),
-        callout: style(12.0, Weight::Regular, 16.0),
-        subheadline: style(11.0, Weight::Regular, 14.0),
-        caption: style(11.0, Weight::Regular, 14.0),
-        section: style(10.5, Weight::Bold, 14.0).caps(1.3),
+        large_title: tight(30.0, 36.0, -0.6),
+        title: tight(24.0, 30.0, -0.45),
+        title2: tight(19.0, 24.0, -0.3),
+        title3: tight(16.0, 22.0, -0.2),
+        headline: style(14.0, Weight::SemiBold, 18.0),
+        body: style(14.0, Weight::Regular, 18.0),
+        callout: style(13.0, Weight::Regular, 17.0),
+        subheadline: style(12.0, Weight::Regular, 16.0),
+        caption: style(12.0, Weight::Regular, 16.0),
+        section: style(11.5, Weight::Bold, 16.0).caps(1.3),
     }
 }
 
@@ -614,11 +530,12 @@ mod tests {
     }
 
     #[test]
-    fn the_look_is_dense_and_has_both_appearances() {
+    fn the_look_is_at_shadcns_size_and_has_both_appearances() {
         let look = Look::signal();
         assert!(!look.tokens(false).dark);
         assert!(look.tokens(true).dark);
-        assert_eq!(look.light.controls.height(Size::Medium), 28.0);
+        assert_eq!(look.light.controls.height(Size::Medium), 36.0);
+        assert_eq!(look.light.text_styles.body.size, 14.0);
         assert!(look.light.text_styles.section.uppercase);
         assert!(look.dark.text_styles.title.tracking < 0.0);
         assert!(look.dark.elevation.is_some());

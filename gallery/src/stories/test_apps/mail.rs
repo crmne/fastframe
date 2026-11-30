@@ -135,7 +135,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     });
     probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
     // The status bar goes along the bottom, so the columns stop above it.
-    let status_height = 24.0;
+    let status_height = theme(ui.ctx()).shape.metrics.status_bar.height;
     let body = ui.available_rect_before_wrap();
     let columns =
         egui::Rect::from_min_max(body.min, egui::pos2(body.max.x, body.max.y - status_height));

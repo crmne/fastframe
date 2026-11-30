@@ -468,14 +468,14 @@ mod tests {
     /// A sidebar's and a list's rows put their text on the content inset,
     /// a row's fill its inset in and its text its padding further, so the
     /// text lines up down a window: shadcn's 8 and 16 (`SidebarGroup p-2`,
-    /// `SidebarMenuButton p-2`), macOS's 10 and 16 in fastframe and
-    /// Signal, and Studio's 4 and 10.
+    /// `SidebarMenuButton p-2`), macOS's 10 and 16 scaled to 12 and 20 in
+    /// fastframe and Signal, and Studio's 4 and 10.
     #[test]
     fn rows_put_their_text_on_the_content_inset() {
         for (look, fill) in [
             (crate::Look::shadcn(), 8.0),
-            (crate::Look::fastframe(), 10.0),
-            (crate::Look::signal(), 10.0),
+            (crate::Look::fastframe(), 12.0),
+            (crate::Look::signal(), 12.0),
             (crate::Look::studio(), 4.0),
         ] {
             for shape in [&look.light, &look.dark] {
@@ -493,26 +493,28 @@ mod tests {
         }
     }
 
-    /// fastframe and Signal follow macOS's three lines: fills 10 in, text
-    /// 16, pages 20, with bar ends at 12 and rows back to back.
+    /// fastframe and Signal follow macOS's three lines scaled by 1.25 onto
+    /// shadcn's grid: fills 12 in, text 20, pages 24, with bar ends at 16
+    /// and rows back to back.
     #[test]
-    fn fastframe_and_signal_space_as_macos_does() {
+    fn fastframe_and_signal_space_as_macos_does_at_shadcns_scale() {
         for look in [crate::Look::fastframe(), crate::Look::signal()] {
             let metrics = look.light.metrics;
             assert_eq!(
                 (metrics.bar_inset, metrics.content_inset, metrics.page_inset),
-                (12.0, 16.0, 20.0)
+                (16.0, 20.0, 24.0)
             );
             assert_eq!(metrics.sidebar_row_gap, 0.0);
-            assert_eq!((metrics.menu.row_height, metrics.menu.row_gap), (22.0, 0.0));
-            assert_eq!(metrics.table.header_height(Size::Medium), 28.0);
+            assert_eq!((metrics.menu.row_height, metrics.menu.row_gap), (28.0, 0.0));
+            assert_eq!(metrics.table.header_height(Size::Medium), 36.0);
             assert_eq!(
                 (metrics.settings.row_height, metrics.settings.row_gap),
-                (36.0, 0.0)
+                (44.0, 0.0)
             );
             assert_eq!(metrics.toolbars[Size::Small as usize].gap, 8.0);
-            // Inter at 13 points needs a 17-point line.
-            assert_eq!(look.light.text_styles.body.line_height, 17.0);
+            // shadcn's 14-point body text, on an 18-point line.
+            assert_eq!(look.light.text_styles.body.size, 14.0);
+            assert_eq!(look.light.text_styles.body.line_height, 18.0);
         }
     }
 

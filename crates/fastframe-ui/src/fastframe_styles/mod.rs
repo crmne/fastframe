@@ -6,8 +6,8 @@
 //! graphite in dark, ink as the primary and the logo's orange only on
 //! focus, the caret and selected text; any other theme with
 //! [`Look::with_theme`]), with
-//! desktop density (28-point controls), Inter at 13 points
-//! with captions in tracked capitals, calm motion and real depth, and
+//! shadcn's control sizes (36 points at the default size), Inter at 14
+//! points with captions in tracked capitals, calm motion and real depth, and
 //! replaces every built-in shadcn style with one of the styles here.
 //! The design note in `docs/research/2026-11-25-fastframe-look.md` lists
 //! the tokens and what each style does.
@@ -73,14 +73,14 @@ use crate::{
     tag_styles, toggle_styles,
 };
 
-/// The control heights, `[XSmall, Small, Medium, Large]`: 28 at the
-/// default size, as tall as a menu row in all four apps, so a toolbar
-/// button, a field and a sidebar row line up on one 4-point grid.
-pub(crate) const HEIGHTS: [f32; 4] = [20.0, 24.0, 28.0, 32.0];
+/// The control heights, `[XSmall, Small, Medium, Large]`: shadcn's 24,
+/// 32, 36 and 40, about macOS's 20 to 32 scaled by 1.25, so the look
+/// reads at shadcn's size off a Retina Mac.
+pub(crate) const HEIGHTS: [f32; 4] = [24.0, 32.0, 36.0, 40.0];
 
-/// The fastframe shape for a dark (`true`) or light appearance: 7 and 10
-/// point corners, desktop density, Inter at 13, calm motion and real
-/// depth, deeper in dark.
+/// The fastframe shape for a dark (`true`) or light appearance: 8 and 12
+/// point corners, shadcn's control sizes, Inter at 14, calm motion and
+/// real depth, deeper in dark.
 fn shape(dark: bool) -> Shape {
     let ink = |alpha: u8| Color32::from_black_alpha(alpha);
     let (raised, popover, dialog) = if dark {
@@ -89,10 +89,10 @@ fn shape(dark: bool) -> Shape {
         (ink(26), ink(36), ink(48))
     };
     Shape {
-        radius: 7.0,
-        radius_lg: 10.0,
+        radius: 8.0,
+        radius_lg: 12.0,
         shadow: true,
-        font_size: 13.0,
+        font_size: 14.0,
         text_styles: text_styles(),
         motion: Motion {
             quick: 0.12,
@@ -122,10 +122,10 @@ fn shape(dark: bool) -> Shape {
         }),
         controls: ControlSizes {
             heights: HEIGHTS,
-            paddings: [8.0, 10.0, 14.0, 16.0],
-            text_sizes: [11.0, 12.0, 13.0, 14.0],
-            icon_sizes: [12.0, 14.0, 15.0, 16.0],
-            gaps: [4.0, 6.0, 6.0, 6.0],
+            paddings: [8.0, 12.0, 16.0, 20.0],
+            text_sizes: [12.0, 13.0, 14.0, 15.0],
+            icon_sizes: [14.0, 16.0, 16.0, 18.0],
+            gaps: [4.0, 6.0, 8.0, 8.0],
         },
         metrics: metrics(),
         // shadcn's steps: the 4-point grid the controls sit on.
@@ -133,149 +133,153 @@ fn shape(dark: bool) -> Shape {
     }
 }
 
-/// The geometry of the components without a style of their own, on the
-/// same 4-point grid as the controls: 28-point rows whose fill sits 4
-/// points in from the list's sides with 6-point corners (a menu row's),
-/// popovers and cards at the large radius, round calendar days and a
-/// slider whose bar is as thick as a progress bar.
-fn metrics() -> Metrics {
+/// The geometry of the components without a style of their own: macOS's
+/// layout (fills inset from a pane's edges with the text further in,
+/// rows back to back, settings rows split by hairlines) at macOS's sizes
+/// scaled by 1.25 onto shadcn's 4-point grid. Rows are 32 tall with
+/// 8-point corners, popovers and cards take the large radius, calendar
+/// days are round and a slider's bar is as thick as a progress bar.
+pub(crate) fn metrics() -> Metrics {
     let row = |padding: Vec2, inset: f32| RowMetrics {
-        height: HEIGHTS[2],
+        height: 32.0,
         padding,
-        radius: Corner::Points(6.0),
+        radius: Corner::Points(8.0),
         inset,
     };
     Metrics {
-        // macOS's three lines: selection fills 10 in, text and icons
-        // 16 (the row's padding on the fill), pages 20; bar ends 12.
-        content_inset: 16.0,
-        bar_inset: 12.0,
-        page_inset: 20.0,
-        // Toolbar items 8 apart, as macOS spaces them.
+        // macOS's three lines scaled by 1.25: selection fills 12 in, text
+        // and icons 20 (the row's padding on the fill), pages 24; bar
+        // ends 16.
+        content_inset: 20.0,
+        bar_inset: 16.0,
+        page_inset: 24.0,
+        // Each size's controls with 4 or 8 round them, items 8 apart as
+        // macOS spaces them.
         toolbars: [
-            bar(28.0, 4.0, 8.0),
             bar(32.0, 4.0, 8.0),
-            bar(44.0, 8.0, 8.0),
-            bar(48.0, 8.0, 8.0),
+            bar(40.0, 4.0, 8.0),
+            bar(52.0, 8.0, 8.0),
+            bar(56.0, 8.0, 8.0),
         ],
-        // A compact window toolbar.
-        title_bar: bar(38.0, 0.0, 8.0),
-        status_bar: bar(24.0, 4.0, 8.0),
-        // macOS's menu: 22-point rows back to back, 5 of padding, labels
-        // 15 from its edge, 9-point separators.
+        // macOS's 38-point compact window toolbar, scaled.
+        title_bar: bar(48.0, 0.0, 8.0),
+        status_bar: bar(28.0, 4.0, 8.0),
+        // macOS's menu scaled: 28-point rows back to back, 6 of padding,
+        // labels 18 from its edge, 9-point separators.
         menu: MenuMetrics {
-            row_height: 22.0,
-            small_row_height: 20.0,
-            label_height: 22.0,
+            row_height: 28.0,
+            small_row_height: 24.0,
+            label_height: 28.0,
             row_gap: 0.0,
-            padding: 5.0,
-            inset: 10.0,
-            icon: 12.0,
-            icon_gap: 6.0,
+            padding: 6.0,
+            inset: 12.0,
+            icon: 16.0,
+            icon_gap: 8.0,
             separator: 9.0,
         },
         popover_offset: 4.0,
-        form_row_gaps: [6.0, 6.0, 8.0, 12.0],
-        field_paddings: [6.0, 8.0, 10.0, 12.0],
+        form_row_gaps: [8.0, 8.0, 12.0, 16.0],
+        field_paddings: [8.0, 12.0, 12.0, 16.0],
         description_cell_paddings: [
-            vec2(6.0, 2.0),
-            vec2(6.0, 3.0),
-            vec2(10.0, 5.0),
+            vec2(8.0, 2.0),
+            vec2(8.0, 4.0),
             vec2(12.0, 6.0),
+            vec2(16.0, 8.0),
         ],
-        list_row: row(vec2(6.0, 4.0), 10.0),
-        tree_row: row(vec2(6.0, 4.0), 10.0),
-        tree_indent: 16.0,
-        // Source-list rows back to back; a group's 32-point label row
-        // is the space between groups.
-        sidebar_row: row(vec2(6.0, 0.0), 10.0),
+        list_row: row(vec2(8.0, 6.0), 12.0),
+        tree_row: row(vec2(8.0, 6.0), 12.0),
+        tree_indent: 20.0,
+        // Source-list rows back to back; a group's label row is the
+        // space between groups.
+        sidebar_row: row(vec2(8.0, 0.0), 12.0),
         sidebar_row_gap: 0.0,
         sidebar_group_gap: 0.0,
         // The palette's corners are a card's; its rows, 4 points in, take
-        // 6, a menu row's.
+        // 8, a menu row's.
         command_row: RowMetrics {
             radius: Corner::LargeRadius(1.0),
-            ..row(vec2(10.0, 0.0), 0.0)
+            ..row(vec2(12.0, 0.0), 0.0)
         },
         table: TableMetrics {
-            // macOS's table rows, under a 28-point header.
-            row_heights: [20.0, 20.0, 24.0, 28.0],
-            header_heights: [28.0; 4],
+            // macOS's table rows (20, 20, 24, 28) under its 28-point
+            // header, scaled.
+            row_heights: [28.0, 28.0, 32.0, 36.0],
+            header_heights: [36.0; 4],
             cell_paddings: [
-                vec2(6.0, 1.0),
-                vec2(6.0, 1.0),
-                vec2(8.0, 3.0),
-                vec2(10.0, 5.0),
+                vec2(8.0, 4.0),
+                vec2(8.0, 4.0),
+                vec2(10.0, 6.0),
+                vec2(12.0, 8.0),
             ],
             radius: Corner::LargeRadius(1.0),
         },
         tooltip: SurfaceMetrics {
-            padding: vec2(8.0, 4.0),
-            radius: Corner::Points(6.0),
+            padding: vec2(10.0, 6.0),
+            radius: Corner::Points(8.0),
         },
         popover: SurfaceMetrics {
-            padding: vec2(12.0, 12.0),
+            padding: vec2(16.0, 16.0),
             radius: Corner::LargeRadius(1.0),
         },
         dialog: SurfaceMetrics {
-            padding: vec2(20.0, 20.0),
-            radius: Corner::Points(12.0),
+            padding: vec2(24.0, 24.0),
+            radius: Corner::Points(16.0),
         },
         sheet: SurfaceMetrics {
-            padding: vec2(20.0, 16.0),
+            padding: vec2(24.0, 20.0),
             radius: Corner::NONE,
         },
         notification: SurfaceMetrics {
-            padding: vec2(14.0, 12.0),
+            padding: vec2(16.0, 16.0),
             radius: Corner::LargeRadius(1.0),
         },
-        // System Settings' forms: rows 36 (50 with a subtitle) split by
-        // hairlines, 10 across, groups 10 apart, pages 20 in.
+        // System Settings' forms scaled: rows 44 (about 58 with a subtitle)
+        // split by hairlines, 12 across, groups 12 apart, pages 24 in.
         settings: SettingsMetrics {
-            page: vec2(20.0, 20.0),
-            group_gap: 10.0,
+            page: vec2(24.0, 24.0),
+            group_gap: 12.0,
             group: SurfaceMetrics {
-                padding: vec2(10.0, 0.0),
+                padding: vec2(12.0, 0.0),
                 radius: Corner::Radius(1.0),
             },
-            row_height: 36.0,
-            row_padding: 6.0,
+            row_height: 44.0,
+            row_padding: 12.0,
             row_gap: 0.0,
         },
         empty: SurfaceMetrics {
-            padding: vec2(24.0, 24.0),
+            padding: vec2(32.0, 32.0),
             radius: Corner::LargeRadius(1.0),
         },
         calendar: CalendarMetrics {
-            cells: [24.0, 24.0, 28.0, 32.0],
+            cells: [28.0, 32.0, 36.0, 40.0],
             radii: [Corner::Pill; 4],
         },
         slider: SliderMetrics {
             bar: 4.0,
-            thumb: 16.0,
+            thumb: 18.0,
             track: 24.0,
         },
     }
 }
 
-/// The type scale: Inter at 13 points for body text, titles a step apart,
-/// and the section caption in tracked capitals (Solco's and TonePush's
-/// 11-point semibold, +0.8 points).
+/// The type scale: Inter at 14 points for body text (shadcn's size, a
+/// step over macOS's 13), titles a step apart, and the section caption in
+/// tracked capitals (Solco's and TonePush's semibold, +0.8 points).
 fn text_styles() -> TextStyles {
     let style =
         |size: f32, weight: Weight, line: f32| TextStyle::new(size, weight).with_line_height(line);
     TextStyles {
-        large_title: style(24.0, Weight::SemiBold, 30.0),
-        title: style(20.0, Weight::SemiBold, 26.0),
-        title2: style(17.0, Weight::SemiBold, 22.0),
-        title3: style(15.0, Weight::SemiBold, 20.0),
-        // Inter at 13 needs 17 points of line, a point more than SF.
-        headline: style(13.0, Weight::SemiBold, 17.0),
-        body: style(13.0, Weight::Regular, 17.0),
-        callout: style(12.0, Weight::Regular, 16.0),
-        subheadline: style(11.0, Weight::Regular, 14.0),
-        caption: style(11.0, Weight::Regular, 14.0),
-        section: style(11.0, Weight::SemiBold, 14.0).caps(0.8),
+        large_title: style(28.0, Weight::SemiBold, 34.0),
+        title: style(22.0, Weight::SemiBold, 28.0),
+        title2: style(18.0, Weight::SemiBold, 24.0),
+        title3: style(16.0, Weight::SemiBold, 22.0),
+        // macOS's 13 on 16, a step up: Inter at 14 on an 18-point line.
+        headline: style(14.0, Weight::SemiBold, 18.0),
+        body: style(14.0, Weight::Regular, 18.0),
+        callout: style(13.0, Weight::Regular, 17.0),
+        subheadline: style(12.0, Weight::Regular, 16.0),
+        caption: style(12.0, Weight::Regular, 16.0),
+        section: style(12.0, Weight::SemiBold, 16.0).caps(0.8),
     }
 }
 
@@ -458,21 +462,24 @@ mod tests {
     }
 
     #[test]
-    fn the_look_is_dense_and_has_both_appearances() {
+    fn the_look_is_at_shadcns_size_and_has_both_appearances() {
         let look = Look::fastframe();
         assert!(!look.tokens(false).dark);
         assert!(look.tokens(true).dark);
-        assert_eq!(look.light.controls.height(Size::Medium), 28.0);
-        assert_eq!(look.dark.text_styles.body.size, 13.0);
+        // shadcn's controls and body text, as every look's.
+        assert_eq!(
+            look.light.controls.heights,
+            Shape::default().controls.heights
+        );
+        assert_eq!(look.dark.text_styles.body.size, 14.0);
         assert!(look.light.text_styles.section.uppercase);
         assert!(look.dark.elevation.is_some());
-        // Rows, tables and calendars on the same grid as the controls.
-        assert_eq!(look.light.metrics.list_row.height, 28.0);
-        // macOS's table rows, shorter than its controls.
-        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 24.0);
+        assert_eq!(look.light.metrics.list_row.height, 32.0);
+        // macOS's table rows scaled, shorter than its controls.
+        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 32.0);
         assert_eq!(
             look.dark.metrics.calendar.cells[Size::Medium as usize],
-            28.0
+            36.0
         );
     }
 

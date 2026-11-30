@@ -60,10 +60,10 @@ impl InputStyle for Input {
 
     fn padding(&self, size: Size) -> f32 {
         match size {
-            Size::XSmall => 6.0,
-            Size::Small => 8.0,
-            Size::Medium => 10.0,
-            Size::Large => 12.0,
+            Size::XSmall => 8.0,
+            Size::Small => 10.0,
+            Size::Medium => 12.0,
+            Size::Large => 14.0,
         }
     }
 }

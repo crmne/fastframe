@@ -939,16 +939,21 @@ mod tests {
             });
             output.textures_delta.clear();
         }
-        assert_eq!(height, 36.0);
+        assert_eq!(height, 44.0);
     }
 
-    /// Studio's inspector rows: about 24 points for one line, and room of
-    /// their own (about 40) for a title and a description, as Final Cut's
-    /// and Logic's rows have.
+    /// Rows give a description room of its own: System Settings' 36 and
+    /// 50 scaled to 44 and about 60 in fastframe.
     #[test]
-    fn studios_rows_give_a_description_room() {
+    fn rows_give_a_description_room() {
+        let (one, two) = row_heights(crate::Look::fastframe());
+        assert_eq!(one, 44.0, "{one} and {two}");
+        assert!((56.0..=60.0).contains(&two), "{one} and {two}");
+    }
+
+    fn row_heights(look: crate::Look) -> (f32, f32) {
         let ctx = egui::Context::default();
-        crate::set_look(&ctx, crate::Look::studio());
+        crate::set_look(&ctx, look);
         let mut heights = (0.0, 0.0);
         for _ in 0..3 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -973,9 +978,7 @@ mod tests {
             });
             output.textures_delta.clear();
         }
-        let (one, two) = heights;
-        assert!((24.0..=26.0).contains(&one), "{one}");
-        assert!(two >= one + 12.0 && two <= 44.0, "{two}");
+        heights
     }
 
     #[test]
