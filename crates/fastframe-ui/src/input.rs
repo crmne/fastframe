@@ -20,6 +20,7 @@ use egui::{
 use crate::button::{self, GlyphFn, Rounded, Scheme};
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
+use crate::keys::consume_plain_key;
 use crate::{Size, Tokens, environment, paint, theme};
 
 /// The height of a text field, in points: the look's control height, so a
@@ -953,7 +954,7 @@ impl<'a> Input<'a> {
             && had_focus
             && self.clear_on_escape
             && !self.text.is_empty()
-            && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+            && ui.input_mut(|input| consume_plain_key(input, Key::Escape))
         {
             self.text.clear();
             changed = true;
@@ -962,7 +963,7 @@ impl<'a> Input<'a> {
         if editable
             && focused_before
             && self.multiline.is_some_and(|multi| multi.submit_on_enter)
-            && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
+            && ui.input_mut(|input| consume_plain_key(input, Key::Enter))
         {
             submitted = true;
         }
@@ -1781,5 +1782,72 @@ mod tests {
         );
         assert!(changed);
         assert!(text.is_empty());
+    }
+
+    fn key_event(key: Key, modifiers: Modifiers) -> egui::Event {
+        egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    /// Shows `field` for a frame, tabs to it, then sends `event`, and
+    /// returns what the field reported for that last frame.
+    fn after_key(
+        mut field: impl FnMut(&mut Ui) -> InputResponse,
+        event: egui::Event,
+    ) -> InputResponse {
+        let ctx = egui::Context::default();
+        let mut last = None;
+        for events in [
+            Vec::new(),
+            vec![key_event(Key::Tab, Modifiers::NONE)],
+            Vec::new(),
+            vec![event],
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            test_frame(&ctx, input, |ui| last = Some(field(ui)));
+        }
+        last.expect("the field was shown")
+    }
+
+    #[test]
+    fn shift_escape_leaves_a_search_field_alone() {
+        let mut text = String::from("query");
+        let response = after_key(
+            |ui| {
+                Input::search(&mut text)
+                    .id_salt("search")
+                    .width(200.0)
+                    .show(ui)
+            },
+            key_event(Key::Escape, Modifiers::SHIFT),
+        );
+        assert!(!response.response.changed());
+        assert_eq!(text, "query");
+    }
+
+    #[test]
+    fn enter_submits_a_text_area_and_shift_enter_does_not() {
+        for (modifiers, submits) in [(Modifiers::NONE, true), (Modifiers::SHIFT, false)] {
+            let mut text = String::from("hello");
+            let response = after_key(
+                |ui| {
+                    crate::Textarea::new(&mut text)
+                        .submit_on_enter(true)
+                        .id_salt("composer")
+                        .width(200.0)
+                        .show(ui)
+                },
+                key_event(Key::Enter, modifiers),
+            );
+            assert_eq!(response.submitted, submits, "{modifiers:?}");
+        }
     }
 }

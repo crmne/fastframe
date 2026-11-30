@@ -14,6 +14,7 @@ use egui::{
 
 use crate::alert::icons;
 use crate::color::with_opacity;
+use crate::keys::consume_plain_key;
 use crate::progress::cubic_bezier;
 use crate::{Button, ButtonRole, Tokens, theme};
 
@@ -800,7 +801,7 @@ impl<'a> AlertDialog<'a> {
             let focused = ui.ctx().memory(|memory| memory.focused());
             let enter = pass.active
                 && (focused.is_none() || focused == Some(ok.id))
-                && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                && ui.input_mut(|input| consume_plain_key(input, egui::Key::Enter));
             if ok.clicked() || enter {
                 action_ref.set(Some(AlertDialogAction::Ok));
                 if close_on_ok {
@@ -986,7 +987,7 @@ pub(crate) fn show_modal<R>(
             && is_top
             && !closed
             && !egui::Popup::is_any_open(ctx)
-            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+            && ctx.input_mut(|input| consume_plain_key(input, egui::Key::Escape))
         {
             closed = true;
         }
@@ -1158,16 +1159,42 @@ mod tests {
     }
 
     fn key(key: egui::Key) -> egui::RawInput {
+        key_with(key, egui::Modifiers::NONE)
+    }
+
+    fn key_with(key: egui::Key, modifiers: egui::Modifiers) -> egui::RawInput {
         egui::RawInput {
             events: vec![egui::Event::Key {
                 key,
                 physical_key: None,
                 pressed: true,
                 repeat: false,
-                modifiers: egui::Modifiers::NONE,
+                modifiers,
             }],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn shift_escape_and_shift_enter_leave_a_dialog_open() {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|style| style.animation_time = 0.0);
+        let mut open = true;
+        let mut action = None;
+        for input in [
+            egui::RawInput::default(),
+            egui::RawInput::default(),
+            key_with(egui::Key::Escape, egui::Modifiers::SHIFT),
+            key_with(egui::Key::Enter, egui::Modifiers::SHIFT),
+            key_with(egui::Key::Escape, egui::Modifiers::ALT),
+        ] {
+            run(&ctx, input, |ui| {
+                let answer = AlertDialog::new("a").confirm().show(ui.ctx(), &mut open);
+                action = action.or(answer.action);
+            });
+        }
+        assert!(open);
+        assert_eq!(action, None);
     }
 
     #[test]

@@ -73,6 +73,7 @@ mod icon;
 mod image;
 mod input;
 mod kbd;
+mod keys;
 mod label;
 mod link;
 mod list;
