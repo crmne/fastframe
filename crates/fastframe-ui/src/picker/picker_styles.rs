@@ -13,12 +13,10 @@ use egui::{
     StrokeKind, TextWrapMode, Ui, Vec2, WidgetText, pos2, vec2,
 };
 
-use super::{
-    PickerConfiguration, PickerGroupConfiguration, PickerLayout, PickerPicture, PickerStyle, menu,
-};
+use super::{PickerConfiguration, PickerLayout, PickerPicture, PickerStyle, menu};
 use crate::checkbox::{Mark, indicator_size, input_background, mark_size, paint_mark};
 use crate::color::with_opacity;
-use crate::{Size, ToggleLayout, Tokens, paint, theme};
+use crate::{Size, Tokens, paint, theme};
 
 /// gpui-kit's select, and the default: a trigger showing the chosen option,
 /// which drops down a list of them all with search, groups and keyboard
@@ -33,8 +31,12 @@ pub struct Menu;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Radio;
 
-/// gpui-kit's segmented toggle group: the options joined into one
-/// outlined bar, the chosen one washed with the accent colour.
+/// shadcn's tabs list as a segmented control: the options on one muted
+/// track, the chosen one a raised surface in the page's colour (with a
+/// faint shadow in light themes, the input's outline in dark ones) and
+/// its text in the foreground, the others muted. (gpui-kit's outlined
+/// toggle group washed only the chosen option, which read as cramped and
+/// barely marked.)
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Segmented;
 
@@ -297,8 +299,8 @@ impl PickerStyle for Radio {
 // Segmented --------------------------------------------------------------
 
 /// A segment's measurements: as tall as a control of its size (and at
-/// least as wide), gpui-kit's toggle's padding, and the look's text and
-/// icon sizes and the gap between them.
+/// least as wide), the track's inset plus shadcn's trigger padding
+/// across, and the look's text and icon sizes and the gap between them.
 struct SegmentMetrics {
     height: f32,
     padding: f32,
@@ -309,31 +311,31 @@ struct SegmentMetrics {
 
 fn segment_metrics(theme: &Tokens, size: Size) -> SegmentMetrics {
     let controls = theme.shape.controls;
-    let ToggleLayout::Button { padding } = crate::toggle::button_layout(size) else {
-        unreachable!("a toggle button's layout is a button's")
-    };
     SegmentMetrics {
         height: controls.height(size),
-        padding,
+        padding: SEGMENT_INSET + controls.padding(size).max(8.0),
         text_size: controls.text_size(size),
         icon: controls.icon_size(size),
         gap: controls.gap(size),
     }
 }
 
-/// The colours of a segment, as gpui-kit's outlined toggle: the accent
-/// wash when chosen or hovered, else the background. Disabled, the
-/// content fades by half and the hover goes away.
-fn segment_look(theme: &Tokens, on: bool, hovered: bool, disabled: bool) -> (Color32, Color32) {
-    let (background, foreground) = if on || (hovered && !disabled) {
-        (theme.accent, theme.accent_foreground)
+/// The gap between the track's edge and the raised chosen segment
+/// (shadcn's `p-[3px]`).
+const SEGMENT_INSET: f32 = 3.0;
+
+/// The text colour of a segment: the foreground when chosen or hovered,
+/// muted otherwise. Disabled, it fades by half and the hover goes away.
+fn segment_ink(theme: &Tokens, on: bool, hovered: bool, disabled: bool) -> Color32 {
+    let ink = if on || (hovered && !disabled) {
+        theme.foreground
     } else {
-        (theme.background, theme.foreground)
+        theme.muted_foreground
     };
     if disabled {
-        (background, with_opacity(foreground, 0.5))
+        with_opacity(ink, 0.5)
     } else {
-        (background, foreground)
+        ink
     }
 }
 
@@ -393,14 +395,42 @@ impl PickerStyle for Segmented {
         let rect = option.rect;
         let metrics = segment_metrics(&theme, option.size);
         let state = option.state;
-        let (background, foreground) =
-            segment_look(&theme, state.selected, state.hovered, !state.enabled);
+        let foreground = segment_ink(&theme, state.selected, state.hovered, !state.enabled);
         let painter = ui.painter();
+        // Each segment paints its slice of the track, so the slices join
+        // into one bar under the raised segment.
+        let track_radius = theme.shape.radius_lg;
         painter.rect_filled(
             rect,
-            segment_corners(option.index, option.count, theme.shape.radius),
-            background,
+            segment_corners(option.index, option.count, track_radius),
+            theme.muted,
         );
+        let lift = rect.shrink(SEGMENT_INSET);
+        let lift_radius = CornerRadius::from((track_radius - SEGMENT_INSET).max(0.0));
+        let t = option.selection.clamp(0.0, 1.0);
+        if t > 0.0 {
+            let fade = if state.enabled { t } else { t * 0.5 };
+            if theme.dark {
+                painter.rect(
+                    lift,
+                    lift_radius,
+                    with_opacity(theme.input, 0.3 * fade),
+                    Stroke::new(1.0, with_opacity(theme.input, fade)),
+                    StrokeKind::Inside,
+                );
+            } else {
+                if theme.shape.shadow {
+                    let shadow = egui::Shadow {
+                        offset: [0, 1],
+                        blur: 3,
+                        spread: 0,
+                        color: Color32::from_black_alpha((26.0 * fade) as u8),
+                    };
+                    painter.add(shadow.as_shape(lift, lift_radius));
+                }
+                painter.rect_filled(lift, lift_radius, with_opacity(theme.background, fade));
+            }
+        }
         let label = (!option.label.is_empty())
             .then(|| option.label_galley(ui, FontId::proportional(metrics.text_size)));
         let content = label.as_ref().map_or(0.0, |galley| galley.size().x)
@@ -422,26 +452,8 @@ impl PickerStyle for Segmented {
             painter.galley_with_override_text_color(at, galley, foreground);
         }
         if state.focused {
-            paint::focus_ring(painter, rect, theme.shape.radius, &theme);
+            paint::focus_ring(painter, lift, f32::from(lift_radius.nw), &theme);
         }
-    }
-
-    fn paint_group(&self, ui: &Ui, group: &PickerGroupConfiguration<'_>) {
-        let theme = theme(ui.ctx());
-        let stroke = Stroke::new(
-            1.0,
-            with_opacity(theme.border, if group.enabled { 1.0 } else { 0.5 }),
-        );
-        let bar = group.rect;
-        for rect in group.options.iter().skip(1) {
-            ui.painter().vline(rect.left() + 0.5, bar.y_range(), stroke);
-        }
-        ui.painter().rect_stroke(
-            bar,
-            CornerRadius::from(theme.shape.radius),
-            stroke,
-            StrokeKind::Inside,
-        );
     }
 }
 
@@ -755,21 +767,29 @@ mod tests {
     }
 
     #[test]
-    fn a_segment_washes_with_the_accent_when_chosen_or_hovered() {
+    fn a_chosen_or_hovered_segment_reads_in_the_foreground() {
         let theme = Tokens::light();
         assert_eq!(
-            segment_look(&theme, false, false, false),
-            (theme.background, theme.foreground)
+            segment_ink(&theme, false, false, false),
+            theme.muted_foreground
         );
         for (on, hovered) in [(true, false), (false, true), (true, true)] {
-            assert_eq!(
-                segment_look(&theme, on, hovered, false),
-                (theme.accent, theme.accent_foreground)
-            );
+            assert_eq!(segment_ink(&theme, on, hovered, false), theme.foreground);
         }
         assert_eq!(
-            segment_look(&theme, false, true, true),
-            (theme.background, with_opacity(theme.foreground, 0.5))
+            segment_ink(&theme, false, true, true),
+            with_opacity(theme.muted_foreground, 0.5)
+        );
+    }
+
+    #[test]
+    fn a_segment_has_room_round_its_label() {
+        let theme = Tokens::light();
+        let metrics = segment_metrics(&theme, Size::Small);
+        assert!(
+            metrics.padding >= SEGMENT_INSET + 8.0,
+            "{}",
+            metrics.padding
         );
     }
 
