@@ -79,7 +79,11 @@ With nothing set, components draw the shadcn look in the Neutral theme,
 following egui's appearance. To follow a change of appearance, apply the
 look's other tokens: `fastframe_ui::apply(ctx, fastframe_ui::look(ctx).tokens(dark))`.
 `apply` also gives egui's own widgets the theme's colours; `set_tokens`
-sets only the components' and keeps your own egui visuals.
+sets only the components' and keeps your own egui visuals. An app that
+builds egui's style itself sets its look with
+`fastframe_ui::set_look_keeping_visuals(ctx, look)`: the components get
+the look's styles and tokens, egui's `Style` and appearance stay the
+app's, and a later `set_theme` keeps them too.
 
 ### Looks
 
