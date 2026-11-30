@@ -51,6 +51,13 @@ Transitions name a `Speed` (quick, standard, slow) rather than seconds, and
 holding still when the app asks for reduced motion. `ViewThatFits` draws
 the first of several layouts that fits the width, measuring each once.
 
+Menus are egui popups: `egui::Popup::is_any_open` sees an open `Menu`,
+`egui::Popup::close_id` closes it, and opening another popup closes it.
+Give a menu an id with `.id(...)` and the app can open it where it chooses,
+for example on a secondary click it read over a whole row:
+`Menu::open_at(ctx, id, pos)`, or `Menu::open_from_keyboard_at` to focus
+its first row.
+
 ## Looks and themes
 
 How the components look is two choices, made apart: a **look** decides

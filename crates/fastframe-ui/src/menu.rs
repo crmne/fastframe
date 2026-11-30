@@ -9,6 +9,12 @@
 //! so it works on any keyboard layout). A menu reads its keys before the
 //! rest of the app does, so a letter typed into a menu never reaches a
 //! shortcut behind it.
+//!
+//! A menu is an egui popup: it is open while egui's popup memory holds its
+//! id, so `egui::Popup::is_any_open` and `egui::Popup::is_id_open` see it,
+//! `egui::Popup::close_id` closes it, and opening another popup closes it.
+//! [`Menu::open_at`] opens one from code at a point the app chooses, for
+//! example on a secondary click the app read over a whole row.
 
 use std::sync::Arc;
 
@@ -432,7 +438,9 @@ impl Menu {
     }
 
     /// Keeps its state under `id` instead of one made from the trigger's,
-    /// for several menus on one trigger.
+    /// for several menus on one trigger. `id` is also its egui popup id,
+    /// for [`Menu::open_at`], `egui::Popup::is_id_open` and
+    /// `egui::Popup::close_id`.
     pub fn id(mut self, id: Id) -> Self {
         self.id = Some(id);
         self
@@ -472,10 +480,12 @@ impl Menu {
         let id = self.id.unwrap_or_else(|| trigger.id.with("fastframe-menu"));
         let mut state = load(&ctx, id);
         let anchor = Anchor::Rect(anchor);
+        follow_popup_memory(&ctx, id, &mut state, trigger.id, anchor);
         if !state.seen {
             state.seen = true;
             if self.default_open {
-                open(&ctx, id, &mut state, trigger.id, anchor, OpenedBy::Pointer);
+                let by = OpenedBy::Pointer;
+                open(&ctx, id, &mut state, Some(trigger.id), anchor, by);
             }
         }
         if trigger.clicked() {
@@ -487,7 +497,7 @@ impl Menu {
                 } else {
                     OpenedBy::Keyboard { last: false }
                 };
-                open(&ctx, id, &mut state, trigger.id, anchor, by);
+                open(&ctx, id, &mut state, Some(trigger.id), anchor, by);
             }
         } else if !state.open && trigger.has_focus() {
             let (down, up) = ctx.input_mut(|input| {
@@ -499,11 +509,11 @@ impl Menu {
             if down || up {
                 ctx.memory_mut(|memory| memory.move_focus(FocusDirection::None));
                 let by = OpenedBy::Keyboard { last: up };
-                open(&ctx, id, &mut state, trigger.id, anchor, by);
+                open(&ctx, id, &mut state, Some(trigger.id), anchor, by);
             }
         }
-        if state.open {
-            // Follow the trigger if it moves.
+        if state.open && matches!(state.anchor, Some(Anchor::Rect(_))) {
+            // Follow the trigger if it moves, unless it opened at a point.
             state.anchor = Some(anchor);
         }
         let inner = run(&self, &ctx, id, state, Some(trigger.rect), add);
@@ -524,11 +534,20 @@ impl Menu {
             .id
             .unwrap_or_else(|| response.id.with("fastframe-context-menu"));
         let mut state = load(&ctx, id);
+        let below = Anchor::Point(response.rect.left_bottom());
+        follow_popup_memory(&ctx, id, &mut state, response.id, below);
         if !state.seen {
             state.seen = true;
             if self.default_open {
                 let at = Anchor::Point(response.rect.center());
-                open(&ctx, id, &mut state, response.id, at, OpenedBy::Pointer);
+                open(
+                    &ctx,
+                    id,
+                    &mut state,
+                    Some(response.id),
+                    at,
+                    OpenedBy::Pointer,
+                );
             }
         }
         if response.secondary_clicked() || response.long_touched() {
@@ -539,7 +558,7 @@ impl Menu {
                 &ctx,
                 id,
                 &mut state,
-                response.id,
+                Some(response.id),
                 Anchor::Point(at),
                 OpenedBy::Pointer,
             );
@@ -552,17 +571,89 @@ impl Menu {
             let gap = theme(&ctx).shape.metrics.popover_offset;
             let at = Anchor::Point(response.rect.left_bottom() + vec2(0.0, gap));
             let by = OpenedBy::Keyboard { last: false };
-            open(&ctx, id, &mut state, response.id, at, by);
+            open(&ctx, id, &mut state, Some(response.id), at, by);
         } else if state.open && response.clicked() {
             close(&ctx, id, &mut state);
         }
         run(&self, &ctx, id, state, None, add)
     }
+
+    /// Opens the menu `id` at `pos`, below and after it where there is
+    /// room, as a secondary click would: no row takes the focus. The menu
+    /// draws from the next [`Menu::show`] or [`Menu::show_context`] given
+    /// this [`Menu::id`], and the focus goes back to that call's trigger
+    /// when a row is chosen from the keyboard or Escape closes it.
+    ///
+    /// For a context menu a secondary click anywhere over a row opens,
+    /// not only one on the response it is shown on:
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui) {
+    /// use fastframe_ui::Menu;
+    ///
+    /// let menu = ui.id().with("row menu");
+    /// let row = ui.horizontal(|ui| {
+    ///     ui.label("Draft");
+    ///     ui.label("12 May");
+    /// });
+    /// let row = row.response;
+    /// let clicked = ui.input(|input| {
+    ///     input.pointer.secondary_clicked()
+    ///         && input.pointer.interact_pos().is_some_and(|at| row.rect.contains(at))
+    /// });
+    /// if clicked && let Some(at) = ui.input(|input| input.pointer.interact_pos()) {
+    ///     Menu::open_at(ui.ctx(), menu, at);
+    /// }
+    /// Menu::new().id(menu).show_context(&row, |menu| {
+    ///     menu.item("Rename");
+    /// });
+    /// assert_eq!(egui::Popup::is_id_open(ui.ctx(), menu), clicked);
+    /// # }
+    /// ```
+    pub fn open_at(ctx: &egui::Context, id: Id, pos: Pos2) {
+        open_from_code(ctx, id, pos, OpenedBy::Pointer);
+    }
+
+    /// [`Menu::open_at`] for a menu the keyboard opens, such as on
+    /// Shift+F10 read by the app: its first row takes the focus.
+    pub fn open_from_keyboard_at(ctx: &egui::Context, id: Id, pos: Pos2) {
+        open_from_code(ctx, id, pos, OpenedBy::Keyboard { last: false });
+    }
+}
+
+/// Opens the menu `id` at `pos` outside a frame of it, with the opener
+/// left for its next frame to fill in.
+fn open_from_code(ctx: &egui::Context, id: Id, pos: Pos2, by: OpenedBy) {
+    let mut state = load(ctx, id);
+    state.seen = true;
+    open(ctx, id, &mut state, None, Anchor::Point(pos), by);
+    store(ctx, id, state);
+}
+
+/// Brings `state` in line with egui's popup memory, where the menu is open
+/// while it holds `id`: a menu something else closed (the app, or another
+/// popup opening) closes, and one opened with `egui::Popup::open_id` opens
+/// at the position it was given, or `anchor`, with `opener` taking the
+/// focus back.
+fn follow_popup_memory(ctx: &egui::Context, id: Id, state: &mut State, opener: Id, anchor: Anchor) {
+    // egui's debug option to show everything says nothing about menus.
+    if !ctx.memory(|memory| memory.everything_is_visible()) {
+        let held = egui::Popup::is_id_open(ctx, id);
+        if state.open && !held {
+            close(ctx, id, state);
+        } else if !state.open && held {
+            let anchor = egui::Popup::position_of_id(ctx, id).map_or(anchor, Anchor::Point);
+            open(ctx, id, state, Some(opener), anchor, OpenedBy::Pointer);
+        }
+    }
+    if state.open && state.opener.is_none() {
+        state.opener = Some(opener);
+    }
 }
 
 /// Whether the menu `id` is open.
 pub(crate) fn is_open(ctx: &egui::Context, id: Id) -> bool {
-    load(ctx, id).open
+    load(ctx, id).open && egui::Popup::is_id_open(ctx, id)
 }
 
 /// A row in a [`Menu`]: a label with an optional icon, shortcut, check
@@ -1283,6 +1374,8 @@ struct State {
     keyboard: bool,
     levels: Vec<Level>,
     pass: u64,
+    /// The pass it opened in, whose press opened it rather than closed it.
+    opened_pass: u64,
 }
 
 /// What a menu's frame builds as its rows are added.
@@ -1309,7 +1402,14 @@ fn active_id() -> Id {
     Id::NULL.with("fastframe-ui-active-menu")
 }
 
-fn open(ctx: &egui::Context, id: Id, state: &mut State, opener: Id, anchor: Anchor, by: OpenedBy) {
+fn open(
+    ctx: &egui::Context,
+    id: Id,
+    state: &mut State,
+    opener: Option<Id>,
+    anchor: Anchor,
+    by: OpenedBy,
+) {
     // One menu at a time.
     if let Some(other) = ctx.data(|data| data.get_temp::<Id>(active_id()))
         && other != id
@@ -1320,7 +1420,8 @@ fn open(ctx: &egui::Context, id: Id, state: &mut State, opener: Id, anchor: Anch
     }
     state.open = true;
     state.anchor = Some(anchor);
-    state.opener = Some(opener);
+    state.opener = opener;
+    state.opened_pass = ctx.cumulative_pass_nr();
     state.path.clear();
     state.levels.clear();
     state.focus_edge = match by {
@@ -1329,6 +1430,8 @@ fn open(ctx: &egui::Context, id: Id, state: &mut State, opener: Id, anchor: Anch
     };
     state.keyboard = by != OpenedBy::Pointer;
     ctx.data_mut(|data| data.insert_temp(active_id(), id));
+    // egui holds one popup at a time, so this closes any other.
+    egui::Popup::open_id(ctx, id);
     ctx.request_repaint();
 }
 
@@ -1341,6 +1444,7 @@ fn close(ctx: &egui::Context, id: Id, state: &mut State) {
     state.path.clear();
     state.levels.clear();
     state.focus_edge = None;
+    egui::Popup::close_id(ctx, id);
     ctx.data_mut(|data| {
         if data.get_temp::<Id>(active_id()) == Some(id) {
             data.remove::<Id>(active_id());
@@ -1365,6 +1469,8 @@ fn run<R>(
     if ctx.plugin_opt::<MenuKeys>().is_none() {
         ctx.add_plugin(MenuKeys);
     }
+    // egui forgets a popup not opened again in a pass.
+    egui::Popup::open_id(ctx, id);
     ctx.data_mut(|data| data.insert_temp(active_id(), id));
     let pointer_moved = ctx.input(|input| input.pointer.delta() != Vec2::ZERO);
     if pointer_moved {
@@ -1416,7 +1522,10 @@ fn run<R>(
     let drawn = state.levels.len().saturating_sub(1);
     state.path.truncate(drawn);
     state.pass = ctx.cumulative_pass_nr();
-    let outside = pressed_outside(ctx, root, trigger.as_slice());
+    // The press that opened it, such as a secondary click the app read,
+    // does not close it.
+    let outside = state.opened_pass != ctx.cumulative_pass_nr()
+        && pressed_outside(ctx, root, trigger.as_slice());
     if closing || outside {
         let opener = state.opener;
         close(ctx, id, &mut state);
@@ -1706,7 +1815,10 @@ fn handle_keys(ctx: &egui::Context, events: &mut Vec<Event>) {
     };
     let mut state = load(ctx, menu);
     // Only a menu drawn in the last frame is on screen.
-    if !state.open || state.pass + 1 < ctx.cumulative_pass_nr() {
+    if !state.open
+        || !egui::Popup::is_id_open(ctx, menu)
+        || state.pass + 1 < ctx.cumulative_pass_nr()
+    {
         return;
     }
     let focused = ctx.memory(|memory| memory.focused());
@@ -2321,5 +2433,185 @@ mod tests {
             modifiers: Modifiers::SHIFT,
         }]);
         assert!(open.get());
+    }
+
+    // Menus are egui popups, opened from code too.
+
+    #[test]
+    fn an_open_menu_is_an_egui_popup_that_others_close() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        let id = harness.trigger_id.with("fastframe-menu");
+        assert!(!egui::Popup::is_any_open(&harness.ctx));
+        harness.click(harness.trigger.center());
+        assert!(harness.open);
+        harness.frame(Vec::new());
+        assert!(egui::Popup::is_id_open(&harness.ctx, id));
+
+        egui::Popup::close_id(&harness.ctx, id);
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+
+        harness.click(harness.trigger.center());
+        assert!(harness.open);
+        // Another popup opening takes egui's one place.
+        egui::Popup::open_id(&harness.ctx, Id::NULL.with("another popup"));
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+
+        // And the menu stays closed once that one is gone.
+        egui::Popup::close_all(&harness.ctx);
+        harness.frame(Vec::new());
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+        assert!(!egui::Popup::is_any_open(&harness.ctx));
+    }
+
+    #[test]
+    fn egui_opens_a_menu_by_its_popup_id() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        egui::Popup::open_id(&harness.ctx, harness.trigger_id.with("fastframe-menu"));
+        harness.frame(Vec::new());
+        assert!(harness.open);
+        // Below its trigger, with no row focused.
+        harness.frame(Vec::new());
+        assert!(harness.rows[0].1.top() > harness.trigger.bottom());
+        assert_eq!(harness.focused(), None);
+    }
+
+    /// A frame of a row's context menu that the app opens itself: on a
+    /// secondary press anywhere over the row, or on Shift+Z while the
+    /// row's button has the focus, not only from the button's own clicks.
+    struct RowFrame {
+        button: Rect,
+        button_id: Id,
+        items: Vec<(Rect, Id)>,
+        open: bool,
+    }
+
+    const ROW: Rect = Rect {
+        min: pos2(0.0, 100.0),
+        max: pos2(400.0, 130.0),
+    };
+
+    fn row_menu() -> Id {
+        Id::NULL.with("row menu")
+    }
+
+    fn row_frame(ctx: &egui::Context, events: Vec<Event>) -> RowFrame {
+        let input = egui::RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+        let mut frame = RowFrame {
+            button: Rect::NOTHING,
+            button_id: Id::NULL,
+            items: Vec::new(),
+            open: false,
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            let place = Rect::from_min_size(ROW.min, vec2(80.0, ROW.height()));
+            let button = ui.put(place, crate::Button::new("Row"));
+            let pressed = ui.input(|input| {
+                input
+                    .pointer
+                    .button_pressed(egui::PointerButton::Secondary)
+                    .then(|| input.pointer.interact_pos())
+                    .flatten()
+            });
+            if let Some(at) = pressed.filter(|at| ROW.contains(*at)) {
+                Menu::open_at(ui.ctx(), row_menu(), at);
+            }
+            if button.has_focus()
+                && ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::Z))
+            {
+                Menu::open_from_keyboard_at(ui.ctx(), row_menu(), button.rect.left_bottom());
+            }
+            frame.button = button.rect;
+            frame.button_id = button.id;
+            frame.open = Menu::new()
+                .id(row_menu())
+                .show_context(&button, |menu| {
+                    for label in ["Rename", "Delete"] {
+                        let item = menu.item(label);
+                        frame.items.push((item.rect, item.id));
+                    }
+                })
+                .is_some();
+        });
+        output.textures_delta.clear();
+        frame
+    }
+
+    fn secondary(pos: Pos2, pressed: bool) -> Event {
+        Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Secondary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    #[test]
+    fn the_app_opens_a_context_menu_at_a_point_over_the_row() {
+        let ctx = egui::Context::default();
+        row_frame(&ctx, Vec::new());
+        // Past the button the menu is shown on, still on the row.
+        let at = pos2(300.0, 115.0);
+        let frame = row_frame(&ctx, vec![Event::PointerMoved(at), secondary(at, true)]);
+        assert!(frame.open, "the press that opened it closed it");
+        assert!(egui::Popup::is_id_open(&ctx, row_menu()));
+        let frame = row_frame(&ctx, vec![secondary(at, false)]);
+        assert!(frame.open);
+        let frame = row_frame(&ctx, Vec::new());
+        let first = frame.items[0].0;
+        assert!(
+            first.left() > at.x && first.left() < at.x + 20.0,
+            "{first:?} opened away from {at:?}"
+        );
+        assert!(first.top() > at.y && first.top() < at.y + 20.0, "{first:?}");
+        assert_eq!(ctx.memory(|memory| memory.focused()), None);
+
+        // A press outside closes it as before.
+        let away = pos2(700.0, 500.0);
+        row_frame(&ctx, vec![Event::PointerMoved(away), pointer(away, true)]);
+        let frame = row_frame(&ctx, vec![pointer(away, false)]);
+        assert!(!frame.open);
+        assert!(!egui::Popup::is_any_open(&ctx));
+    }
+
+    #[test]
+    fn a_menu_the_app_opens_from_the_keyboard_focuses_its_first_row() {
+        let ctx = egui::Context::default();
+        let frame = row_frame(&ctx, Vec::new());
+        ctx.memory_mut(|memory| memory.request_focus(frame.button_id));
+        row_frame(&ctx, Vec::new());
+        let shift_z = Event::Key {
+            key: Key::Z,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::SHIFT,
+        };
+        let frame = row_frame(&ctx, vec![shift_z]);
+        assert!(frame.open);
+        let frame = row_frame(&ctx, Vec::new());
+        assert!(frame.items[0].0.top() >= frame.button.bottom());
+        assert_eq!(
+            ctx.memory(|memory| memory.focused()),
+            Some(frame.items[0].1)
+        );
+        row_frame(&ctx, vec![key_event(Key::ArrowDown, true)]);
+        assert_eq!(
+            ctx.memory(|memory| memory.focused()),
+            Some(frame.items[1].1)
+        );
+        // Escape gives the focus back to the button it was shown on.
+        row_frame(&ctx, vec![key_event(Key::Escape, true)]);
+        let frame = row_frame(&ctx, Vec::new());
+        assert!(!frame.open);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(frame.button_id));
     }
 }
