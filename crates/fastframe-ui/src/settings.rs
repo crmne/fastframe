@@ -458,14 +458,10 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
             ui.spacing_mut().item_spacing.y = space.medium;
             ui.add(
                 egui::Label::new(
+                    // A page's title stands a clear step above its rows'
+                    // titles: the second-level title, not the dialog one.
                     egui::RichText::new(&page.title)
-                        .font(
-                            crate::TextStyle {
-                                weight: crate::Weight::Medium,
-                                ..theme.shape.text_styles.title3
-                            }
-                            .font_id(ui.ctx()),
-                        )
+                        .font(theme.shape.text_styles.title2.font_id(ui.ctx()))
                         .color(theme.foreground),
                 )
                 .wrap(),
