@@ -4,7 +4,8 @@
 //! `cargo test --release -p fastframe-gallery -- --ignored contact_sheets`
 //! writes them to `.cache/test-apps/` at the workspace root, or to the
 //! directory `FASTFRAME_SHEETS` names. `FASTFRAME_SHEETS_PPP=2` paints at
-//! 2x.
+//! 2x, and `FASTFRAME_SHEETS_FONT=system` draws with the platform's
+//! interface face rather than Inter.
 
 use std::path::{Path, PathBuf};
 

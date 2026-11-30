@@ -184,6 +184,7 @@ mod frame_costs {
             let ctx = egui::Context::default();
             ctx.set_fonts(
                 fastframe_fonts::FontSetup::default()
+                    .primary(fastframe_fonts::Primary::Inter)
                     .system_fallbacks(false)
                     .definitions(),
             );

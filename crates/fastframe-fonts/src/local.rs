@@ -149,6 +149,7 @@ mod tests {
     #[test]
     fn static_faces_share_storage_and_leave_monospace_and_fallbacks_alone() {
         let setup = FontSetup::default()
+            .primary(crate::TESTED_PRIMARY)
             .system_fallbacks(false)
             .weights(&[Weight::Bold])
             .monospace(Monospace::Inter);
@@ -180,6 +181,7 @@ mod tests {
             );
         }
         let setup = FontSetup::default()
+            .primary(crate::TESTED_PRIMARY)
             .system_fallbacks(false)
             .local_font(local);
         let a = setup.definitions();
@@ -242,7 +244,7 @@ mod tests {
             y_offset_factor: 0.25,
         };
         let fallbacks = Box::leak(Box::new([fallback]));
-        let setup = FontSetup::default();
+        let setup = FontSetup::default().primary(crate::TESTED_PRIMARY);
         let before = setup.definitions_with(fallbacks, None, None);
         let after = setup
             .local_font(LocalFont::from_bytes(static_bytes(), 0).unwrap())
@@ -275,6 +277,7 @@ mod tests {
         assert!(matches!(LocalFont::load(&path, 0), Err(FontError::Io(_))));
         assert!(
             FontSetup::default()
+                .primary(crate::TESTED_PRIMARY)
                 .system_fallbacks(false)
                 .local_font(local)
                 .definitions()

@@ -27,6 +27,17 @@ impl Drawn {
     }
 }
 
+/// The interface face: Inter, so the checks give the same result on every
+/// machine, or the platform's own when `FASTFRAME_SHEETS_FONT=system`, for
+/// contact sheets that show what people see.
+fn primary() -> fastframe_fonts::Primary {
+    if std::env::var("FASTFRAME_SHEETS_FONT").is_ok_and(|font| font == "system") {
+        fastframe_fonts::Primary::System
+    } else {
+        fastframe_fonts::Primary::Inter
+    }
+}
+
 /// Draws `app` in the gallery's look `look`, light or `dark`, at `ppp`
 /// pixels per point, in a window [`WINDOW`] points large plus `caption`
 /// points above it for `label`, when given.
@@ -34,6 +45,7 @@ pub(crate) fn draw(app: &TestApp, look: &str, dark: bool, ppp: f32, label: Optio
     let ctx = egui::Context::default();
     ctx.set_fonts(
         fastframe_fonts::FontSetup::default()
+            .primary(primary())
             .system_fallbacks(false)
             .definitions(),
     );
