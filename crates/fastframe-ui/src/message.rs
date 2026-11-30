@@ -3,8 +3,8 @@
 //! delivery status and actions that appear on hover.
 
 use egui::{
-    Align, Color32, FontId, Id, Layout, Painter, Rect, Response, Role, Sense, Shape, Stroke, Ui,
-    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, FontId, Id, Layout, Painter, Rect, Response, Role, Sense, Shape, Ui, UiBuilder,
+    Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::alert::weighted_font;
@@ -107,8 +107,13 @@ pub fn paint_status(painter: &Painter, rect: Rect, status: MessageStatus, color:
     let width = (rect.width() / 12.0).max(1.0);
     let feather = 1.0 / painter.pixels_per_point();
     if matches!(status, MessageStatus::Sending | MessageStatus::Failed) {
-        let stroke = Stroke::new(width, color);
-        painter.circle_stroke(at((12.0, 12.0)), rect.width() * 10.0 / 24.0, stroke);
+        painter.add(Shape::mesh(ring(
+            at((12.0, 12.0)),
+            rect.width() * 10.0 / 24.0,
+            width / 2.0,
+            color,
+            feather,
+        )));
     }
     for stroke in status_strokes(status) {
         let points: Vec<_> = stroke.iter().copied().map(at).collect();
@@ -123,6 +128,49 @@ pub fn paint_status(painter: &Painter, rect: Rect, status: MessageStatus, color:
             feather,
         )));
     }
+}
+
+/// A circle of `radius` stroked `half_width` either side, as one mesh
+/// whose `feather`-wide fade is centred on each edge, as the ticks' outline
+/// is. egui's own circle stroke fades outward from the edge instead, which
+/// draws a thin ring half a pixel heavier and larger than the ticks beside
+/// it.
+fn ring(
+    center: egui::Pos2,
+    radius: f32,
+    half_width: f32,
+    color: Color32,
+    feather: f32,
+) -> egui::Mesh {
+    const SEGMENTS: u32 = 64;
+    let half_feather = feather / 2.0;
+    // Inner and outer opaque edges never cross, however thin the ring.
+    let opaque = (half_width - half_feather).max(0.0);
+    let radii = [
+        (radius + half_width + half_feather, Color32::TRANSPARENT),
+        (radius + opaque, color),
+        (radius - opaque, color),
+        (
+            (radius - half_width - half_feather).max(0.0),
+            Color32::TRANSPARENT,
+        ),
+    ];
+    let mut mesh = egui::Mesh::default();
+    for i in 0..SEGMENTS {
+        let angle = i as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+        let along = vec2(angle.cos(), angle.sin());
+        for (r, c) in radii {
+            mesh.colored_vertex(center + along * r, c);
+        }
+    }
+    for i in 0..SEGMENTS {
+        let (a, b) = (4 * i, 4 * ((i + 1) % SEGMENTS));
+        for band in 0..3 {
+            mesh.add_triangle(a + band, b + band, b + band + 1);
+            mesh.add_triangle(a + band, b + band + 1, a + band + 1);
+        }
+    }
+    mesh
 }
 
 /// The outline of `points` stroked `half_width` either side, with round
@@ -754,6 +802,38 @@ mod tests {
                     }
                 }
             }
+        }
+    }
+
+    /// The clock's and the failure mark's circle fades across its edges
+    /// as the ticks' outline does, centred on them, so it is no heavier or
+    /// larger than the ticks beside it.
+    #[test]
+    fn a_status_ring_fades_across_its_edges_like_the_ticks() {
+        let center = pos2(20.0, 20.0);
+        let (radius, half_width, feather) = (6.0, 0.75, 0.5);
+        let mesh = ring(center, radius, half_width, Color32::WHITE, feather);
+        assert!(!mesh.indices.is_empty());
+        for vertex in &mesh.vertices {
+            let distance = (vertex.pos.distance(center) - radius).abs();
+            let expected = if vertex.color == Color32::TRANSPARENT {
+                half_width + feather / 2.0
+            } else {
+                half_width - feather / 2.0
+            };
+            assert!(
+                (distance - expected).abs() < 1e-4,
+                "{distance} vs {expected}"
+            );
+        }
+        // A ring thinner than its feather keeps its opaque edges together.
+        let thin = ring(center, radius, 0.1, Color32::WHITE, feather);
+        for vertex in thin
+            .vertices
+            .iter()
+            .filter(|v| v.color != Color32::TRANSPARENT)
+        {
+            assert!((vertex.pos.distance(center) - radius).abs() < 1e-4);
         }
     }
 
