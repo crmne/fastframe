@@ -1308,6 +1308,9 @@ impl egui::Widget for Button<'_> {
         if !ui.is_rect_visible(rect) {
             return response;
         }
+        // Painted on whole pixels wherever the layout put it (centred in a
+        // row of a fractional height), so its edges stay sharp.
+        let rect = rect.round_to_pixels(ui.pixels_per_point());
 
         let configuration = ButtonConfiguration {
             rect,

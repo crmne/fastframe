@@ -3,7 +3,7 @@
 
 use std::ops::Range;
 
-use egui::{Frame, Margin, Response, Role, Sense, Ui, WidgetInfo};
+use egui::{Frame, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::alert::icons;
 use crate::{Button, Size, Tooltip, TooltipPlacement, button_styles};
@@ -145,7 +145,9 @@ impl egui::Widget for Pagination<'_> {
         let mut target = None;
         let id = ui.next_auto_id();
 
-        let shown = Frame::new().inner_margin(Margin::same(8)).show(ui, |ui| {
+        // No margin of its own: its first and last buttons are its edges,
+        // so it lines up with the table or list above it.
+        let shown = Frame::new().show(ui, |ui| {
             crate::paint::left_to_right(ui, |ui| {
                 let space = crate::theme::spacing(ui.ctx());
                 ui.spacing_mut().item_spacing.x = space.xsmall;
@@ -290,6 +292,22 @@ mod tests {
         assert!(lefts["Previous"] < lefts["1"], "{lefts:?}");
         assert!(lefts["1"] < lefts["3"], "{lefts:?}");
         assert!(lefts["3"] < lefts["Next"], "{lefts:?}");
+    }
+
+    #[test]
+    fn the_bar_ends_at_its_buttons() {
+        let ctx = egui::Context::default();
+        let mut rects = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        for _ in 0..3 {
+            let mut page = 1;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                rects.0 = ui.add(Pagination::new(&mut page, 3)).rect;
+                rects.1 = ui.min_rect();
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(rects.0.left(), rects.1.left(), "{rects:?}");
+        assert_eq!(rects.0.height(), Size::Medium.height(), "{rects:?}");
     }
 
     #[test]

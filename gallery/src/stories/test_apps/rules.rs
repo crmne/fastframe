@@ -185,8 +185,12 @@ fn check(
         let caps: Vec<(String, f32)> = items
             .iter()
             .filter_map(|item| {
+                // The topmost text inside the item: painted last, so a
+                // dialog's button finds its own label, not the page's
+                // text under the dialog.
                 all_texts
                     .iter()
+                    .rev()
                     .find(|(_, text)| {
                         let rect = text_rect(text, ppp);
                         !text.galley.job.text.trim().is_empty()

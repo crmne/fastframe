@@ -330,9 +330,11 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let pages = ui.add(Pagination::new(&mut state.page, 3).size(Size::Small));
                 probe.centred("issues footer", [&count, &pages]);
+                probe.right_edge("issues page", &pages);
             });
         });
         probe.stack("issues page", [table.response.rect, footer.response.rect]);
+        probe.right_edge("issues page", &table.response);
     });
 
     let title = &mut state.title;
