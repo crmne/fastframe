@@ -1,6 +1,6 @@
 //! fastframe's tags: small pills.
 
-use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
+use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{TagConfiguration, TagStyle, theme};
 
@@ -19,7 +19,7 @@ pub enum Tag {
 impl TagStyle for Tag {
     fn paint(&self, ui: &Ui, tag: &TagConfiguration<'_>) {
         let theme = theme(ui.ctx());
-        let outline = *self == Self::Outline;
+        let outline = tag.outline(*self == Self::Outline);
         let colors = tag.colors(&theme, outline);
         // A pill, unless the tag asks for square corners.
         let radius = if tag.corner_radius < 1.0 {
@@ -28,7 +28,7 @@ impl TagStyle for Tag {
             CornerRadius::from(tag.rect.height() / 2.0)
         };
         let (fill, stroke) = if outline {
-            (Color32::TRANSPARENT, Stroke::new(1.0, colors.border))
+            (colors.fill, Stroke::new(1.0, colors.border))
         } else {
             (colors.fill, Stroke::NONE)
         };
