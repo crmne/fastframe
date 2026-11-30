@@ -19,6 +19,7 @@ use egui::{
 
 use crate::alert::{icons, weighted_font};
 use crate::color::with_opacity;
+use crate::keys::consume_plain_key;
 use crate::resizable::yield_width;
 use crate::{Button, Tokens, Tooltip, TooltipPlacement, paint, theme};
 
@@ -640,10 +641,10 @@ impl SidebarUi<'_> {
                 );
             });
             self.ui.input_mut(|input| {
-                if input.consume_key(egui::Modifiers::NONE, Key::ArrowRight) {
+                if consume_plain_key(input, Key::ArrowRight) {
                     open = true;
                 }
-                if input.consume_key(egui::Modifiers::NONE, Key::ArrowLeft) {
+                if consume_plain_key(input, Key::ArrowLeft) {
                     open = false;
                 }
             });
@@ -1549,5 +1550,45 @@ mod tests {
         let shown = shown.unwrap();
         assert!(shown.yielding);
         assert_eq!(shown.width, 200.0);
+    }
+
+    #[test]
+    fn only_plain_arrows_fold_a_submenu() {
+        let ctx = egui::Context::default();
+        let run = |events: Vec<egui::Event>| {
+            let mut out = (Id::NULL, false);
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                ui.set_height(400.0);
+                Sidebar::new("strict").show(ui, |nav| {
+                    nav.content(|nav| {
+                        let shown = nav.submenu(SidebarMenuItem::new("Projects"), |nav| {
+                            nav.item(SidebarMenuItem::new("Design"));
+                        });
+                        if !shown.response.has_focus() {
+                            shown.response.request_focus();
+                        }
+                        out = (shown.response.id, shown.open);
+                    });
+                });
+            });
+            out.1
+        };
+        let press = crate::keys::press;
+        run(vec![]);
+        assert!(!run(vec![]));
+        for modifiers in [egui::Modifiers::SHIFT, egui::Modifiers::ALT] {
+            run(vec![press(Key::ArrowRight, modifiers)]);
+            assert!(!run(vec![]), "{modifiers:?}");
+        }
+        run(vec![press(Key::ArrowRight, egui::Modifiers::NONE)]);
+        assert!(run(vec![]));
+        run(vec![press(Key::ArrowLeft, egui::Modifiers::SHIFT)]);
+        assert!(run(vec![]));
+        run(vec![press(Key::ArrowLeft, egui::Modifiers::NONE)]);
+        assert!(!run(vec![]));
     }
 }

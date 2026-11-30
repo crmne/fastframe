@@ -8,6 +8,7 @@ use egui::{
     Ui, Vec2, Widget, WidgetInfo,
 };
 
+use crate::keys::consume_plain_key;
 use crate::status_bar::{Slot, SlotBar};
 use crate::{Button, Separator, Size, theme};
 
@@ -234,9 +235,9 @@ fn arrow_keys(ui: &Ui, focusable: &[Id]) {
         );
     });
     let pressed = ui.input_mut(|input| {
-        if input.consume_key(egui::Modifiers::NONE, Key::ArrowRight) {
+        if consume_plain_key(input, Key::ArrowRight) {
             Some(true)
-        } else if input.consume_key(egui::Modifiers::NONE, Key::ArrowLeft) {
+        } else if consume_plain_key(input, Key::ArrowLeft) {
             Some(false)
         } else {
             None
@@ -484,5 +485,38 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn only_a_plain_arrow_moves_along_the_toolbar() {
+        let ctx = egui::Context::default();
+        let run = |events: Vec<egui::Event>, focus_first: bool| {
+            let mut ids = Vec::new();
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                Toolbar::new().show(ui, |bar| {
+                    ids.push(bar.button(Button::new("Undo")).id);
+                    ids.push(bar.button(Button::new("Redo")).id);
+                });
+                if focus_first {
+                    ui.memory_mut(|memory| memory.request_focus(ids[0]));
+                }
+            });
+            ids
+        };
+        let press = crate::keys::press;
+        run(vec![], false);
+        let ids = run(vec![], true);
+        let focused = || ctx.memory(|memory| memory.focused());
+        for modifiers in [egui::Modifiers::SHIFT, egui::Modifiers::ALT] {
+            run(vec![press(Key::ArrowRight, modifiers)], false);
+            assert_eq!(focused(), Some(ids[0]), "{modifiers:?}");
+        }
+        run(vec![press(Key::ArrowRight, egui::Modifiers::NONE)], false);
+        run(vec![], false);
+        assert_eq!(focused(), Some(ids[1]));
     }
 }

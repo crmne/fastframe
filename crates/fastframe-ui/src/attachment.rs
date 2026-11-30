@@ -10,6 +10,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
+use crate::keys::consume_plain_key;
 use crate::{Button, Progress, Size, Tokens, progress_styles, theme};
 
 /// Where an attachment is in its upload.
@@ -502,14 +503,14 @@ impl<'a> Attachment<'a> {
         if response.has_focus() {
             ui.input_mut(|input| {
                 if self.removable
-                    && (input.consume_key(egui::Modifiers::NONE, Key::Delete)
-                        || input.consume_key(egui::Modifiers::NONE, Key::Backspace))
+                    && (consume_plain_key(input, Key::Delete)
+                        || consume_plain_key(input, Key::Backspace))
                 {
                     remove_clicked = true;
                 }
                 if self.clickable
-                    && (input.consume_key(egui::Modifiers::NONE, Key::Enter)
-                        || input.consume_key(egui::Modifiers::NONE, Key::Space))
+                    && (consume_plain_key(input, Key::Enter)
+                        || consume_plain_key(input, Key::Space))
                 {
                     clicked = true;
                 }
@@ -1370,5 +1371,40 @@ mod tests {
             (lefts[2] - lefts[1] - width).abs() < 1.0,
             "even steps: {lefts:?}"
         );
+    }
+
+    #[test]
+    fn only_plain_delete_or_backspace_removes_a_card() {
+        let ctx = egui::Context::default();
+        let run = |events: Vec<egui::Event>| {
+            let mut removed = false;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                // A named id: an automatic one is shared with the space
+                // the card allocates, and loses the focus every frame.
+                let shown = Attachment::new("a.pdf")
+                    .id_salt("card")
+                    .removable(true)
+                    .show(ui);
+                if !shown.response.has_focus() {
+                    shown.response.request_focus();
+                }
+                removed = shown.remove_clicked;
+            });
+            removed
+        };
+        let press = crate::keys::press;
+        run(vec![]);
+        run(vec![]);
+        for modifiers in [egui::Modifiers::SHIFT, egui::Modifiers::ALT] {
+            for key in [Key::Delete, Key::Backspace] {
+                assert!(!run(vec![press(key, modifiers)]), "{key:?} {modifiers:?}");
+            }
+        }
+        assert!(run(vec![press(Key::Delete, egui::Modifiers::NONE)]));
+        assert!(run(vec![press(Key::Backspace, egui::Modifiers::NONE)]));
     }
 }

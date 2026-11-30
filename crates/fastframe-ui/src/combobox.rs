@@ -7,10 +7,11 @@
 //! it paints its field and list with that style's code.
 
 use egui::{
-    CornerRadius, FontId, Key, Modifiers, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui,
-    Vec2, WidgetInfo, pos2, vec2,
+    CornerRadius, FontId, Key, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
+use crate::keys::consume_plain_key;
 use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
 use crate::picker::{Options, PickerOption};
 use crate::{Size, theme};
@@ -444,8 +445,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                 close = true;
             }
             if multiple && memory.query.is_empty() && chosen_count > 0 {
-                remove_last =
-                    ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Backspace));
+                remove_last = ui.input_mut(|input| consume_plain_key(input, Key::Backspace));
             }
         }
 
@@ -922,7 +922,7 @@ mod tests {
             physical_key: None,
             pressed: true,
             repeat: false,
-            modifiers: Modifiers::NONE,
+            modifiers: egui::Modifiers::NONE,
         };
         run(vec![], &mut values);
         run(vec![egui::Event::Text("nu".into())], &mut values);
@@ -958,5 +958,47 @@ mod tests {
         // A combobox that moved the row's cursor would start each next one
         // lower, like a staircase.
         assert!(tops.iter().all(|top| *top == tops[0]), "one row: {tops:?}");
+    }
+
+    #[test]
+    fn shift_backspace_in_the_empty_field_keeps_the_tags() {
+        let ctx = egui::Context::default();
+        let mut values: Vec<&str> = vec!["svelte", "nuxt"];
+        let run = |events: Vec<egui::Event>, values: &mut Vec<&'static str>| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.add(
+                    Combobox::multiple("strict", values)
+                        .item("next", "Next.js")
+                        .item("svelte", "SvelteKit")
+                        .item("nuxt", "Nuxt.js"),
+                );
+                let field = ui
+                    .make_persistent_id(egui::IdSalt::new("strict"))
+                    .with("field");
+                ui.memory_mut(|memory| memory.request_focus(field));
+            });
+            output.textures_delta.clear();
+        };
+        let press = crate::keys::press;
+        run(vec![], &mut values);
+        run(vec![], &mut values);
+        run(
+            vec![press(Key::Backspace, egui::Modifiers::SHIFT)],
+            &mut values,
+        );
+        run(
+            vec![press(Key::Backspace, egui::Modifiers::ALT)],
+            &mut values,
+        );
+        assert_eq!(values, vec!["svelte", "nuxt"]);
+        run(
+            vec![press(Key::Backspace, egui::Modifiers::NONE)],
+            &mut values,
+        );
+        assert_eq!(values, vec!["svelte"]);
     }
 }

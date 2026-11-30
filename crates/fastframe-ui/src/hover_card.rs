@@ -3,8 +3,9 @@
 
 use std::time::Duration;
 
-use egui::{InnerResponse, Key, Modifiers, Response, Ui, UiKind, accesskit};
+use egui::{InnerResponse, Key, Response, Ui, UiKind, accesskit};
 
+use crate::keys::consume_plain_key;
 use crate::popover::{
     area_size, forget_overlay, is_topmost, mark_expanded, note_overlay, place, show_area,
     surface_frame,
@@ -135,7 +136,7 @@ impl HoverCard {
             ctx.request_repaint_after_secs(wait);
         }
         if open && is_topmost(&ctx, id) {
-            let escape = ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape));
+            let escape = ctx.input_mut(|input| consume_plain_key(input, Key::Escape));
             if escape {
                 open = false;
                 state.dismissed = true;
@@ -262,5 +263,37 @@ mod tests {
             output.textures_delta.clear();
         }
         assert!(shown);
+    }
+
+    #[test]
+    fn shift_escape_leaves_a_card_open() {
+        let ctx = egui::Context::default();
+        let at = std::cell::Cell::new(egui::Pos2::ZERO);
+        let run = |events: Vec<egui::Event>| {
+            let mut shown = false;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                let trigger = ui.add(crate::Button::new("Hover me"));
+                at.set(trigger.rect.center());
+                shown = HoverCard::new()
+                    .open_delay(Duration::ZERO)
+                    .show(&trigger, |ui| ui.label("Card"))
+                    .is_some();
+            });
+            shown
+        };
+        run(vec![]);
+        let point = at.get();
+        for _ in 0..3 {
+            run(vec![egui::Event::PointerMoved(point)]);
+        }
+        assert!(run(vec![]));
+        let press = crate::keys::press;
+        assert!(run(vec![press(Key::Escape, egui::Modifiers::SHIFT)]));
+        run(vec![press(Key::Escape, egui::Modifiers::NONE)]);
+        assert!(!run(vec![]));
     }
 }

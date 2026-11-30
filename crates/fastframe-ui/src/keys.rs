@@ -15,17 +15,39 @@ pub(crate) fn consume_plain_key(input: &mut InputState, key: Key) -> bool {
 /// Consumes a press of `key` with exactly `modifiers` held, and reports
 /// whether there was one: Shift+F10 takes no Alt+Shift+F10.
 pub(crate) fn consume_exact_key(input: &mut InputState, modifiers: Modifiers, key: Key) -> bool {
-    let mut found = false;
+    count_and_consume_exact_key(input, modifiers, key) > 0
+}
+
+/// Consumes every press of `key` with no modifier held this frame, held
+/// key repeats included, and reports how many there were.
+pub(crate) fn count_and_consume_plain_key(input: &mut InputState, key: Key) -> usize {
+    count_and_consume_exact_key(input, Modifiers::NONE, key)
+}
+
+fn count_and_consume_exact_key(input: &mut InputState, modifiers: Modifiers, key: Key) -> usize {
+    let mut found = 0;
     input.events.retain(|event| {
         let hit = matches!(
             event,
             Event::Key { key: pressed, modifiers: held, pressed: true, .. }
                 if *pressed == key && held.matches_exact(modifiers)
         );
-        found |= hit;
+        found += usize::from(hit);
         !hit
     });
     found
+}
+
+/// A press of `key` with `modifiers` held, for tests.
+#[cfg(test)]
+pub(crate) fn press(key: Key, modifiers: Modifiers) -> Event {
+    Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers,
+    }
 }
 
 #[cfg(test)]
@@ -107,5 +129,30 @@ mod tests {
             Key::F10,
             Modifiers::SHIFT | Modifiers::COMMAND
         )));
+    }
+
+    #[test]
+    fn counting_takes_every_plain_press_and_no_other() {
+        let ctx = egui::Context::default();
+        let mut counted = (0, 0);
+        let input = egui::RawInput {
+            events: vec![
+                press(Key::ArrowDown, Modifiers::NONE),
+                press(Key::ArrowDown, Modifiers::SHIFT),
+                press(Key::ArrowDown, Modifiers::NONE),
+                press(Key::ArrowDown, Modifiers::ALT),
+            ],
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            counted = ui.input_mut(|input| {
+                (
+                    count_and_consume_plain_key(input, Key::ArrowDown),
+                    input.events.len(),
+                )
+            });
+        });
+        output.textures_delta.clear();
+        assert_eq!(counted, (2, 2));
     }
 }

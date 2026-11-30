@@ -15,6 +15,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
+use crate::keys::{consume_plain_key, count_and_consume_plain_key};
 use crate::{Size, Tokens};
 
 /// The inset between a dropdown surface and its rows (gpui-kit's
@@ -733,17 +734,17 @@ pub(crate) struct Keys {
 /// egui's focus movement sees them. With `edges`, Home and End go to the
 /// list's ends; a search field leaves them to its text instead.
 pub(crate) fn take_keys(input: &mut egui::InputState, edges: bool) -> Keys {
-    use egui::Modifiers as M;
-    let down = input.count_and_consume_key(M::NONE, Key::ArrowDown) as isize;
-    let up = input.count_and_consume_key(M::NONE, Key::ArrowUp) as isize;
-    let page_down = input.count_and_consume_key(M::NONE, Key::PageDown) as isize;
-    let page_up = input.count_and_consume_key(M::NONE, Key::PageUp) as isize;
+    let mut count = |key| count_and_consume_plain_key(input, key) as isize;
+    let down = count(Key::ArrowDown);
+    let up = count(Key::ArrowUp);
+    let page_down = count(Key::PageDown);
+    let page_up = count(Key::PageUp);
     Keys {
         step: down - up + 8 * (page_down - page_up),
-        home: edges && input.consume_key(M::NONE, Key::Home),
-        end: edges && input.consume_key(M::NONE, Key::End),
-        enter: input.consume_key(M::NONE, Key::Enter),
-        escape: input.consume_key(M::NONE, Key::Escape),
+        home: edges && consume_plain_key(input, Key::Home),
+        end: edges && consume_plain_key(input, Key::End),
+        enter: consume_plain_key(input, Key::Enter),
+        escape: consume_plain_key(input, Key::Escape),
         tab: input.key_pressed(Key::Tab),
     }
 }
@@ -991,5 +992,45 @@ mod tests {
         let disabled = row_look(&theme, true, true, true);
         assert_eq!(disabled.background, Color32::TRANSPARENT);
         assert_eq!(disabled.foreground, theme.muted_foreground);
+    }
+
+    #[test]
+    fn list_keys_are_plain_presses() {
+        let ctx = egui::Context::default();
+        let take = |modifiers| {
+            let mut keys = None;
+            let events = [
+                Key::ArrowDown,
+                Key::ArrowDown,
+                Key::PageUp,
+                Key::Home,
+                Key::End,
+                Key::Enter,
+                Key::Escape,
+            ]
+            .into_iter()
+            .map(|key| crate::keys::press(key, modifiers))
+            .collect();
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                keys = Some(ui.input_mut(|input| take_keys(input, true)));
+            });
+            output.textures_delta.clear();
+            keys.expect("keys were read")
+        };
+        let plain = take(egui::Modifiers::NONE);
+        assert_eq!(plain.step, 2 - 8);
+        assert!(plain.home && plain.end && plain.enter && plain.escape);
+        for modifiers in [egui::Modifiers::SHIFT, egui::Modifiers::ALT] {
+            let held = take(modifiers);
+            assert_eq!(held.step, 0, "{modifiers:?}");
+            assert!(
+                !(held.home || held.end || held.enter || held.escape),
+                "{modifiers:?}"
+            );
+        }
     }
 }

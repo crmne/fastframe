@@ -16,6 +16,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
+use crate::keys::consume_plain_key;
 use crate::{paint, theme};
 
 /// The direction a group lays its panels out in.
@@ -364,10 +365,10 @@ impl ResizeHandle {
         };
         ctx.input_mut(|input| {
             let mut delta = 0.0;
-            if input.consume_key(egui::Modifiers::NONE, back) {
+            if consume_plain_key(input, back) {
                 delta -= KEY_STEP;
             }
-            if input.consume_key(egui::Modifiers::NONE, forth) {
+            if consume_plain_key(input, forth) {
                 delta += KEY_STEP;
             }
             delta
@@ -828,5 +829,28 @@ mod tests {
         assert_eq!(rects[0].width(), 150.0);
         assert_eq!(rects[1].width(), 250.0);
         assert_eq!(rects[1].left() - rects[0].right(), 1.0);
+    }
+
+    #[test]
+    fn only_plain_arrows_move_a_focused_handle() {
+        let ctx = egui::Context::default();
+        let delta = |modifiers| {
+            let mut delta = 0.0;
+            let input = egui::RawInput {
+                events: vec![crate::keys::press(egui::Key::ArrowRight, modifiers)],
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                let rect = Rect::from_min_size(egui::Pos2::ZERO, vec2(8.0, 100.0));
+                let handle = ui.interact(rect, egui::Id::NULL.with("handle"), Sense::click());
+                handle.request_focus();
+                delta = ResizeHandle::key_delta(&handle, ResizableAxis::Horizontal);
+            });
+            delta
+        };
+        delta(egui::Modifiers::NONE);
+        assert_eq!(delta(egui::Modifiers::SHIFT), 0.0);
+        assert_eq!(delta(egui::Modifiers::ALT), 0.0);
+        assert_eq!(delta(egui::Modifiers::NONE), KEY_STEP);
     }
 }

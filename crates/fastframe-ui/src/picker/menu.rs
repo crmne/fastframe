@@ -4,13 +4,14 @@
 //! [`Combobox`](crate::Combobox).
 
 use egui::{
-    Color32, CornerRadius, FontId, Id, Image, Key, Modifiers, Rect, Response, Role, Sense, Stroke,
-    StrokeKind, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, FontId, Id, Image, Key, Rect, Response, Role, Sense, Stroke, StrokeKind,
+    Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use super::list::{self, Mark, Metrics, Trailing};
 use super::{Picker, PickerConfiguration, PickerState, PickerStyle};
 use crate::color::with_opacity;
+use crate::keys::consume_plain_key;
 use crate::{Size, Tokens, paint, theme};
 
 /// What only a menu needs: the settings for its trigger and list.
@@ -406,8 +407,8 @@ pub(super) fn show<T: PartialEq + Clone>(
             if keys.step != 0 || keys.escape {
                 list::hold_focus(ui);
             }
-            let space = trigger_focused
-                && ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Space));
+            let space =
+                trigger_focused && ui.input_mut(|input| consume_plain_key(input, Key::Space));
             if keys.step != 0 {
                 memory.highlighted = list::step(&enabled_rows, memory.highlighted, keys.step);
                 memory.reveal = true;
@@ -452,8 +453,7 @@ pub(super) fn show<T: PartialEq + Clone>(
             }
         } else if enabled && !memory.open && trigger_focused {
             let arrows = ui.input_mut(|input| {
-                input.consume_key(Modifiers::NONE, Key::ArrowDown)
-                    || input.consume_key(Modifiers::NONE, Key::ArrowUp)
+                consume_plain_key(input, Key::ArrowDown) || consume_plain_key(input, Key::ArrowUp)
             });
             if arrows {
                 list::hold_focus(ui);
@@ -782,7 +782,7 @@ mod tests {
             physical_key: None,
             pressed: true,
             repeat: false,
-            modifiers: Modifiers::NONE,
+            modifiers: egui::Modifiers::NONE,
         };
         run(vec![], &mut value);
         run(vec![key(Key::ArrowDown)], &mut value);
@@ -791,6 +791,57 @@ mod tests {
         assert_eq!(value, 3, "Down skips the disabled option");
         // Typing on the closed select chooses by letter.
         run(vec![egui::Event::Text("o".into())], &mut value);
+        assert_eq!(value, 1);
+    }
+
+    #[test]
+    fn a_select_opens_and_moves_on_plain_arrows_only() {
+        let ctx = egui::Context::default();
+        let mut value = 1;
+        let run = |events: Vec<egui::Event>, value: &mut i32| {
+            let mut open = false;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let response = Picker::new("strict", value)
+                    .item(1, "One")
+                    .item(3, "Three")
+                    .ui(ui);
+                if !response.has_focus() {
+                    response.request_focus();
+                }
+                let id = ui.make_persistent_id(egui::IdSalt::new("strict"));
+                open = ui
+                    .data(|data| data.get_temp::<Memory>(id))
+                    .is_some_and(|memory| memory.open);
+            });
+            output.textures_delta.clear();
+            open
+        };
+        let press = crate::keys::press;
+        run(vec![], &mut value);
+        run(vec![], &mut value);
+        for modifiers in [egui::Modifiers::SHIFT, egui::Modifiers::ALT] {
+            run(vec![press(Key::ArrowDown, modifiers)], &mut value);
+            assert!(!run(vec![], &mut value), "{modifiers:?}");
+        }
+        run(
+            vec![press(Key::ArrowDown, egui::Modifiers::NONE)],
+            &mut value,
+        );
+        assert!(run(vec![], &mut value));
+        // Shift or Alt and an arrow leave the highlight on One.
+        run(
+            vec![press(Key::ArrowDown, egui::Modifiers::SHIFT)],
+            &mut value,
+        );
+        run(
+            vec![press(Key::ArrowDown, egui::Modifiers::ALT)],
+            &mut value,
+        );
+        run(vec![press(Key::Enter, egui::Modifiers::NONE)], &mut value);
         assert_eq!(value, 1);
     }
 }

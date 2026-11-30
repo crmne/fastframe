@@ -2,10 +2,9 @@
 
 use std::collections::BTreeSet;
 
-use egui::{
-    Color32, Event, Key, Modifiers, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2,
-};
+use egui::{Color32, Event, Key, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2};
 
+use crate::keys::consume_plain_key;
 use crate::list::{ListItemLook, glyphs, list_item_with};
 use crate::{Tokens, VirtualList, theme};
 
@@ -412,7 +411,7 @@ impl<'a> Tree<'a> {
                     (Key::Space, TreeKey::Enter),
                 ]
                 .into_iter()
-                .find(|(key, _)| input.consume_key(Modifiers::NONE, *key))
+                .find(|(key, _)| consume_plain_key(input, *key))
                 .map(|(_, key)| key)
             });
             if let Some(key) = key {
@@ -842,5 +841,48 @@ mod tests {
             });
         });
         assert_eq!(labels, vec!["Alpha", "One", "Two", "Beta"]);
+    }
+
+    #[test]
+    fn only_plain_keys_move_or_choose_in_a_tree() {
+        let ctx = egui::Context::default();
+        let items = items();
+        let mut state = TreeState {
+            selected: Some("b".to_owned()),
+            ..TreeState::default()
+        };
+        let run = |events: Vec<egui::Event>, state: &mut TreeState| {
+            let mut out = None;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                let shown = Tree::new(state, &items).show(ui);
+                if !shown.response.has_focus() {
+                    ui.memory_mut(|memory| memory.request_focus(shown.response.id));
+                }
+                out = Some(shown);
+            });
+            out.expect("the tree was shown")
+        };
+        let press = crate::keys::press;
+        run(vec![], &mut state);
+        run(vec![], &mut state);
+        for modifiers in [egui::Modifiers::SHIFT, egui::Modifiers::ALT] {
+            for key in [Key::ArrowUp, Key::Home, Key::Enter, Key::Space] {
+                let out = run(vec![press(key, modifiers)], &mut state);
+                assert_eq!(out.confirmed, None, "{key:?} {modifiers:?}");
+                assert_eq!(
+                    state.selected.as_deref(),
+                    Some("b"),
+                    "{key:?} {modifiers:?}"
+                );
+            }
+        }
+        let out = run(vec![press(Key::Enter, egui::Modifiers::NONE)], &mut state);
+        assert_eq!(out.confirmed.as_deref(), Some("b"));
+        run(vec![press(Key::ArrowUp, egui::Modifiers::NONE)], &mut state);
+        assert_eq!(state.selected.as_deref(), Some("a"));
     }
 }

@@ -2,8 +2,8 @@
 
 use egui::emath::Numeric;
 use egui::{
-    Align, CornerRadius, Key, Layout, Modifiers, Rect, Response, Role, Sense, Shape, Ui, UiBuilder,
-    Vec2, WidgetInfo, pos2, vec2,
+    Align, CornerRadius, Key, Layout, Rect, Response, Role, Sense, Shape, Ui, UiBuilder, Vec2,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::button::Rounded;
@@ -12,6 +12,7 @@ use crate::input::{
     Input, InputKind, InputState, InputStyle, field_radius, glyphs, input_height, input_styles,
     paint_frame, resolve_style,
 };
+use crate::keys::consume_plain_key;
 use crate::{Size, environment, theme};
 
 /// Which way a step moves a number.
@@ -318,7 +319,7 @@ impl egui::Widget for NumberInput<'_> {
 
         if focused_before {
             for key in [Key::ArrowUp, Key::ArrowDown] {
-                if ui.input_mut(|input| input.consume_key(Modifiers::NONE, key))
+                if ui.input_mut(|input| consume_plain_key(input, key))
                     && let Some(action) = key_action(key)
                 {
                     step(&mut self, &mut buffer, action);
@@ -569,5 +570,38 @@ mod tests {
                 .height();
         });
         assert_eq!(height, 36.0);
+    }
+
+    #[test]
+    fn only_plain_arrows_step_a_focused_field() {
+        let ctx = egui::Context::default();
+        let mut value = 5.0_f64;
+        let run = |events: Vec<egui::Event>, value: &mut f64| {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                ui.add(NumberInput::new(value).id_salt("strict").width(160.0));
+                let edit = ui
+                    .make_persistent_id(egui::IdSalt::new("strict"))
+                    .with("field")
+                    .with("edit");
+                if !ui.memory(|memory| memory.has_focus(edit)) {
+                    ui.memory_mut(|memory| memory.request_focus(edit));
+                }
+            });
+        };
+        let press = crate::keys::press;
+        run(vec![], &mut value);
+        run(vec![], &mut value);
+        run(
+            vec![press(Key::ArrowUp, egui::Modifiers::SHIFT)],
+            &mut value,
+        );
+        run(vec![press(Key::ArrowUp, egui::Modifiers::ALT)], &mut value);
+        assert_eq!(value, 5.0);
+        run(vec![press(Key::ArrowUp, egui::Modifiers::NONE)], &mut value);
+        assert_eq!(value, 6.0);
     }
 }
