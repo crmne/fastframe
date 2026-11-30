@@ -414,10 +414,13 @@ pub(crate) fn colors(theme: &crate::theme::Colors, colors: Colors, outline: bool
     }
 }
 
-/// The text size and the horizontal and vertical padding of a tag.
+/// The text size and the horizontal and vertical padding of a tag:
+/// gpui-kit's, and an extra small tag compact enough (16 points) to sit
+/// in a dense table row beside its text without making the row taller.
 fn metrics(size: Size) -> (f32, f32, f32) {
     match size {
-        Size::XSmall | Size::Small => (10.0, 6.0, 2.0),
+        Size::XSmall => (10.0, 4.0, 0.5),
+        Size::Small => (10.0, 6.0, 2.0),
         Size::Medium => (12.0, 10.0, 4.0),
         Size::Large => (14.0, 10.0, 4.0),
     }
@@ -564,5 +567,10 @@ mod tests {
             heights.push(ui.add(Tag::new("Tag").size(Size::Large)).rect.height());
         });
         assert_eq!(heights, vec![19.0, 25.0, 28.0]);
+        let mut compact = 0.0;
+        crate::test_ui(|ui| {
+            compact = ui.add(Tag::new("Tag").size(Size::XSmall)).rect.height();
+        });
+        assert_eq!(compact, 16.0);
     }
 }

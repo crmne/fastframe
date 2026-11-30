@@ -449,26 +449,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         "Signal's keys stand on a lip and centre their label on the face above it, so a key's text sits a point above a field's or a ghost button's beside it",
     ),
     (
-        "one centre line",
-        "and its tag",
-        "tags keep gpui-kit's 19- and 25-point heights in every look; in Studio a small tag is taller than a small table row's content",
-    ),
-    (
-        "one line of capitals",
-        "and its tag",
-        "tags keep gpui-kit's heights and 10-point text in every look",
-    ),
-    (
-        "one centre line",
-        "title and tag",
-        "tags keep gpui-kit's 19- and 25-point heights in every look; in Studio a small tag is taller than a small table row's content",
-    ),
-    (
-        "one line of capitals",
-        "title and tag",
-        "tags keep gpui-kit's heights and 10-point text in every look",
-    ),
-    (
         "nothing overlaps",
         "\"DP\" and \"CM\"",
         "an avatar group overlaps its avatars, so small avatars' initials touch",
