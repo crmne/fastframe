@@ -327,12 +327,14 @@ impl Bubble {
 
         // Content laid out by the closure is measured after the fact: its
         // width from the last frame places it, and a change redoes the frame.
-        let remembered: Vec2 = ui
+        let ppp = ui.pixels_per_point();
+        let remembered: Measured = ui
             .ctx()
             .data(|data| data.get_temp(id.with("content")))
             .unwrap_or_default();
+        let expected = remembered.expected_width(inner_max, ppp);
         let own_footer_row = footer.is_some() && !inline_footer;
-        let mut inner_width = text_size.x.max(remembered.x);
+        let mut inner_width = text_size.x.max(expected);
         if own_footer_row {
             inner_width = inner_width.max(footer_width);
         }
@@ -420,15 +422,26 @@ impl Bubble {
         let inner = add(&mut child);
         if has_content {
             let after = child.min_rect();
-            content_size = vec2(after.width().max(0.0), (after.bottom() - start).max(0.0));
+            content_size = whole_pixels(
+                vec2(after.width().max(0.0), (after.bottom() - start).max(0.0)),
+                ppp,
+            );
         }
-        if (content_size.x - remembered.x).abs() > 0.5 {
+        let measured = Measured {
+            width: content_size.x,
+            max: inner_max,
+        };
+        if has_content && measured != remembered {
             ui.ctx()
-                .data_mut(|data| data.insert_temp(id.with("content"), content_size));
-            // Only a bubble on the right was placed by its width.
-            if right {
-                ui.ctx().request_discard("a bubble's content changed size");
-            }
+                .data_mut(|data| data.insert_temp(id.with("content"), measured));
+        }
+        // Measured in whole pixels, the content's width no longer depends on
+        // where the last width placed it, and content that fills the row
+        // follows it as the window resizes: only content that really changed
+        // size redoes the frame, once. Only a bubble on the right was placed
+        // by its width.
+        if right && content_size.x != expected {
+            ui.ctx().request_discard("a bubble's content changed size");
         }
         // On the left the surface fits what was laid out this frame.
         let (inner_width, body_width, outer_width) = if right {
@@ -544,6 +557,33 @@ impl egui::Widget for Bubble {
     fn ui(self, ui: &mut Ui) -> Response {
         self.show_impl(ui, false, |_| ()).response
     }
+}
+
+/// What a bubble measured of the content its closure laid out, last frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Measured {
+    /// The content's width, in whole pixels.
+    width: f32,
+    /// The widest the content could be.
+    max: f32,
+}
+
+impl Measured {
+    /// How wide the content should come out with room for `max`: as wide
+    /// as last frame, or the whole width again when it filled the room it
+    /// had (content that follows the row), never wider than `max`.
+    fn expected_width(self, max: f32, pixels_per_point: f32) -> f32 {
+        let room = whole_pixels(vec2(max, 0.0), pixels_per_point).x;
+        let filled =
+            self.max > 0.0 && self.width >= whole_pixels(vec2(self.max, 0.0), pixels_per_point).x;
+        if filled { room } else { self.width.min(room) }
+    }
+}
+
+/// `size` rounded up to whole physical pixels, ignoring float noise.
+fn whole_pixels(size: Vec2, pixels_per_point: f32) -> Vec2 {
+    let up = |points: f32| ((points * pixels_per_point - 1e-3).ceil() / pixels_per_point).max(0.0);
+    vec2(up(size.x), up(size.y))
 }
 
 /// How far a reaction pill reaches past the bubble's edge (gpui-kit's
@@ -1021,6 +1061,115 @@ mod tests {
         });
         let (right, rect) = rects[0];
         assert_eq!(rect.right(), right);
+    }
+
+    /// Shows a right-hand bubble `row` points wide, starting at a
+    /// fractional offset, with `add` laid out by its closure, and returns
+    /// how many discards the frame asked for.
+    fn discards(ctx: &egui::Context, row: f32, add: impl Fn(&mut Ui)) -> usize {
+        let mut asked = 0;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let before = ui
+                .ctx()
+                .output(|output| output.request_discard_reasons.len());
+            ui.add_space(0.3);
+            ui.horizontal(|ui| {
+                ui.add_space(0.37);
+                ui.vertical(|ui| {
+                    ui.set_width(row);
+                    Bubble::new()
+                        .alignment(MessageAlignment::End)
+                        .id_salt("sent")
+                        .show(ui, &add);
+                });
+            });
+            asked += ui
+                .ctx()
+                .output(|output| output.request_discard_reasons.len())
+                - before;
+        });
+        output.textures_delta.clear();
+        asked
+    }
+
+    fn words(text: &'static str) -> impl Fn(&mut Ui) {
+        move |ui| {
+            ui.label(text);
+        }
+    }
+
+    #[test]
+    fn steady_frames_do_not_redo_a_right_hand_bubble() {
+        for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
+            let ctx = egui::Context::default();
+            ctx.set_pixels_per_point(pixels_per_point);
+            // The first frame measures the content, then the frame is redone.
+            assert!(discards(&ctx, 333.3, words("On my way")) > 0);
+            for _ in 0..5 {
+                assert_eq!(
+                    discards(&ctx, 333.3, words("On my way")),
+                    0,
+                    "{pixels_per_point}"
+                );
+            }
+            // A real change is measured again once, then holds still.
+            let longer = words("On my way, see you at eight");
+            assert!(discards(&ctx, 333.3, &longer) > 0);
+            for _ in 0..5 {
+                assert_eq!(discards(&ctx, 333.3, &longer), 0, "{pixels_per_point}");
+            }
+        }
+    }
+
+    /// Resizing the window changes every row's width: content that fills
+    /// the bubble follows it, and short content keeps its size, without
+    /// redoing a frame for either.
+    #[test]
+    fn resizing_does_not_redo_a_right_hand_bubble() {
+        let fill = |ui: &mut Ui| {
+            ui.allocate_exact_size(vec2(ui.available_width(), 20.0), Sense::hover());
+        };
+        let short = words("Hi");
+        for pixels_per_point in [1.0, 1.5, 2.0] {
+            let ctx = egui::Context::default();
+            ctx.set_pixels_per_point(pixels_per_point);
+            discards(&ctx, 400.0, fill);
+            let ctx_short = egui::Context::default();
+            ctx_short.set_pixels_per_point(pixels_per_point);
+            discards(&ctx_short, 400.0, &short);
+            for step in 1..20 {
+                let row = 400.0 - step as f32 * 7.3;
+                assert_eq!(discards(&ctx, row, fill), 0, "{pixels_per_point} {row}");
+                assert_eq!(
+                    discards(&ctx_short, row, &short),
+                    0,
+                    "{pixels_per_point} {row}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn filling_content_is_expected_to_follow_the_row() {
+        let filled = Measured {
+            width: 300.0,
+            max: 299.6,
+        };
+        assert_eq!(filled.expected_width(250.2, 1.0), 251.0);
+        let short = Measured {
+            width: 40.0,
+            max: 299.6,
+        };
+        assert_eq!(short.expected_width(250.2, 1.0), 40.0);
+        assert_eq!(short.expected_width(30.0, 1.0), 30.0);
+        assert_eq!(Measured::default().expected_width(250.0, 1.0), 0.0);
+    }
+
+    #[test]
+    fn content_is_measured_in_whole_pixels() {
+        assert_eq!(whole_pixels(vec2(10.2, 3.0), 1.0), vec2(11.0, 3.0));
+        assert_eq!(whole_pixels(vec2(10.2, 3.0001), 2.0), vec2(10.5, 3.0));
+        assert_eq!(whole_pixels(vec2(-1.0, 0.0), 2.0), vec2(0.0, 0.0));
     }
 
     #[test]
