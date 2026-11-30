@@ -143,17 +143,13 @@ fn paint_filled(
     let corners = button.corners(radius);
     if alone(button, radius) && live && !s.pressed && !s.selected {
         raised(button.painter(), button.rect, corners, background, theme);
-        // Light from above: a faint white line along the top, inset by
-        // the radius so it follows the pill (TonePush's primary button).
-        let top = button.rect.top() + 0.5;
-        let inset = radius.min(button.rect.width() / 2.0);
-        button.painter().hline(
-            (button.rect.left() + inset)..=(button.rect.right() - inset),
-            top,
-            Stroke::new(
-                1.0,
-                Color32::from_white_alpha(if theme.dark { 40 } else { 56 }),
-            ),
+        // Light from above: a faint white line just inside the top,
+        // following the corners (TonePush's primary button).
+        crate::paint::top_light(
+            button.painter(),
+            button.rect,
+            radius,
+            Color32::from_white_alpha(if theme.dark { 40 } else { 56 }),
         );
     } else {
         button.paint_frame(radius, background, None);

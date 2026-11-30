@@ -367,12 +367,13 @@ pub(crate) fn key(
     painter.rect_filled(rect, radius, colors.lip);
     painter.rect_filled(face, radius, colors.face);
     if theme.dark && pressed < 1.0 {
-        // Light from above: a faint lit line along the face's top.
-        let inset = f32::from(radius.nw).max(2.0);
-        painter.hline(
-            (face.left() + inset)..=(face.right() - inset),
-            face.top() + 0.5,
-            Stroke::new(1.0, Color32::from_white_alpha(22)),
+        // Light from above: a faint lit line just inside the face's top,
+        // round its corners.
+        crate::paint::top_light(
+            painter,
+            face,
+            f32::from(radius.nw),
+            Color32::from_white_alpha(22),
         );
     }
     if let Some(edge) = colors.edge {

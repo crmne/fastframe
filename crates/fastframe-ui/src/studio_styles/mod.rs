@@ -353,15 +353,12 @@ pub(crate) fn face(
         StrokeKind::Inside,
     );
     if theme.dark && fill.a() > 0 {
-        let inset = f32::from(radius.nw.max(radius.ne)) + 1.0;
-        let y = rect.top() + 1.5;
-        painter.hline(
-            (rect.left() + inset)..=(rect.right() - inset),
-            y,
-            Stroke::new(
-                1.0,
-                with_opacity(Color32::WHITE, 0.05 * f32::from(fill.a()) / 255.0),
-            ),
+        // Light from above, just inside the outline, round its corners.
+        crate::paint::top_light(
+            painter,
+            rect,
+            f32::from(radius.nw.max(radius.ne)),
+            with_opacity(Color32::WHITE, 0.05 * f32::from(fill.a()) / 255.0),
         );
     }
 }

@@ -19,6 +19,53 @@ pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tok
     );
 }
 
+/// How far inside a raised face its lit top line runs, from the face's
+/// top edge to the line's middle: clear of the edge's anti-aliased row
+/// (and of a one-point outline), on the face itself.
+const TOP_LIGHT_DEPTH: f32 = 1.5;
+
+/// The points of a raised face's lit top line: along the top, one and a
+/// half points in, bending down into the upper half of each rounded
+/// corner at the corner's own curve, so it follows the face's outline
+/// rather than stopping short of it.
+pub(crate) fn top_light_points(rect: Rect, radius: f32) -> Vec<egui::Pos2> {
+    let radius = radius.clamp(0.0, rect.width().min(rect.height()) / 2.0);
+    let y = rect.top() + TOP_LIGHT_DEPTH;
+    let inner = radius - TOP_LIGHT_DEPTH;
+    if inner <= 0.5 {
+        let x = TOP_LIGHT_DEPTH.max(radius);
+        return vec![pos2(rect.left() + x, y), pos2(rect.right() - x, y)];
+    }
+    let left = pos2(rect.left() + radius, rect.top() + radius);
+    let right = pos2(rect.right() - radius, rect.top() + radius);
+    let steps = 6;
+    let quarter = std::f32::consts::FRAC_PI_4;
+    let mut points = Vec::with_capacity(2 * steps + 2);
+    // From halfway round the top-left corner up to the top...
+    for step in 0..=steps {
+        let angle = 5.0 * quarter + quarter * step as f32 / steps as f32;
+        points.push(on_circle(left, inner, angle));
+    }
+    // ...and from the top down to halfway round the top-right corner.
+    for step in 0..=steps {
+        let angle = 6.0 * quarter + quarter * step as f32 / steps as f32;
+        points.push(on_circle(right, inner, angle));
+    }
+    points
+}
+
+/// Paints a raised face's lit top line in `color`: see
+/// [`top_light_points`].
+pub(crate) fn top_light(painter: &Painter, rect: Rect, radius: f32, color: Color32) {
+    if rect.width() <= 2.0 * TOP_LIGHT_DEPTH || rect.height() <= 2.0 * TOP_LIGHT_DEPTH {
+        return;
+    }
+    painter.add(Shape::line(
+        top_light_points(rect, radius),
+        Stroke::new(1.0, color),
+    ));
+}
+
 /// Frames per second a spinner repaints at. Paced rather than every
 /// frame, so a spinner cannot hold a core busy on drivers that ignore
 /// vsync (TonePush's paced spinner).
@@ -34,10 +81,6 @@ pub(crate) fn spinner(ui: &Ui, painter: &Painter, rect: Rect, color: Color32) {
 }
 
 /// The point on a circle at `angle` radians from three o'clock.
-#[allow(
-    dead_code,
-    reason = "used by the circular progress and the rating stars"
-)]
 pub(crate) fn on_circle(center: egui::Pos2, radius: f32, angle: f32) -> egui::Pos2 {
     pos2(
         center.x + radius * angle.cos(),
@@ -329,6 +372,41 @@ pub(crate) fn left_to_right<R>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The lit top line of a raised face sits on the face, clear of its
+    /// anti-aliased top row, and follows the rounded corners down to
+    /// their middle instead of stopping a radius short of the sides.
+    #[test]
+    fn the_top_light_follows_the_face_inside_its_edge() {
+        let rect = Rect::from_min_size(pos2(10.0, 20.0), egui::vec2(80.0, 28.0));
+        let radius = 8.0;
+        let points = top_light_points(rect, radius);
+        for point in &points {
+            assert!(
+                point.y >= rect.top() + 1.0 - 1e-3,
+                "{point:?} on the edge row"
+            );
+            // Inside the rounded outline by at least a point.
+            let corner = if point.x < rect.center().x {
+                pos2(rect.left() + radius, rect.top() + radius)
+            } else {
+                pos2(rect.right() - radius, rect.top() + radius)
+            };
+            if (point.x - corner.x).abs() > 1e-3 && point.y < corner.y {
+                assert!(point.distance(corner) <= radius - 1.0 + 1e-3, "{point:?}");
+            }
+        }
+        let first = points[0];
+        assert!(
+            first.x < rect.left() + radius - 3.0,
+            "reaches into the corner: {first:?}"
+        );
+        assert!(first.y > rect.top() + 2.5, "bends down with it: {first:?}");
+        // Square corners: a straight line across, one and a half in.
+        let square = top_light_points(rect, 0.0);
+        assert_eq!(square.len(), 2);
+        assert!((square[0].y - (rect.top() + 1.5)).abs() < 1e-3);
+    }
 
     #[test]
     fn a_row_keeps_its_order_at_the_end_of_a_right_to_left_parent() {
