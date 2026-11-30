@@ -129,7 +129,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         );
         let mut transcript_ui = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(transcript.shrink2(egui::vec2(inset(ui), 0.0)))
+                .max_rect(transcript)
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         MessageScroller::new(&mut state.scroller)

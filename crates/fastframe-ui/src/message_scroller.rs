@@ -4,7 +4,7 @@
 
 use egui::{
     Align, Color32, Margin, Mesh, Painter, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2,
-    WidgetInfo, pos2,
+    WidgetInfo, pos2, vec2,
 };
 
 use crate::{Badge, Button, Rounded, theme};
@@ -162,6 +162,11 @@ pub struct MessageScrollerResponse {
 /// The bottom fade's height (`3rem`).
 const FADE: f32 = 48.0;
 
+/// The top edge's fade, in points: once the transcript scrolls under its
+/// top edge, the messages fade out over this much rather than ending in
+/// a hard cut through a line of text.
+const TOP_FADE: f32 = 16.0;
+
 impl<'s> MessageScroller<'s> {
     /// A scroller keeping its place in `state`.
     pub fn new(state: &'s mut MessageScrollerState) -> Self {
@@ -254,12 +259,15 @@ impl<'s> MessageScroller<'s> {
             area = area.vertical_scroll_offset(offset);
         }
         let row_gap = self.row_gap;
+        // The rows sit the look's content inset in from the sides, as the
+        // header and composer round a transcript do.
+        let inset = theme.shape.metrics.content_inset.round().clamp(0.0, 127.0) as i8;
         let output = area.show(ui, |ui| {
             let space = crate::theme::spacing(ui.ctx());
             ui.add_space(space.small);
             for index in 0..count {
                 egui::Frame::NONE
-                    .inner_margin(Margin::symmetric(12, 0))
+                    .inner_margin(Margin::symmetric(inset, 0))
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         row(ui, index);
@@ -298,6 +306,19 @@ impl<'s> MessageScroller<'s> {
         let response = ui.interact(viewport, id.with("log"), Sense::hover());
         response.widget_info(|| WidgetInfo::new(Role::Log));
 
+        // Messages scrolled under the top edge fade out into it, as far as
+        // they have scrolled, so no line is cut through mid-glyph.
+        let under_top = (offset / TOP_FADE).clamp(0.0, 1.0);
+        if under_top > 0.0 {
+            let rect = Rect::from_min_size(viewport.min, vec2(viewport.width(), TOP_FADE));
+            paint_fade(
+                ui.painter(),
+                rect,
+                crate::color::with_opacity(theme.background, under_top),
+                Color32::TRANSPARENT,
+            );
+        }
+
         let scrolled_up = self.state.scrolled_up;
         // Standard, gpui-kit's 200 ms.
         let time = crate::Speed::Standard.seconds(ui);
@@ -313,6 +334,7 @@ impl<'s> MessageScroller<'s> {
                 paint_fade(
                     ui.painter(),
                     rect,
+                    Color32::TRANSPARENT,
                     crate::color::with_opacity(theme.background, shown),
                 );
             }
@@ -380,14 +402,13 @@ fn arrow_down(painter: &Painter, rect: Rect, color: Color32) {
     ));
 }
 
-/// A vertical gradient over `rect`, clear at the top and `color` at the
-/// bottom.
-fn paint_fade(painter: &Painter, rect: Rect, color: Color32) {
+/// A vertical gradient over `rect`, from `top` to `bottom`.
+fn paint_fade(painter: &Painter, rect: Rect, top: Color32, bottom: Color32) {
     let mut mesh = Mesh::default();
-    mesh.colored_vertex(rect.left_top(), Color32::TRANSPARENT);
-    mesh.colored_vertex(rect.right_top(), Color32::TRANSPARENT);
-    mesh.colored_vertex(rect.right_bottom(), color);
-    mesh.colored_vertex(rect.left_bottom(), color);
+    mesh.colored_vertex(rect.left_top(), top);
+    mesh.colored_vertex(rect.right_top(), top);
+    mesh.colored_vertex(rect.right_bottom(), bottom);
+    mesh.colored_vertex(rect.left_bottom(), bottom);
     mesh.add_triangle(0, 1, 2);
     mesh.add_triangle(0, 2, 3);
     painter.add(Shape::mesh(mesh));
@@ -463,5 +484,32 @@ mod tests {
             assert!(shown.response.rect.height() <= 200.0);
         });
         assert_eq!(seen, vec![0, 1, 2]);
+    }
+
+    /// A transcript that opens at its newest message has older ones under
+    /// its top edge, which fade into the background there rather than end
+    /// in a cut through a line.
+    #[test]
+    fn messages_under_the_top_edge_fade_out() {
+        let ctx = egui::Context::default();
+        let background = theme(&ctx).background;
+        let mut state = MessageScrollerState::new();
+        let mut faded = false;
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                MessageScroller::new(&mut state)
+                    .max_height(200.0)
+                    .show_rows(ui, 40, |ui, _| {
+                        ui.label("row");
+                    });
+            });
+            output.textures_delta.clear();
+            faded = output.shapes.iter().any(|clipped| {
+                matches!(&clipped.shape, Shape::Mesh(mesh)
+                    if mesh.vertices.first().is_some_and(|v| v.color == background)
+                        && mesh.vertices.get(2).is_some_and(|v| v.color == Color32::TRANSPARENT))
+            });
+        }
+        assert!(faded, "the top edge fades");
     }
 }
