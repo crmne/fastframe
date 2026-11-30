@@ -61,7 +61,9 @@ Menus are egui popups: `egui::Popup::is_any_open` sees an open `Menu`,
 Give a menu an id with `.id(...)` and the app can open it where it chooses,
 for example on a secondary click it read over a whole row:
 `Menu::open_at(ctx, id, pos)`, or `Menu::open_from_keyboard_at` to focus
-its first row.
+its first row. `.close_on_click_outside(false)` keeps an open menu
+open on clicks outside it while the app says so, for example while a picker
+it draws beside the menu is showing; Escape still closes it.
 
 `fastframe_ui::paint` holds the painters the components draw with, for an
 app painting its own surfaces the same way in its own colours: Apple's

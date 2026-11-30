@@ -333,6 +333,7 @@ pub struct Menu {
     style: Option<&'static (dyn MenuStyle + 'static)>,
     checks_right: bool,
     default_open: bool,
+    close_on_click_outside: bool,
     id: Option<Id>,
 }
 
@@ -347,6 +348,7 @@ impl std::fmt::Debug for Menu {
             .field("has_style", &self.style.is_some())
             .field("checks_right", &self.checks_right)
             .field("default_open", &self.default_open)
+            .field("close_on_click_outside", &self.close_on_click_outside)
             .field("id", &self.id)
             .finish()
     }
@@ -370,6 +372,7 @@ impl Menu {
             style: None,
             checks_right: false,
             default_open: false,
+            close_on_click_outside: true,
             id: None,
         }
     }
@@ -435,6 +438,16 @@ impl Menu {
     /// Opens it the first time it is shown.
     pub fn default_open(mut self, open: bool) -> Self {
         self.default_open = open;
+        self
+    }
+
+    /// Whether a click outside closes it. On by default. Pass the app's
+    /// own state, read each frame, to keep the menu open while something
+    /// the app draws beside it is in use, such as a reaction picker next
+    /// to a message's menu (ZapFast). Escape, a chosen row, the trigger
+    /// and `egui::Popup::close_id` still close it.
+    pub fn close_on_click_outside(mut self, close: bool) -> Self {
+        self.close_on_click_outside = close;
         self
     }
 
@@ -1517,6 +1530,7 @@ fn run<R>(
         levels,
         close: closing,
         focus_opener,
+        config,
         ..
     } = build;
     state.levels = levels;
@@ -1525,7 +1539,8 @@ fn run<R>(
     state.pass = ctx.cumulative_pass_nr();
     // The press that opened it, such as a secondary click the app read,
     // does not close it.
-    let outside = state.opened_pass != ctx.cumulative_pass_nr()
+    let outside = config.close_on_click_outside
+        && state.opened_pass != ctx.cumulative_pass_nr()
         && pressed_outside(ctx, root, trigger.as_slice());
     if closing || outside {
         let opener = state.opener;
@@ -2138,6 +2153,7 @@ mod tests {
         chosen: Vec<String>,
         open: bool,
         escape_seen: bool,
+        close_on_click_outside: bool,
     }
 
     impl Harness {
@@ -2150,6 +2166,7 @@ mod tests {
                 chosen: Vec::new(),
                 open: false,
                 escape_seen: false,
+                close_on_click_outside: true,
             }
         }
 
@@ -2166,12 +2183,14 @@ mod tests {
             let mut chosen = Vec::new();
             let mut open = false;
             let mut escape_seen = false;
+            let close_on_click_outside = self.close_on_click_outside;
             let mut output = ctx.run_ui(input, |ui| {
                 escape_seen = ui.input(|input| input.key_pressed(Key::Escape));
                 let response = ui.add(crate::Button::new("Edit"));
                 trigger = response.rect;
                 trigger_id = response.id;
                 open = Menu::new()
+                    .close_on_click_outside(close_on_click_outside)
                     .show(&response, |menu| {
                         for label in ["Copy", "Cut", "Paste"] {
                             let row = menu.item(label);
@@ -2283,6 +2302,50 @@ mod tests {
         harness.click(harness.trigger.center());
         harness.frame(Vec::new());
         harness.click(pos2(700.0, 500.0));
+        assert!(!harness.open);
+    }
+
+    #[test]
+    fn a_menu_told_to_stay_open_ignores_clicks_outside_until_told_otherwise() {
+        let mut harness = Harness::new();
+        harness.close_on_click_outside = false;
+        harness.frame(Vec::new());
+        harness.click(harness.trigger.center());
+        harness.frame(Vec::new());
+        assert!(harness.open);
+        harness.click(pos2(700.0, 500.0));
+        assert!(harness.open);
+        let menu = harness.trigger_id.with("fastframe-menu");
+        assert!(egui::Popup::is_id_open(&harness.ctx, menu));
+        // A row still closes it.
+        let copy = harness.rows[0].1.center();
+        harness.click(copy);
+        assert_eq!(harness.chosen, vec!["Copy".to_owned()]);
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+
+        // Once the app no longer holds it open, a click outside closes it.
+        harness.click(harness.trigger.center());
+        harness.frame(Vec::new());
+        harness.click(pos2(700.0, 500.0));
+        assert!(harness.open);
+        harness.close_on_click_outside = true;
+        harness.click(pos2(700.0, 500.0));
+        assert!(!harness.open);
+        assert!(!egui::Popup::is_id_open(&harness.ctx, menu));
+    }
+
+    #[test]
+    fn escape_closes_a_menu_told_to_stay_open() {
+        let mut harness = Harness::new();
+        harness.close_on_click_outside = false;
+        harness.frame(Vec::new());
+        harness.click(harness.trigger.center());
+        harness.frame(Vec::new());
+        assert!(harness.open);
+        harness.key(Key::Escape);
+        assert!(!harness.escape_seen);
+        harness.frame(Vec::new());
         assert!(!harness.open);
     }
 
