@@ -1,6 +1,6 @@
 //! Scroll areas with gpui-kit's thin overlay scrollbars.
 
-use egui::scroll_area::{ScrollAreaOutput, ScrollBarVisibility, ScrollSource};
+use egui::scroll_area::{ScrollAreaOutput, ScrollBarVisibility};
 use egui::{
     Color32, CornerRadius, Id, IdSalt, Rect, Response, Role, ScrollArea, Sense, Ui, Vec2, Vec2b,
     WidgetInfo, pos2, vec2,
@@ -150,9 +150,11 @@ impl Scrollable {
         self
     }
 
-    /// Moves exactly `points` per wheel notch, as Spotifast's lists do, so
-    /// a mouse wheel steps whole rows. A trackpad's smooth deltas add up to
-    /// the same steps, fifty points to a notch. Only for vertical scrolling.
+    /// Moves exactly `points` per mouse wheel notch, as Spotifast's lists
+    /// do, so a mouse wheel steps whole rows. A trackpad still scrolls
+    /// smoothly, and glides on after the fingers lift where
+    /// fastframe-scroll adds the glide: egui's `smooth_scroll_delta` from
+    /// it is left alone. Only for vertical scrolling.
     pub fn wheel_step(mut self, points: f32) -> Self {
         self.wheel_step = Some(points.max(1.0));
         self
@@ -258,13 +260,6 @@ impl Scrollable {
         if let Some(offset) = offset.or(pending) {
             area = area.scroll_offset(offset);
         }
-        if wheel_step.is_some() {
-            area = area.scroll_source(ScrollSource {
-                mouse_wheel: false,
-                ..ScrollSource::ALL
-            });
-        }
-
         // Change the style for this area only, without a child `Ui` whose
         // id would move with whatever is laid out before it.
         let outer_scroll = ui.spacing().scroll;
@@ -405,8 +400,10 @@ impl<R> ScrollOutputExt for ScrollAreaOutput<R> {
 }
 
 /// Scrolls the area being built by whole steps of `step` points for the
-/// wheel notches turned over it, and keeps the wheel from scrolling an outer
-/// area too.
+/// notches a mouse wheel turns over it, and keeps those notches from
+/// scrolling it or an outer area again. A trackpad's points, and the glide
+/// fastframe-scroll adds after the fingers lift, are left in egui's
+/// `smooth_scroll_delta`, which scrolls the area by them as they come.
 fn step_wheel(ui: &mut Ui, step: f32) {
     let clip = ui.clip_rect();
     let hovered = ui.rect_contains_pointer(clip);
@@ -415,15 +412,38 @@ fn step_wheel(ui: &mut Ui, step: f32) {
     }
     let (lines, points) = wheel_input(ui);
     let id = ui.scope_id().with("fastframe_wheel_carry");
-    let carry = ui.data(|data| data.get_temp::<f32>(id)).unwrap_or(0.0);
-    let (turned, carry) = notches(carry, lines, points);
-    ui.data_mut(|data| data.insert_temp(id, carry));
-    ui.input_mut(|input| input.smooth_scroll_delta = Vec2::ZERO);
+    let (carry, stepping) = ui
+        .data(|data| data.get_temp::<(f32, bool)>(id))
+        .unwrap_or_default();
+    let stepping = wheel_steps(stepping, lines, points);
+    if !stepping {
+        ui.data_mut(|data| data.insert_temp(id, (0.0_f32, false)));
+        return;
+    }
+    let (turned, carry) = notches(carry, lines, 0.0);
+    ui.data_mut(|data| data.insert_temp(id, (carry, true)));
+    // egui spreads a notch's points over the next few frames: they are the
+    // step's, already taken.
+    ui.input_mut(|input| input.smooth_scroll_delta.y = 0.0);
     if turned != 0 {
         ui.scroll_with_delta_animation(
             vec2(0.0, turned as f32 * step),
             egui::style::ScrollAnimation::none(),
         );
+    }
+}
+
+/// Whether a stepped area's wheel input moves it in steps: a mouse wheel's
+/// lines do and a trackpad's points do not. A frame with neither (egui
+/// still spreading a notch, or a glide after the fingers lift) keeps what
+/// the latest input was.
+pub(crate) fn wheel_steps(was: bool, lines: f32, points: f32) -> bool {
+    if lines != 0.0 {
+        true
+    } else if points != 0.0 {
+        false
+    } else {
+        was
     }
 }
 
@@ -825,6 +845,85 @@ mod tests {
         // A trackpad adds up to notches and carries the rest.
         assert_eq!(notches(0.0, 0.0, 30.0), (0, 30.0));
         assert_eq!(notches(30.0, 0.0, 30.0), (1, 10.0));
+    }
+
+    #[test]
+    fn a_wheel_steps_and_a_trackpad_glides() {
+        assert!(wheel_steps(false, -1.0, 0.0));
+        assert!(!wheel_steps(true, 0.0, -3.0));
+        // Frames with no wheel events keep what the last input was.
+        assert!(wheel_steps(true, 0.0, 0.0));
+        assert!(!wheel_steps(false, 0.0, 0.0));
+    }
+
+    /// The vertical offset of a 100-point stepped list of fifty rows after
+    /// each frame of `frames`, with the pointer over it: each frame's
+    /// events, and a glide added to `smooth_scroll_delta` before the list
+    /// is shown, as fastframe-scroll adds one.
+    fn stepped_offsets(frames: Vec<(Vec<egui::Event>, f32)>) -> Vec<f32> {
+        let ctx = egui::Context::default();
+        let mut offsets = Vec::new();
+        let mut time = 0.0;
+        let over = egui::Event::PointerMoved(pos2(40.0, 40.0));
+        for (events, glide) in std::iter::once((vec![over], 0.0)).chain(frames) {
+            time += 1.0 / 60.0;
+            let input = egui::RawInput {
+                events,
+                time: Some(time),
+                predicted_dt: 1.0 / 60.0,
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.input_mut(|input| input.smooth_scroll_delta.y += glide);
+                let shown = Scrollable::vertical()
+                    .max_height(100.0)
+                    .wheel_step(30.0)
+                    .show(ui, |ui| {
+                        for row in 0..50 {
+                            ui.label(format!("Row {row}"));
+                        }
+                    });
+                offsets.push(shown.state.clamped_offset().y);
+            });
+            output.textures_delta.clear();
+        }
+        offsets.remove(0);
+        offsets
+    }
+
+    fn wheel(unit: egui::MouseWheelUnit, y: f32) -> egui::Event {
+        egui::Event::MouseWheel {
+            unit,
+            delta: vec2(0.0, y),
+            phase: egui::TouchPhase::Move,
+            source: egui::MouseWheelSource::Unknown,
+            modifiers: egui::Modifiers::NONE,
+        }
+    }
+
+    /// A stepped list used to swallow every smooth delta and move a
+    /// trackpad by whole fifty-point notches, and a glide not at all: a
+    /// trackpad now scrolls it point by point, and a mouse notch still
+    /// moves exactly one step however egui spreads it.
+    #[test]
+    fn a_stepped_list_scrolls_smoothly_under_a_trackpad() {
+        let offsets = stepped_offsets(vec![
+            (vec![wheel(egui::MouseWheelUnit::Point, -5.0)], 0.0),
+            (Vec::new(), -4.0),
+            (Vec::new(), -2.0),
+        ]);
+        assert_eq!(offsets, vec![5.0, 9.0, 11.0]);
+
+        let mut frames = vec![(vec![wheel(egui::MouseWheelUnit::Line, -1.0)], 0.0)];
+        frames.extend((0..30).map(|_| (Vec::new(), 0.0)));
+        let offsets = stepped_offsets(frames);
+        // The step lands on the next frame and stays: none of the notch is
+        // left for egui to add on.
+        assert!(
+            offsets[1..].iter().all(|offset| *offset == 30.0),
+            "{offsets:?}"
+        );
     }
 
     #[test]
