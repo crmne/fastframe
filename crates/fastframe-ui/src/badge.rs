@@ -1,12 +1,13 @@
-//! A count, dot or icon pinned to the corner of another element, drawn by
-//! a [`BadgeStyle`]: the shadcn look by default.
+//! A count, dot or icon pinned to the corner of another element, or
+//! painted at a point, drawn by a [`BadgeStyle`]: the shadcn look by
+//! default.
 
 use std::sync::Arc;
 
 use egui::emath::GuiRounding as _;
 use egui::{
-    Align2, Color32, FontId, Galley, Image, Painter, Rect, Response, Role, Sense, Ui, Vec2,
-    WidgetInfo, pos2, vec2,
+    Align2, Color32, FontId, Galley, Id, Image, Painter, Pos2, Rect, Response, Role, Sense, Ui,
+    Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::{Size, environment, theme};
@@ -285,69 +286,145 @@ impl<'a> Badge<'a> {
     /// [`ResponseExt::badge`](crate::ResponseExt::badge) does.
     pub(crate) fn attach(self, ui: &Ui, inner: Response) -> Response {
         let content = inner.rect;
+        let Some(prepared) = self.prepare(ui) else {
+            return inner;
+        };
+        let badge_size = prepared.badge_size;
+        let rect = match prepared.mark {
+            BadgeMark::Count => match prepared.size {
+                // On a small control (an icon button) the count centres
+                // on its corner, clear of the icon inside.
+                Size::Small | Size::XSmall => {
+                    Rect::from_center_size(content.right_top(), badge_size)
+                }
+                Size::Medium | Size::Large => {
+                    let (top, right) = count_offset(prepared.size, prepared.chars);
+                    Rect::from_min_size(
+                        pos2(content.right() + right - badge_size.x, content.top() + top),
+                        badge_size,
+                    )
+                }
+            },
+            BadgeMark::Dot => Rect::from_min_size(
+                pos2(content.right() - badge_size.x, content.top()),
+                badge_size,
+            ),
+            BadgeMark::Icon => Rect::from_min_size(content.right_bottom() - badge_size, badge_size),
+        };
+        prepared.paint(ui, inner.id.with("badge"), rect);
+        inner
+    }
+
+    /// Paints the badge centred on `center`, without taking space or
+    /// wrapping an element: for a badge over an avatar or an icon painted
+    /// by hand, or at the end of a row. `id` names what screen readers
+    /// announce (the id of the element it marks, with a salt, say).
+    ///
+    /// Returns where it was painted, or `None` when a count of zero hides
+    /// it, so a row can lay out what comes before it.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui) {
+    /// use fastframe_ui::{Avatar, Badge};
+    ///
+    /// let avatar = ui.add(Avatar::new().name("Jason Lee").large());
+    /// let corner = avatar.rect.right_top() + egui::vec2(-4.0, 4.0);
+    /// Badge::new().count(3).paint_at(ui, avatar.id.with("unread"), corner);
+    /// # }
+    /// ```
+    pub fn paint_at(self, ui: &Ui, id: Id, center: Pos2) -> Option<Rect> {
+        let prepared = self.prepare(ui)?;
+        let rect = Rect::from_center_size(center, prepared.badge_size);
+        Some(prepared.paint(ui, id, rect))
+    }
+
+    /// What the badge shows and how big it is, before it is placed; `None`
+    /// for a count of zero.
+    fn prepare(self, ui: &Ui) -> Option<Prepared<'a>> {
         let theme = theme(ui.ctx());
         let fill = self.color.unwrap_or(theme.hues.red);
         let size = self
             .size
             .or_else(|| environment::control_size(ui.ctx()))
             .unwrap_or_default();
-        let ppp = ui.pixels_per_point();
-        let painter = ui.painter();
-
-        let (rect, spoken, mark, count, icon, icon_side) = match self.mark {
+        let (badge_size, spoken, mark, count, icon, icon_side, chars) = match self.mark {
             Mark::Count => {
-                let Some(text) = count_text(self.count, self.max) else {
-                    return inner;
-                };
-                let galley = painter.layout_no_wrap(
+                let text = count_text(self.count, self.max)?;
+                let galley = ui.painter().layout_no_wrap(
                     text.clone(),
                     FontId::proportional(10.0),
                     Color32::WHITE,
                 );
                 let badge_size = vec2(count_width(galley.size().x, 14.0), 14.0);
-                let rect = match size {
-                    // On a small control (an icon button) the count
-                    // centres on its corner, clear of the icon inside.
-                    Size::Small | Size::XSmall => {
-                        Rect::from_center_size(content.right_top(), badge_size)
-                    }
-                    Size::Medium | Size::Large => {
-                        let (top, right) = count_offset(size, text.len());
-                        Rect::from_min_size(
-                            pos2(content.right() + right - badge_size.x, content.top() + top),
-                            badge_size,
-                        )
-                    }
-                }
-                .round_to_pixels(ppp);
                 let spoken = Some(self.label.unwrap_or_else(|| self.count.to_string()));
-                (rect, spoken, BadgeMark::Count, Some(galley), None, 0.0)
-            }
-            Mark::Dot => {
-                let rect = Rect::from_min_size(
-                    pos2(content.right() - 6.0, content.top()),
-                    Vec2::splat(6.0),
+                (
+                    badge_size,
+                    spoken,
+                    BadgeMark::Count,
+                    Some(galley),
+                    None,
+                    0.0,
+                    text.len(),
                 )
-                .round_to_pixels(ppp);
-                (rect, self.label, BadgeMark::Dot, None, None, 0.0)
             }
+            Mark::Dot => (
+                Vec2::splat(6.0),
+                self.label,
+                BadgeMark::Dot,
+                None,
+                None,
+                0.0,
+                0,
+            ),
             Mark::Icon(icon) => {
                 let (side, icon_side) = icon_sizes(size);
-                let rect = Rect::from_min_size(
-                    content.right_bottom() - Vec2::splat(side),
-                    Vec2::splat(side),
-                )
-                .round_to_pixels(ppp);
                 (
-                    rect,
+                    Vec2::splat(side),
                     self.label,
                     BadgeMark::Icon,
                     None,
                     Some(icon),
                     icon_side,
+                    0,
                 )
             }
         };
+        Some(Prepared {
+            badge_size,
+            spoken,
+            mark,
+            fill,
+            size,
+            count,
+            icon,
+            icon_side,
+            chars,
+            style: self.style,
+        })
+    }
+}
+
+/// A badge measured but not yet placed.
+struct Prepared<'a> {
+    badge_size: Vec2,
+    spoken: Option<String>,
+    mark: BadgeMark,
+    fill: Color32,
+    size: Size,
+    count: Option<Arc<Galley>>,
+    icon: Option<Image<'a>>,
+    icon_side: f32,
+    /// How many characters the count is.
+    chars: usize,
+    style: Option<&'a (dyn BadgeStyle + 'static)>,
+}
+
+impl Prepared<'_> {
+    /// Paints the badge in `rect`, on whole pixels, gives it a node named
+    /// `id` for screen readers when it says something, and returns the
+    /// rect it was painted in.
+    fn paint(self, ui: &Ui, id: Id, rect: Rect) -> Rect {
+        let rect = rect.round_to_pixels(ui.pixels_per_point());
         if ui.is_rect_visible(rect) {
             let resolved =
                 environment::style::<BadgeStyleKey>(ui.ctx(), self.style, &badge_styles::Standard);
@@ -356,23 +433,21 @@ impl<'a> Badge<'a> {
                 ui,
                 &BadgeConfiguration {
                     rect,
-                    mark,
-                    color: fill,
-                    size,
-                    painter,
-                    count,
-                    icon,
-                    icon_side,
+                    mark: self.mark,
+                    color: self.fill,
+                    size: self.size,
+                    painter: ui.painter(),
+                    count: self.count,
+                    icon: self.icon,
+                    icon_side: self.icon_side,
                 },
             );
         }
-
-        if let Some(spoken) = spoken {
-            let id = inner.id.with("badge");
+        if let Some(spoken) = self.spoken {
             let badge = ui.interact(rect, id, Sense::hover());
             badge.widget_info(|| WidgetInfo::labeled(Role::Status, ui.is_enabled(), &spoken));
         }
-        inner
+        rect
     }
 }
 
@@ -485,6 +560,47 @@ mod tests {
         let (element, badge) = found.expect("a count badge has a node");
         assert_eq!(badge.top(), element.top() - 3.0);
         assert_eq!(badge.right(), element.right() + 3.0);
+    }
+
+    /// ZapFast paints its unread count over an avatar's corner or at the
+    /// end of a chat row: centred on the point it is given, taking no
+    /// space, and still announced.
+    #[test]
+    fn a_badge_painted_at_a_point_centres_on_it() {
+        let id = Id::unique("unread");
+        let mut found = None;
+        crate::test_ui(|ui| {
+            let before = ui.cursor();
+            let painted = Badge::new().count(103).paint_at(ui, id, pos2(100.0, 50.0));
+            assert_eq!(ui.cursor(), before);
+            found = painted.zip(ui.ctx().read_response(id).map(|node| node.rect));
+        });
+        let (painted, node) = found.expect("a count badge has a node");
+        assert_eq!(painted, node);
+        assert!((painted.center() - pos2(100.0, 50.0)).length() <= 0.5);
+        assert_eq!(painted.height(), 14.0);
+        assert!(painted.width() > painted.height());
+    }
+
+    #[test]
+    fn a_zero_count_paints_nothing_at_a_point() {
+        let mut painted = Some(Rect::NOTHING);
+        crate::test_ui(|ui| {
+            painted = Badge::new()
+                .count(0)
+                .paint_at(ui, Id::unique("none"), pos2(10.0, 10.0));
+        });
+        assert_eq!(painted, None);
+        let mut dot = None;
+        crate::test_ui(|ui| {
+            dot = Badge::new()
+                .dot()
+                .paint_at(ui, Id::unique("dot"), pos2(10.0, 10.0));
+        });
+        assert_eq!(
+            dot,
+            Some(Rect::from_center_size(pos2(10.0, 10.0), Vec2::splat(6.0)))
+        );
     }
 
     #[test]
