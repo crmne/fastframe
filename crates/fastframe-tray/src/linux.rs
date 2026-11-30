@@ -22,16 +22,17 @@ impl Host {
             std::path::Path::new("/.flatpak-info").exists(),
             std::env::var_os("FLATPAK_ID").is_some(),
         );
-        let icon_name = if config.themed_icon {
-            icon_name(config.id, sandbox, &icon_dirs())
+        let (icon_name, icon_theme_path) = if config.themed_icon {
+            themed_icon(config.id, sandbox, &icon_dirs())
         } else {
-            String::new()
+            (String::new(), String::new())
         };
         let shown = Arc::new(AtomicBool::new(true));
         let look = Look::new(&config);
         let item = Item {
             id: config.id,
             icon_name,
+            icon_theme_path,
             title: config.title,
             tooltip: None,
             look,
@@ -93,34 +94,70 @@ fn sandboxed(flatpak_info: bool, flatpak_id: bool) -> bool {
     flatpak_info || flatpak_id
 }
 
-/// The icon theme name a tray host can look up, or empty for none.
+/// The icon theme name a tray host can look up and the folder that holds
+/// its file, or both empty for none.
 ///
 /// Many hosts draw only what they find through the icon theme and never fall
 /// back to the pixmap (fastframe#4), so name the app's icon when the desktop
 /// has it: a Flatpak exports its icon under the app id, and a package
 /// installs one under the app's own id. A portable copy has neither, and its
 /// host gets the pixmap alone, as before.
-fn icon_name(id: &str, sandbox: bool, dirs: &[std::path::PathBuf]) -> String {
+///
+/// A host that trusts the name can still miss it: Quickshell (Omarchy's bar)
+/// drops the pixmap once a name is set, and Qt remembers a name it once
+/// failed to find until the bar restarts, so an icon installed after that
+/// lookup draws as a missing image. The folder goes out as IconThemePath,
+/// which such hosts read directly when the theme has no answer. The
+/// sandbox cannot see where the host keeps Flatpak's exports, so a Flatpak
+/// names its icon alone.
+fn themed_icon(id: &str, sandbox: bool, dirs: &[std::path::PathBuf]) -> (String, String) {
     if sandbox {
-        return std::env::var("FLATPAK_ID").unwrap_or_default();
+        return (
+            std::env::var("FLATPAK_ID").unwrap_or_default(),
+            String::new(),
+        );
     }
-    let installed = dirs.iter().any(|dir| {
+    let holds = |apps: &std::path::Path| {
+        ["svg", "png"]
+            .iter()
+            .any(|ext| apps.join(format!("{id}.{ext}")).is_file())
+    };
+    let folder = dirs.iter().find_map(|dir| {
         let hicolor = dir.join("icons/hicolor");
-        let sizes = std::fs::read_dir(&hicolor).into_iter().flatten().flatten();
+        let mut sizes: Vec<_> = std::fs::read_dir(&hicolor)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|size| size.file_name().to_string_lossy().into_owned())
+            .collect();
+        // The sharpest copy first: a host reading the file itself does not
+        // scale a small bitmap up well.
+        sizes.sort_by_key(|size| std::cmp::Reverse(icon_size(size)));
         sizes
-            .map(|size| size.path().join("apps"))
+            .iter()
+            .map(|size| hicolor.join(size).join("apps"))
             .chain([dir.join("pixmaps")])
-            .any(|apps| {
-                ["svg", "png"]
-                    .iter()
-                    .any(|ext| apps.join(format!("{id}.{ext}")).is_file())
-            })
+            .find(|apps| holds(apps))
     });
-    if installed {
-        id.to_owned()
-    } else {
-        String::new()
+    match folder {
+        Some(folder) => (id.to_owned(), folder.to_string_lossy().into_owned()),
+        None => (String::new(), String::new()),
     }
+}
+
+/// How large a hicolor size folder's icons are, `scalable` largest of all.
+fn icon_size(folder: &str) -> u32 {
+    if folder == "scalable" {
+        return u32::MAX;
+    }
+    let digits: String = folder.chars().take_while(char::is_ascii_digit).collect();
+    let size: u32 = digits.parse().unwrap_or(0);
+    // `48x48@2` holds 96-pixel icons.
+    let scale = folder
+        .rsplit_once('@')
+        .and_then(|(_, scale)| scale.parse().ok())
+        .unwrap_or(1);
+    size.saturating_mul(scale)
 }
 
 /// The XDG data directories an icon theme is read from, the user's first.
@@ -148,6 +185,8 @@ fn icon_dirs() -> Vec<std::path::PathBuf> {
 struct Item {
     id: &'static str,
     icon_name: String,
+    /// The folder holding the named icon's file, for hosts that read it.
+    icon_theme_path: String,
     title: String,
     tooltip: Option<String>,
     look: Look,
@@ -181,6 +220,15 @@ impl ksni::Tray for Item {
     fn icon_name(&self) -> String {
         if self.look.nameable() {
             self.icon_name.clone()
+        } else {
+            String::new()
+        }
+    }
+
+    /// Goes with the name: a white or black rendition has neither.
+    fn icon_theme_path(&self) -> String {
+        if self.look.nameable() {
+            self.icon_theme_path.clone()
         } else {
             String::new()
         }
@@ -277,9 +325,45 @@ mod tests {
         std::fs::create_dir_all(&apps).unwrap();
         std::fs::write(apps.join("zapfast.svg"), "<svg/>").unwrap();
         let dirs = [root.join("missing"), root.clone()];
-        assert_eq!(icon_name("zapfast", false, &dirs), "zapfast");
-        assert_eq!(icon_name("spotifast", false, &dirs), "");
+        assert_eq!(
+            themed_icon("zapfast", false, &dirs),
+            ("zapfast".into(), apps.to_string_lossy().into_owned())
+        );
+        assert_eq!(
+            themed_icon("spotifast", false, &dirs),
+            (String::new(), String::new())
+        );
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A host reading the file itself gets the sharpest copy installed.
+    #[test]
+    fn the_theme_path_is_the_largest_installed_size() {
+        let root =
+            std::env::temp_dir().join(format!("fastframe-tray-icon-sizes-{}", std::process::id()));
+        let hicolor = root.join("icons/hicolor");
+        for size in ["16x16", "256x256", "48x48@2", "64x64"] {
+            let apps = hicolor.join(size).join("apps");
+            std::fs::create_dir_all(&apps).unwrap();
+            std::fs::write(apps.join("zapfast.png"), "").unwrap();
+        }
+        std::fs::create_dir_all(hicolor.join("scalable/apps")).unwrap();
+        let (name, path) = themed_icon("zapfast", false, std::slice::from_ref(&root));
+        assert_eq!(name, "zapfast");
+        assert_eq!(path, hicolor.join("256x256/apps").to_string_lossy());
+
+        std::fs::write(hicolor.join("scalable/apps/zapfast.svg"), "<svg/>").unwrap();
+        let (_, path) = themed_icon("zapfast", false, std::slice::from_ref(&root));
+        assert_eq!(path, hicolor.join("scalable/apps").to_string_lossy());
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn size_folders_order_by_their_pixels() {
+        assert_eq!(icon_size("scalable"), u32::MAX);
+        assert_eq!(icon_size("256x256"), 256);
+        assert_eq!(icon_size("48x48@2"), 96);
+        assert_eq!(icon_size("symbolic"), 0);
     }
 
     #[test]
@@ -302,6 +386,7 @@ mod tests {
         let mut item = Item {
             id: "zapfast",
             icon_name: String::new(),
+            icon_theme_path: String::new(),
             title: "ZapFast".into(),
             tooltip: None,
             look: Look {
@@ -345,6 +430,7 @@ mod tests {
         let item = Item {
             id: "cww-app",
             icon_name: String::new(),
+            icon_theme_path: String::new(),
             title: "Chat with Work".into(),
             tooltip: Some("Chat with Work\nOnline, 3 files indexed".into()),
             look: Look {
@@ -403,6 +489,7 @@ mod tests {
         let mut item = Item {
             id: "zapfast",
             icon_name: String::new(),
+            icon_theme_path: String::new(),
             title: "ZapFast".into(),
             tooltip: None,
             look: Look {
@@ -438,6 +525,7 @@ mod tests {
         let mut item = Item {
             id: "spotifast",
             icon_name: "spotifast".into(),
+            icon_theme_path: "/usr/share/icons/hicolor/scalable/apps".into(),
             title: "Spotifast".into(),
             tooltip: None,
             look: Look {
@@ -450,10 +538,15 @@ mod tests {
             shown: Arc::new(AtomicBool::new(true)),
         };
         assert_eq!(item.icon_name(), "spotifast");
+        assert_eq!(
+            item.icon_theme_path(),
+            "/usr/share/icons/hicolor/scalable/apps"
+        );
         assert_eq!(item.icon_pixmap()[0].data[..4], [30, 30, 30, 30]);
 
         item.look.colour = crate::IconColour::White;
         assert_eq!(item.icon_name(), "");
+        assert_eq!(item.icon_theme_path(), "");
         assert_eq!(item.icon_pixmap()[0].data[..4], [200, 255, 255, 255]);
 
         item.look.colour = crate::IconColour::Original;

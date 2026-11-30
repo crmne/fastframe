@@ -98,8 +98,11 @@ out and put back after the shown entries before it.
   stock GNOME). Inside Flatpak (`/.flatpak-info` or `FLATPAK_ID`) the item
   registers its unique bus name, since the sandbox does not let it own one.
   With `themed_icon`, the item also names the installed app icon, for hosts
-  that draw only named icons; turn it off when the tray icon is a glyph or
-  changes, or those hosts draw the app icon instead. Labels escape `_`,
+  that draw only named icons, and the folder holding its sharpest copy as
+  `IconThemePath`, for hosts such as Quickshell that read the file when
+  their theme lookup fails (a Flatpak sends the name alone); turn it off
+  when the tray icon is a glyph or changes, or those hosts draw the app
+  icon instead. Labels escape `_`,
   which DBusMenu would read as a shortcut marker. A left click is
   `Event::Toggle`.
 - **Windows**: tray-icon on its own thread with a message loop. A left click
