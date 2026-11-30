@@ -166,7 +166,12 @@ impl<'a> Avatar<'a> {
         } else if self.overflow || identity.is_some() {
             let color = identity.map_or(theme.muted_foreground, |identity| identity.foreground);
             let font = initials_font(ui, self.size, self.diameter, side);
-            let galley = painter.layout_no_wrap(self.initials.clone(), font, color);
+            let text = if self.overflow {
+                self.initials.clone()
+            } else {
+                shown_initials(&self.initials, self.size, self.diameter)
+            };
+            let galley = painter.layout_no_wrap(text, font, color);
             let position = (rect.center() - galley.size() / 2.0).round();
             painter.galley_with_override_text_color(position, galley, color);
         } else {
@@ -195,12 +200,27 @@ fn avatar_size(size: Size) -> f32 {
     }
 }
 
+/// The initials an avatar shows: both, or the first alone on an extra
+/// small avatar, where two letters at a readable size would fill it to
+/// the edge.
+fn shown_initials(initials: &str, size: Size, diameter: Option<f32>) -> String {
+    if size == Size::XSmall && diameter.is_none() {
+        initials.chars().take(1).collect()
+    } else {
+        initials.to_owned()
+    }
+}
+
 /// The initials' font: gpui-kit's 30-point semibold when large, the body
-/// and caption sizes below that, and in proportion for a set diameter.
+/// size when medium, and in proportion below that (two letters at four
+/// tenths of a small avatar, the one letter at half an extra small one),
+/// so they keep a margin inside the circle. At most the look's caption
+/// size. In proportion for a set diameter.
 fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontId {
     if diameter.is_some() {
         return FontId::proportional((side * 0.3).round());
     }
+    let caption = crate::theme(ui.ctx()).shape.text_styles.caption.size;
     match size {
         Size::Large => {
             let semibold = FontFamily::Name(SEMIBOLD.into());
@@ -214,13 +234,9 @@ fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontI
                 },
             )
         }
-        // The body and caption sizes, 14 and 12 points in gpui-kit's, and
-        // gpui-kit's 10.4 in the caption's proportion when extra small.
         Size::Medium => FontId::proportional(crate::theme(ui.ctx()).shape.text_styles.body.size),
-        Size::Small => FontId::proportional(crate::theme(ui.ctx()).shape.text_styles.caption.size),
-        Size::XSmall => FontId::proportional(
-            crate::theme(ui.ctx()).shape.text_styles.caption.size * (10.4 / 12.0),
-        ),
+        Size::Small => FontId::proportional((side * 0.4).round().min(caption)),
+        Size::XSmall => FontId::proportional((side * 0.5).round().min(caption)),
     }
 }
 
@@ -347,8 +363,10 @@ impl egui::Widget for Avatar<'_> {
     }
 }
 
-/// Avatars overlapping in a row, the first on top, with an optional
-/// "+N" avatar for those past the limit.
+/// Avatars overlapping in a row, the first on top, each ringed in the
+/// background colour (shadcn's `ring-2 ring-background`) so the one below
+/// shows a clean cut rather than letters running under the edge, with an
+/// optional "+N" avatar for those past the limit.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
@@ -429,6 +447,10 @@ impl<'a> AvatarGroup<'a> {
     }
 }
 
+/// The ring round each avatar in a group, in the background colour, in
+/// points.
+const GROUP_RING: f32 = 2.0;
+
 /// The left edges of `shown` avatars `side` points across, overlapping by
 /// 30 percent, then of the "+N" avatar if there is one, and the row's
 /// width.
@@ -486,14 +508,22 @@ impl egui::Widget for AvatarGroup<'_> {
             };
             more.paint(ui, &theme, at(lefts[shown]));
         }
-        // The first avatar sits on top, so the row paints from the end.
+        // The first avatar sits on top, so the row paints from the end,
+        // each ringed in the background so it cuts cleanly into the next.
         for (avatar, left) in self.avatars.into_iter().take(shown).zip(lefts).rev() {
             let avatar = Avatar {
                 size: self.size,
                 diameter: None,
                 ..avatar
             };
-            avatar.paint(ui, &theme, at(left));
+            let rect = at(left);
+            let radius = avatar.radius.unwrap_or(side / 2.0).min(side / 2.0);
+            ui.painter().rect_filled(
+                rect.expand(GROUP_RING),
+                CornerRadius::from(radius + GROUP_RING),
+                theme.background,
+            );
+            avatar.paint(ui, &theme, rect);
         }
         response
     }
@@ -608,6 +638,29 @@ mod tests {
         // Tailwind's red-500 is oklch(0.637 0.237 25.331): #fb2c36.
         let red = oklch(0.637, 0.237, 25.331);
         assert!(red.r() > 240 && red.g() < 60 && red.b() < 70, "{red:?}");
+    }
+
+    /// Initials keep a margin inside small avatars (at most three
+    /// quarters of the circle across), and an extra small avatar shows
+    /// one.
+    #[test]
+    fn small_avatars_keep_their_initials_inside() {
+        crate::test_ui(|ui| {
+            for size in [Size::XSmall, Size::Small] {
+                let side = avatar_size(size);
+                let font = initials_font(ui, size, None, side);
+                let text = shown_initials("MQ", size, None);
+                let galley = ui.painter().layout_no_wrap(text, font, Color32::WHITE);
+                assert!(
+                    galley.size().x <= side * 0.75,
+                    "{size:?}: {} across a {side}-point avatar",
+                    galley.size().x
+                );
+            }
+        });
+        assert_eq!(shown_initials("MQ", Size::XSmall, None), "M");
+        assert_eq!(shown_initials("MQ", Size::Small, None), "MQ");
+        assert_eq!(shown_initials("MQ", Size::XSmall, Some(16.0)), "MQ");
     }
 
     #[test]
