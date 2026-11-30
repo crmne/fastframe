@@ -215,12 +215,15 @@ fn shown_initials(initials: &str, size: Size, diameter: Option<f32>) -> String {
 /// size when medium, and in proportion below that (two letters at four
 /// tenths of a small avatar, the one letter at half an extra small one),
 /// so they keep a margin inside the circle. At most the look's caption
-/// size. In proportion for a set diameter.
+/// size. In proportion for a set diameter, and at least as large as a
+/// small avatar's would be, so an avatar sized to a control beside it
+/// keeps legible initials.
 fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontId {
-    if diameter.is_some() {
-        return FontId::proportional((side * 0.3).round());
-    }
     let caption = crate::theme(ui.ctx()).shape.text_styles.caption.size;
+    if diameter.is_some() {
+        let small = (side * 0.4).round().min(caption);
+        return FontId::proportional((side * 0.3).round().max(small));
+    }
     match size {
         Size::Large => {
             let semibold = FontFamily::Name(SEMIBOLD.into());
@@ -661,6 +664,18 @@ mod tests {
         assert_eq!(shown_initials("MQ", Size::XSmall, None), "M");
         assert_eq!(shown_initials("MQ", Size::Small, None), "MQ");
         assert_eq!(shown_initials("MQ", Size::XSmall, Some(16.0)), "MQ");
+    }
+
+    /// An avatar sized to the controls beside it keeps initials as large
+    /// as a small avatar's, and a large one keeps them in proportion.
+    #[test]
+    fn a_set_diameter_keeps_legible_initials() {
+        crate::test_ui(|ui| {
+            let caption = crate::theme(ui.ctx()).shape.text_styles.caption.size;
+            let size = |side: f32| initials_font(ui, Size::Medium, Some(side), side).size;
+            assert_eq!(size(32.0), 13.0_f32.min(caption).max(10.0));
+            assert_eq!(size(100.0), 30.0);
+        });
     }
 
     #[test]

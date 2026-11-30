@@ -3,7 +3,8 @@
 //! recorded is held to the look's tokens.
 //!
 //! - Controls side by side share a height and a centre line, and their
-//!   text sits on one line of capitals.
+//!   text sits on one line of capitals. In a bar an avatar beside them
+//!   is as tall as they are.
 //! - Bars start and end their items the look's bar inset in from their
 //!   ends, pages pad their content by the look's page inset, and other
 //!   panels start their content on the look's text line (its content
@@ -151,7 +152,9 @@ fn check(
         if items.len() < 2 {
             continue;
         }
-        if line.kind == LineKind::Controls {
+        // Controls side by side, and in a bar the avatars beside them,
+        // share one height.
+        if matches!(line.kind, LineKind::Controls | LineKind::Bar) {
             let heights: Vec<f32> = items.iter().map(|rect| rect.height()).collect();
             if heights.iter().any(|h| !near(*h, heights[0], HALF)) {
                 findings.add(
@@ -164,7 +167,7 @@ fn check(
         // recorded as a row of controls: a field beside buttons, a picker
         // beside a toolbar's button. A slider, which stands as tall as its
         // track, is the one control that does not.
-        if line.kind != LineKind::Controls {
+        if !matches!(line.kind, LineKind::Controls | LineKind::Bar) {
             let track = tokens.shape.metrics.slider.track;
             let heights: Vec<f32> = line
                 .items
@@ -190,7 +193,7 @@ fn check(
                 format!("{what}: {}: centres off by {offsets:?}", line.name),
             );
         }
-        if line.kind == LineKind::Centred {
+        if matches!(line.kind, LineKind::Centred | LineKind::Bar) {
             continue;
         }
         let caps: Vec<(String, f32)> = items

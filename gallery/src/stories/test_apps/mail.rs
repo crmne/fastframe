@@ -123,8 +123,13 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let title = TitleBar::new().title("Mail").show(ui, |bar| {
         bar.right(|ui| {
             let compose = ui.add(Button::primary("Compose").small());
-            let account = ui.add(Avatar::new().name("Fern Post").xsmall());
-            probe.centred("title bar actions", [&compose, &account]);
+            // As tall as the button beside it, in every look.
+            let account = ui.add(
+                Avatar::new()
+                    .name("Fern Post")
+                    .diameter(compose.rect.height()),
+            );
+            probe.bar_items("title bar actions", [&compose, &account]);
             account
         })
     });

@@ -11,6 +11,9 @@ pub(crate) enum LineKind {
     /// Controls of one size side by side: one height, one centre line,
     /// their text on one line of capitals.
     Controls,
+    /// Controls and avatars side by side in a bar (a title bar's
+    /// account avatar beside its button): one height, one centre line.
+    Bar,
     /// Mixed items side by side (an avatar beside a name, a slider beside
     /// its value): one centre line, any heights.
     Centred,
@@ -100,6 +103,16 @@ impl Probe {
         items: impl IntoIterator<Item = &'a Response>,
     ) {
         self.line(name, LineKind::Controls, items, false);
+    }
+
+    /// Controls and avatars side by side in a bar, which share a height
+    /// and a centre line, an avatar as tall as the buttons beside it.
+    pub(crate) fn bar_items<'a>(
+        &mut self,
+        name: impl Into<String>,
+        items: impl IntoIterator<Item = &'a Response>,
+    ) {
+        self.line(name, LineKind::Bar, items, false);
     }
 
     /// Mixed items in a row sharing a centre line.
