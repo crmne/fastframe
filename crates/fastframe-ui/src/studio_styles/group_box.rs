@@ -1,15 +1,17 @@
-//! Studio's group boxes: an inspector section, a block a shade off the
-//! pane under its title.
+//! Studio's group boxes: flat under their title by default, or a block a
+//! shade off the pane when asked.
 
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
 use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Tokens, theme};
 
-/// Studio's group boxes. [`GroupBox::Panel`] is the look's default; the
-/// rest draw what the [`group_box_styles`](crate::group_box_styles) style
-/// of the same name asks for. Every one sets its title as the theme's
-/// [`section`](crate::TextStyles::section) caption: 11-point semibold in
-/// mixed case, as Final Cut's inspector titles its sections.
+/// Studio's group boxes. The look draws [`GroupBox::Plain`] by default,
+/// so settings and panels are grouped by space and hairlines, not boxes;
+/// the rest draw what the [`group_box_styles`](crate::group_box_styles)
+/// style of the same name asks for, and [`GroupBox::Panel`] is there to
+/// ask for by name. Every one sets its title as the theme's
+/// [`section`](crate::TextStyles::section) caption: semibold in mixed
+/// case.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GroupBox {
     /// An inspector section's block: a shade off the pane, told apart by

@@ -92,10 +92,10 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     };
     face(&painter, rect, radius, with_opacity(fill, fade), &theme);
     let padding = match size {
-        Size::XSmall => 5.0,
-        Size::Small => 6.0,
-        Size::Medium => 8.0,
-        Size::Large => 10.0,
+        Size::XSmall => 6.0,
+        Size::Small => 8.0,
+        Size::Medium => 10.0,
+        Size::Large => 12.0,
     };
     // The caret's well: as wide as the key is tall, less a little.
     let caret_width = (rect.height() * 0.8).round();
@@ -165,10 +165,10 @@ fn paint_radio(ui: &Ui, option: &PickerConfiguration<'_>) {
     let fade = if state.enabled { 1.0 } else { 0.4 };
     let centre = indicator.center();
     let side: f32 = match option.size {
-        Size::XSmall => 10.0,
-        Size::Small => 11.0,
-        Size::Medium => 12.0,
-        Size::Large => 14.0,
+        Size::XSmall => 12.0,
+        Size::Small => 14.0,
+        Size::Medium => 16.0,
+        Size::Large => 18.0,
     };
     let radius = side.min(indicator.width()) / 2.0;
     let t = option.selection.clamp(0.0, 1.0);
@@ -213,10 +213,10 @@ fn paint_radio(ui: &Ui, option: &PickerConfiguration<'_>) {
 
 fn segment_padding(size: Size) -> f32 {
     match size {
-        Size::XSmall => 6.0,
-        Size::Small => 8.0,
-        Size::Medium => 10.0,
-        Size::Large => 12.0,
+        Size::XSmall => 8.0,
+        Size::Small => 10.0,
+        Size::Medium => 12.0,
+        Size::Large => 14.0,
     }
 }
 

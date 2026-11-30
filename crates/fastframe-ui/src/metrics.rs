@@ -469,14 +469,14 @@ mod tests {
     /// a row's fill its inset in and its text its padding further, so the
     /// text lines up down a window: shadcn's 8 and 16 (`SidebarGroup p-2`,
     /// `SidebarMenuButton p-2`), macOS's 10 and 16 scaled to 12 and 20 in
-    /// fastframe and Signal, and Studio's 4 and 10.
+    /// fastframe and Signal, and Studio's 6 and 12.
     #[test]
     fn rows_put_their_text_on_the_content_inset() {
         for (look, fill) in [
             (crate::Look::shadcn(), 8.0),
             (crate::Look::fastframe(), 12.0),
             (crate::Look::signal(), 12.0),
-            (crate::Look::studio(), 4.0),
+            (crate::Look::studio(), 6.0),
         ] {
             for shape in [&look.light, &look.dark] {
                 let metrics = shape.metrics;

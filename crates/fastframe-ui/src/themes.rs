@@ -41,10 +41,10 @@ use crate::theme::Fill;
 /// [`signal`](Self::signal), [`studio`](Self::studio)), then shadcn/ui's
 /// colour themes on its neutral greys ([`orange`](Self::orange),
 /// [`blue`](Self::blue), [`green`](Self::green), [`violet`](Self::violet),
-/// [`rose`](Self::rose), [`cyan`](Self::cyan)), then the colours Signal and
-/// Studio had before their default turned neutral
-/// ([`signal_orange`](Self::signal_orange),
-/// [`studio_cyan`](Self::studio_cyan)). [`all`](Self::all) adds the
+/// [`rose`](Self::rose), [`cyan`](Self::cyan)), then the colours Signal had
+/// before its default turned neutral
+/// ([`signal_orange`](Self::signal_orange)) and Studio's under its older
+/// name ([`studio_cyan`](Self::studio_cyan)). [`all`](Self::all) adds the
 /// gpui-kit themes in [`presets`](crate::presets), and any gpui-kit theme
 /// file loads with [`from_file`](Self::from_file).
 #[derive(Clone, Debug, PartialEq)]
@@ -213,19 +213,16 @@ impl Theme {
         })
     }
 
-    /// Studio, the Studio look's own: its cool greys with ink as the
-    /// primary.
+    /// Studio, the Studio look's own: its cool greys with its signal cyan
+    /// as the primary, so what is on, chosen or focused shows in colour.
     #[must_use]
     pub fn studio() -> Self {
-        cached(&STUDIO, || {
-            Self::studio_cyan()
-                .with_accent_of(&Self::neutral())
-                .named_as("Studio")
-        })
+        cached(&STUDIO, || Self::studio_cyan().named_as("Studio"))
     }
 
-    /// Studio cyan: Studio's greys with its signal cyan as the primary,
-    /// the Studio look's colours until its default turned neutral.
+    /// Studio cyan: Studio's greys with its signal cyan as the primary.
+    /// The same colours as [`Theme::studio`], under the name apps that
+    /// picked it before Studio's own theme took the cyan back know it by.
     #[must_use]
     pub fn studio_cyan() -> Self {
         cached(&STUDIO_CYAN, || {
@@ -352,7 +349,7 @@ impl Theme {
         )
     }
 
-    /// Cyan: Studio's signal cyan (`#0879a0` in light, `#3ab7da` in dark)
+    /// Cyan: Studio's signal cyan (`#07739a` in light, `#3ab7da` in dark)
     /// on the neutral greys.
     #[must_use]
     pub fn cyan() -> Self {
@@ -611,7 +608,7 @@ mod tests {
     #[test]
     fn the_looks_own_themes_are_ink_on_their_greys() {
         let neutral = Theme::neutral();
-        for theme in [Theme::fastframe(), Theme::signal(), Theme::studio()] {
+        for theme in [Theme::fastframe(), Theme::signal()] {
             assert_eq!(theme.light.primary, neutral.light.primary, "{}", theme.name);
             assert_eq!(theme.dark.primary, neutral.dark.primary, "{}", theme.name);
         }
@@ -620,16 +617,18 @@ mod tests {
         assert_eq!(fastframe.light.ring, Theme::orange().light.ring);
         assert_eq!(fastframe.dark.caret, Theme::orange().dark.caret);
         assert_eq!(fastframe.light.selection, Theme::orange().light.selection);
-        // Signal and Studio keep their greys; their old colours stay one
-        // theme away.
+        // Signal keeps its greys, its old orange one theme away.
         assert_eq!(
             Theme::signal().light.background,
             Theme::signal_orange().light.background
         );
+        // Studio lights state in its own cyan; Studio cyan is the same.
         assert_eq!(
-            Theme::studio().dark.border,
-            Theme::studio_cyan().dark.border
+            Theme::studio().light.primary,
+            Theme::studio_cyan().light.primary
         );
+        assert_eq!(Theme::studio().dark.ring, Theme::studio_cyan().dark.ring);
+        assert_ne!(Theme::studio().dark.primary, neutral.dark.primary);
         assert_eq!(
             Theme::cyan().light.primary,
             Theme::studio_cyan().light.primary

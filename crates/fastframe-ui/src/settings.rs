@@ -943,12 +943,19 @@ mod tests {
     }
 
     /// Rows give a description room of its own: System Settings' 36 and
-    /// 50 scaled to 44 and about 60 in fastframe.
+    /// 50 scaled to 44 and about 60 in fastframe, and a step denser in Studio,
+    /// 32 for one line and about 48 for two.
     #[test]
     fn rows_give_a_description_room() {
-        let (one, two) = row_heights(crate::Look::fastframe());
-        assert_eq!(one, 44.0, "{one} and {two}");
-        assert!((56.0..=60.0).contains(&two), "{one} and {two}");
+        for (look, single, double) in [
+            (crate::Look::fastframe(), 44.0, 56.0..=60.0),
+            (crate::Look::studio(), 32.0, 44.0..=52.0),
+        ] {
+            let name = look.name.clone();
+            let (one, two) = row_heights(look);
+            assert_eq!(one, single, "{name}: {one} and {two}");
+            assert!(double.contains(&two), "{name}: {one} and {two}");
+        }
     }
 
     fn row_heights(look: crate::Look) -> (f32, f32) {

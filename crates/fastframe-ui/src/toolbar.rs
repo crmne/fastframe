@@ -425,12 +425,12 @@ mod tests {
             output.textures_delta.clear();
         }
         let item = shape.controls.height(Size::Small);
-        // Studio's 32-point bar round its 18-point small controls.
+        // Studio's 36-point bar round its 28-point small controls.
         assert_eq!(
             sizes,
             (shape.metrics.toolbars[Size::Small as usize].height, item)
         );
-        assert_eq!(sizes, (32.0, 18.0));
+        assert_eq!(sizes, (36.0, 28.0));
         assert_eq!(
             metrics(&shape, Size::Small).text_size,
             shape.controls.text_size(Size::Small)

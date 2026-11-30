@@ -3,17 +3,17 @@
 //!
 //! Set it once with `fastframe_ui::set_look(ctx, Look::studio())`. It is
 //! dark first, with a real light variant: flat panels split by seams
-//! rather than cards, 20-point controls, Inter at 11 points, square-ish
-//! corners (3 points, 4 on panels and menus), controls that read as
-//! instruments (sunken wells, lit buttons, a power-symbol switch, a gauge
-//! for progress), and one signal colour used only for state: what is on,
-//! chosen, focused or running. It is drawn in the [`Theme::studio`] theme,
-//! its cool greys with ink as that signal; [`Theme::studio_cyan`] gives it
-//! its cyan back. Regions are told apart by tone, each a shade of its
-//! own (the window toolbar lighter than the panes, pane headers darker,
-//! inspector groups lighter), with lines only for the seams between panes
-//! and the hairlines between rows. Shadows only under what floats. Motion is
-//! quick. The design note in `docs/research/2026-11-25-fastframe-look.md`
+//! rather than cards, controls a step under shadcn's (32 points at the
+//! default size), Inter at 13 points, square-ish corners (4 points, 6 on
+//! panels and menus), controls that read as instruments (sunken wells,
+//! lit buttons, a power-symbol switch, a gauge for progress), and one
+//! signal colour, cyan, for state: what is on, chosen, focused or
+//! running, and the primary action. It is drawn in the [`Theme::studio`]
+//! theme. The window's chrome (title bar, sidebar, pane toolbars, status
+//! bar) is one shade off the content, with lines only for the seams
+//! between panes and the hairlines between rows; settings groups are
+//! flat, spaced apart under their titles. Shadows only under what floats.
+//! Motion is quick. The design note in `docs/research/2026-11-25-fastframe-look.md`
 //! lists the tokens and what each style does.
 //!
 //! Each style is an enum whose variants stand for the built-in styles it
@@ -77,28 +77,27 @@ use crate::{
     toggle_styles,
 };
 
-/// The control heights, `[XSmall, Small, Medium, Large]`: Logic's and
-/// Final Cut's mini, small, toolbar and large controls. 20 at the default
-/// size, smaller than the 22- and 24-point rows and the 32-point bars
-/// they sit in, so the air is in the rows and bars, not cut from them.
-pub(crate) const HEIGHTS: [f32; 4] = [16.0, 18.0, 20.0, 24.0];
+/// The control heights, `[XSmall, Small, Medium, Large]`: a step under
+/// shadcn's 24, 32, 36 and 40, so Studio stays the dense one of the looks
+/// without going tiny.
+pub(crate) const HEIGHTS: [f32; 4] = [22.0, 28.0, 32.0, 36.0];
 
 /// The Studio shape for a dark (`true`) or light appearance: its
 /// corners, sizes, type, motion and depth.
 fn shape(dark: bool) -> Shape {
     let mut shape = Shape {
-        radius: 3.0,
-        radius_lg: 4.0,
+        radius: 4.0,
+        radius_lg: 6.0,
         shadow: true,
-        font_size: 11.0,
+        font_size: 13.0,
         ..Shape::default()
     };
     shape.controls = ControlSizes {
         heights: HEIGHTS,
-        paddings: [6.0, 8.0, 10.0, 12.0],
-        text_sizes: [10.0, 10.0, 11.0, 12.0],
-        icon_sizes: [12.0, 13.0, 14.0, 16.0],
-        gaps: [4.0, 4.0, 5.0, 6.0],
+        paddings: [8.0, 10.0, 12.0, 16.0],
+        text_sizes: [12.0, 12.0, 13.0, 14.0],
+        icon_sizes: [12.0, 14.0, 16.0, 16.0],
+        gaps: [4.0, 6.0, 6.0, 8.0],
     };
     shape.text_styles = text_styles();
     shape.metrics = metrics();
@@ -143,9 +142,9 @@ fn shape(dark: bool) -> Shape {
     shape
 }
 
-/// Studio's rows and surfaces, after Logic Pro's and Final Cut Pro's:
-/// small controls in rows and bars taller than they are, rows that touch,
-/// inspector sections, square-ish corners.
+/// Studio's rows and surfaces: the other looks' layout a step denser, with
+/// rows a little taller than the controls in them, rows that touch, flat
+/// settings groups split by hairlines and square-ish corners.
 fn metrics() -> Metrics {
     let row = |height: f32, padding: Vec2, inset: f32, radius: Corner| RowMetrics {
         height,
@@ -158,111 +157,107 @@ fn metrics() -> Metrics {
         radius,
     };
     Metrics {
-        // Bar items and list text 10 in from a pane's edge, as Logic's
-        // and Final Cut's are; a page a step further.
-        content_inset: 10.0,
-        bar_inset: 10.0,
-        page_inset: 12.0,
-        // The air is in the bars, not between their items: 32 around
-        // 18- and 20-point controls, items 8 apart.
+        // Bar items and list text 12 in from a pane's edge, pages 16.
+        content_inset: 12.0,
+        bar_inset: 12.0,
+        page_inset: 16.0,
+        // Each size's controls with 4 or 6 round them, items 8 apart.
         toolbars: [
-            bar(28.0, 6.0, 6.0),
-            bar(32.0, 6.0, 8.0),
-            bar(32.0, 6.0, 8.0),
-            bar(36.0, 6.0, 8.0),
+            bar(30.0, 4.0, 6.0),
+            bar(36.0, 4.0, 8.0),
+            bar(44.0, 6.0, 8.0),
+            bar(48.0, 6.0, 8.0),
         ],
-        title_bar: bar(32.0, 0.0, 8.0),
-        // A pane footer: 26 around its line of text.
-        status_bar: bar(26.0, 5.0, 8.0),
+        title_bar: bar(44.0, 0.0, 8.0),
+        // A pane footer round its line of text.
+        status_bar: bar(28.0, 4.0, 8.0),
         menu: MenuMetrics {
-            row_height: 22.0,
-            small_row_height: 18.0,
-            label_height: 22.0,
+            row_height: 28.0,
+            small_row_height: 24.0,
+            label_height: 28.0,
             row_gap: 0.0,
             padding: 4.0,
             inset: 8.0,
-            icon: 12.0,
-            icon_gap: 5.0,
-            separator: 7.0,
+            icon: 14.0,
+            icon_gap: 6.0,
+            separator: 9.0,
         },
         popover_offset: 4.0,
-        form_row_gaps: [4.0, 6.0, 8.0, 12.0],
-        field_paddings: [6.0, 8.0, 10.0, 12.0],
+        form_row_gaps: [6.0, 8.0, 12.0, 16.0],
+        field_paddings: [8.0, 10.0, 12.0, 12.0],
         description_cell_paddings: [
             vec2(6.0, 2.0),
-            vec2(8.0, 3.0),
-            vec2(10.0, 4.0),
-            vec2(12.0, 5.0),
+            vec2(8.0, 4.0),
+            vec2(10.0, 6.0),
+            vec2(12.0, 8.0),
         ],
-        // Rows 24 tall, decoupled from the controls, filling the width.
-        list_row: row(24.0, vec2(10.0, 3.0), 0.0, Corner::NONE),
-        tree_row: row(24.0, vec2(10.0, 3.0), 0.0, Corner::NONE),
+        // Rows 28 tall, filling the width.
+        list_row: row(28.0, vec2(12.0, 4.0), 0.0, Corner::NONE),
+        tree_row: row(28.0, vec2(12.0, 4.0), 0.0, Corner::NONE),
         tree_indent: 16.0,
-        sidebar_row: row(24.0, vec2(6.0, 0.0), 4.0, Corner::Radius(1.0)),
+        sidebar_row: row(28.0, vec2(6.0, 0.0), 6.0, Corner::Radius(1.0)),
         sidebar_row_gap: 0.0,
-        sidebar_group_gap: 4.0,
-        command_row: row(24.0, vec2(8.0, 0.0), 0.0, Corner::Radius(1.0)),
+        sidebar_group_gap: 8.0,
+        command_row: row(28.0, vec2(8.0, 0.0), 0.0, Corner::Radius(1.0)),
         table: TableMetrics {
-            row_heights: [20.0, 22.0, 24.0, 28.0],
-            header_heights: [20.0, 22.0, 24.0, 28.0],
+            row_heights: [24.0, 24.0, 28.0, 32.0],
+            header_heights: [24.0, 28.0, 28.0, 32.0],
             cell_paddings: [
                 vec2(6.0, 2.0),
                 vec2(8.0, 3.0),
-                vec2(8.0, 4.0),
                 vec2(10.0, 5.0),
+                vec2(12.0, 7.0),
             ],
             radius: Corner::LargeRadius(1.0),
         },
         tooltip: surface(8.0, 4.0, Corner::Radius(1.0)),
-        popover: surface(12.0, 12.0, Corner::Points(6.0)),
+        popover: surface(12.0, 12.0, Corner::LargeRadius(1.0)),
         dialog: surface(20.0, 20.0, Corner::LargeRadius(1.0)),
-        sheet: surface(12.0, 12.0, Corner::NONE),
-        notification: surface(12.0, 10.0, Corner::LargeRadius(1.0)),
-        // Inspector sections: a band in the pane's tone, then a block a
-        // shade lighter 6 in from the pane, rows touching with hairlines
-        // between, labels 8 into the block. A row is 24 for one line, and
-        // its text keeps 6 above and below, so a title and a description
-        // take about 40.
+        sheet: surface(16.0, 12.0, Corner::NONE),
+        notification: surface(12.0, 12.0, Corner::LargeRadius(1.0)),
+        // Flat groups under their titles, as the other looks draw them:
+        // rows touching with hairlines between, 32 for one line and
+        // about 48 with a description, groups 20 apart, pages 16 in.
         settings: SettingsMetrics {
-            page: vec2(6.0, 6.0),
-            group_gap: 6.0,
-            group: surface(8.0, 0.0, Corner::Radius(1.0)),
-            row_height: 24.0,
-            row_padding: 6.0,
+            page: vec2(16.0, 16.0),
+            group_gap: 20.0,
+            group: surface(0.0, 0.0, Corner::Radius(1.0)),
+            row_height: 32.0,
+            row_padding: 8.0,
             row_gap: 0.0,
         },
-        empty: surface(16.0, 16.0, Corner::LargeRadius(1.0)),
+        empty: surface(20.0, 20.0, Corner::LargeRadius(1.0)),
         calendar: CalendarMetrics {
-            cells: [20.0, 20.0, 22.0, 26.0],
+            cells: [24.0, 28.0, 32.0, 36.0],
             radii: [Corner::Radius(1.0); 4],
         },
-        // Final Cut's thin track and small thumb.
+        // A thin track and a small thumb.
         slider: SliderMetrics {
-            bar: 2.0,
-            thumb: 10.0,
-            track: 18.0,
+            bar: 3.0,
+            thumb: 14.0,
+            track: 22.0,
         },
     }
 }
 
-/// The type scale: Inter at 11 points for body text (about SF at 11.5 by
-/// its x-height, as Logic and Final Cut set theirs), titles close
-/// together (a tool's titles label panels, they do not announce pages),
-/// and the section caption at 11 points semibold in mixed case.
+/// The type scale: Inter at 13 points for body text and 12 for secondary
+/// text, a step under the other looks, and titles close together (a
+/// tool's titles label panels, they do not announce pages); the section
+/// caption is 12-point semibold in mixed case.
 fn text_styles() -> TextStyles {
     let style =
         |size: f32, weight: Weight, line: f32| TextStyle::new(size, weight).with_line_height(line);
     TextStyles {
-        large_title: style(18.0, Weight::SemiBold, 24.0),
-        title: style(15.0, Weight::SemiBold, 20.0),
-        title2: style(13.0, Weight::SemiBold, 18.0),
-        title3: style(12.0, Weight::SemiBold, 16.0),
-        headline: style(11.0, Weight::SemiBold, 14.0),
-        body: style(11.0, Weight::Regular, 14.0),
-        callout: style(10.0, Weight::Regular, 13.0),
-        subheadline: style(10.0, Weight::Regular, 13.0),
-        caption: style(10.0, Weight::Regular, 12.0),
-        section: style(11.0, Weight::SemiBold, 14.0),
+        large_title: style(22.0, Weight::SemiBold, 28.0),
+        title: style(18.0, Weight::SemiBold, 24.0),
+        title2: style(15.0, Weight::SemiBold, 20.0),
+        title3: style(14.0, Weight::SemiBold, 18.0),
+        headline: style(13.0, Weight::SemiBold, 17.0),
+        body: style(13.0, Weight::Regular, 17.0),
+        callout: style(12.0, Weight::Regular, 16.0),
+        subheadline: style(12.0, Weight::Regular, 16.0),
+        caption: style(11.0, Weight::Regular, 14.0),
+        section: style(12.0, Weight::SemiBold, 16.0),
     }
 }
 
@@ -303,7 +298,7 @@ impl Look {
             .replace::<AlertStyleKey, alert_styles::Standard>(Arc::new(Alert::Standard))
             .replace::<AlertStyleKey, alert_styles::Banner>(Arc::new(Alert::Banner))
             .replace::<AlertStyleKey, alert_styles::Callout>(Arc::new(Alert::Callout))
-            .style::<GroupBoxStyleKey>(Arc::new(GroupBox::Panel))
+            .style::<GroupBoxStyleKey>(Arc::new(GroupBox::Plain))
             .replace::<GroupBoxStyleKey, group_box_styles::Plain>(Arc::new(GroupBox::Plain))
             .replace::<GroupBoxStyleKey, group_box_styles::Fill>(Arc::new(GroupBox::Fill))
             .replace::<GroupBoxStyleKey, group_box_styles::Outline>(Arc::new(GroupBox::Outline))
@@ -491,32 +486,44 @@ mod tests {
     use crate::environment::Styled;
     use crate::{Size, set_look};
 
+    /// Studio's own theme lights state in its cyan, not in grey: the
+    /// primary, the focus ring and the selection all take it.
     #[test]
-    fn its_own_theme_is_ink_on_its_greys() {
+    fn its_own_theme_lights_state_in_cyan() {
         let look = Look::studio();
         assert_eq!(look.theme, Theme::studio());
-        assert_eq!(look.tokens(true).primary, Theme::neutral().dark.primary);
-        assert_eq!(
-            look.tokens(true).background,
-            Theme::studio_cyan().dark.background
-        );
+        for dark in [false, true] {
+            let tokens = look.tokens(dark);
+            let cyan = Theme::studio_cyan();
+            let theirs = if dark { &cyan.dark } else { &cyan.light };
+            assert_eq!(tokens.primary, theirs.primary);
+            assert_eq!(tokens.ring, theirs.ring);
+            let p = tokens.primary.background;
+            // Saturated: its blue and green well clear of its red.
+            assert!(i32::from(p.b()) - i32::from(p.r()) > 80, "{p:?}");
+        }
     }
 
     #[test]
-    fn the_look_is_dense_and_has_both_appearances() {
+    fn the_look_is_a_step_denser_than_shadcns() {
         let look = Look::studio();
         assert!(!look.tokens(false).dark);
         assert!(look.tokens(true).dark);
-        assert_eq!(look.light.controls.height(Size::Medium), 20.0);
-        assert_eq!(look.dark.text_styles.body.size, 11.0);
-        // Mixed-case section titles, as Final Cut's inspector sets them.
+        assert_eq!(look.light.controls.height(Size::Medium), 32.0);
+        assert!(
+            look.light.controls.height(Size::Medium) < Size::Medium.height(),
+            "a step under shadcn's controls"
+        );
+        assert_eq!(look.dark.text_styles.body.size, 13.0);
+        assert_eq!(look.dark.text_styles.subheadline.size, 12.0);
+        // Mixed-case section titles.
         assert!(!look.light.text_styles.section.uppercase);
-        // Rows and bars taller than the controls in them.
-        assert_eq!(look.light.metrics.list_row.height, 24.0);
-        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 24.0);
+        // Rows a little taller than the small controls in them.
+        assert_eq!(look.light.metrics.list_row.height, 28.0);
+        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 28.0);
         assert_eq!(
             look.light.metrics.toolbars[Size::Small as usize].height,
-            32.0
+            36.0
         );
         assert_eq!(look.light.metrics.settings.row_gap, 0.0);
         assert!(
@@ -527,22 +534,23 @@ mod tests {
         assert!(look.dark.radius <= 4.0);
     }
 
-    /// Each region in its own tone, as Final Cut draws them: in dark, the
-    /// window toolbar lighter than the panes, pane headers darker,
-    /// inspector groups lighter, seams darker than all; a pane toolbar is
-    /// filled only where a theme gives it a tone.
+    /// The window's chrome (title bar, sidebar, pane toolbars, status
+    /// bar) is one tone, a single shade off the content, so regions are
+    /// told apart without boxes; seams are darker than both in dark.
     #[test]
-    fn its_regions_are_told_apart_by_tone() {
+    fn its_chrome_is_one_shade_off_the_content() {
         let luma = |c: Color32| u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b());
+        for dark in [false, true] {
+            let tokens = Look::studio().tokens(dark);
+            let chrome = tokens.sidebar;
+            for tone in [tokens.title_bar, tokens.toolbar, tokens.status_bar] {
+                assert_eq!(tone, chrome, "dark: {dark}");
+            }
+            let step = luma(tokens.background).abs_diff(luma(chrome));
+            assert!((3 * 4..=3 * 12).contains(&step), "dark: {dark}, {step}");
+        }
         let dark = Look::studio().tokens(true);
-        let pane = luma(dark.background);
-        assert!(luma(dark.title_bar) >= pane + 3 * 10);
-        assert!(luma(dark.toolbar) + 3 * 6 <= pane);
-        assert!(luma(dark.group_box) >= pane + 3 * 10);
         assert!(luma(dark.border) < luma(dark.toolbar));
-        let light = Look::studio().tokens(false);
-        assert!(light.toolbar.a() > 0);
-        assert!(luma(light.group_box) > luma(light.background));
         assert_eq!(crate::Tokens::light().toolbar, Color32::TRANSPARENT);
     }
 
@@ -562,7 +570,7 @@ mod tests {
     }
 
     #[test]
-    fn a_group_box_takes_the_panel_by_default_and_plain_when_asked() {
+    fn a_group_box_is_plain_by_default_and_filled_when_asked() {
         let ctx = egui::Context::default();
         set_look(&ctx, Look::studio());
         let kind = |own: Option<&'static dyn crate::GroupBoxStyle>| {
@@ -572,7 +580,8 @@ mod tests {
             let style: &dyn std::any::Any = style;
             style.downcast_ref::<GroupBox>().copied()
         };
-        assert_eq!(kind(None), Some(GroupBox::Panel));
-        assert_eq!(kind(Some(&group_box_styles::Plain)), Some(GroupBox::Plain));
+        // Flat by default, as the other looks' settings groups.
+        assert_eq!(kind(None), Some(GroupBox::Plain));
+        assert_eq!(kind(Some(&group_box_styles::Fill)), Some(GroupBox::Fill));
     }
 }

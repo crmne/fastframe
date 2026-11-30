@@ -33,20 +33,20 @@ pub enum Toggle {
 /// A switch's track size, by control size.
 fn track(size: Size) -> Vec2 {
     match size {
-        Size::XSmall => vec2(24.0, 12.0),
-        Size::Small => vec2(26.0, 14.0),
-        Size::Medium => vec2(30.0, 16.0),
-        Size::Large => vec2(36.0, 20.0),
+        Size::XSmall => vec2(26.0, 14.0),
+        Size::Small => vec2(30.0, 16.0),
+        Size::Medium => vec2(34.0, 18.0),
+        Size::Large => vec2(40.0, 22.0),
     }
 }
 
 /// A checkbox's side, by control size.
 fn box_side(size: Size) -> f32 {
     match size {
-        Size::XSmall => 10.0,
-        Size::Small => 11.0,
-        Size::Medium => 12.0,
-        Size::Large => 14.0,
+        Size::XSmall => 12.0,
+        Size::Small => 14.0,
+        Size::Medium => 16.0,
+        Size::Large => 18.0,
     }
 }
 

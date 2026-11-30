@@ -9,9 +9,6 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Signal orange Light", "links on the page", 4.37),
     ("Signal orange Light", "primary text on the page", 2.69),
     ("Signal orange Light", "primary alert text", 2.6),
-    // Studio cyan Light
-    ("Studio cyan Light", "links on the page", 4.09),
-    ("Studio cyan Light", "primary alert text", 3.92),
     // Adventure
     ("Adventure", "muted text on the page", 3.28),
     ("Adventure", "muted text on cards", 3.16),
