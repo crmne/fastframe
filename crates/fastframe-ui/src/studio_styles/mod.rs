@@ -62,7 +62,8 @@ use crate::environment::{
     PickerStyleKey, ProgressStyleKey, TabBarStyleKey, TagStyleKey, ToggleStyleKey,
 };
 use crate::metrics::{
-    CalendarMetrics, Corner, Metrics, RowMetrics, SliderMetrics, SurfaceMetrics, TableMetrics,
+    CalendarMetrics, Corner, MenuMetrics, Metrics, RowMetrics, SettingsMetrics, SliderMetrics,
+    SurfaceMetrics, TableMetrics, bar,
 };
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
@@ -153,6 +154,23 @@ fn metrics() -> Metrics {
     Metrics {
         // A tool's tight margins: a step of its spacing, as its rows pad.
         content_inset: 8.0,
+        bar_inset: 8.0,
+        page_inset: 8.0,
+        toolbars: [
+            bar(24.0, 3.0, 3.0),
+            bar(26.0, 3.0, 3.0),
+            bar(34.0, 6.0, 6.0),
+            bar(38.0, 6.0, 6.0),
+        ],
+        title_bar: bar(34.0, 0.0, 8.0),
+        status_bar: bar(0.0, 4.0, 8.0),
+        menu: MenuMetrics {
+            row_height: 22.0,
+            small_row_height: 18.0,
+            ..MenuMetrics::default()
+        },
+        popover_offset: 4.0,
+        form_row_gaps: [6.0, 6.0, 8.0, 12.0],
         field_paddings: [5.0, 6.0, 8.0, 10.0],
         description_cell_paddings: [
             vec2(5.0, 1.0),
@@ -164,9 +182,12 @@ fn metrics() -> Metrics {
         tree_row: row(vec2(4.0, 2.0), 0.0, Corner::NONE),
         tree_indent: 14.0,
         sidebar_row: row(vec2(6.0, 0.0), 8.0, Corner::Radius(1.0)),
+        sidebar_row_gap: 6.0,
+        sidebar_group_gap: 8.0,
         command_row: row(vec2(8.0, 0.0), 0.0, Corner::Radius(1.0)),
         table: TableMetrics {
             row_heights: HEIGHTS,
+            header_heights: HEIGHTS,
             cell_paddings: [
                 vec2(4.0, 1.0),
                 vec2(5.0, 2.0),
@@ -180,7 +201,14 @@ fn metrics() -> Metrics {
         dialog: surface(16.0, 16.0, Corner::LargeRadius(1.0)),
         sheet: surface(12.0, 10.0, Corner::NONE),
         notification: surface(10.0, 8.0, Corner::LargeRadius(1.0)),
-        settings: surface(12.0, 12.0, Corner::Radius(1.0)),
+        settings: SettingsMetrics {
+            page: vec2(8.0, 12.0),
+            group_gap: 24.0,
+            group: surface(10.0, 10.0, Corner::Radius(1.0)),
+            row_height: 0.0,
+            row_padding: 0.0,
+            row_gap: 12.0,
+        },
         empty: surface(16.0, 16.0, Corner::LargeRadius(1.0)),
         calendar: CalendarMetrics {
             cells: HEIGHTS,

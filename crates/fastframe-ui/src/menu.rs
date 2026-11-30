@@ -90,12 +90,15 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
         surface_frame(theme)
     }
 
-    /// The height of a row: gpui-kit's 26 points, 20 in a small menu.
-    fn row_height(&self, small: bool) -> f32 {
+    /// The height of a row: the look's
+    /// [`menu`](crate::Metrics::menu) row height, or its small one in a
+    /// small menu.
+    fn row_height(&self, theme: &Tokens, small: bool) -> f32 {
+        let menu = theme.shape.metrics.menu;
         if small {
-            SMALL_ITEM_HEIGHT
+            menu.small_row_height
         } else {
-            ITEM_HEIGHT
+            menu.row_height
         }
     }
 }
@@ -176,36 +179,38 @@ impl MenuItemConfiguration<'_> {
         };
         let rect = self.rect;
         let painter = self.painter;
-        let mut x = rect.left() + INSET;
+        let menu = theme(ui.ctx()).shape.metrics.menu;
+        let icon = menu.icon;
+        let mut x = rect.left() + menu.inset;
         if content.slot {
             let icon_rect =
-                Rect::from_min_size(pos2(x, rect.center().y - ICON / 2.0), Vec2::splat(ICON));
+                Rect::from_min_size(pos2(x, rect.center().y - icon / 2.0), Vec2::splat(icon));
             if let Some(icon) = &content.icon {
                 icon.clone().tint(color).paint_at(ui, icon_rect);
             } else if content.left_check {
                 icons::check(painter, icon_rect, color);
             }
-            x += ICON + ICON_GAP;
+            x += icon + menu.icon_gap;
         }
         let label = &content.label;
         let label_pos = pos2(x, rect.center().y - label.size().y / 2.0);
         painter.galley_with_override_text_color(label_pos, label.clone(), color);
 
-        let mut right = rect.right() - INSET;
+        let mut right = rect.right() - menu.inset;
         let glyph_rect = |right: f32| {
             Rect::from_min_size(
-                pos2(right - ICON, rect.center().y - ICON / 2.0),
-                Vec2::splat(ICON),
+                pos2(right - icon, rect.center().y - icon / 2.0),
+                Vec2::splat(icon),
             )
         };
         match content.trailing {
             Trailing::Chevron => {
                 icons::chevron_right(painter, glyph_rect(right), secondary);
-                right -= ICON + CHEVRON_GAP;
+                right -= icon + CHEVRON_GAP;
             }
             Trailing::Link => {
                 external_link(painter, glyph_rect(right), secondary);
-                right -= ICON + 6.0;
+                right -= icon + 6.0;
             }
             Trailing::Nothing => {}
         }
@@ -264,34 +269,16 @@ crate::environment::style_key!(
 /// The style a menu draws with: its own, or the one set around it.
 type ResolvedStyle = crate::environment::Styled<'static, dyn MenuStyle>;
 
-/// A row's height at the default size (1.625 rem).
-const ITEM_HEIGHT: f32 = 26.0;
-/// A row's height in a small menu (1.25 rem).
-const SMALL_ITEM_HEIGHT: f32 = 20.0;
-/// A label row's height: one line of 14-point text.
-const LABEL_HEIGHT: f32 = 20.0;
-/// The padding around the rows (`p_1`).
-const EDGE: f32 = 4.0;
-/// The space between rows (`gap_y_0p5`).
-const ROW_GAP: f32 = 2.0;
-/// The padding at either end of a row (0.5 rem).
-const INSET: f32 = 8.0;
-/// The size of a row's icon or check mark.
-const ICON: f32 = 12.0;
-/// The space after the icon slot.
-const ICON_GAP: f32 = 4.0;
 /// The space between a label and the shortcut after it (`gap_3`).
 const HINT_GAP: f32 = 12.0;
 /// The space between a submenu's label and its chevron (`gap_2`).
 const CHEVRON_GAP: f32 = 8.0;
-/// A separator's line and the margin above and below it.
-const SEPARATOR: f32 = 2.0;
+/// The thickness of a separator's line.
+const SEPARATOR_LINE: f32 = 2.0;
 /// The narrowest a menu draws (8 rem).
 const MIN_WIDTH: f32 = 128.0;
 /// The widest a menu draws before labels end in an ellipsis (31.25 rem).
 const MAX_WIDTH: f32 = 500.0;
-/// The gap between a trigger and its dropdown menu (0.25 rem).
-const GAP: f32 = 4.0;
 /// How far a submenu keeps from the window's edges.
 const SUBMENU_MARGIN: f32 = 4.0;
 
@@ -449,8 +436,8 @@ impl Menu {
         self
     }
 
-    fn item_height(&self, style: &dyn MenuStyle) -> f32 {
-        style.row_height(self.is_small())
+    fn item_height(&self, theme: &Tokens, style: &dyn MenuStyle) -> f32 {
+        style.row_height(theme, self.is_small())
     }
 
     fn radius(&self, theme: &Tokens) -> f32 {
@@ -560,7 +547,8 @@ impl Menu {
                     || input.consume_key(Modifiers::NONE, Key::Menu)
             })
         {
-            let at = Anchor::Point(response.rect.left_bottom() + vec2(0.0, GAP));
+            let gap = theme(&ctx).shape.metrics.popover_offset;
+            let at = Anchor::Point(response.rect.left_bottom() + vec2(0.0, gap));
             let by = OpenedBy::Keyboard { last: false };
             open(&ctx, id, &mut state, response.id, at, by);
         } else if state.open && response.clicked() {
@@ -750,8 +738,13 @@ impl MenuUi<'_> {
         let text = text.into();
         let theme = theme(self.ui.ctx());
         let config = &self.build.config;
-        let indent = if self.slot { ICON + ICON_GAP } else { 0.0 };
-        let max = (config.max_width - 2.0 * EDGE - 2.0 * INSET - indent).max(0.0);
+        let menu = theme.shape.metrics.menu;
+        let indent = if self.slot {
+            menu.icon + menu.icon_gap
+        } else {
+            0.0
+        };
+        let max = (config.max_width - 2.0 * menu.padding - 2.0 * menu.inset - indent).max(0.0);
         let galley = elided(
             self.ui.painter(),
             &text,
@@ -759,18 +752,18 @@ impl MenuUi<'_> {
             theme.muted_foreground,
             max,
         );
-        let desired = 2.0 * INSET + indent + galley.size().x;
+        let desired = 2.0 * menu.inset + indent + galley.size().x;
         let width = self.row_width(desired);
         let (rect, response) = self
             .ui
-            .allocate_exact_size(vec2(width, LABEL_HEIGHT), Sense::hover());
+            .allocate_exact_size(vec2(width, menu.label_height), Sense::hover());
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &text));
         if let Some(level) = self.build.levels.get_mut(self.depth) {
             level.drawn = true;
         }
         if self.ui.is_rect_visible(rect) {
             let pos = pos2(
-                rect.left() + INSET + indent,
+                rect.left() + menu.inset + indent,
                 crate::paint::text_top(self.ui.ctx(), rect.center().y, &galley),
             );
             self.ui
@@ -818,7 +811,7 @@ impl MenuUi<'_> {
             .get(depth)
             .map(|level| level.rect)
             .filter(|rect| rect.is_positive())
-            .unwrap_or_else(|| response.rect.expand(EDGE));
+            .unwrap_or_else(|| response.rect.expand(theme(&ctx).shape.metrics.menu.padding));
         let row = response.rect;
         let screen = ctx.content_rect();
         level(
@@ -826,7 +819,10 @@ impl MenuUi<'_> {
             &ctx,
             depth + 1,
             id.with("submenu"),
-            |size| place_submenu(parent, row, size, screen),
+            |size| {
+                let edge = theme(&ctx).shape.metrics.menu.padding;
+                place_submenu(parent, row, size, screen, edge)
+            },
             add,
         )
     }
@@ -843,8 +839,9 @@ impl MenuUi<'_> {
         let highlighted =
             focused || (!self.build.state.keyboard && last.as_ref().is_some_and(Response::hovered));
         let slot = self.slot;
-        let height = self.build.config.item_height(&*self.build.style);
+        let height = self.build.config.item_height(&theme, &*self.build.style);
         let radius = self.build.config.radius(&theme);
+        let menu = theme.shape.metrics.menu;
         let behind = self.ui.painter().add(Shape::Noop);
         let painter = self.ui.painter().clone();
         let mut item = MenuItemConfiguration {
@@ -870,9 +867,9 @@ impl MenuUi<'_> {
             |ui| {
                 ui.set_min_size(vec2(width, height));
                 ui.visuals_mut().override_text_color = Some(foreground);
-                ui.add_space(INSET + if slot { ICON + ICON_GAP } else { 0.0 });
+                ui.add_space(menu.inset + if slot { menu.icon + menu.icon_gap } else { 0.0 });
                 let inner = add(ui);
-                ui.add_space(INSET);
+                ui.add_space(menu.inset);
                 inner
             },
         );
@@ -920,18 +917,19 @@ impl MenuUi<'_> {
             return;
         }
         let theme = theme(self.ui.ctx());
+        let menu = theme.shape.metrics.menu;
         let width = self.row_width(0.0);
         let (rect, _) = self
             .ui
-            .allocate_exact_size(vec2(width, 3.0 * SEPARATOR), Sense::hover());
+            .allocate_exact_size(vec2(width, menu.separator), Sense::hover());
         // Full bleed, out to the menu's edges.
-        let line = rect.expand2(vec2(EDGE, 0.0));
+        let line = rect.expand2(vec2(menu.padding, 0.0));
         let painter = self
             .ui
             .painter()
-            .with_clip_rect(self.ui.clip_rect().expand2(vec2(EDGE, 0.0)));
+            .with_clip_rect(self.ui.clip_rect().expand2(vec2(menu.padding, 0.0)));
         painter.rect_filled(
-            Rect::from_center_size(line.center(), vec2(line.width(), SEPARATOR)),
+            Rect::from_center_size(line.center(), vec2(line.width(), SEPARATOR_LINE)),
             0.0,
             theme.border,
         );
@@ -1021,17 +1019,18 @@ impl MenuUi<'_> {
         if let Some(hint) = &hint {
             trailing += HINT_GAP + hint.size().x;
         }
+        let menu = theme.shape.metrics.menu;
         if right_check {
-            trailing += HINT_GAP + ICON;
+            trailing += HINT_GAP + menu.icon;
         }
         match item.trailing {
-            Trailing::Chevron => trailing += CHEVRON_GAP + ICON,
-            Trailing::Link => trailing += 6.0 + ICON,
+            Trailing::Chevron => trailing += CHEVRON_GAP + menu.icon,
+            Trailing::Link => trailing += 6.0 + menu.icon,
             Trailing::Nothing => {}
         }
-        let indent = if slot { ICON + ICON_GAP } else { 0.0 };
-        let fixed = 2.0 * INSET + indent + trailing;
-        let max_label = (config.max_width - 2.0 * EDGE - fixed).max(0.0);
+        let indent = if slot { menu.icon + menu.icon_gap } else { 0.0 };
+        let fixed = 2.0 * menu.inset + indent + trailing;
+        let max_label = (config.max_width - 2.0 * menu.padding - fixed).max(0.0);
         let label = elided(
             &painter,
             &item.label,
@@ -1040,7 +1039,7 @@ impl MenuUi<'_> {
             max_label,
         );
         let width = self.row_width(fixed + label.size().x);
-        let height = config.item_height(&*self.build.style);
+        let height = config.item_height(&theme, &*self.build.style);
         let sense = if enabled {
             Sense::click()
         } else {
@@ -1178,19 +1177,19 @@ fn external_link(painter: &Painter, rect: Rect, color: Color32) {
 }
 
 /// Where a submenu of `size` opens beside the `row` of the menu at
-/// `menu`: past the menu's end, overlapping it by its padding so its
-/// first row lines up with `row`; before the menu's start when there is
-/// no room after it; and lifted to end at the row's bottom when there is
-/// no room below.
-pub(crate) fn place_submenu(menu: Rect, row: Rect, size: Vec2, screen: Rect) -> Pos2 {
+/// `menu`: past the menu's end, overlapping it by its padding `edge` so
+/// its first row lines up with `row`; before the menu's start when there
+/// is no room after it; and lifted to end at the row's bottom when there
+/// is no room below.
+pub(crate) fn place_submenu(menu: Rect, row: Rect, size: Vec2, screen: Rect, edge: f32) -> Pos2 {
     let bounds = screen.shrink(SUBMENU_MARGIN);
-    let mut x = menu.right() - EDGE;
+    let mut x = menu.right() - edge;
     if x + size.x > bounds.right() {
-        x = menu.left() + EDGE - size.x;
+        x = menu.left() + edge - size.x;
     }
-    let mut y = row.top() - EDGE;
+    let mut y = row.top() - edge;
     if y + size.y > bounds.bottom() {
-        y = row.bottom() + EDGE - size.y;
+        y = row.bottom() + edge - size.y;
     }
     crate::popover::clamp_into(Rect::from_min_size(pos2(x, y), size), bounds)
         .min
@@ -1379,7 +1378,10 @@ fn run<R>(
         0,
         root,
         |size| match anchor {
-            Anchor::Rect(rect) => place(rect, size, screen, placement, GAP).0.min,
+            Anchor::Rect(rect) => {
+                let gap = theme(ctx).shape.metrics.popover_offset;
+                place(rect, size, screen, placement, gap).0.min
+            }
             Anchor::Point(point) => {
                 let at = Rect::from_min_size(point, Vec2::ZERO);
                 place(at, size, screen, PopoverPlacement::BottomStart, 0.0)
@@ -1444,31 +1446,33 @@ fn level<R>(
         .unwrap_or(f32::INFINITY)
         .min(ctx.content_rect().height() - 2.0 * crate::popover::WINDOW_MARGIN);
     let frame = build.style.frame(&theme);
+    let menu = theme.shape.metrics.menu;
+    let edge = menu.padding;
     let shown = show_area(ctx, id, pos, UiKind::Menu, Role::Menu, |ui| {
         ui.scope_builder(UiBuilder::new().closable(), |ui| {
             frame
-                .inner_margin(Margin::same(EDGE as i8))
+                .inner_margin(Margin::same(edge.round() as i8))
                 .show(ui, |ui| {
-                    ui.set_min_width(min_width - 2.0 * EDGE);
+                    ui.set_min_width(min_width - 2.0 * edge);
                     // After the sizing pass the area lays the menu out in
                     // the size it measured, which is as wide as its widest
                     // row. `set_max_width` sets the width rather than
                     // capping it, so keep it to that measure, or every row
                     // stretches to the max width and the area then
                     // remembers that.
-                    let widest = max_width - 2.0 * EDGE;
+                    let widest = max_width - 2.0 * edge;
                     ui.set_max_width(if ui.is_sizing_pass() {
                         widest
                     } else {
                         widest.min(ui.available_width())
                     });
-                    ui.spacing_mut().item_spacing = vec2(0.0, ROW_GAP);
+                    ui.spacing_mut().item_spacing = vec2(0.0, menu.row_gap);
                     ScrollArea::vertical()
                         .id_salt(id)
-                        .max_height((max_height - 2.0 * EDGE).max(0.0))
+                        .max_height((max_height - 2.0 * edge).max(0.0))
                         .auto_shrink([true, true])
                         .show(ui, |ui| {
-                            ui.spacing_mut().item_spacing = vec2(0.0, ROW_GAP);
+                            ui.spacing_mut().item_spacing = vec2(0.0, menu.row_gap);
                             let mut menu = MenuUi {
                                 ui,
                                 build: &mut *build,
@@ -1930,11 +1934,14 @@ mod tests {
         let menu = Rect::from_min_size(pos2(100.0, 100.0), vec2(200.0, 300.0));
         let row = Rect::from_min_size(pos2(104.0, 160.0), vec2(192.0, 26.0));
         let size = vec2(150.0, 100.0);
-        assert_eq!(place_submenu(menu, row, size, screen), pos2(296.0, 156.0));
+        assert_eq!(
+            place_submenu(menu, row, size, screen, 4.0),
+            pos2(296.0, 156.0)
+        );
         let right = menu.translate(vec2(500.0, 0.0));
-        assert_eq!(place_submenu(right, row, size, screen).x, 454.0);
+        assert_eq!(place_submenu(right, row, size, screen, 4.0).x, 454.0);
         let low = Rect::from_min_size(pos2(104.0, 560.0), vec2(192.0, 26.0));
-        assert_eq!(place_submenu(menu, low, size, screen).y, 490.0);
+        assert_eq!(place_submenu(menu, low, size, screen, 4.0).y, 490.0);
     }
 
     #[test]
@@ -2179,7 +2186,7 @@ mod tests {
                     Menu::new().default_open(true).show(&trigger, |menu| {
                         for label in labels {
                             let row = menu.item(*label);
-                            width = row.rect.width() + 2.0 * EDGE;
+                            width = row.rect.width() + 2.0 * crate::Metrics::default().menu.padding;
                         }
                     });
                 });

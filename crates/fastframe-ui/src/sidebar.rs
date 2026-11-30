@@ -483,8 +483,9 @@ impl SidebarUi<'_> {
         inner
     }
 
-    /// The scrolling content between the header and the footer: groups and
-    /// items, 12 points apart.
+    /// The scrolling content between the header and the footer: groups
+    /// the look's [`sidebar_group_gap`](crate::Metrics::sidebar_group_gap)
+    /// apart.
     pub fn content<R>(&mut self, add: impl FnOnce(&mut SidebarUi<'_>) -> R) -> R {
         let padding = self.padding();
         let footer = self.shared.footer
@@ -508,8 +509,8 @@ impl SidebarUi<'_> {
                     .inner_margin(margin)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        let space = crate::theme::spacing(ui.ctx());
-                        ui.spacing_mut().item_spacing.y = space.medium;
+                        ui.spacing_mut().item_spacing.y =
+                            shared.theme.shape.metrics.sidebar_group_gap;
                         add(&mut SidebarUi { ui, shared })
                     })
                     .inner
@@ -541,8 +542,7 @@ impl SidebarUi<'_> {
         let shared = &mut *self.shared;
         self.ui
             .vertical(|ui| {
-                let space = crate::theme::spacing(ui.ctx());
-                ui.spacing_mut().item_spacing.y = space.small;
+                ui.spacing_mut().item_spacing.y = theme.shape.metrics.sidebar_row_gap;
                 if !collapsed {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());

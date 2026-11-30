@@ -65,9 +65,4 @@ impl MenuStyle for Menu {
             .inner_margin(Margin::same(3))
             .shadow(super::elevation(theme).popover)
     }
-
-    /// 22 points, the look's control height; 18 in a small menu.
-    fn row_height(&self, small: bool) -> f32 {
-        if small { 18.0 } else { 22.0 }
-    }
 }

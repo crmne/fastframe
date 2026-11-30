@@ -9,14 +9,11 @@ use egui::{
 use crate::input::input_height;
 use crate::{Size, alert, theme};
 
-/// The gap between a form's rows, in points; its columns are three times
-/// as far apart.
-pub(crate) fn form_gap(size: Size) -> f32 {
-    match size {
-        Size::XSmall | Size::Small => 6.0,
-        Size::Medium => 8.0,
-        Size::Large => 12.0,
-    }
+/// The gap between a form's rows in `theme`'s look, in points (its
+/// [`form_row_gaps`](crate::Metrics::form_row_gaps)); its columns are
+/// three times as far apart.
+pub(crate) fn form_gap(theme: &crate::Tokens, size: Size) -> f32 {
+    theme.shape.metrics.form_row_gaps[size as usize]
 }
 
 /// The gap inside a field, between its label, its control and its
@@ -233,14 +230,14 @@ pub struct FormUi<'u> {
 impl FormUi<'_> {
     fn column_width(&self) -> f32 {
         let columns = self.form.columns as f32;
-        let gap = 3.0 * form_gap(self.form.size);
+        let gap = 3.0 * form_gap(&theme(self.ui.ctx()), self.form.size);
         (self.width - gap * (columns - 1.0)) / columns
     }
 
     /// The rect for the next item spanning `span` columns, starting a new
     /// row when it does not fit.
     fn next_rect(&mut self, span: usize) -> Rect {
-        let gap_y = form_gap(self.form.size);
+        let gap_y = form_gap(&theme(self.ui.ctx()), self.form.size);
         let gap_x = 3.0 * gap_y;
         let cell = place(self.column, span, self.form.columns);
         if self.any && (cell.new_row || self.column == 0) {
@@ -433,9 +430,10 @@ mod tests {
 
     #[test]
     fn gaps_follow_the_size() {
-        assert_eq!(form_gap(Size::Small), 6.0);
-        assert_eq!(form_gap(Size::Medium), 8.0);
-        assert_eq!(form_gap(Size::Large), 12.0);
+        let theme = crate::Tokens::light();
+        assert_eq!(form_gap(&theme, Size::Small), 6.0);
+        assert_eq!(form_gap(&theme, Size::Medium), 8.0);
+        assert_eq!(form_gap(&theme, Size::Large), 12.0);
         assert_eq!(field_gap(Size::Medium, false), 2.0);
         assert_eq!(field_gap(Size::Medium, true), 4.0);
         assert_eq!(field_gap(Size::Large, true), 8.0);

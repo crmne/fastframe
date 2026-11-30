@@ -262,12 +262,8 @@ impl StatusBarUi<'_> {
     }
 }
 
-/// gpui-kit's status bar padding down, 4 points; across it takes the
-/// look's content inset, so its text lines up with the panes above.
-const PADDING_Y: f32 = 4.0;
-/// The space between items.
-const GAP: f32 = 8.0;
-/// The height of a line of its 12-point text.
+/// The height of a line of its 12-point text, before its items are
+/// measured.
 const LINE: f32 = 16.0;
 
 impl StatusBar {
@@ -303,7 +299,12 @@ impl StatusBar {
             .id_salt
             .map_or_else(|| ui.next_auto_id(), |salt| ui.make_persistent_id(salt))
             .with("fastframe-status-bar");
-        let height = SlotBar::remembered_height(ui, id, LINE) + 2.0 * PADDING_Y;
+        // The look's bar: its least height, its items centred in it, and
+        // its ends the look's bar inset in, as the toolbars' are.
+        let bar = theme.shape.metrics.status_bar;
+        let content_height = SlotBar::remembered_height(ui, id, LINE);
+        let height = (content_height + 2.0 * bar.padding).max(bar.height);
+        let padding_y = (height - content_height) / 2.0;
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
         let rect = rect.round_to_pixels(ui.pixels_per_point());
@@ -316,8 +317,8 @@ impl StatusBar {
             rect.top() + 0.5,
             Stroke::new(1.0, theme.status_bar_border),
         );
-        let content = rect.shrink2(Vec2::new(theme.shape.metrics.content_inset, PADDING_Y));
-        let slots = SlotBar::new(ui, id, content, GAP).text_style(
+        let content = rect.shrink2(Vec2::new(theme.shape.metrics.bar_inset, padding_y));
+        let slots = SlotBar::new(ui, id, content, bar.gap).text_style(
             theme.shape.text_styles.caption.font_id(ui.ctx()),
             theme.muted_foreground,
         );

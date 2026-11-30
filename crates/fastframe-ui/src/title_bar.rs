@@ -1,5 +1,5 @@
-//! A themed title bar, as gpui-kit's `TitleBar` looks: 34 points tall, a
-//! gradient from the title bar colour mixed with the background down to the
+//! A themed title bar, as gpui-kit's `TitleBar` looks: the look's
+//! [`title_bar`](crate::Metrics::title_bar) height, a gradient from the title bar colour mixed with the background down to the
 //! title bar colour, a bottom border, the title on the left and actions on
 //! the right.
 //!
@@ -8,7 +8,8 @@
 //! on Windows and Linux and lines the traffic lights up on macOS:
 //!
 //! ```ignore
-//! let room = fastframe_titlebar::footprint(ui.ctx(), TITLE_BAR_HEIGHT);
+//! let height = fastframe_ui::theme(ui.ctx()).shape.metrics.title_bar.height;
+//! let room = fastframe_titlebar::footprint(ui.ctx(), height);
 //! TitleBar::new()
 //!     .title("Solco")
 //!     .leading(room.left)
@@ -28,16 +29,14 @@ use egui::{
 use crate::status_bar::{Slot, SlotBar};
 use crate::theme;
 
-/// gpui-kit's title bar height, in points.
+/// gpui-kit's title bar height, in points. A look sets its own in
+/// [`Metrics::title_bar`](crate::Metrics::title_bar), which a
+/// [`TitleBar`] takes unless given a [`height`](TitleBar::height).
 pub const TITLE_BAR_HEIGHT: f32 = 34.0;
 
 /// The room gpui-kit leaves before the title on macOS, for the traffic
 /// lights. Elsewhere the title starts at the look's content inset.
 const MAC_LEADING: f32 = 80.0;
-
-/// The gap between items, and between the last item and the caption
-/// buttons' room when there is one.
-const GAP: f32 = 8.0;
 
 type UnderContent<'a> = Box<dyn FnOnce(&mut Ui, Rect) + 'a>;
 
@@ -61,7 +60,7 @@ type UnderContent<'a> = Box<dyn FnOnce(&mut Ui, Rect) + 'a>;
 #[must_use = "show it with `title_bar.show(ui, |bar| ...)`"]
 pub struct TitleBar<'a> {
     title: Option<WidgetText>,
-    height: f32,
+    height: Option<f32>,
     leading: Option<f32>,
     trailing: f32,
     border: bool,
@@ -114,17 +113,17 @@ pub(crate) fn gradient(title_bar: Color32, background: Color32) -> (Color32, Col
 }
 
 /// The room before the first item and after the last: `leading` when
-/// set, else the traffic lights' on macOS and the content `inset`
-/// elsewhere; the caption buttons' `trailing` room and a gap, or the
-/// inset when there are none.
-fn edges(leading: Option<f32>, trailing: f32, inset: f32) -> (f32, f32) {
+/// set, else the traffic lights' on macOS and the bar `inset`
+/// elsewhere; the caption buttons' `trailing` room and the `gap` between
+/// items, or the inset when there are none.
+fn edges(leading: Option<f32>, trailing: f32, inset: f32, gap: f32) -> (f32, f32) {
     let leading = leading.unwrap_or(if cfg!(target_os = "macos") {
         MAC_LEADING
     } else {
         inset
     });
     let end = if trailing > 0.0 {
-        trailing + GAP
+        trailing + gap
     } else {
         inset
     };
@@ -136,7 +135,7 @@ impl<'a> TitleBar<'a> {
     pub fn new() -> Self {
         Self {
             title: None,
-            height: TITLE_BAR_HEIGHT,
+            height: None,
             leading: None,
             trailing: 0.0,
             border: true,
@@ -150,17 +149,18 @@ impl<'a> TitleBar<'a> {
         self
     }
 
-    /// The height, instead of 34 points.
+    /// The height, instead of the look's
+    /// [`title_bar`](crate::Metrics::title_bar) height.
     pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
+        self.height = Some(height);
         self
     }
 
     /// Room before the first item, such as the traffic lights' or the
     /// left-hand caption buttons' (`fastframe_titlebar::footprint(..).left`).
     /// 80 points on macOS by default; elsewhere the look's
-    /// [`content_inset`](crate::Metrics::content_inset), so the title
-    /// lines up with the window's content below.
+    /// [`bar_inset`](crate::Metrics::bar_inset), as the toolbars below
+    /// start theirs.
     pub fn leading(mut self, points: f32) -> Self {
         self.leading = Some(points);
         self
@@ -168,9 +168,9 @@ impl<'a> TitleBar<'a> {
 
     /// Room after the last item, such as the caption buttons'
     /// (`fastframe_titlebar::footprint(..).right`), which the last item
-    /// keeps 8 points from. With none, the last item ends the look's
-    /// [`content_inset`](crate::Metrics::content_inset) from the edge,
-    /// in line with the content below.
+    /// keeps the bar's gap from. With none, the last item ends the look's
+    /// [`bar_inset`](crate::Metrics::bar_inset) from the edge, in line
+    /// with the toolbars below.
     pub fn trailing(mut self, points: f32) -> Self {
         self.trailing = points;
         self
@@ -198,8 +198,10 @@ impl<'a> TitleBar<'a> {
     ) -> InnerResponse<R> {
         let theme = theme(ui.ctx());
         let id = ui.next_auto_id().with("fastframe-title-bar");
+        let measures = theme.shape.metrics.title_bar;
+        let height = self.height.unwrap_or(measures.height);
         let (rect, response) =
-            ui.allocate_exact_size(Vec2::new(ui.available_width(), self.height), Sense::hover());
+            ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
         let rect = rect.round_to_pixels(ui.pixels_per_point());
         let title = self.title.as_ref().map(|title| title.text().to_owned());
         response.widget_info(|| {
@@ -233,7 +235,8 @@ impl<'a> TitleBar<'a> {
         let (leading, end) = edges(
             self.leading,
             self.trailing,
-            theme.shape.metrics.content_inset,
+            theme.shape.metrics.bar_inset,
+            measures.gap,
         );
         let content = Rect::from_min_max(
             pos2(rect.left() + leading, rect.top()),
@@ -242,7 +245,7 @@ impl<'a> TitleBar<'a> {
                 rect.bottom(),
             ),
         );
-        let slots = SlotBar::new(ui, id, content, GAP).text_style(
+        let slots = SlotBar::new(ui, id, content, measures.gap).text_style(
             theme.shape.text_styles.body.font_id(ui.ctx()),
             theme.foreground,
         );
@@ -266,7 +269,7 @@ impl<'a> TitleBar<'a> {
                 // A group's step after the title, so what follows it on
                 // the left (a breadcrumb, a search) does not read as part
                 // of the window's name.
-                ui.add_space((theme.shape.spacing.large - GAP).max(0.0));
+                ui.add_space((theme.shape.spacing.large - measures.gap).max(0.0));
             });
         }
         let inner = add(&mut bar);
@@ -297,16 +300,16 @@ mod tests {
     }
 
     #[test]
-    fn its_ends_line_up_with_the_content_inset() {
+    fn its_ends_sit_the_bar_inset_in() {
         let inset = 12.0;
-        let (leading, end) = edges(None, 0.0, inset);
+        let (leading, end) = edges(None, 0.0, inset, 8.0);
         if cfg!(target_os = "macos") {
             assert_eq!(leading, MAC_LEADING);
         } else {
             assert_eq!(leading, inset);
         }
         assert_eq!(end, inset);
-        assert_eq!(edges(Some(70.0), 138.0, inset), (70.0, 146.0));
+        assert_eq!(edges(Some(70.0), 138.0, inset, 8.0), (70.0, 146.0));
     }
 
     #[test]

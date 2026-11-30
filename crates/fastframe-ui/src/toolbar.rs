@@ -14,9 +14,9 @@ use crate::{Button, Separator, Size, theme};
 /// A toolbar: commands left, centre and right, each slot a row.
 ///
 /// Across a pane its first item starts, and its last ends, the look's
-/// [`content_inset`](crate::Metrics::content_inset) from the pane's
-/// sides, as the pane's content below does; a
-/// [`bordered`](Toolbar::bordered) one pads by its size's small step.
+/// [`bar_inset`](crate::Metrics::bar_inset) from the pane's sides; a
+/// [`bordered`](Toolbar::bordered) one pads by its size's
+/// [`padding`](crate::metrics::BarMetrics::padding).
 ///
 /// Buttons added with [`ToolbarUi::button`] take the toolbar's size and
 /// gpui-kit's toolbar treatment (ghost, compact). With focus on one of
@@ -65,23 +65,17 @@ pub(crate) struct Metrics {
 }
 
 /// A toolbar's measurements at `size` in the look `shape`: its items are
-/// the look's controls of that size, in their text size, a small step of
-/// the look's spacing apart and from the edges (its `xsmall` step when
-/// extra small or small, its `small` step otherwise). In the shadcn look
-/// these are gpui-kit's toolbar sizes: 28 points tall with 4 of padding
-/// when extra small, 32 when small (the default), 48 with 8 of padding
-/// otherwise.
+/// the look's controls of that size, in their text size, and the bar is
+/// the look's [`toolbars`](crate::Metrics::toolbars) entry for the size,
+/// its items centred in it.
 pub(crate) fn metrics(shape: &crate::Shape, size: Size) -> Metrics {
     let controls = &shape.controls;
-    let step = match size {
-        Size::XSmall | Size::Small => shape.spacing.xsmall,
-        Size::Medium | Size::Large => shape.spacing.small,
-    };
+    let bar = shape.metrics.toolbars[size as usize];
     let item_height = controls.height(size);
     Metrics {
-        min_height: item_height + 2.0 * step,
-        padding: step,
-        gap: step,
+        min_height: bar.height.max(item_height + 2.0 * bar.padding),
+        padding: bar.padding,
+        gap: bar.gap,
         item_height,
         text_size: controls.text_size(size),
     }
@@ -160,6 +154,8 @@ impl Toolbar {
             .with("fastframe-toolbar");
         let content_height = SlotBar::remembered_height(ui, id, metrics.item_height);
         let height = (content_height + 2.0 * metrics.padding).max(metrics.min_height);
+        // Taller than its items and their padding: they sit centred.
+        let padding_y = (height - content_height) / 2.0;
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
         let rect = rect.round_to_pixels(ui.pixels_per_point());
@@ -174,14 +170,14 @@ impl Toolbar {
                 StrokeKind::Inside,
             );
         }
-        // Across a pane, its first and last items line up with the
-        // pane's content; framed, it pads as a control group does.
+        // Across a pane, its first and last items sit the look's bar
+        // inset in; framed, it pads as a control group does.
         let across = if self.bordered {
             metrics.padding
         } else {
-            theme.shape.metrics.content_inset
+            theme.shape.metrics.bar_inset
         };
-        let content = rect.shrink2(Vec2::new(across, metrics.padding));
+        let content = rect.shrink2(Vec2::new(across, padding_y));
         let slots = SlotBar::new(ui, id, content, metrics.gap)
             .text_style(FontId::proportional(metrics.text_size), theme.foreground);
         let mut bar = ToolbarUi {

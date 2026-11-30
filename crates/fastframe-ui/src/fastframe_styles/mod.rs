@@ -61,7 +61,8 @@ use crate::environment::{
     PickerStyleKey, ProgressStyleKey, TabBarStyleKey, TagStyleKey, ToggleStyleKey,
 };
 use crate::metrics::{
-    CalendarMetrics, Corner, RowMetrics, SliderMetrics, SurfaceMetrics, TableMetrics,
+    CalendarMetrics, Corner, MenuMetrics, RowMetrics, SettingsMetrics, SliderMetrics,
+    SurfaceMetrics, TableMetrics, bar,
 };
 use crate::motion::{Curve, Motion};
 use crate::typography::{TextStyle, TextStyles, Weight};
@@ -147,6 +148,23 @@ fn metrics() -> Metrics {
     Metrics {
         // A row's content (4 in, 8 of padding) and the sidebar's rows.
         content_inset: 12.0,
+        bar_inset: 12.0,
+        page_inset: 12.0,
+        toolbars: [
+            bar(28.0, 4.0, 4.0),
+            bar(32.0, 4.0, 4.0),
+            bar(44.0, 8.0, 8.0),
+            bar(48.0, 8.0, 8.0),
+        ],
+        title_bar: bar(34.0, 0.0, 8.0),
+        status_bar: bar(0.0, 4.0, 8.0),
+        menu: MenuMetrics {
+            row_height: 28.0,
+            small_row_height: 22.0,
+            ..MenuMetrics::default()
+        },
+        popover_offset: 4.0,
+        form_row_gaps: [6.0, 6.0, 8.0, 12.0],
         field_paddings: [6.0, 8.0, 10.0, 12.0],
         description_cell_paddings: [
             vec2(6.0, 2.0),
@@ -158,6 +176,8 @@ fn metrics() -> Metrics {
         tree_row: row(vec2(6.0, 4.0), 4.0),
         tree_indent: 16.0,
         sidebar_row: row(vec2(8.0, 0.0), 12.0),
+        sidebar_row_gap: 8.0,
+        sidebar_group_gap: 12.0,
         // The palette's corners are a card's; its rows, 4 points in, take
         // 6, a menu row's.
         command_row: RowMetrics {
@@ -166,6 +186,7 @@ fn metrics() -> Metrics {
         },
         table: TableMetrics {
             row_heights: HEIGHTS,
+            header_heights: HEIGHTS,
             cell_paddings: [
                 vec2(6.0, 2.0),
                 vec2(8.0, 3.0),
@@ -194,9 +215,16 @@ fn metrics() -> Metrics {
             padding: vec2(14.0, 12.0),
             radius: Corner::LargeRadius(1.0),
         },
-        settings: SurfaceMetrics {
-            padding: vec2(16.0, 16.0),
-            radius: Corner::Radius(1.0),
+        settings: SettingsMetrics {
+            page: vec2(12.0, 16.0),
+            group_gap: 32.0,
+            group: SurfaceMetrics {
+                padding: vec2(14.0, 14.0),
+                radius: Corner::Radius(1.0),
+            },
+            row_height: 0.0,
+            row_padding: 0.0,
+            row_gap: 16.0,
         },
         empty: SurfaceMetrics {
             padding: vec2(24.0, 24.0),

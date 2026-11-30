@@ -159,6 +159,8 @@ pub struct SettingsUi<'u> {
 pub struct SettingPageUi<'u, 'p> {
     settings: &'p mut SettingsUi<'u>,
     group_index: usize,
+    /// How many of its groups are drawn so far.
+    drawn: usize,
 }
 
 /// One group being listed or drawn.
@@ -167,6 +169,8 @@ pub struct SettingGroupUi<'g> {
     query: &'g str,
     stacked: bool,
     any: &'g mut bool,
+    /// How many of its rows are drawn so far.
+    rows: usize,
 }
 
 impl<'u> SettingsUi<'u> {
@@ -184,6 +188,7 @@ impl<'u> SettingsUi<'u> {
                 add(&mut SettingPageUi {
                     settings: self,
                     group_index: 0,
+                    drawn: 0,
                 });
             }
             Pass::Draw { page, .. } if page == index => {
@@ -194,7 +199,12 @@ impl<'u> SettingsUi<'u> {
                 add(&mut SettingPageUi {
                     settings: self,
                     group_index: 0,
+                    drawn: 0,
                 });
+                // The page's margin under its last group.
+                if let Some(ui) = self.ui.as_deref_mut() {
+                    ui.add_space(theme(ui.ctx()).shape.metrics.settings.page.y);
+                }
             }
             Pass::Draw { .. } => {}
         }
@@ -236,6 +246,7 @@ impl SettingPageUi<'_, '_> {
                     query: &query,
                     stacked: false,
                     any: &mut any,
+                    rows: 0,
                 });
                 if let Some(page) = settings.pages.last_mut() {
                     page.groups.push(GroupInfo {
@@ -256,20 +267,37 @@ impl SettingPageUi<'_, '_> {
                     return;
                 }
                 let title: String = title.into();
-                let margin = page_margin(&theme(ui.ctx()));
+                let metrics = theme(ui.ctx()).shape.metrics.settings;
+                // The page's margin above the first group, the gap
+                // between groups above the rest.
+                let above = if self.drawn == 0 {
+                    metrics.page.y
+                } else {
+                    metrics.group_gap
+                };
+                self.drawn += 1;
+                let clamp = |value: f32| value.round().clamp(0.0, 127.0) as i8;
+                let margin = egui::Margin {
+                    left: clamp(metrics.page.x),
+                    right: clamp(metrics.page.x),
+                    top: clamp(above),
+                    bottom: 0,
+                };
                 let shown = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    let mut group = GroupBox::new();
+                    let mut group = GroupBox::new().inner_padding(metrics.group.padding);
                     if !title.is_empty() {
                         group = group.title(title);
                     }
                     group.show(ui, |ui| {
+                        ui.spacing_mut().item_spacing.y = metrics.row_gap;
                         let mut any = false;
                         add(&mut SettingGroupUi {
                             ui: Some(ui),
                             query: &query,
                             stacked,
                             any: &mut any,
+                            rows: 0,
                         });
                     });
                 });
@@ -291,8 +319,10 @@ impl SettingGroupUi<'_> {
             return;
         }
         *self.any = true;
+        let first = self.rows == 0;
         if let Some(ui) = self.ui.as_deref_mut() {
-            setting_row(ui, &item, self.stacked, Some(Box::new(control)));
+            self.rows += 1;
+            setting_row(ui, &item, self.stacked, first, Some(Box::new(control)));
         }
     }
 
@@ -302,8 +332,10 @@ impl SettingGroupUi<'_> {
             return;
         }
         *self.any = true;
+        let first = self.rows == 0;
         if let Some(ui) = self.ui.as_deref_mut() {
-            setting_row(ui, &item, self.stacked, None);
+            self.rows += 1;
+            setting_row(ui, &item, self.stacked, first, None);
         }
     }
 }
@@ -320,8 +352,27 @@ pub(crate) fn side_by_side(width: f32, control: f32, stacked: bool) -> Option<f3
 
 type Control<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 
-fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<Control<'_>>) {
+/// One row of a group: its text and control, at least the look's row
+/// height and centred in it, under a hairline when the look's rows touch
+/// and it is not the `first`.
+fn setting_row(
+    ui: &mut Ui,
+    item: &SettingItem,
+    stacked: bool,
+    first: bool,
+    control: Option<Control<'_>>,
+) {
     let theme = theme(ui.ctx());
+    let metrics = theme.shape.metrics.settings;
+    if metrics.row_gap <= 0.0 && !first {
+        let y = ui.cursor().top();
+        let rect = ui.available_rect_before_wrap();
+        ui.painter().hline(
+            rect.x_range(),
+            y + 0.5 / ui.pixels_per_point(),
+            Stroke::new(1.0 / ui.pixels_per_point(), theme.border),
+        );
+    }
     let id = ui.scope_id().with(("setting-row", &item.title));
     // The control's width and height and the text's height as drawn last
     // frame: the row is laid out from them, so its text and its control
@@ -353,6 +404,14 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
             );
         }
     };
+    // Rows the look sets taller than their content: text and controls
+    // centred in them.
+    let body_line = theme.shape.text_styles.body.line_height;
+    let pad = |content: f32| {
+        ((metrics.row_height - content) / 2.0)
+            .max(metrics.row_padding)
+            .round()
+    };
     ui.scope(|ui| {
         if item.disabled {
             ui.disable();
@@ -361,7 +420,10 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
         let Some(control) = control else {
             ui.vertical(|ui| {
                 ui.set_width(width);
+                let space = pad(text_height.max(body_line));
+                ui.add_space(space);
                 texts(ui);
+                ui.add_space(space);
             });
             return;
         };
@@ -369,11 +431,13 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
             Some(text_width) => {
                 // Both laid out at the height they had, so each is centred
                 // in the row rather than started at its top.
-                let height = control_height.max(text_height);
+                let content = control_height.max(text_height);
+                let height = (content + 2.0 * metrics.row_padding).max(metrics.row_height);
                 ui.allocate_ui_with_layout(
                     vec2(width, height),
                     Layout::left_to_right(Align::Center),
                     |ui| {
+                        ui.set_min_height(height);
                         ui.spacing_mut().item_spacing.x = ROW_GAP;
                         let text = ui
                             .allocate_ui_with_layout(
@@ -405,6 +469,8 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
             None => {
                 ui.vertical(|ui| {
                     ui.set_width(width);
+                    let space = pad(body_line + control_height);
+                    ui.add_space(space);
                     let top = ui.cursor().top();
                     texts(ui);
                     let text = Rect::from_min_max(
@@ -418,6 +484,7 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
                         })
                         .response
                         .rect;
+                    ui.add_space(space);
                     (text, drawn)
                 })
                 .inner
@@ -439,13 +506,12 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
     });
 }
 
-/// A page's margin: the look's content inset across, so the page lines up
-/// with the title bar and sidebar beside it, and the settings padding
-/// down.
+/// A page header's margin: the look's settings
+/// [`page`](crate::metrics::SettingsMetrics::page) inset, across and down.
 fn page_margin(theme: &crate::Tokens) -> egui::Margin {
-    let padding = theme.shape.metrics.settings.padding;
+    let page = theme.shape.metrics.settings.page;
     let clamp = |value: f32| value.round().clamp(0.0, 127.0) as i8;
-    egui::Margin::symmetric(clamp(theme.shape.metrics.content_inset), clamp(padding.y))
+    egui::Margin::symmetric(clamp(page.x), clamp(page.y))
 }
 
 fn page_header(ui: &mut Ui, page: &PageInfo) {
@@ -738,7 +804,13 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let id = ui.scope_id().with("settings-search");
     let focused = ui.memory(|memory| memory.has_focus(id));
-    let radius = theme.shape.metrics.settings.radius.resolve(&theme, height);
+    let radius = theme
+        .shape
+        .metrics
+        .settings
+        .group
+        .radius
+        .resolve(&theme, height);
     ui.painter().rect(
         rect,
         CornerRadius::from(radius),
@@ -826,15 +898,13 @@ mod tests {
     }
 
     #[test]
-    fn a_page_sits_the_content_inset_in() {
+    fn a_page_sits_the_looks_page_inset_in() {
         let theme = crate::Tokens::light();
         let margin = page_margin(&theme);
-        assert_eq!(f32::from(margin.left), theme.shape.metrics.content_inset);
-        assert_eq!(f32::from(margin.right), theme.shape.metrics.content_inset);
-        assert_eq!(
-            f32::from(margin.top),
-            theme.shape.metrics.settings.padding.y
-        );
+        let page = theme.shape.metrics.settings.page;
+        assert_eq!(f32::from(margin.left), page.x);
+        assert_eq!(f32::from(margin.right), page.x);
+        assert_eq!(f32::from(margin.top), page.y);
     }
 
     #[test]

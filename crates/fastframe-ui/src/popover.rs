@@ -15,9 +15,6 @@ use crate::{Tokens, theme};
 /// (gpui-kit's positioner margin).
 pub(crate) const WINDOW_MARGIN: f32 = 8.0;
 
-/// The gap between a trigger and its popover, in points (0.25 rem).
-const GAP: f32 = 4.0;
-
 /// How far the arrow reaches out of the surface, in points (0.375 rem).
 const ARROW_DEPTH: f32 = 6.0;
 
@@ -377,7 +374,7 @@ struct PopoverState {
 #[must_use = "show it with `popover.show(&trigger, |ui| ...)`"]
 pub struct Popover<'o> {
     placement: PopoverPlacement,
-    gap: f32,
+    gap: Option<f32>,
     arrow: bool,
     default_open: bool,
     open: Option<&'o mut bool>,
@@ -398,7 +395,7 @@ impl<'o> Popover<'o> {
     pub fn new() -> Self {
         Self {
             placement: PopoverPlacement::BottomStart,
-            gap: GAP,
+            gap: None,
             arrow: false,
             default_open: false,
             open: None,
@@ -415,9 +412,10 @@ impl<'o> Popover<'o> {
         self
     }
 
-    /// The gap to the trigger, in points, instead of 4.
+    /// The gap to the trigger, in points, instead of the look's
+    /// [`popover_offset`](crate::Metrics::popover_offset).
     pub fn gap(mut self, gap: f32) -> Self {
-        self.gap = gap;
+        self.gap = Some(gap);
         self
     }
 
@@ -509,7 +507,7 @@ impl<'o> Popover<'o> {
                 size,
                 ctx.content_rect(),
                 self.placement,
-                self.gap + arrow,
+                self.gap.unwrap_or(theme.shape.metrics.popover_offset) + arrow,
             );
             let plain = self.plain;
             let inner = show_area(

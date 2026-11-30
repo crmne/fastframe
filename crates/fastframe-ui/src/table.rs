@@ -538,7 +538,9 @@ impl<'a> Table<'a> {
         self
     }
 
-    /// The header's height, if not a row's.
+    /// The header's height, instead of the look's
+    /// [`header_heights`](crate::metrics::TableMetrics::header_heights)
+    /// entry for the table's size.
     pub fn header_height(mut self, height: f32) -> Self {
         self.header_height = Some(height);
         self
@@ -620,7 +622,9 @@ impl<'a> Table<'a> {
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
         let (row_height, padding) = theme.shape.metrics.table.at(self.size);
-        let header_height = self.header_height.unwrap_or(row_height);
+        let header_height = self
+            .header_height
+            .unwrap_or(theme.shape.metrics.table.header_height(self.size));
         let footer_height = if delegate.has_footer() {
             row_height
         } else {

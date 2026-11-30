@@ -182,6 +182,7 @@ pub struct GroupBox<'a> {
     title: Option<WidgetText>,
     footer: Option<WidgetText>,
     style: Option<&'a (dyn GroupBoxStyle + 'static)>,
+    padding: Option<egui::Vec2>,
 }
 
 impl Default for GroupBox<'_> {
@@ -197,6 +198,7 @@ impl<'a> GroupBox<'a> {
             title: None,
             footer: None,
             style: None,
+            padding: None,
         }
     }
 
@@ -216,6 +218,14 @@ impl<'a> GroupBox<'a> {
     /// Draws it with `style` instead of the style set around it.
     pub fn style(mut self, style: &'a (dyn GroupBoxStyle + 'static)) -> Self {
         self.style = Some(style);
+        self
+    }
+
+    /// Pads the content by `padding` (across, then down) instead of the
+    /// style's padding, as a settings page pads its groups by the look's
+    /// metrics.
+    pub(crate) fn inner_padding(mut self, padding: egui::Vec2) -> Self {
+        self.padding = Some(padding);
         self
     }
 
@@ -239,6 +249,9 @@ impl<'a> GroupBox<'a> {
         let titled = self.title.is_some();
         let title_text = self.title.as_ref().map(|title| title.text().to_owned());
         let id = ui.next_auto_id();
+        let padding = self
+            .padding
+            .unwrap_or_else(|| egui::Vec2::splat(style.padding()));
         let shown = ui.vertical(|ui| {
             ui.set_width(ui.available_width());
             let item_spacing = ui.spacing().item_spacing;
@@ -254,7 +267,7 @@ impl<'a> GroupBox<'a> {
                         );
                         let top = crate::paint::text_top(ui.ctx(), rect.center().y, &galley);
                         ui.painter().galley(
-                            egui::pos2(rect.left() + style.padding().min(12.0), top),
+                            egui::pos2(rect.left() + padding.x.min(12.0), top),
                             galley,
                             theme.muted_foreground,
                         );
@@ -266,9 +279,9 @@ impl<'a> GroupBox<'a> {
                 ui.add_space(style.title_gap());
             }
             let behind = ui.painter().add(Shape::Noop);
-            let padding = style.padding().round() as i8;
+            let clamp = |value: f32| value.round().clamp(0.0, 127.0) as i8;
             let frame = Frame::new()
-                .inner_margin(Margin::same(padding))
+                .inner_margin(Margin::symmetric(clamp(padding.x), clamp(padding.y)))
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let space = crate::theme::spacing(ui.ctx());

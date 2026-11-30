@@ -62,11 +62,6 @@ impl MenuStyle for Menu {
             .inner_margin(Margin::same(4))
             .shadow(super::elevation(theme).popover)
     }
-
-    /// 28 points; 22 in a small menu.
-    fn row_height(&self, small: bool) -> f32 {
-        if small { 22.0 } else { 28.0 }
-    }
 }
 
 fn highlight(theme: &Tokens, destructive: bool) -> Color32 {
