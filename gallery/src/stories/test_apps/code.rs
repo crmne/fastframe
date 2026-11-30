@@ -173,10 +173,25 @@ impl TabViewer for Panes<'_> {
                     .show(ui, |ui, row| {
                         let (kind, text) = PROBLEMS[row.index.row];
                         ui.spacing_mut().item_spacing.x = spacing.small;
+                        // The severities share one column, as wide as the
+                        // widest, so the messages start in one line.
+                        let caption = theme(ui.ctx()).shape.text_styles.caption.font_id(ui.ctx());
+                        let column = PROBLEMS
+                            .iter()
+                            .map(|(kind, _)| {
+                                ui.painter()
+                                    .layout_no_wrap((*kind).to_owned(), caption.clone(), muted)
+                                    .size()
+                                    .x
+                            })
+                            .fold(0.0, f32::max)
+                            .ceil();
                         let kind = ui.add(Label::new(kind).font(TextRole::Caption).color(muted));
+                        ui.add_space((column - kind.rect.width()).max(0.0));
                         let text = ui.add(Label::new(text));
                         self.probe
                             .capitals(format!("problem {}", row.index.row), [&kind, &text]);
+                        self.probe.left_edge("problem messages", &text);
                     });
             }
         }

@@ -9,7 +9,8 @@
 //! - The gaps an app chooses, and the padding of its panels, are steps of
 //!   the look's spacing scale, and a panel of one role pads alike in
 //!   every app.
-//! - The controls down a page's right side end on one edge.
+//! - The controls down a page's right side end on one edge, and the
+//!   items that start a column down a list start on one.
 //! - No two texts in one container overlap, and no text is cut off at
 //!   the side of the area it is drawn in.
 //! - Every filled or outlined rectangle lands on whole physical pixels.
@@ -229,6 +230,21 @@ fn check(
                     );
                 }
             }
+        }
+    }
+
+    // Columns: items down a list that start a column start on one edge.
+    for (name, rects) in &drawn.probe.left_columns {
+        let lefts: Vec<f32> = rects
+            .iter()
+            .filter(|rect| rect.is_positive())
+            .map(|rect| rect.left())
+            .collect();
+        if lefts.iter().any(|left| !near(*left, lefts[0], HALF)) {
+            findings.add(
+                "one left edge",
+                format!("{what}: {name}: left edges at {lefts:?}"),
+            );
         }
     }
 

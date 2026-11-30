@@ -75,6 +75,9 @@ pub(crate) struct Probe {
     /// Columns of controls that end on one right edge, by name: a
     /// settings page's switches, pickers and sliders.
     pub(crate) columns: std::collections::BTreeMap<String, Vec<Rect>>,
+    /// Columns of items that start on one left edge, by name: the
+    /// messages of a list's rows after a label of any width.
+    pub(crate) left_columns: std::collections::BTreeMap<String, Vec<Rect>>,
 }
 
 impl Probe {
@@ -148,6 +151,15 @@ impl Probe {
     /// others recorded in it.
     pub(crate) fn right_edge(&mut self, name: &str, item: &Response) {
         self.columns
+            .entry(name.to_owned())
+            .or_default()
+            .push(item.rect);
+    }
+
+    /// An item that starts on the left edge of column `name`, with the
+    /// others recorded in it.
+    pub(crate) fn left_edge(&mut self, name: &str, item: &Response) {
+        self.left_columns
             .entry(name.to_owned())
             .or_default()
             .push(item.rect);
