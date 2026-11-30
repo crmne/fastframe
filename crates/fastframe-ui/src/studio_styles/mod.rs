@@ -219,14 +219,16 @@ fn metrics() -> Metrics {
         sheet: surface(12.0, 12.0, Corner::NONE),
         notification: surface(12.0, 10.0, Corner::LargeRadius(1.0)),
         // Inspector sections: a band in the pane's tone, then a block a
-        // shade lighter 6 in from the pane, rows of 22 touching with
-        // hairlines between, labels 8 into the block.
+        // shade lighter 6 in from the pane, rows touching with hairlines
+        // between, labels 8 into the block. A row is 24 for one line, and
+        // its text keeps 6 above and below, so a title and a description
+        // take about 40.
         settings: SettingsMetrics {
             page: vec2(6.0, 6.0),
             group_gap: 6.0,
             group: surface(8.0, 0.0, Corner::Radius(1.0)),
-            row_height: 22.0,
-            row_padding: 1.0,
+            row_height: 24.0,
+            row_padding: 6.0,
             row_gap: 0.0,
         },
         empty: surface(16.0, 16.0, Corner::LargeRadius(1.0)),

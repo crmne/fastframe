@@ -108,8 +108,8 @@ that changes by level.
 | Window toolbar | 32 to 33 around 20 controls, items 8 apart | 32, 6 round its items, 8 apart |
 | Pane header, footer | 28 to 29; footer 25.6 | footer (status bar) 26 |
 | Rows | lists 23 to 28; inspector rows 21 to 23, touching, hairlines | lists, trees, sidebars 24; tables 20 / 22 / 24 / 28 |
-| Inspector sections | a band in the pane's tone, a block a shade lighter 5 to 6.5 in | settings groups 6 in, rows 22 touching, labels 8 into the block |
-| Tones (dark) | toolbar `#393939`, pane headers `#1d1d1d`, panes `#212121`, groups `#2d2d2d`, seams near black | toolbar `#2b2c30`, pane headers `#151619`, panes `#1d1e21`, groups `#2a2b2f`, seams `#0c0d0f` |
+| Inspector sections | a band in the pane's tone, a block a shade lighter 5 to 6.5 in | settings groups 6 in, rows touching (24 for one line, about 40 with a description), labels 8 into the block |
+| Tones (dark) | toolbar `#393939`, pane headers `#1d1d1d`, panes `#212121`, groups `#2d2d2d`, seams near black | toolbar `#2b2c30`, pane headers `#151619`, panes `#1d1e21`, groups `#2f3034`, seams `#0c0d0f` |
 | Popover | 12 to 20 across, corner 6 | 12, corner 6 |
 | Slider | track about 2, small thumb | bar 2, thumb 10 |
 

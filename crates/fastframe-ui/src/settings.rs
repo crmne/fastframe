@@ -434,9 +434,11 @@ fn setting_row(
                 // Both laid out at the height they had, so each is centred
                 // in the row rather than started at its top; on an even
                 // height, so a control of an even height centres on whole
-                // pixels. The look's row height and padding go round it.
-                let content = (control_height.max(text_height) / 2.0).ceil() * 2.0;
-                let height = (content + 2.0 * metrics.row_padding).max(metrics.row_height);
+                // pixels. The text keeps the look's row padding above and
+                // below it, and the row is at least the look's height.
+                let text_room = text_height + 2.0 * metrics.row_padding;
+                let content = (control_height.max(text_room) / 2.0).ceil() * 2.0;
+                let height = content.max(metrics.row_height);
                 let above = ((height - content) / 2.0).round();
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
@@ -938,6 +940,42 @@ mod tests {
             output.textures_delta.clear();
         }
         assert_eq!(height, 36.0);
+    }
+
+    /// Studio's inspector rows: about 24 points for one line, and room of
+    /// their own (about 40) for a title and a description, as Final Cut's
+    /// and Logic's rows have.
+    #[test]
+    fn studios_rows_give_a_description_room() {
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, crate::Look::studio());
+        let mut heights = (0.0, 0.0);
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let control = || {
+                    Some(Box::new(|ui: &mut Ui| {
+                        ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+                    }) as Control<'_>)
+                };
+                let row = |ui: &mut Ui, item: &SettingItem| {
+                    ui.scope(|ui| setting_row(ui, item, false, true, control()))
+                        .response
+                        .rect
+                        .height()
+                };
+                heights = (
+                    row(ui, &SettingItem::new("Mute")),
+                    row(
+                        ui,
+                        &SettingItem::new("Volume").description("How loud the output is."),
+                    ),
+                );
+            });
+            output.textures_delta.clear();
+        }
+        let (one, two) = heights;
+        assert!((24.0..=26.0).contains(&one), "{one}");
+        assert!(two >= one + 12.0 && two <= 44.0, "{two}");
     }
 
     #[test]

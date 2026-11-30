@@ -192,8 +192,9 @@ pub struct SettingsMetrics {
     /// A row's least height, in points: its text and control are
     /// centred in it.
     pub row_height: f32,
-    /// The least space above and below a row's text and control, in
-    /// points.
+    /// The least space above and below a row's text, in points, so a
+    /// row with a description gets room of its own; a control beside the
+    /// text needs only the row's height.
     pub row_padding: f32,
     /// The space between rows, in points. At zero the rows touch, and a
     /// hairline divides each from the one above.
