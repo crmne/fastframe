@@ -1053,17 +1053,25 @@ fn count_pill(painter: &Painter, end: Pos2, text: &str, color: Color32) -> f32 {
         FontId::proportional(10.0),
         crate::badge::ink(color),
     );
-    let size = vec2(crate::badge::count_width(galley.size().x, 16.0), 16.0);
-    let rect =
-        Rect::from_min_size(pos2(end.x - size.x, end.y - size.y / 2.0), size).round_to_pixels(1.0);
+    let ppp = painter.pixels_per_point();
+    let width = crate::badge::count_width(galley.size().x, 16.0);
+    let rect = count_pill_rect(end, galley.size().x, ppp);
     painter.rect_filled(rect, CornerRadius::from(8.0), color);
     // The badge's own text colour, as a Badge picks it for the fill.
     painter.galley(
-        (rect.center() - galley.size() / 2.0).round(),
+        (rect.center() - galley.size() / 2.0).round_to_pixels(ppp),
         galley,
         crate::badge::ink(color),
     );
-    size.x
+    width
+}
+
+/// Where a count pill for text `text_width` wide ends at `end`, on whole
+/// pixels at `pixels_per_point`.
+fn count_pill_rect(end: Pos2, text_width: f32, pixels_per_point: f32) -> Rect {
+    let size = vec2(crate::badge::count_width(text_width, 16.0), 16.0);
+    Rect::from_min_size(pos2(end.x - size.x, end.y - size.y / 2.0), size)
+        .round_to_pixels(pixels_per_point)
 }
 
 /// Where a rail badge sits over an icon centred at `center`: just right of
@@ -1086,12 +1094,13 @@ fn rail_badge(painter: &Painter, center: Pos2, text: &str, color: Color32, ring:
         FontId::proportional(10.0),
         crate::badge::ink(color),
     );
-    let rect = rail_badge_rect(center, galley.size().x).round_to_pixels(1.0);
+    let ppp = painter.pixels_per_point();
+    let rect = rail_badge_rect(center, galley.size().x).round_to_pixels(ppp);
     painter.rect_filled(rect.expand(1.5), CornerRadius::from(8.5), ring);
     painter.rect_filled(rect, CornerRadius::from(7.0), color);
     // The badge's own text colour, as a Badge picks it for the fill.
     painter.galley(
-        (rect.center() - galley.size() / 2.0).round(),
+        (rect.center() - galley.size() / 2.0).round_to_pixels(ppp),
         galley,
         crate::badge::ink(color),
     );
@@ -1374,6 +1383,21 @@ impl egui::Widget for SidebarToggleButton {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A count pill lands on the screen's pixels, not on whole points: at
+    /// twice the density it keeps a half-point edge.
+    #[test]
+    fn a_count_pill_sits_on_whole_pixels_at_any_density() {
+        let end = pos2(100.5, 50.25);
+        let sharp = count_pill_rect(end, 6.0, 2.0);
+        assert_eq!(sharp.right(), 100.5);
+        assert_eq!(sharp.height(), 16.0);
+        let odd = count_pill_rect(pos2(100.3, 50.1), 6.0, 1.5);
+        for edge in [odd.left(), odd.right(), odd.top(), odd.bottom()] {
+            let pixels = edge * 1.5;
+            assert!((pixels - pixels.round()).abs() < 1e-3, "{edge}");
+        }
+    }
 
     #[test]
     fn an_icon_sidebar_collapses_to_a_48_point_rail() {
