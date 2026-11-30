@@ -81,14 +81,19 @@ A `Look` is everything but colour, set once: a light and a dark `Shape`
 component. Components draw with their own style, else the one set around
 them, else the look's.
 
-- `Look::shadcn()`: shadcn/ui's look as gpui-kit ports it, and the
-  default. Its theme is Neutral.
+- `Look::shadcn()`: shadcn/ui's look as gpui-kit ports it, spaced as
+  shadcn/ui's own components and example apps are (36-point controls,
+  content 16 in), and the default. Its theme is Neutral.
 - `Look::fastframe()`: fastframe-ui's own, from the desktop look its apps
   share: 28-point controls, pill buttons, raised surfaces, tracked
-  captions. Its theme is fastframe. Its styles are in `fastframe_styles`;
+  captions, spaced as macOS 14 and 15 are (fills 10 in, text 16, pages
+  20). Its theme is fastframe. Its styles are in `fastframe_styles`;
   the design note is `docs/research/2026-11-25-fastframe-look.md`.
 - `Look::signal()` and `Look::studio()`: two more of fastframe-ui's own,
   in `signal_styles` and `studio_styles`, in the Signal and Studio themes.
+  Signal is spaced as fastframe is; Studio as Logic Pro and Final Cut Pro
+  are, with small controls in taller rows and bars, and regions told
+  apart by tone.
 - `Look::new(name, light, dark).style::<Key>(..).replace::<Key, BuiltIn>(..)`:
   your own, giving a default style for a component or replacing one of its
   built-in styles wherever it is drawn.
@@ -97,7 +102,10 @@ Components without a style of their own (lists, tables, trees, sidebars,
 dialogs, sheets, popovers, tooltips, notifications, calendars, settings and
 the rest) take the look through its shape: the type scale,
 `ControlSizes`, `Elevation`, and `Shape::metrics` (`fastframe_ui::metrics`)
-for their row heights, padding and corners.
+for their row heights, padding and corners, and for its edges: the text
+line (`content_inset`), the ends of bars (`bar_inset`) and a page's
+padding (`page_inset`). `docs/research/2026-11-30-spacing-references.md`
+lists each look's reference values and where they come from.
 
 ### Themes
 
