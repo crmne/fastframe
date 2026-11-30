@@ -316,6 +316,14 @@ pub trait TabBarStyle: Send + Sync + std::any::Any {
         let _ = (ui, bar);
     }
 
+    /// Whether the bar runs across all the room it has, its tabs packed
+    /// at the start: for a style whose bar is a line under the tabs, which
+    /// should underline the whole pane rather than stop after the last
+    /// tab. `false` by default: the bar hugs its tabs.
+    fn spans_width(&self) -> bool {
+        false
+    }
+
     /// Whether the chosen tab is marked by an indicator that slides from
     /// tab to tab, painted by [`Self::paint_indicator`].
     fn slides(&self) -> bool {
@@ -526,6 +534,10 @@ pub mod tab_bar_styles {
 
                 fn slides(&self) -> bool {
                     $variant.slides()
+                }
+
+                fn spans_width(&self) -> bool {
+                    $variant == TabVariant::Underline
                 }
 
                 fn paint_indicator(&self, ui: &Ui, bar: &TabBarConfiguration<'_>, rect: Rect) {
@@ -952,7 +964,7 @@ impl<'a> TabBar<'a> {
             })
             .collect();
         let content: f32 = widths.iter().sum::<f32>() + gap * count.saturating_sub(1) as f32;
-        let bar_width = if self.fill {
+        let bar_width = if self.fill || style.spans_width() {
             ui.available_width()
         } else {
             (content + 2.0 * bar_padding).min(ui.available_width())
@@ -1480,6 +1492,39 @@ mod tests {
         });
         assert_eq!(rects[0].width(), 300.0);
         assert_eq!(rects[0].height(), 32.0);
+    }
+
+    /// An underlined bar's line runs across the whole pane in every look,
+    /// its tabs packed at the start; a pill bar still hugs its tabs.
+    #[test]
+    fn an_underlined_bar_spans_its_pane() {
+        use crate::geometry_tests::LOOKS;
+        for (name, look) in LOOKS {
+            let ctx = egui::Context::default();
+            crate::set_look(&ctx, look());
+            let mut widths = (0.0, 0.0);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.set_width(600.0);
+                let mut selected = 0;
+                widths.0 = TabBar::new("line", &mut selected)
+                    .tab("Issues")
+                    .style(&tab_bar_styles::Underline)
+                    .show(ui)
+                    .response
+                    .rect
+                    .width();
+                widths.1 = TabBar::new("pills", &mut selected)
+                    .tab("Issues")
+                    .style(&tab_bar_styles::Pill)
+                    .show(ui)
+                    .response
+                    .rect
+                    .width();
+            });
+            output.textures_delta.clear();
+            assert_eq!(widths.0, 600.0, "{name}");
+            assert!(widths.1 < 300.0, "{name}: {}", widths.1);
+        }
     }
 
     #[test]

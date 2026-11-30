@@ -140,6 +140,10 @@ impl TabBarStyle for TabBar {
         }
     }
 
+    fn spans_width(&self) -> bool {
+        self.underlined()
+    }
+
     fn paint_bar(&self, ui: &Ui, bar: &TabBarConfiguration<'_>) {
         let theme = theme(ui.ctx());
         let painter = bar.painter();
