@@ -11,7 +11,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_row, centred_stack, inset, padded};
+use super::{Probe, TestApp, centred_stack, inset, padded};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Music",
@@ -109,7 +109,8 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     });
     probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
     let body = ui.available_rect_before_wrap();
-    let bar_height = 72.0;
+    // As tall as the cover art and the bar's padding above and below it.
+    let bar_height = ART + 2.0 * theme(ui.ctx()).shape.spacing.medium;
     let top = egui::Rect::from_min_max(body.min, egui::pos2(body.max.x, body.max.y - bar_height));
     let mut top_ui = ui.new_child(
         egui::UiBuilder::new()
@@ -196,73 +197,70 @@ fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
         })
     });
     probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
-    padded(
-        ui,
-        probe,
-        "page",
-        egui::vec2(inset, inset),
-        |ui, probe| {
-            ui.spacing_mut().item_spacing.y = spacing.medium;
-            let heading = ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = spacing.xxsmall;
-                let title = ui.add(Label::new("Songs").font(TextRole::Title2));
-                let count = ui.add(
-                    Label::new("12 songs, 48 minutes")
-                        .font(TextRole::Subheadline)
-                        .color(theme.muted_foreground),
-                );
-                probe.stack("songs heading", [title.rect, count.rect]);
-            });
-            let query = state.search.to_lowercase();
-            let shown: Vec<&Song> = SONGS
-                .iter()
-                .filter(|song| song.0.to_lowercase().contains(&query))
-                .collect();
-            let columns = [
-                Column::new("title", "Title").width(200.0),
-                Column::new("artist", "Artist").width(160.0),
-                Column::new("album", "Album").width(130.0),
-                Column::new("time", "Time").width(64.0).text_right(),
-                Column::new("plays", "Plays").width(72.0).text_right(),
-            ];
-            let table = ui.scope(|ui| {
-                Table::new(&columns)
-                    .id_salt("songs")
-                    .size(Size::Small)
-                    .stripe(true)
-                    .max_height(ui.available_height())
-                    .show_cells(ui, &mut state.table, shown.len(), |ui, cell| {
-                        let (title, artist, album, time, plays, lossless) = *shown[cell.row];
-                        match cell.column {
-                            0 => {
-                                ui.spacing_mut().item_spacing.x = spacing.xsmall;
-                                let name = cell.label(ui, title);
-                                if lossless {
-                                    let tag = ui.add(
-                                        Tag::color(TagColor::Violet, "Lossless").size(Size::XSmall),
-                                    );
-                                    probe.centred(format!("{title} and its tag"), [&name, &tag]);
-                                }
-                            }
-                            1 => {
-                                cell.label(ui, artist);
-                            }
-                            2 => {
-                                cell.label(ui, album);
-                            }
-                            3 => {
-                                cell.label(ui, time);
-                            }
-                            _ => {
-                                cell.label(ui, plays.to_string());
+    padded(ui, probe, "page", egui::vec2(inset, inset), |ui, probe| {
+        ui.spacing_mut().item_spacing.y = spacing.medium;
+        let heading = ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = spacing.xxsmall;
+            let title = ui.add(Label::new("Songs").font(TextRole::Title2));
+            let count = ui.add(
+                Label::new("12 songs, 48 minutes")
+                    .font(TextRole::Subheadline)
+                    .color(theme.muted_foreground),
+            );
+            probe.stack("songs heading", [title.rect, count.rect]);
+        });
+        let query = state.search.to_lowercase();
+        let shown: Vec<&Song> = SONGS
+            .iter()
+            .filter(|song| song.0.to_lowercase().contains(&query))
+            .collect();
+        let columns = [
+            Column::new("title", "Title").width(200.0),
+            Column::new("artist", "Artist").width(160.0),
+            Column::new("album", "Album").width(130.0),
+            Column::new("time", "Time").width(64.0).text_right(),
+            Column::new("plays", "Plays").width(72.0).text_right(),
+        ];
+        let table = ui.scope(|ui| {
+            Table::new(&columns)
+                .id_salt("songs")
+                .size(Size::Small)
+                .stripe(true)
+                .max_height(ui.available_height())
+                .show_cells(ui, &mut state.table, shown.len(), |ui, cell| {
+                    let (title, artist, album, time, plays, lossless) = *shown[cell.row];
+                    match cell.column {
+                        0 => {
+                            ui.spacing_mut().item_spacing.x = spacing.xsmall;
+                            let name = cell.label(ui, title);
+                            if lossless {
+                                let tag = ui.add(
+                                    Tag::color(TagColor::Violet, "Lossless").size(Size::XSmall),
+                                );
+                                probe.centred(format!("{title} and its tag"), [&name, &tag]);
                             }
                         }
-                    });
-            });
-            probe.stack("songs page", [heading.response.rect, table.response.rect]);
-        },
-    );
+                        1 => {
+                            cell.label(ui, artist);
+                        }
+                        2 => {
+                            cell.label(ui, album);
+                        }
+                        3 => {
+                            cell.label(ui, time);
+                        }
+                        _ => {
+                            cell.label(ui, plays.to_string());
+                        }
+                    }
+                });
+        });
+        probe.stack("songs page", [heading.response.rect, table.response.rect]);
+    });
 }
+
+/// The now-playing bar's cover art, in points: the tallest thing in it.
+const ART: f32 = 48.0;
 
 fn now_playing(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
     let theme = theme(ui.ctx());
@@ -280,64 +278,72 @@ fn now_playing(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
         "bar",
         egui::vec2(inset(ui), spacing.medium),
         |ui, probe| {
-            centred_row(ui, |ui| {
-                ui.spacing_mut().item_spacing.x = spacing.medium;
-                let art = ui.add(
-                    Avatar::new()
-                        .placeholder(glyph(ui.ctx(), "star"))
-                        .diameter(48.0)
-                        .rounded(theme.shape.radius),
-                );
-                let names = centred_stack(ui, |ui| {
-                    ui.set_width(160.0);
-                    ui.spacing_mut().item_spacing.y = spacing.xxsmall;
-                    let title = ui.add(Label::new("Low Tide").font(TextRole::Headline));
-                    let artist = ui.add(
-                        Label::new("The Harbour Lights")
-                            .font(TextRole::Subheadline)
-                            .color(theme.muted_foreground),
+            // One line as tall as the art, so the right-hand group, which
+            // takes the height it is offered, centres on it too.
+            let width = ui.available_width();
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, ART),
+                egui::Layout::left_to_right(egui::Align::Center),
+                |ui| {
+                    ui.set_height(ART);
+                    ui.spacing_mut().item_spacing.x = spacing.medium;
+                    let art = ui.add(
+                        Avatar::new()
+                            .placeholder(glyph(ui.ctx(), "star"))
+                            .diameter(ART)
+                            .rounded(theme.shape.radius),
                     );
-                    probe.stack("now playing names", [title.rect, artist.rect]);
-                });
-                let transport = ui.add(
-                    ButtonGroup::new()
-                        .size(Size::Small)
-                        .style(&fastframe_ui::button_styles::Ghost)
-                        .buttons(["Previous", "Pause", "Next"].map(Button::new)),
-                );
-                let elapsed = ui.add(Label::new("1:24").font(TextRole::Caption));
-                let track = theme.shape.metrics.slider.track;
-                let position =
-                    ui.add_sized([220.0, track], Slider::new(&mut state.position, 0.0..=1.0));
-                let total = ui.add(Label::new("3:41").font(TextRole::Caption));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.spacing_mut().item_spacing.x = spacing.small;
-                    let volume =
-                        ui.add_sized([96.0, track], Slider::new(&mut state.volume, 0.0..=1.0));
-                    let speaker = ui.add(Icon::Volume.size(16.0));
-                    let queue = Badge::new().count(4).show(ui, |ui| {
-                        ui.add(
-                            Button::icon_only(glyph(ui.ctx(), "inbox"))
-                                .small()
-                                .style(&fastframe_ui::button_styles::Ghost),
-                        )
+                    let names = centred_stack(ui, |ui| {
+                        ui.set_width(160.0);
+                        ui.spacing_mut().item_spacing.y = spacing.xxsmall;
+                        let title = ui.add(Label::new("Low Tide").font(TextRole::Headline));
+                        let artist = ui.add(
+                            Label::new("The Harbour Lights")
+                                .font(TextRole::Subheadline)
+                                .color(theme.muted_foreground),
+                        );
+                        probe.stack("now playing names", [title.rect, artist.rect]);
                     });
-                    probe.centred(
-                        "now playing bar",
-                        [
-                            &art,
-                            &names.response,
-                            &transport,
-                            &elapsed,
-                            &position,
-                            &total,
-                            &queue,
-                            &speaker,
-                            &volume,
-                        ],
+                    let transport = ui.add(
+                        ButtonGroup::new()
+                            .size(Size::Small)
+                            .style(&fastframe_ui::button_styles::Ghost)
+                            .buttons(["Previous", "Pause", "Next"].map(Button::new)),
                     );
-                });
-            });
+                    let elapsed = ui.add(Label::new("1:24").font(TextRole::Caption));
+                    let track = theme.shape.metrics.slider.track;
+                    let position =
+                        ui.add_sized([220.0, track], Slider::new(&mut state.position, 0.0..=1.0));
+                    let total = ui.add(Label::new("3:41").font(TextRole::Caption));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = spacing.small;
+                        let volume =
+                            ui.add_sized([96.0, track], Slider::new(&mut state.volume, 0.0..=1.0));
+                        let speaker = ui.add(Icon::Volume.size(16.0));
+                        let queue = Badge::new().count(4).small().show(ui, |ui| {
+                            ui.add(
+                                Button::icon_only(glyph(ui.ctx(), "inbox"))
+                                    .small()
+                                    .style(&fastframe_ui::button_styles::Ghost),
+                            )
+                        });
+                        probe.centred(
+                            "now playing bar",
+                            [
+                                &art,
+                                &names.response,
+                                &transport,
+                                &elapsed,
+                                &position,
+                                &total,
+                                &queue,
+                                &speaker,
+                                &volume,
+                            ],
+                        );
+                    });
+                },
+            );
         },
     );
 }
