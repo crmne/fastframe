@@ -852,7 +852,7 @@ impl<'a> CommandDialog<'a> {
                     vec2(width, 0.0),
                 );
                 let frame = Frame::new()
-                    .fill(theme.background)
+                    .fill(theme.popover)
                     .stroke(Stroke::new(1.0, theme.border))
                     .corner_radius(CornerRadius::from(
                         theme.shape.metrics.command_row.radius.resolve(&theme, 0.0),

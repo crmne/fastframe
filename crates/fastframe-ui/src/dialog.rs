@@ -513,13 +513,14 @@ fn header(
     });
 }
 
-/// The dialog's surface: the background, a hairline border, the theme's
+/// The dialog's surface: the popover colour (a raised surface, lighter
+/// than the page in a dark theme), a hairline border, the theme's
 /// [`dialog`](crate::Metrics::dialog) corners (the large radius in
 /// gpui-kit's) and gpui-kit's extra-large shadow.
 fn frame(theme: &Tokens, padding: f32) -> Frame {
     let padding = padding.round().clamp(0.0, 127.0) as i8;
     Frame::new()
-        .fill(theme.background)
+        .fill(theme.popover)
         .stroke(Stroke::new(1.0, theme.border))
         .corner_radius(CornerRadius::from(
             theme.shape.metrics.dialog.radius.resolve(theme, 0.0),
@@ -1113,6 +1114,19 @@ mod tests {
         assert_eq!(DialogEntrance::None.duration(), 0.0);
         assert!((ease_slide_down(1.0) - 1.0).abs() < 1e-4);
         assert!(ease_enter(0.5) > 0.5, "the enter curve starts fast");
+    }
+
+    /// In the default (shadcn) theme the page dims to half under a
+    /// dialog, and in the dark a dialog stands out on the raised popover
+    /// colour rather than the page's.
+    #[test]
+    fn a_dialog_is_raised_over_a_dimmed_page() {
+        for theme in [Tokens::light(), Tokens::dark()] {
+            assert_eq!(frame(&theme, 16.0).fill, theme.popover);
+            assert!(theme.overlay.a() >= 0x80, "{:?}", theme.overlay);
+        }
+        let dark = Tokens::dark();
+        assert_ne!(dark.popover, dark.background);
     }
 
     #[test]
