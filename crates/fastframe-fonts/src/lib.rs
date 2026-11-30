@@ -514,6 +514,60 @@ mod system_primary_tests {
         assert!(shift.abs() < 1e-4, "{shift}");
     }
 
+    /// How epaint lays out `text` with `fallbacks`: each glyph's character,
+    /// position, advance and drawn size.
+    fn laid_out(
+        fallbacks: &'static [system::Fallback],
+        text: &str,
+    ) -> Vec<(char, f32, f32, egui::Vec2)> {
+        let definitions = FontSetup::default().definitions_with(fallbacks, None, None);
+        let mut fonts = egui::epaint::text::Fonts::new(Default::default(), definitions);
+        let galley = fonts.with_pixels_per_point(1.0).layout_no_wrap(
+            text.to_owned(),
+            egui::FontId::proportional(14.0),
+            egui::Color32::WHITE,
+        );
+        galley
+            .rows
+            .iter()
+            .flat_map(|row| row.glyphs.iter())
+            .map(|glyph| {
+                (
+                    glyph.chr,
+                    glyph.pos.x,
+                    glyph.advance_width,
+                    glyph.uv_rect.size,
+                )
+            })
+            .collect()
+    }
+
+    /// ZapFast #1264: a face chosen for another script that maps Bengali
+    /// without its shaping drew the message ahead of the Bengali face, so
+    /// its conjuncts fell apart. Registered in coverage order, every
+    /// Bengali glyph comes from the Bengali face, shaped.
+    #[test]
+    fn bengali_is_shaped_by_the_bengali_face() {
+        let text = "ম্যানেজার চেঞ্জ হবে কবে";
+        let alone = laid_out(system::tests_support::bengali_fallback(), text);
+        assert_eq!(
+            laid_out(system::tests_support::bengali_fallbacks(true), text),
+            alone
+        );
+        assert_ne!(
+            laid_out(system::tests_support::bengali_fallbacks(false), text),
+            alone,
+            "the face without Bengali shaping draws it when registered first"
+        );
+        // The Bengali face joins ম্য into a consonant and a ya-phala: a
+        // character with nothing of its own to draw.
+        let joined = alone
+            .iter()
+            .filter(|(chr, _, advance, _)| *chr != ' ' && *advance == 0.0)
+            .count();
+        assert!(joined > 0, "{alone:?}");
+    }
+
     #[test]
     fn without_any_interface_face_egui_draws_and_every_family_exists() {
         if cfg!(feature = "inter") {

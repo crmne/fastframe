@@ -397,7 +397,10 @@ mod scan {
         );
         let mut found: Vec<Found> = Vec::new();
         let mut taken: Vec<(PathBuf, u32)> = Vec::new();
-        for (script, probe, _) in SCRIPTS {
+        // The scripts each registered face was chosen for, by position in
+        // SCRIPTS: a face winning several is registered once.
+        let mut serves: Vec<Vec<usize>> = Vec::new();
+        for (position, (script, probe, _)) in SCRIPTS.iter().enumerate() {
             if *script == "hans" && super::already_draws(&found, *probe) {
                 continue;
             }
@@ -405,7 +408,11 @@ mod scan {
                 log::debug!("no fallback face covers {script}");
                 continue;
             };
-            if taken.contains(&(candidate.path.clone(), candidate.index)) {
+            if let Some(face) = taken
+                .iter()
+                .position(|(path, index)| *path == candidate.path && *index == candidate.index)
+            {
+                serves[face].push(position);
                 continue;
             }
             let Some(bytes) = map_for_life(&candidate.path) else {
@@ -413,6 +420,7 @@ mod scan {
                 continue;
             };
             taken.push((candidate.path.clone(), candidate.index));
+            serves.push(vec![position]);
             found.push(Found {
                 script,
                 bytes,
@@ -420,7 +428,65 @@ mod scan {
                 path: candidate.path.clone(),
             });
         }
-        found
+        in_coverage_order(found, &serves)
+    }
+
+    /// `found` reordered by [`coverage_order`], given the scripts (by
+    /// position in [`SCRIPTS`]) each face was chosen for.
+    pub(super) fn in_coverage_order(found: Vec<Found>, serves: &[Vec<usize>]) -> Vec<Found> {
+        // Each face is asked once per script, not once per comparison.
+        let coverage: Vec<Vec<bool>> = found
+            .iter()
+            .map(|face| {
+                let font = skrifa::FontRef::from_index(face.bytes, face.index).ok();
+                SCRIPTS
+                    .iter()
+                    .map(|(_, probe, _)| font.as_ref().is_some_and(|font| draws(font, *probe)))
+                    .collect()
+            })
+            .collect();
+        let order = coverage_order(serves, |face, script| coverage[face][script]);
+        let mut found: Vec<Option<Found>> = found.into_iter().map(Some).collect();
+        order
+            .into_iter()
+            .filter_map(|face| found[face].take())
+            .collect()
+    }
+
+    /// The order to register faces in, so each script is drawn by the face
+    /// chosen for it.
+    ///
+    /// epaint draws a grapheme cluster with the first face in the family
+    /// that maps its first character, so a face chosen for one script
+    /// shadows the face chosen for any other script it also maps. On
+    /// Windows, Arial Unicode MS, chosen for Hangul, mapped Bengali and drew
+    /// it ahead of Noto Sans Bengali, and the conjuncts of a Bengali message
+    /// fell apart (ZapFast #1264). A face therefore moves behind every face
+    /// chosen for a script it maps but was not chosen for.
+    ///
+    /// `serves[face]` lists the scripts `face` was chosen for, and
+    /// `draws(face, script)` says whether it draws that script's probe.
+    /// Otherwise the registration order is kept, and where faces each draw
+    /// another's script in a cycle, the one registered first goes first.
+    pub(super) fn coverage_order(
+        serves: &[Vec<usize>],
+        draws: impl Fn(usize, usize) -> bool,
+    ) -> Vec<usize> {
+        // Whether `face` must follow `other`, which was chosen for a script
+        // `face` also draws. Each script has one face chosen for it.
+        let follows = |face: usize, other: usize| {
+            face != other && serves[other].iter().any(|script| draws(face, *script))
+        };
+        let mut remaining: Vec<usize> = (0..serves.len()).collect();
+        let mut order = Vec::with_capacity(remaining.len());
+        while !remaining.is_empty() {
+            let next = remaining
+                .iter()
+                .position(|&face| !remaining.iter().any(|&other| follows(face, other)))
+                .unwrap_or(0);
+            order.push(remaining.remove(next));
+        }
+        order
     }
 
     /// Probes every font file below `dir`, keeping the best face per script.
@@ -723,6 +789,72 @@ mod scan {
                 25,
                 "only the missing hint counts against it, not a missing \"sans\""
             );
+        }
+
+        /// The script positions the coverage tests name.
+        fn position(name: &str) -> usize {
+            SCRIPTS
+                .iter()
+                .position(|(script, _, _)| *script == name)
+                .unwrap()
+        }
+
+        /// ZapFast #1264: Arial Unicode MS, chosen for Hangul, and Nirmala
+        /// UI, chosen for Devanagari, both map Bengali. Registered in script
+        /// order they drew Bengali ahead of Noto Sans Bengali.
+        #[test]
+        fn each_script_is_drawn_by_the_face_chosen_for_it() {
+            let (hangul, devanagari, bengali) = (
+                position("hangul"),
+                position("devanagari"),
+                position("bengali"),
+            );
+            // Arial Unicode MS, Nirmala UI, Noto Sans Bengali.
+            let serves = [vec![hangul], vec![devanagari], vec![bengali]];
+            let draws = |face: usize, script: usize| match face {
+                0 => true,
+                1 => script == devanagari || script == bengali,
+                _ => script == bengali,
+            };
+            assert_eq!(coverage_order(&serves, draws), [2, 1, 0]);
+        }
+
+        #[test]
+        fn faces_that_do_not_overlap_keep_their_order() {
+            let serves = [
+                vec![position("han")],
+                vec![position("arabic")],
+                vec![position("thai")],
+            ];
+            let draws = |face: usize, script: usize| serves[face].contains(&script);
+            assert_eq!(coverage_order(&serves, draws), [0, 1, 2]);
+            assert!(coverage_order(&[], |_, _| true).is_empty());
+        }
+
+        /// Every script a face was chosen for counts, not only the one it
+        /// is registered under: Segoe UI, registered for Arabic, was also
+        /// chosen for Hebrew, so a face drawing Hebrew follows it.
+        #[test]
+        fn a_face_chosen_for_several_scripts_is_honoured_for_each() {
+            let (arabic, hebrew, armenian) =
+                (position("arabic"), position("hebrew"), position("armenian"));
+            let serves = [vec![armenian], vec![arabic, hebrew]];
+            let draws = |face: usize, script: usize| face == 0 || serves[face].contains(&script);
+            assert_eq!(coverage_order(&serves, draws), [1, 0]);
+        }
+
+        #[test]
+        fn faces_drawing_each_others_scripts_keep_the_registration_order() {
+            let serves = [vec![position("arabic")], vec![position("hebrew")]];
+            assert_eq!(coverage_order(&serves, |_, _| true), [0, 1]);
+            // A face moves ahead only of a face that shadows it.
+            let serves = [
+                vec![position("arabic")],
+                vec![position("hebrew")],
+                vec![position("armenian")],
+            ];
+            let draws = |face: usize, script: usize| face == 0 || serves[face].contains(&script);
+            assert_eq!(coverage_order(&serves, draws), [1, 2, 0]);
         }
     }
 
@@ -1081,6 +1213,59 @@ pub(crate) mod tests_support {
             bytes: include_bytes!("../tests/fixtures/yi/YiTallLineGap.ttf"),
             index: 0,
             path: std::path::PathBuf::from("test.ttf"),
+        })]))
+    }
+
+    /// ZapFast #1264 in miniature: a face that maps Bengali without its
+    /// shaping, chosen for Hangul, and a Bengali face. `ordered` puts them in
+    /// the order the scan registers them; otherwise they stay in script
+    /// order, as the scan registered them before.
+    pub(crate) fn bengali_fallbacks(ordered: bool) -> &'static [Fallback] {
+        let script = |name: &str| {
+            super::SCRIPTS
+                .iter()
+                .position(|(script, _, _)| *script == name)
+                .unwrap()
+        };
+        let found = vec![
+            Found {
+                script: "hangul",
+                bytes: include_bytes!("../tests/fixtures/bengali/BengaliUnshapedTest.ttf"),
+                index: 0,
+                path: std::path::PathBuf::from("unshaped.ttf"),
+            },
+            Found {
+                script: "bengali",
+                bytes: include_bytes!("../tests/fixtures/bengali/BengaliTest.ttf"),
+                index: 0,
+                path: std::path::PathBuf::from("bengali.ttf"),
+            },
+        ];
+        let found = if ordered {
+            super::scan::in_coverage_order(
+                found,
+                &[vec![script("hangul")], vec![script("bengali")]],
+            )
+        } else {
+            found
+        };
+        Box::leak(
+            found
+                .into_iter()
+                .map(adjusted)
+                .collect::<Vec<_>>()
+                .into_boxed_slice(),
+        )
+    }
+
+    /// The Bengali face alone, as the face every Bengali glyph should come
+    /// from.
+    pub(crate) fn bengali_fallback() -> &'static [Fallback] {
+        Box::leak(Box::new([adjusted(Found {
+            script: "bengali",
+            bytes: include_bytes!("../tests/fixtures/bengali/BengaliTest.ttf"),
+            index: 0,
+            path: std::path::PathBuf::from("bengali.ttf"),
         })]))
     }
 }

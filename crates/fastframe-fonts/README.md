@@ -92,6 +92,12 @@ reuses them for every window.
 | Linux | Every font under fontconfig's configured directories (NixOS lists its store paths only there), the XDG data directories, Flatpak's `/run/host/fonts`, `~/.fonts` and `$XDG_DATA_HOME/fonts` is probed through a memory map. The best regular sans face per script wins: a face named for the script beats incidental coverage, sans beats serif, mono and display cuts, weight near 400 beats far, and for Han the locale's regional cut (and a face declaring that region's code page) wins. |
 | Windows | The same probe over `%SystemRoot%\Fonts` and the per-user font directory; the display language picks the Han cut. Windows' own interface faces (Segoe UI, Nirmala UI, Leelawadee UI, Malgun Gothic) beat novelty faces (Comic Sans MS) and faces that map many scripts thinly (Arial Unicode MS, Lucida Sans Unicode). |
 
+epaint draws each grapheme cluster with the first face in the family that maps
+it, so on Linux and Windows a face moves behind every face chosen for another
+script it also maps. Each script is then drawn, and shaped, by the face chosen
+for it: Bengali by its own face, not by a face chosen for Devanagari or Hangul
+that happens to map it.
+
 Han fallback preserves a broad face first and fills regional gaps. On macOS,
 CoreText's cascade supplies up to four complementary faces, each with its own
 font key and baseline adjustment. Short Korean hanja faces stay behind broad
