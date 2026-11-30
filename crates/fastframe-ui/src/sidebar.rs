@@ -425,10 +425,12 @@ impl SidebarUi<'_> {
         (inner, child.min_rect())
     }
 
-    /// The header at the top: 12 points in from the edges, 8 on the rail.
+    /// The header at the top: the look's
+    /// [`content_inset`](crate::Metrics::content_inset) in from the edges
+    /// (12 points in shadcn's), 8 on the rail.
     pub fn header<R>(&mut self, add: impl FnOnce(&mut SidebarUi<'_>) -> R) -> R {
         let padding = self.padding();
-        let top_padding = if self.shared.collapsed { 8.0 } else { 12.0 };
+        let top_padding = padding;
         let rect = Rect::from_min_max(
             pos2(
                 self.shared.rect.left() + padding,
@@ -444,10 +446,10 @@ impl SidebarUi<'_> {
         inner
     }
 
-    /// The footer at the bottom: 12 points in, as the header.
+    /// The footer at the bottom, as far in as the header.
     pub fn footer<R>(&mut self, add: impl FnOnce(&mut SidebarUi<'_>) -> R) -> R {
         let padding = self.padding();
-        let bottom = self.shared.rect.bottom() - 12.0;
+        let bottom = self.shared.rect.bottom() - padding;
         let top = bottom - self.shared.footer;
         let rect = Rect::from_min_max(
             pos2(self.shared.rect.left() + padding, top),
@@ -466,7 +468,12 @@ impl SidebarUi<'_> {
     /// items, 12 points apart.
     pub fn content<R>(&mut self, add: impl FnOnce(&mut SidebarUi<'_>) -> R) -> R {
         let padding = self.padding();
-        let footer = self.shared.footer + if self.shared.footer > 0.0 { 12.0 } else { 0.0 };
+        let footer = self.shared.footer
+            + if self.shared.footer > 0.0 {
+                padding
+            } else {
+                0.0
+            };
         let rect = Rect::from_min_max(
             pos2(self.shared.rect.left(), self.shared.top),
             pos2(self.shared.rect.right(), self.shared.rect.bottom() - footer),
@@ -477,7 +484,7 @@ impl SidebarUi<'_> {
             .id_salt(shared.id.with("content"))
             .auto_shrink([false, false])
             .show(&mut child, |ui| {
-                let margin = egui::Margin::symmetric(padding as i8, 12);
+                let margin = egui::Margin::same(padding as i8);
                 egui::Frame::new()
                     .inner_margin(margin)
                     .show(ui, |ui| {

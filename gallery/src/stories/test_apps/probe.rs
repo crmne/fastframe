@@ -37,11 +37,28 @@ pub(crate) struct Stack {
     pub(crate) items: Vec<Rect>,
 }
 
-/// A panel and the content inside it: its padding is a step of the scale,
-/// and a panel of the same role pads alike in every app.
+/// What an [`Inset`] records.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InsetKind {
+    /// A panel the app pads: its padding is a step of the scale, a panel
+    /// of the same role pads alike in every app, and its content starts
+    /// the look's content inset in from its side (and from its top, for
+    /// a page).
+    Panel,
+    /// A bar across a pane (a toolbar, a status bar): its first item
+    /// starts, and its last ends, the content inset from its sides.
+    Bar,
+    /// A bar whose start belongs to the platform (a title bar, after the
+    /// traffic lights on macOS): its last item ends the content inset
+    /// from its side.
+    Trailing,
+}
+
+/// A panel or bar and the content inside it.
 #[cfg_attr(not(test), allow(dead_code, reason = "read by the spacing checks"))]
 pub(crate) struct Inset {
     pub(crate) role: &'static str,
+    pub(crate) kind: InsetKind,
     pub(crate) outer: Rect,
     pub(crate) content: Rect,
 }
@@ -120,6 +137,48 @@ impl Probe {
     pub(crate) fn inset(&mut self, role: &'static str, outer: Rect, content: Rect) {
         self.insets.push(Inset {
             role,
+            kind: InsetKind::Panel,
+            outer,
+            content,
+        });
+    }
+
+    /// A bar across a pane (`outer`) and its items, the first and last
+    /// of which line up with the pane's content.
+    pub(crate) fn bar_edges<'a>(
+        &mut self,
+        role: &'static str,
+        outer: Rect,
+        items: impl IntoIterator<Item = &'a Response>,
+    ) {
+        self.edges(role, InsetKind::Bar, outer, items);
+    }
+
+    /// A bar whose start the platform owns, and its items, the last of
+    /// which lines up with the content below.
+    pub(crate) fn trailing_edge<'a>(
+        &mut self,
+        role: &'static str,
+        outer: Rect,
+        items: impl IntoIterator<Item = &'a Response>,
+    ) {
+        self.edges(role, InsetKind::Trailing, outer, items);
+    }
+
+    fn edges<'a>(
+        &mut self,
+        role: &'static str,
+        kind: InsetKind,
+        outer: Rect,
+        items: impl IntoIterator<Item = &'a Response>,
+    ) {
+        let content = items
+            .into_iter()
+            .map(|response| response.rect)
+            .fold(Rect::NOTHING, Rect::union);
+        self.insets.push(Inset {
+            role,
+            kind,
             outer,
             content,
         });

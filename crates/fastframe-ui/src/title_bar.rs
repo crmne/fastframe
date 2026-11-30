@@ -31,16 +31,12 @@ use crate::theme;
 /// gpui-kit's title bar height, in points.
 pub const TITLE_BAR_HEIGHT: f32 = 34.0;
 
-/// The room gpui-kit leaves before the title: the traffic lights' on
-/// macOS, 12 points elsewhere.
-const DEFAULT_LEADING: f32 = if cfg!(target_os = "macos") {
-    80.0
-} else {
-    12.0
-};
+/// The room gpui-kit leaves before the title on macOS, for the traffic
+/// lights. Elsewhere the title starts at the look's content inset.
+const MAC_LEADING: f32 = 80.0;
 
-/// The gap between items, and the padding gpui-kit's story gives the
-/// actions on the right.
+/// The gap between items, and between the last item and the caption
+/// buttons' room when there is one.
 const GAP: f32 = 8.0;
 
 type UnderContent<'a> = Box<dyn FnOnce(&mut Ui, Rect) + 'a>;
@@ -66,7 +62,7 @@ type UnderContent<'a> = Box<dyn FnOnce(&mut Ui, Rect) + 'a>;
 pub struct TitleBar<'a> {
     title: Option<WidgetText>,
     height: f32,
-    leading: f32,
+    leading: Option<f32>,
     trailing: f32,
     border: bool,
     under_content: Option<UnderContent<'a>>,
@@ -117,13 +113,31 @@ pub(crate) fn gradient(title_bar: Color32, background: Color32) -> (Color32, Col
     (top, title_bar)
 }
 
+/// The room before the first item and after the last: `leading` when
+/// set, else the traffic lights' on macOS and the content `inset`
+/// elsewhere; the caption buttons' `trailing` room and a gap, or the
+/// inset when there are none.
+fn edges(leading: Option<f32>, trailing: f32, inset: f32) -> (f32, f32) {
+    let leading = leading.unwrap_or(if cfg!(target_os = "macos") {
+        MAC_LEADING
+    } else {
+        inset
+    });
+    let end = if trailing > 0.0 {
+        trailing + GAP
+    } else {
+        inset
+    };
+    (leading, end)
+}
+
 impl<'a> TitleBar<'a> {
     /// A title bar with no title.
     pub fn new() -> Self {
         Self {
             title: None,
             height: TITLE_BAR_HEIGHT,
-            leading: DEFAULT_LEADING,
+            leading: None,
             trailing: 0.0,
             border: true,
             under_content: None,
@@ -144,14 +158,19 @@ impl<'a> TitleBar<'a> {
 
     /// Room before the first item, such as the traffic lights' or the
     /// left-hand caption buttons' (`fastframe_titlebar::footprint(..).left`).
-    /// 80 points on macOS and 12 elsewhere by default.
+    /// 80 points on macOS by default; elsewhere the look's
+    /// [`content_inset`](crate::Metrics::content_inset), so the title
+    /// lines up with the window's content below.
     pub fn leading(mut self, points: f32) -> Self {
-        self.leading = points;
+        self.leading = Some(points);
         self
     }
 
     /// Room after the last item, such as the caption buttons'
-    /// (`fastframe_titlebar::footprint(..).right`).
+    /// (`fastframe_titlebar::footprint(..).right`), which the last item
+    /// keeps 8 points from. With none, the last item ends the look's
+    /// [`content_inset`](crate::Metrics::content_inset) from the edge,
+    /// in line with the content below.
     pub fn trailing(mut self, points: f32) -> Self {
         self.trailing = points;
         self
@@ -211,10 +230,15 @@ impl<'a> TitleBar<'a> {
             under(ui, rect);
         }
 
+        let (leading, end) = edges(
+            self.leading,
+            self.trailing,
+            theme.shape.metrics.content_inset,
+        );
         let content = Rect::from_min_max(
-            pos2(rect.left() + self.leading, rect.top()),
+            pos2(rect.left() + leading, rect.top()),
             pos2(
-                (rect.right() - self.trailing - GAP).max(rect.left() + self.leading),
+                (rect.right() - end).max(rect.left() + leading),
                 rect.bottom(),
             ),
         );
@@ -266,6 +290,19 @@ mod tests {
             gradient(theme.title_bar, theme.background).1,
             theme.title_bar
         );
+    }
+
+    #[test]
+    fn its_ends_line_up_with_the_content_inset() {
+        let inset = 12.0;
+        let (leading, end) = edges(None, 0.0, inset);
+        if cfg!(target_os = "macos") {
+            assert_eq!(leading, MAC_LEADING);
+        } else {
+            assert_eq!(leading, inset);
+        }
+        assert_eq!(end, inset);
+        assert_eq!(edges(Some(70.0), 138.0, inset), (70.0, 146.0));
     }
 
     #[test]

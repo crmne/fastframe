@@ -137,6 +137,14 @@ pub struct SliderMetrics {
 /// own. See the [module](self).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
+    /// How far a window's content sits in from the edges of the pane
+    /// holding it, in points: the first and last items of a toolbar, a
+    /// title bar and a status bar, a tab strip, the fill of a sidebar's
+    /// rows and its header, a list row's content and a page's padding
+    /// all start this far in, so their edges line up down a window. An
+    /// item's edge is its box (a field's or button's outline, a row's
+    /// fill), or its text when it has none. 12 points.
+    pub content_inset: f32,
     /// The space left and right of the text in a combobox's or a menu
     /// picker's field, by [`Size`] (`[XSmall, Small, Medium, Large]`):
     /// 4, 8, 10 and 12.
@@ -154,7 +162,8 @@ pub struct Metrics {
     /// How far each level of a tree is indented, in points (16).
     pub tree_indent: f32,
     /// A sidebar's menu row: 28 points, 8 across, the look's radius, 12
-    /// in from the sidebar's sides (its padding; 8 when collapsed to a
+    /// in from the sidebar's sides (its padding, the look's
+    /// [`content_inset`](Self::content_inset); 8 when collapsed to a
     /// rail).
     pub sidebar_row: RowMetrics,
     /// A [`Command`](crate::Command) palette's row: 32 points, 8 across.
@@ -193,6 +202,7 @@ impl Default for Metrics {
     /// gpui-kit's measurements.
     fn default() -> Self {
         Self {
+            content_inset: 12.0,
             field_paddings: [4.0, 8.0, 10.0, 12.0],
             description_cell_paddings: [
                 vec2(4.0, 2.0),
@@ -295,6 +305,33 @@ mod tests {
         assert_eq!(Corner::Points(3.0).resolve(&theme, 30.0), 3.0);
         assert_eq!(Corner::Pill.resolve(&theme, 30.0), 15.0);
         assert_eq!(Corner::NONE.resolve(&theme, 30.0), 0.0);
+    }
+
+    /// In every built-in look a sidebar's row fills and a list row's
+    /// content start at the content inset, as the toolbars, title bar and
+    /// pages do, so their edges line up down a window; and the inset is a
+    /// step of the look's spacing.
+    #[test]
+    fn rows_line_up_with_the_content_inset() {
+        for look in [
+            crate::Look::shadcn(),
+            crate::Look::fastframe(),
+            crate::Look::signal(),
+            crate::Look::studio(),
+        ] {
+            for shape in [&look.light, &look.dark] {
+                let metrics = shape.metrics;
+                let inset = metrics.content_inset;
+                assert_eq!(metrics.sidebar_row.inset, inset, "{}", look.name);
+                assert_eq!(
+                    metrics.list_row.inset + metrics.list_row.padding.x,
+                    inset,
+                    "{}",
+                    look.name
+                );
+                assert!(shape.spacing.scale().contains(&inset), "{}", look.name);
+            }
+        }
     }
 
     #[test]

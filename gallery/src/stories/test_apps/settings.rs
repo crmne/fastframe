@@ -59,13 +59,15 @@ impl Default for State {
 fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let state = &mut state.settings;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    TitleBar::new().title("Settings").show(ui, |bar| {
+    let title = TitleBar::new().title("Settings").show(ui, |bar| {
         bar.right(|ui| {
             let help = ui.add(Button::ghost("Help").small());
             let done = ui.add(Button::primary("Done").small());
             probe.bar("title bar actions", [&help, &done]);
-        });
+            done
+        })
     });
+    probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
     let spacing = theme(ui.ctx()).shape.spacing;
     let ctx = ui.ctx().clone();
     Settings::new("test-settings")

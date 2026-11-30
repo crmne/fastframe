@@ -11,7 +11,7 @@ use fastframe_ui_dock::{Dock, DockState, NodeIndex, TabViewer};
 use fastframe_ui_editor::{CodeEditor, Language};
 
 use super::super::Story;
-use super::{Probe, TestApp, padded};
+use super::{Probe, TestApp};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Code",
@@ -145,19 +145,12 @@ impl TabViewer for Panes<'_> {
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Pane) {
         let spacing = theme(ui.ctx()).shape.spacing;
         match tab {
+            // The dock pads each pane by the look's content inset.
             Pane::Files => {
-                padded(
-                    ui,
-                    self.probe,
-                    "pane",
-                    egui::vec2(spacing.xsmall, spacing.xsmall),
-                    |ui, _| {
-                        Tree::new(self.tree, self.items)
-                            .id_salt("test-code-files")
-                            .accessible_label("Files")
-                            .show(ui);
-                    },
-                );
+                Tree::new(self.tree, self.items)
+                    .id_salt("test-code-files")
+                    .accessible_label("Files")
+                    .show(ui);
             }
             Pane::Editor => {
                 CodeEditor::new(self.source)
@@ -198,13 +191,14 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             ui.add(Label::new("words, main").font(TextRole::Subheadline));
         });
     });
-    Toolbar::new().size(Size::Small).show(ui, |bar| {
+    let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
         let ui = bar.ui();
-        let _ = Breadcrumb::new()
+        let trail = Breadcrumb::new()
             .item("words")
             .item("src")
             .item("count.rs")
-            .show(ui);
+            .show(ui)
+            .response;
         bar.right(|bar| {
             let test = bar.button(Button::new("Test"));
             let run =
@@ -213,8 +207,10 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                     menu.item("Run with arguments");
                 });
             probe.bar("code toolbar", [&test, &run.response]);
-        });
+            [trail, run.caret]
+        })
     });
+    probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
     let body = ui.available_rect_before_wrap();
     let status_height = 24.0;
     let dock =
@@ -233,20 +229,23 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         .show(&mut dock_ui, &mut panes);
     let status = egui::Rect::from_min_max(egui::pos2(body.min.x, dock.max.y), body.max);
     let mut status_ui = ui.new_child(egui::UiBuilder::new().max_rect(status));
-    StatusBar::new()
+    let status = StatusBar::new()
         .label("Editor status")
         .show(&mut status_ui, |bar| {
-            bar.left(|ui| {
+            let branch = bar.left(|ui| {
                 let branch = ui.add(Button::ghost("main").xsmall());
                 ui.add(Separator::vertical().length(12.0));
                 let problems = ui.add(Label::new("2 warnings"));
                 probe.centred("status left", [&branch, &problems]);
+                branch
             });
             bar.right(|ui| {
                 let line = ui.add(Button::ghost("Ln 7, Col 18").xsmall());
                 let encoding = ui.add(Button::ghost("UTF-8").xsmall());
                 let language = ui.add(Button::ghost("Rust").xsmall());
                 probe.bar("status right", [&line, &encoding, &language]);
-            });
+                [branch, language]
+            })
         });
+    probe.bar_edges("status bar", status.response.rect, &status.inner);
 }

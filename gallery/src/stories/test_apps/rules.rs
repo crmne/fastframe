@@ -4,6 +4,8 @@
 //!
 //! - Controls side by side share a height and a centre line, and their
 //!   text sits on one line of capitals.
+//! - Panels, bars and pages start their content the look's content inset
+//!   in from the pane's sides, so edges line up down a window.
 //! - The gaps an app chooses, and the padding of its panels, are steps of
 //!   the look's spacing scale, and a panel of one role pads alike in
 //!   every app.
@@ -22,7 +24,7 @@ use eframe::egui;
 use egui::epaint::{ClippedShape, Shape, TextShape};
 
 use super::harness::{self, Drawn, LOOKS};
-use super::probe::LineKind;
+use super::probe::{InsetKind, LineKind};
 use super::{APPS, TestApp};
 
 /// "The same", in points: half a pixel at 1x.
@@ -219,8 +221,40 @@ fn check(
         }
     }
 
-    // Panels: padding on the scale, alike across apps.
+    // One content inset: panels, bars and pages start their content the
+    // look's inset in from the pane's sides, so edges line up down a
+    // window.
+    let content_inset = tokens.shape.metrics.content_inset;
     for inset in &drawn.probe.insets {
+        let left = inset.content.left() - inset.outer.left();
+        let top = inset.content.top() - inset.outer.top();
+        let right = inset.outer.right() - inset.content.right();
+        let sides: &[(&str, f32)] = match inset.kind {
+            InsetKind::Panel if inset.role == "page" => &[("left", left), ("top", top)],
+            InsetKind::Panel => &[("left", left)],
+            InsetKind::Bar => &[("left", left), ("right", right)],
+            InsetKind::Trailing => &[("right", right)],
+        };
+        for (side, value) in sides {
+            if !near(*value, content_inset, 1.0 / ppp) {
+                findings.add(
+                    "one content inset",
+                    format!(
+                        "{what}: a {}'s content is {value} from its {side}, not the look's {content_inset}",
+                        inset.role
+                    ),
+                );
+            }
+        }
+    }
+
+    // Panels: padding on the scale, alike across apps.
+    for inset in drawn
+        .probe
+        .insets
+        .iter()
+        .filter(|inset| inset.kind == InsetKind::Panel)
+    {
         let left = inset.content.left() - inset.outer.left();
         let top = inset.content.top() - inset.outer.top();
         for (side, value) in [("left", left), ("top", top)] {

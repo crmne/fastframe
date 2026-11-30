@@ -11,7 +11,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_row, centred_stack, padded};
+use super::{Probe, TestApp, centred_row, centred_stack, inset, padded};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Music",
@@ -104,12 +104,10 @@ impl Default for State {
 fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let state = &mut state.music;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    TitleBar::new().title("Music").show(ui, |bar| {
-        bar.right(|ui| {
-            let account = ui.add(Avatar::new().name("Fern Post").xsmall());
-            probe.centred("title bar actions", [&account]);
-        });
+    let title = TitleBar::new().title("Music").show(ui, |bar| {
+        bar.right(|ui| ui.add(Avatar::new().name("Fern Post").xsmall()))
     });
+    probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
     let body = ui.available_rect_before_wrap();
     let bar_height = 72.0;
     let top = egui::Rect::from_min_max(body.min, egui::pos2(body.max.x, body.max.y - bar_height));
@@ -172,7 +170,8 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
 fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
     let theme = theme(ui.ctx());
     let spacing = theme.shape.spacing;
-    Toolbar::new().size(Size::Small).show(ui, |bar| {
+    let inset = inset(ui);
+    let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
         let view = bar.add(
             Picker::new("view", &mut state.view)
                 .items([
@@ -193,13 +192,15 @@ fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
             let shuffle =
                 bar.button(Button::new("Shuffle").style(&fastframe_ui::button_styles::Outline));
             probe.bar("songs toolbar", [&view, &search, &shuffle]);
-        });
+            [view, shuffle]
+        })
     });
+    probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
     padded(
         ui,
         probe,
         "page",
-        egui::vec2(spacing.large, spacing.large),
+        egui::vec2(inset, inset),
         |ui, probe| {
             ui.spacing_mut().item_spacing.y = spacing.medium;
             let heading = ui.vertical(|ui| {
@@ -277,7 +278,7 @@ fn now_playing(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
         ui,
         probe,
         "bar",
-        egui::vec2(spacing.large, spacing.medium),
+        egui::vec2(inset(ui), spacing.medium),
         |ui, probe| {
             centred_row(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = spacing.medium;

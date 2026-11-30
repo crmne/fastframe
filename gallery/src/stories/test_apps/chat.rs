@@ -12,7 +12,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_row, centred_stack, padded};
+use super::{Probe, TestApp, centred_row, centred_stack, inset, padded};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Chat",
@@ -129,7 +129,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         );
         let mut transcript_ui = ui.new_child(
             egui::UiBuilder::new()
-                .max_rect(transcript.shrink2(egui::vec2(spacing.large, 0.0)))
+                .max_rect(transcript.shrink2(egui::vec2(inset(ui), 0.0)))
                 .layout(egui::Layout::top_down(egui::Align::Min)),
         );
         MessageScroller::new(&mut state.scroller)
@@ -183,7 +183,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             &mut composer_ui,
             probe,
             "bar",
-            egui::vec2(spacing.large, spacing.medium),
+            egui::vec2(inset(ui), spacing.medium),
             |ui, probe| {
                 ui.spacing_mut().item_spacing.y = spacing.small;
                 let mut removed = None;
@@ -230,7 +230,7 @@ fn header(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
         ui,
         probe,
         "header",
-        egui::vec2(spacing.large, spacing.small),
+        egui::vec2(inset(ui), spacing.small),
         |ui, probe| {
             centred_row(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = spacing.small;

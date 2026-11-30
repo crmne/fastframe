@@ -11,7 +11,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_row, padded};
+use super::{Probe, TestApp, centred_row, inset, padded};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Tracker",
@@ -186,7 +186,8 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let spacing = theme.shape.spacing;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let ctx = ui.ctx().clone();
-    TitleBar::new().title("Tracker").show(ui, |bar| {
+    let inset = inset(ui);
+    let title = TitleBar::new().title("Tracker").show(ui, |bar| {
         bar.left(|ui| {
             let _ = Breadcrumb::new()
                 .item("Fieldwork")
@@ -200,29 +201,25 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                 state.palette = true;
             }
             probe.centred("title bar search", [&search, &kbd]);
-        });
+            kbd
+        })
     });
-    // A tab bar has no inset of its own: the page's padding across.
+    probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
+    // A tab bar has no inset of its own: the content inset across.
     let tab = &mut state.tab;
-    padded(
-        ui,
-        probe,
-        "tabs",
-        egui::vec2(spacing.large, 0.0),
-        |ui, _| {
-            let _ = TabBar::new("tracker-tabs", tab)
-                .tab(Tab::new("Issues").icon(glyph(&ctx, "inbox")).suffix("24"))
-                .tab(
-                    Tab::new("Pull requests")
-                        .icon(glyph(&ctx, "download"))
-                        .suffix("3"),
-                )
-                .tab(Tab::new("Milestones").icon(glyph(&ctx, "star")))
-                .style(&tab_bar_styles::Underline)
-                .show(ui);
-        },
-    );
-    Toolbar::new().size(Size::Small).show(ui, |bar| {
+    padded(ui, probe, "tabs", egui::vec2(inset, 0.0), |ui, _| {
+        let _ = TabBar::new("tracker-tabs", tab)
+            .tab(Tab::new("Issues").icon(glyph(&ctx, "inbox")).suffix("24"))
+            .tab(
+                Tab::new("Pull requests")
+                    .icon(glyph(&ctx, "download"))
+                    .suffix("3"),
+            )
+            .tab(Tab::new("Milestones").icon(glyph(&ctx, "star")))
+            .style(&tab_bar_styles::Underline)
+            .show(ui);
+    });
+    let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
         let search = bar.add(
             Input::search(&mut state.search)
                 .placeholder("Filter issues")
@@ -265,82 +262,78 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             }
             probe.bar("issues toolbar", [&search, &status, &assignee, &new]);
             probe.centred("issues toolbar and team", [&search, &team, &new]);
-        });
+            [search, new]
+        })
     });
-    padded(
-        ui,
-        probe,
-        "page",
-        egui::vec2(spacing.large, spacing.large),
-        |ui, probe| {
-            ui.spacing_mut().item_spacing.y = spacing.medium;
-            let query = state.search.to_lowercase();
-            let shown: Vec<&Issue> = ISSUES
-                .iter()
-                .filter(|issue| issue.1.to_lowercase().contains(&query))
-                .collect();
-            let columns = [
-                Column::new("id", "#").width(56.0).text_right(),
-                Column::new("title", "Title").width(330.0),
-                Column::new("status", "Status").width(110.0),
-                Column::new("assignee", "Assignee").width(160.0),
-                Column::new("updated", "Updated").width(80.0).text_right(),
-            ];
-            let table = ui.scope(|ui| {
-                Table::new(&columns)
-                    .id_salt("issues")
-                    .max_height(ui.available_height() - 48.0)
-                    .show_cells(ui, &mut state.table, shown.len(), |ui, cell| {
-                        let (number, title, status, label, assignee, updated) = *shown[cell.row];
-                        ui.spacing_mut().item_spacing.x = spacing.small;
-                        match cell.column {
-                            0 => {
-                                cell.label(ui, format!("{number}"));
-                            }
-                            1 => {
-                                let name = cell.label(ui, title);
-                                if let Some((color, text)) = label {
-                                    let tag = ui.add(Tag::color(color, text).size(Size::XSmall));
-                                    probe.centred(
-                                        format!("issue {number} title and tag"),
-                                        [&name, &tag],
-                                    );
-                                }
-                            }
-                            2 => {
-                                let tag = match status {
-                                    Status::Open => Tag::success("Open"),
-                                    Status::Progress => Tag::info("In progress"),
-                                    Status::Review => Tag::warning("In review"),
-                                    Status::Done => Tag::new("Done"),
-                                };
-                                ui.add(tag.size(Size::Small).rounded_full());
-                            }
-                            3 => {
-                                let avatar = ui.add(Avatar::new().name(assignee).xsmall());
-                                let name = cell.label(ui, assignee);
-                                probe.centred(format!("issue {number} assignee"), [&avatar, &name]);
-                            }
-                            _ => {
-                                cell.label(ui, updated);
+    probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
+    padded(ui, probe, "page", egui::vec2(inset, inset), |ui, probe| {
+        ui.spacing_mut().item_spacing.y = spacing.medium;
+        let query = state.search.to_lowercase();
+        let shown: Vec<&Issue> = ISSUES
+            .iter()
+            .filter(|issue| issue.1.to_lowercase().contains(&query))
+            .collect();
+        let columns = [
+            Column::new("id", "#").width(56.0).text_right(),
+            Column::new("title", "Title").width(330.0),
+            Column::new("status", "Status").width(110.0),
+            Column::new("assignee", "Assignee").width(160.0),
+            Column::new("updated", "Updated").width(80.0).text_right(),
+        ];
+        let table = ui.scope(|ui| {
+            Table::new(&columns)
+                .id_salt("issues")
+                .max_height(ui.available_height() - 48.0)
+                .show_cells(ui, &mut state.table, shown.len(), |ui, cell| {
+                    let (number, title, status, label, assignee, updated) = *shown[cell.row];
+                    ui.spacing_mut().item_spacing.x = spacing.small;
+                    match cell.column {
+                        0 => {
+                            cell.label(ui, format!("{number}"));
+                        }
+                        1 => {
+                            let name = cell.label(ui, title);
+                            if let Some((color, text)) = label {
+                                let tag = ui.add(Tag::color(color, text).size(Size::XSmall));
+                                probe.centred(
+                                    format!("issue {number} title and tag"),
+                                    [&name, &tag],
+                                );
                             }
                         }
-                    });
-            });
-            let footer = centred_row(ui, |ui| {
-                let count = ui.add(
-                    Label::new("Showing 10 of 24 issues")
-                        .font(TextRole::Subheadline)
-                        .color(theme.muted_foreground),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let pages = ui.add(Pagination::new(&mut state.page, 3).size(Size::Small));
-                    probe.centred("issues footer", [&count, &pages]);
+                        2 => {
+                            let tag = match status {
+                                Status::Open => Tag::success("Open"),
+                                Status::Progress => Tag::info("In progress"),
+                                Status::Review => Tag::warning("In review"),
+                                Status::Done => Tag::new("Done"),
+                            };
+                            ui.add(tag.size(Size::Small).rounded_full());
+                        }
+                        3 => {
+                            let avatar = ui.add(Avatar::new().name(assignee).xsmall());
+                            let name = cell.label(ui, assignee);
+                            probe.centred(format!("issue {number} assignee"), [&avatar, &name]);
+                        }
+                        _ => {
+                            cell.label(ui, updated);
+                        }
+                    }
                 });
+        });
+        let footer = centred_row(ui, |ui| {
+            let count = ui.add(
+                Label::new("Showing 10 of 24 issues")
+                    .font(TextRole::Subheadline)
+                    .color(theme.muted_foreground),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let pages = ui.add(Pagination::new(&mut state.page, 3).size(Size::Small));
+                probe.centred("issues footer", [&count, &pages]);
             });
-            probe.stack("issues page", [table.response.rect, footer.response.rect]);
-        },
-    );
+        });
+        probe.stack("issues page", [table.response.rect, footer.response.rect]);
+    });
 
     let title = &mut state.title;
     let body = &mut state.body;

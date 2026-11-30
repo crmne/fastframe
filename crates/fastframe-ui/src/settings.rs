@@ -256,7 +256,7 @@ impl SettingPageUi<'_, '_> {
                     return;
                 }
                 let title: String = title.into();
-                let margin = theme(ui.ctx()).shape.metrics.settings.margin();
+                let margin = page_margin(&theme(ui.ctx()));
                 let shown = egui::Frame::new().inner_margin(margin).show(ui, |ui| {
                     ui.set_width(ui.available_width());
                     let mut group = GroupBox::new();
@@ -439,10 +439,19 @@ fn setting_row(ui: &mut Ui, item: &SettingItem, stacked: bool, control: Option<C
     });
 }
 
+/// A page's margin: the look's content inset across, so the page lines up
+/// with the title bar and sidebar beside it, and the settings padding
+/// down.
+fn page_margin(theme: &crate::Tokens) -> egui::Margin {
+    let padding = theme.shape.metrics.settings.padding;
+    let clamp = |value: f32| value.round().clamp(0.0, 127.0) as i8;
+    egui::Margin::symmetric(clamp(theme.shape.metrics.content_inset), clamp(padding.y))
+}
+
 fn page_header(ui: &mut Ui, page: &PageInfo) {
     let theme = theme(ui.ctx());
     let shown = egui::Frame::new()
-        .inner_margin(theme.shape.metrics.settings.margin())
+        .inner_margin(page_margin(&theme))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             let space = crate::theme::spacing(ui.ctx());
@@ -818,6 +827,18 @@ mod tests {
                 .collect(),
             ..PageInfo::default()
         }
+    }
+
+    #[test]
+    fn a_page_sits_the_content_inset_in() {
+        let theme = crate::Tokens::light();
+        let margin = page_margin(&theme);
+        assert_eq!(f32::from(margin.left), theme.shape.metrics.content_inset);
+        assert_eq!(f32::from(margin.right), theme.shape.metrics.content_inset);
+        assert_eq!(
+            f32::from(margin.top),
+            theme.shape.metrics.settings.padding.y
+        );
     }
 
     #[test]

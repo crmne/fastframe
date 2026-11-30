@@ -180,7 +180,8 @@ pub mod dock_styles {
             tab_bar: TabBarStyle {
                 bg_fill: theme.tab_bar,
                 height: size.height(),
-                inner_margin: Margin::ZERO,
+                // The first tab starts where the panel's content does.
+                inner_margin: Margin::symmetric(inset(theme), 0),
                 corner_radius: CornerRadius::ZERO,
                 hline_color: edge,
                 ..TabBarStyle::default()
@@ -201,9 +202,22 @@ pub mod dock_styles {
         }
     }
 
+    /// The look's content inset, as a margin: how far a panel's tabs and
+    /// content sit in from its sides.
+    fn inset(theme: &Tokens) -> i8 {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "a look's content inset is a few points"
+        )]
+        let points = theme.shape.metrics.content_inset.clamp(0.0, 127.0).round() as i8;
+        points
+    }
+
     fn body(theme: &Tokens) -> TabBodyStyle {
         TabBodyStyle {
-            inner_margin: Margin::same(8),
+            // The content inset, so a panel's content lines up with its
+            // first tab and with the window's other panes.
+            inner_margin: Margin::same(inset(theme)),
             stroke: Stroke::NONE,
             corner_radius: CornerRadius::ZERO,
             bg_fill: theme.background,
@@ -369,7 +383,7 @@ pub mod dock_styles {
             let mut style = base(theme, size);
             style.tab_bar.bg_fill = theme.background;
             style.tab_bar.hline_color = egui::Color32::TRANSPARENT;
-            style.tab_bar.inner_margin = Margin::symmetric(4, 3);
+            style.tab_bar.inner_margin = Margin::symmetric(inset(theme), 3);
             let round = CornerRadius::same(radius(theme.shape.radius));
             let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
                 outline_color,
@@ -595,6 +609,9 @@ mod tests {
         assert_eq!(standard.tab_bar.bg_fill, theme.tab_bar);
         assert_eq!(standard.tab.active.bg_fill, theme.tab_active);
         assert_eq!(standard.tab.tab_body.bg_fill, theme.background);
+        let inset = theme.shape.metrics.content_inset;
+        assert_eq!(f32::from(standard.tab_bar.inner_margin.left), inset);
+        assert_eq!(f32::from(standard.tab.tab_body.inner_margin.left), inset);
         assert_eq!(standard.separator.color_idle, theme.border);
         let pill = dock_styles::Pill.dock_style(&theme, Size::Medium);
         assert_eq!(pill.tab.active.bg_fill, theme.secondary.background);

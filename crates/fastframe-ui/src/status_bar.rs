@@ -262,8 +262,9 @@ impl StatusBarUi<'_> {
     }
 }
 
-/// gpui-kit's status bar padding: 8 points across, 4 down.
-const PADDING: Vec2 = Vec2::new(8.0, 4.0);
+/// gpui-kit's status bar padding down, 4 points; across it takes the
+/// look's content inset, so its text lines up with the panes above.
+const PADDING_Y: f32 = 4.0;
 /// The space between items.
 const GAP: f32 = 8.0;
 /// The height of a line of its 12-point text.
@@ -302,7 +303,7 @@ impl StatusBar {
             .id_salt
             .map_or_else(|| ui.next_auto_id(), |salt| ui.make_persistent_id(salt))
             .with("fastframe-status-bar");
-        let height = SlotBar::remembered_height(ui, id, LINE) + 2.0 * PADDING.y;
+        let height = SlotBar::remembered_height(ui, id, LINE) + 2.0 * PADDING_Y;
         let (rect, response) =
             ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::hover());
         let rect = rect.round_to_pixels(ui.pixels_per_point());
@@ -315,7 +316,7 @@ impl StatusBar {
             rect.top() + 0.5,
             Stroke::new(1.0, theme.status_bar_border),
         );
-        let content = rect.shrink2(PADDING);
+        let content = rect.shrink2(Vec2::new(theme.shape.metrics.content_inset, PADDING_Y));
         let slots = SlotBar::new(ui, id, content, GAP).text_style(
             theme.shape.text_styles.caption.font_id(ui.ctx()),
             theme.muted_foreground,

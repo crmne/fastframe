@@ -103,6 +103,12 @@ pub(crate) fn window(ui: &mut egui::Ui, state: &mut super::State, app: &TestApp)
     );
 }
 
+/// The look's content inset: how far every pane's content, bar and page
+/// sits in from the pane's sides.
+pub(crate) fn inset(ui: &egui::Ui) -> f32 {
+    theme(ui.ctx()).shape.metrics.content_inset
+}
+
 /// A panel's content inside `padding` (across, then down), recorded as
 /// a panel of `role`. Everything inside is laid out top to bottom.
 pub(crate) fn padded<R>(

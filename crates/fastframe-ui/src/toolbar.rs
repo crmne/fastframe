@@ -13,6 +13,11 @@ use crate::{Button, Separator, Size, theme};
 
 /// A toolbar: commands left, centre and right, each slot a row.
 ///
+/// Across a pane its first item starts, and its last ends, the look's
+/// [`content_inset`](crate::Metrics::content_inset) from the pane's
+/// sides, as the pane's content below does; a
+/// [`bordered`](Toolbar::bordered) one pads by its size's small step.
+///
 /// Buttons added with [`ToolbarUi::button`] take the toolbar's size and
 /// gpui-kit's toolbar treatment (ghost, compact). With focus on one of
 /// them, Left and Right move it along the toolbar.
@@ -169,7 +174,14 @@ impl Toolbar {
                 StrokeKind::Inside,
             );
         }
-        let content = rect.shrink(metrics.padding);
+        // Across a pane, its first and last items line up with the
+        // pane's content; framed, it pads as a control group does.
+        let across = if self.bordered {
+            metrics.padding
+        } else {
+            theme.shape.metrics.content_inset
+        };
+        let content = rect.shrink2(Vec2::new(across, metrics.padding));
         let slots = SlotBar::new(ui, id, content, metrics.gap)
             .text_style(FontId::proportional(metrics.text_size), theme.foreground);
         let mut bar = ToolbarUi {

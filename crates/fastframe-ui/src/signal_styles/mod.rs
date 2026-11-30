@@ -154,6 +154,8 @@ fn metrics() -> Metrics {
         radius,
     };
     Metrics {
+        // A row's content (4 in, 8 of padding) and the sidebar's rows.
+        content_inset: 12.0,
         field_paddings: [6.0, 8.0, 10.0, 12.0],
         description_cell_paddings: [
             vec2(6.0, 2.0),
@@ -164,7 +166,7 @@ fn metrics() -> Metrics {
         list_row: row(vec2(8.0, 4.0), 4.0),
         tree_row: row(vec2(6.0, 4.0), 4.0),
         tree_indent: 16.0,
-        sidebar_row: row(vec2(8.0, 0.0), 8.0),
+        sidebar_row: row(vec2(8.0, 0.0), 12.0),
         command_row: row(vec2(10.0, 0.0), 4.0),
         table: TableMetrics {
             row_heights: HEIGHTS,

@@ -11,7 +11,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_row, centred_stack, padded};
+use super::{Probe, TestApp, centred_row, centred_stack, inset, padded};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Mail",
@@ -120,13 +120,15 @@ impl Default for State {
 fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let state = &mut state.mail;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
-    TitleBar::new().title("Mail").show(ui, |bar| {
+    let title = TitleBar::new().title("Mail").show(ui, |bar| {
         bar.right(|ui| {
             let compose = ui.add(Button::primary("Compose").small());
             let account = ui.add(Avatar::new().name("Fern Post").xsmall());
             probe.centred("title bar actions", [&compose, &account]);
-        });
+            account
+        })
     });
+    probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
     // The status bar goes along the bottom, so the columns stop above it.
     let status_height = 24.0;
     let body = ui.available_rect_before_wrap();
@@ -185,27 +187,30 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             .max_rect(status)
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
-    StatusBar::new().show(&mut status_ui, |bar| {
-        bar.left(|ui| {
-            ui.label("Synced two minutes ago");
-        });
-        bar.right(|ui| {
+    let shown = StatusBar::new().show(&mut status_ui, |bar| {
+        let first = bar.left(|ui| ui.label("Synced two minutes ago"));
+        let last = bar.right(|ui| {
             ui.label("3 unread");
-            ui.label("7 messages");
+            ui.label("7 messages")
         });
+        (first, last)
     });
+    let (first, last) = &shown.inner;
+    probe.bar_edges("status bar", shown.response.rect, [first, last]);
 }
 
 fn message_list(ui: &mut egui::Ui, probe: &mut Probe, list: &mut ListState, search: &mut String) {
     let spacing = theme(ui.ctx()).shape.spacing;
     let row_padding = theme(ui.ctx()).shape.metrics.list_row.padding;
-    Toolbar::new().size(Size::Small).show(ui, |bar| {
+    let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
         let field = bar.add(Input::search(search).placeholder("Search mail").small());
         bar.right(|bar| {
             let filter = bar.button(Button::new("Unread"));
             probe.bar("message list toolbar", [&field, &filter]);
-        });
+            [field, filter]
+        })
     });
+    probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
     let query = search.to_lowercase();
     let shown: Vec<&Message> = MESSAGES
         .iter()
@@ -258,7 +263,7 @@ fn message_view(ui: &mut egui::Ui, probe: &mut Probe, list: &ListState, reply: &
     let theme = theme(ui.ctx());
     let spacing = theme.shape.spacing;
     let message = &MESSAGES[list.selected.map_or(0, |index| index.row)];
-    Toolbar::new().size(Size::Small).show(ui, |bar| {
+    let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
         let reply = bar.button(Button::new("Reply"));
         let all = bar.button(Button::new("Reply all"));
         let forward = bar.button(Button::new("Forward"));
@@ -270,79 +275,76 @@ fn message_view(ui: &mut egui::Ui, probe: &mut Probe, list: &ListState, reply: &
                 "message toolbar",
                 [&reply, &all, &forward, &archive, &delete],
             );
-        });
+            [reply, delete]
+        })
     });
-    padded(
-        ui,
-        probe,
-        "page",
-        egui::vec2(spacing.large, spacing.large),
-        |ui, probe| {
-            ui.spacing_mut().item_spacing.y = spacing.medium;
-            let title = ui.add(Label::new(message.subject).font(TextRole::Title3));
-            let header = centred_row(ui, |ui| {
-                ui.spacing_mut().item_spacing.x = spacing.small;
-                let avatar = ui.add(Avatar::new().name(message.from));
-                let from = centred_stack(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = spacing.xxsmall;
-                    let name = ui.add(Label::new(message.from).font(TextRole::Headline));
-                    let to = ui.add(
-                        Label::new("To: hiking club")
-                            .font(TextRole::Subheadline)
-                            .color(theme.muted_foreground),
-                    );
-                    probe.stack("sender lines", [name.rect, to.rect]);
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let time = ui.add(
-                        Label::new(message.time)
-                            .font(TextRole::Caption)
-                            .color(theme.muted_foreground),
-                    );
-                    probe.centred("sender and time", [&avatar, &from.response, &time]);
-                });
+    probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
+    let inset = inset(ui);
+    padded(ui, probe, "page", egui::vec2(inset, inset), |ui, probe| {
+        ui.spacing_mut().item_spacing.y = spacing.medium;
+        let title = ui.add(Label::new(message.subject).font(TextRole::Title3));
+        let header = centred_row(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = spacing.small;
+            let avatar = ui.add(Avatar::new().name(message.from));
+            let from = centred_stack(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = spacing.xxsmall;
+                let name = ui.add(Label::new(message.from).font(TextRole::Headline));
+                let to = ui.add(
+                    Label::new("To: hiking club")
+                        .font(TextRole::Subheadline)
+                        .color(theme.muted_foreground),
+                );
+                probe.stack("sender lines", [name.rect, to.rect]);
             });
-            let tags = centred_row(ui, |ui| {
-                ui.spacing_mut().item_spacing.x = spacing.xsmall;
-                let a = ui.add(Tag::color(TagColor::Green, "Hiking club").size(Size::Small));
-                let b = ui.add(Tag::new("Weekend").size(Size::Small));
-                probe.controls("message tags", [&a, &b]);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let time = ui.add(
+                    Label::new(message.time)
+                        .font(TextRole::Caption)
+                        .color(theme.muted_foreground),
+                );
+                probe.centred("sender and time", [&avatar, &from.response, &time]);
             });
-            let body = ui.add(Label::new(format!(
+        });
+        let tags = centred_row(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = spacing.xsmall;
+            let a = ui.add(Tag::color(TagColor::Green, "Hiking club").size(Size::Small));
+            let b = ui.add(Tag::new("Weekend").size(Size::Small));
+            probe.controls("message tags", [&a, &b]);
+        });
+        let body = ui.add(Label::new(format!(
                 "{}\n\nThe forecast is dry until the afternoon, so we take the ridge first and \
                  come down by the river. Lunch at the second hut if it is open.\n\nSee you there,\n{}",
                 message.preview, message.from
             )));
-            let files = centred_row(ui, |ui| {
+        let files = centred_row(ui, |ui| {
+            ui.spacing_mut().item_spacing.x = spacing.small;
+            let a = Attachment::new("route.gpx").bytes(84_000).show(ui);
+            let b = Attachment::new("hut-menu.pdf").bytes(1_200_000).show(ui);
+            probe.controls("attachments", [&a.response, &b.response]);
+        });
+        let composer = ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = spacing.small;
+            Textarea::new(reply)
+                .placeholder("Write a reply")
+                .rows(3)
+                .show(ui);
+            centred_row(ui, |ui| {
                 ui.spacing_mut().item_spacing.x = spacing.small;
-                let a = Attachment::new("route.gpx").bytes(84_000).show(ui);
-                let b = Attachment::new("hut-menu.pdf").bytes(1_200_000).show(ui);
-                probe.controls("attachments", [&a.response, &b.response]);
+                let send = ui.add(Button::primary("Send"));
+                let attach = ui.add(Button::new("Attach").style(&button_styles::Outline));
+                probe.controls("reply buttons", [&send, &attach]);
             });
-            let composer = ui.vertical(|ui| {
-                ui.spacing_mut().item_spacing.y = spacing.small;
-                Textarea::new(reply)
-                    .placeholder("Write a reply")
-                    .rows(3)
-                    .show(ui);
-                centred_row(ui, |ui| {
-                    ui.spacing_mut().item_spacing.x = spacing.small;
-                    let send = ui.add(Button::primary("Send"));
-                    let attach = ui.add(Button::new("Attach").style(&button_styles::Outline));
-                    probe.controls("reply buttons", [&send, &attach]);
-                });
-            });
-            probe.stack(
-                "message parts",
-                [
-                    title.rect,
-                    header.response.rect,
-                    tags.response.rect,
-                    body.rect,
-                    files.response.rect,
-                    composer.response.rect,
-                ],
-            );
-        },
-    );
+        });
+        probe.stack(
+            "message parts",
+            [
+                title.rect,
+                header.response.rect,
+                tags.response.rect,
+                body.rect,
+                files.response.rect,
+                composer.response.rect,
+            ],
+        );
+    });
 }

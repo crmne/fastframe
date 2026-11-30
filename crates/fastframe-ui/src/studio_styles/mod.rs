@@ -151,6 +151,8 @@ fn metrics() -> Metrics {
         radius,
     };
     Metrics {
+        // A tool's tight margins: a step of its spacing, as its rows pad.
+        content_inset: 8.0,
         field_paddings: [5.0, 6.0, 8.0, 10.0],
         description_cell_paddings: [
             vec2(5.0, 1.0),
@@ -158,10 +160,10 @@ fn metrics() -> Metrics {
             vec2(8.0, 3.0),
             vec2(10.0, 4.0),
         ],
-        list_row: row(vec2(6.0, 2.0), 0.0, Corner::NONE),
+        list_row: row(vec2(8.0, 2.0), 0.0, Corner::NONE),
         tree_row: row(vec2(4.0, 2.0), 0.0, Corner::NONE),
         tree_indent: 14.0,
-        sidebar_row: row(vec2(6.0, 0.0), 4.0, Corner::Radius(1.0)),
+        sidebar_row: row(vec2(6.0, 0.0), 8.0, Corner::Radius(1.0)),
         command_row: row(vec2(8.0, 0.0), 0.0, Corner::Radius(1.0)),
         table: TableMetrics {
             row_heights: HEIGHTS,
