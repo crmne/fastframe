@@ -93,6 +93,28 @@ pub(crate) const SCRIPTS: &[(&str, char, &str)] = &[
     ("ethiopic", '\u{1200}', "ethiopic"),
     ("cherokee", '\u{13a0}', "cherokee"),
     ("yi", '\u{a248}', "yi"),
+    // Scripts people write their names in, each with a face Windows ships
+    // or one from Noto's main set, and some borrowed as Latin look-alikes:
+    // `Jᥱ́᥉᥉ιᥴᥲ` (ZapFast #1159) writes Tai Le and a Limbu digit, and Lisu
+    // capitals pass for Latin ones.
+    ("tibetan", '\u{0f40}', "tibetan"),
+    ("mongolian", '\u{1820}', "mongolian"),
+    ("thaana", '\u{0780}', "thaana"),
+    ("syriac", '\u{0710}', "syriac"),
+    ("oriya", '\u{0b15}', "oriya"),
+    ("ol-chiki", '\u{1c5a}', "ol chiki"),
+    ("chakma", '\u{11107}', "chakma"),
+    ("meetei-mayek", '\u{abc0}', "meetei mayek"),
+    ("limbu", '\u{1901}', "limbu"),
+    ("tai-le", '\u{1950}', "tai le"),
+    ("new-tai-lue", '\u{1980}', "new tai lue"),
+    ("nko", '\u{07ca}', "nko"),
+    ("tifinagh", '\u{2d30}', "tifinagh"),
+    ("vai", '\u{a500}', "vai"),
+    ("adlam", '\u{1e900}', "adlam"),
+    ("canadian-syllabics", '\u{1401}', "canadian aboriginal"),
+    ("osage", '\u{104b0}', "osage"),
+    ("lisu", '\u{a4d0}', "lisu"),
     // Ornamental and styled characters people put in display names.
     ("javanese", '\u{a9c1}', "javanese"),
     ("math", '\u{1d4d0}', "math"),
@@ -369,6 +391,32 @@ mod scan {
     /// Windows' interface faces whose names say neither "sans" nor "UI".
     const WINDOWS_INTERFACE: &[&str] = &["malgun gothic"];
 
+    /// The face Windows itself draws a script with, by the script's hint,
+    /// where the face's name says neither the script nor "UI" (Nirmala UI
+    /// and Leelawadee UI already count as interface faces). Each counts as
+    /// drawn for that script and as an interface face, one point behind a
+    /// face that names the script and calls itself sans, so an installed
+    /// Noto face still wins and any other face that maps the script loses.
+    const WINDOWS_SCRIPT_FACES: &[(&str, &str)] = &[
+        ("tai le", "microsoft tai le"),
+        ("new tai lue", "microsoft new tai lue"),
+        ("tibetan", "microsoft himalaya"),
+        ("mongolian", "mongolian baiti"),
+        ("thaana", "mv boli"),
+        ("syriac", "estrangelo edessa"),
+        ("ethiopic", "ebrima"),
+        ("nko", "ebrima"),
+        ("tifinagh", "ebrima"),
+        ("vai", "ebrima"),
+        ("adlam", "ebrima"),
+        ("cherokee", "gadugi"),
+        ("canadian aboriginal", "gadugi"),
+        ("osage", "gadugi"),
+        ("javanese", "javanese text"),
+        ("myanmar", "myanmar text"),
+        ("yi", "microsoft yi baiti"),
+    ];
+
     /// A face that covers a script, and how well it suits the interface.
     pub(super) struct Candidate {
         /// Drawn for another Han region than the locale's. A Japanese face
@@ -534,8 +582,14 @@ mod scan {
                 .map(|name| name.to_string())
                 .unwrap_or_default()
                 .to_lowercase();
+            // What `draws` asks, with the tables read once per face rather
+            // than once per script.
+            let (charmap, outlines) = (font.charmap(), font.outline_glyphs());
             for (script, probe, hint) in SCRIPTS {
-                if !draws(&font, *probe) {
+                if !charmap
+                    .map(*probe)
+                    .is_some_and(|glyph| outlines.get(glyph).is_some())
+                {
                     continue;
                 }
                 let score = face_score(&family, attributes.weight.value(), han, hint);
@@ -570,10 +624,14 @@ mod scan {
     /// sits beside Inter rather than shouting over it.
     pub(super) fn face_score(family: &str, weight: f32, han: &str, hint: &str) -> u32 {
         let mut score = ((weight - 400.0).abs() / 25.0) as u32;
+        let windows_own = WINDOWS_SCRIPT_FACES.contains(&(hint, family));
+        if windows_own {
+            score += 1;
+        }
         // A face that names the script was drawn for it: Liberation Sans
         // carries enough Hebrew to pass the probe, but Noto Sans Hebrew is
         // the one a reader wants.
-        if !family.contains(hint) {
+        if !family.contains(hint) && !windows_own {
             score += 25;
         }
         // A family that calls itself sans is meant for interface sizes; the
@@ -584,7 +642,8 @@ mod scan {
         // Malgun Gothic, Windows' Korean interface face, says neither.
         let interface = family.contains("sans")
             || family.ends_with(" ui")
-            || WINDOWS_INTERFACE.contains(&family);
+            || WINDOWS_INTERFACE.contains(&family)
+            || windows_own;
         if !interface && hint != "emoji" && hint != "symbol" {
             score += 50;
         }
@@ -855,6 +914,122 @@ mod scan {
             ];
             let draws = |face: usize, script: usize| face == 0 || serves[face].contains(&script);
             assert_eq!(coverage_order(&serves, draws), [1, 2, 0]);
+        }
+
+        /// ZapFast #1159: `Jᥱ́᥉᥉ιᥴᥲ` writes Tai Le letters and a Limbu
+        /// digit, which no face was probed for, so they drew as boxes.
+        #[test]
+        fn a_tai_le_name_finds_a_face_for_every_letter() {
+            let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tai-le");
+            let mut best = BTreeMap::new();
+            probe_file(&fixtures.join("TaiLeTest.ttf"), "sc", &mut best);
+            probe_file(&fixtures.join("LimbuTest.ttf"), "sc", &mut best);
+            let chosen: Vec<Vec<u8>> = ["tai-le", "limbu"]
+                .iter()
+                .map(|script| {
+                    let candidate = best.get(script).unwrap_or_else(|| panic!("{script}"));
+                    std::fs::read(&candidate.path).unwrap()
+                })
+                .collect();
+            for character in "ᥱ᥉᥉ᥴᥲ".chars() {
+                assert!(
+                    chosen
+                        .iter()
+                        .any(|bytes| draws(&skrifa::FontRef::new(bytes).unwrap(), character)),
+                    "U+{:04X}",
+                    u32::from(character)
+                );
+            }
+            assert_eq!(
+                best.keys().copied().collect::<Vec<_>>(),
+                ["limbu", "tai-le"],
+                "neither face claims another script"
+            );
+        }
+
+        #[test]
+        fn tai_le_is_drawn_by_a_tai_le_face() {
+            let score = |family: &str| face_score(family, 400.0, "sc", "tai le");
+            // Linux's Noto face first, then Windows' own.
+            assert!(score("noto sans tai le") < score("microsoft tai le"));
+            for other in [
+                "segoe ui",
+                "segoe ui historic",
+                "arial unicode ms",
+                "code2000",
+                "microsoft new tai lue",
+                "noto sans new tai lue",
+            ] {
+                assert!(score("microsoft tai le") < score(other), "{other}");
+            }
+            // New Tai Lue is another script, whose faces name it too.
+            let lue = |family: &str| face_score(family, 400.0, "sc", "new tai lue");
+            assert!(lue("microsoft new tai lue") < lue("microsoft tai le"));
+            assert!(lue("noto sans new tai lue") < lue("noto sans tai le"));
+        }
+
+        /// Each script's own Windows face beats a face that only maps it,
+        /// and loses only to a sans face named for the script.
+        #[test]
+        fn windows_own_script_faces_win_over_incidental_ones() {
+            for (hint, face) in WINDOWS_SCRIPT_FACES {
+                assert!(
+                    SCRIPTS.iter().any(|(_, _, script)| script == hint),
+                    "{hint} is no script's hint"
+                );
+                let score = |family: &str| face_score(family, 400.0, "sc", hint);
+                assert!(
+                    score(&format!("noto sans {hint}")) < score(face),
+                    "noto sans {hint} over {face}"
+                );
+                for other in [
+                    "segoe ui",
+                    "segoe ui historic",
+                    "segoe ui symbol",
+                    "arial unicode ms",
+                    "code2000",
+                    "nyala",
+                    "noto serif tibetan",
+                ] {
+                    assert!(score(face) < score(other), "{face} over {other} for {hint}");
+                }
+            }
+            // Gadugi, Windows' Cherokee face since Windows 8, beats the
+            // older Plantagenet Cherokee.
+            assert!(
+                face_score("gadugi", 400.0, "sc", "cherokee")
+                    < face_score("plantagenet cherokee", 400.0, "sc", "cherokee")
+            );
+            // Only for its own scripts: Ebrima is no Tai Le face.
+            assert_eq!(
+                face_score("ebrima", 400.0, "sc", "tai le"),
+                face_score("ebrima", 400.0, "sc", "thai")
+            );
+        }
+
+        /// Ebrima, chosen on Windows for N'Ko and Vai, also maps Tifinagh;
+        /// where a Tifinagh face was chosen too, Ebrima goes behind it.
+        /// Gadugi, chosen for Cherokee and the syllabics, keeps its place
+        /// ahead of faces for scripts it does not map.
+        #[test]
+        fn a_windows_face_chosen_for_several_scripts_follows_their_own_faces() {
+            let (nko, vai, tifinagh) = (position("nko"), position("vai"), position("tifinagh"));
+            let (cherokee, syllabics, tai_le) = (
+                position("cherokee"),
+                position("canadian-syllabics"),
+                position("tai-le"),
+            );
+            // Gadugi, Ebrima, Noto Sans Tifinagh, Microsoft Tai Le.
+            let serves = [
+                vec![cherokee, syllabics],
+                vec![nko, vai],
+                vec![tifinagh],
+                vec![tai_le],
+            ];
+            let draws = |face: usize, script: usize| {
+                serves[face].contains(&script) || (face == 1 && script == tifinagh)
+            };
+            assert_eq!(coverage_order(&serves, draws), [0, 2, 1, 3]);
         }
     }
 

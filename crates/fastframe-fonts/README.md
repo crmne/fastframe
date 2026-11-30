@@ -90,7 +90,19 @@ reuses them for every window.
 | --- | --- |
 | macOS | CoreText names the face it draws each script with, in the language the user reads, and its cascade behind it. Faces epaint cannot draw (Apple's `hvgl` outlines in `PingFangUI.ttc`) are skipped for the next in the cascade. |
 | Linux | Every font under fontconfig's configured directories (NixOS lists its store paths only there), the XDG data directories, Flatpak's `/run/host/fonts`, `~/.fonts` and `$XDG_DATA_HOME/fonts` is probed through a memory map. The best regular sans face per script wins: a face named for the script beats incidental coverage, sans beats serif, mono and display cuts, weight near 400 beats far, and for Han the locale's regional cut (and a face declaring that region's code page) wins. |
-| Windows | The same probe over `%SystemRoot%\Fonts` and the per-user font directory; the display language picks the Han cut. Windows' own interface faces (Segoe UI, Nirmala UI, Leelawadee UI, Malgun Gothic) beat novelty faces (Comic Sans MS) and faces that map many scripts thinly (Arial Unicode MS, Lucida Sans Unicode). |
+| Windows | The same probe over `%SystemRoot%\Fonts` and the per-user font directory; the display language picks the Han cut. Windows' own interface faces (Segoe UI, Nirmala UI, Leelawadee UI, Malgun Gothic) beat novelty faces (Comic Sans MS) and faces that map many scripts thinly (Arial Unicode MS, Lucida Sans Unicode). So do the faces Windows draws particular scripts with: Ebrima (Ethiopic, N'Ko, Tifinagh, Vai, Adlam), Gadugi (Cherokee, Canadian syllabics, Osage), Microsoft Tai Le, Microsoft New Tai Lue, Microsoft Himalaya (Tibetan), Mongolian Baiti, MV Boli (Thaana), Estrangelo Edessa (Syriac), Javanese Text, Myanmar Text and Microsoft Yi Baiti. A sans face named for the script (Noto Sans Tai Le) still wins where one is installed. |
+
+The scripts probed beyond CJK, Arabic, Hebrew, Thai, Lao, Khmer, Myanmar,
+the major Indic scripts, Sinhala, Armenian, Georgian, Ethiopic, Cherokee and
+Yi are ones people write names in and that a default Windows or Noto's main
+set covers: Tibetan, Mongolian, Thaana, Syriac, Odia, Ol Chiki, Chakma,
+Meetei Mayek, Limbu, Tai Le, New Tai Lue, N'Ko, Tifinagh, Vai, Adlam,
+Canadian syllabics, Osage and Lisu. Some turn up as Latin look-alikes in
+display names (Tai Le's `ᥱ`, Limbu's `᥉`, Lisu's capitals). Each is one
+more character-map lookup per installed face on Linux and Windows, and one
+more CoreText question on macOS, so scripts without everyday writers
+(historic scripts, Tai Tham, Tai Viet, Balinese, Sundanese, Bamum) are left
+out.
 
 epaint draws each grapheme cluster with the first face in the family that maps
 it, so on Linux and Windows a face moves behind every face chosen for another
