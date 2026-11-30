@@ -5,7 +5,7 @@
 //! A row puts its control under its text when the page is narrow (gpui-kit
 //! stacks below 480 points) or when the text would get narrower than 140
 //! points beside it (Spotifast and Solco wrap their setting rows the same
-//! way).
+//! way). [`SettingItem::show`] draws one row on its own, outside the window.
 
 use egui::{
     Align, Color32, CornerRadius, FontId, Image, Key, Layout, Rect, Response, Sense, Stroke,
@@ -37,7 +37,7 @@ const ROW_GAP: f32 = 12.0;
 /// assert!(!item.matches("font"));
 /// ```
 #[derive(Clone, Debug, PartialEq)]
-#[must_use = "add it with `group.item(item, |ui| ...)`"]
+#[must_use = "add it with `group.item(item, |ui| ...)` or `item.show(ui, |ui| ...)`"]
 pub struct SettingItem {
     title: String,
     description: Option<String>,
@@ -94,6 +94,35 @@ impl SettingItem {
             .chain(self.description.as_ref())
             .chain(&self.keywords)
             .any(|text| text.to_lowercase().contains(&query))
+    }
+
+    /// Draws the row on its own, outside a [`Settings`] window, as a row
+    /// of a [`SettingGroupUi`] is drawn: its text on the left and
+    /// `control` on the right, or under the text when the text would get
+    /// narrower than 140 points beside it (or the item is
+    /// [`stacked`](Self::stacked)). For an app's own settings column or a
+    /// dialog. It draws no hairline above itself, and does not search:
+    /// leave out rows [`matches`](Self::matches) rejects.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, sounds: &mut bool) {
+    /// use fastframe_ui::SettingItem;
+    ///
+    /// SettingItem::new("Sounds")
+    ///     .description("Play a sound when a message arrives.")
+    ///     .show(ui, |ui| {
+    ///         ui.checkbox(sounds, "");
+    ///     });
+    /// # }
+    /// ```
+    pub fn show(self, ui: &mut Ui, control: impl FnOnce(&mut Ui)) -> Response {
+        setting_row(ui, &self, false, true, Some(Box::new(control)))
+    }
+
+    /// Draws the row's text on its own, with no control, as
+    /// [`SettingGroupUi::note`] does.
+    pub fn show_note(self, ui: &mut Ui) -> Response {
+        setting_row(ui, &self, false, true, None)
     }
 }
 
@@ -361,7 +390,7 @@ fn setting_row(
     stacked: bool,
     first: bool,
     control: Option<Control<'_>>,
-) {
+) -> Response {
     let theme = theme(ui.ctx());
     let metrics = theme.shape.metrics.settings;
     if metrics.row_gap <= 0.0 && !first {
@@ -517,7 +546,8 @@ fn setting_row(
             ui.ctx()
                 .request_discard("fastframe-ui setting row control moved");
         }
-    });
+    })
+    .response
 }
 
 /// A page header's margin: the look's settings
@@ -1018,6 +1048,61 @@ mod tests {
         // Nothing found: keep the selection to come back to.
         let none = [page("General", &[false]), page("Fonts", &[false])];
         assert_eq!(shown_page(&none, 1), 1);
+    }
+
+    /// A row drawn on its own, `width` wide, and its 40 by 20 control,
+    /// after the frames it takes to settle.
+    fn standalone_row(width: f32) -> (Rect, Rect) {
+        let ctx = egui::Context::default();
+        let mut rects = (Rect::NOTHING, Rect::NOTHING);
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.allocate_ui(vec2(width, 400.0), |ui| {
+                    let mut control = Rect::NOTHING;
+                    let row = SettingItem::new("Sounds")
+                        .description("Play a sound when a message arrives.")
+                        .show(ui, |ui| {
+                            control = ui.allocate_exact_size(vec2(40.0, 20.0), Sense::hover()).0;
+                        });
+                    rects = (row.rect, control);
+                });
+            });
+            output.textures_delta.clear();
+        }
+        rects
+    }
+
+    /// ZapFast lays out its own settings column with rows like the
+    /// window's: the control beside the text when there is room, under it
+    /// when the text would get too narrow.
+    #[test]
+    fn a_row_on_its_own_puts_its_control_beside_or_under_its_text() {
+        let (row, control) = standalone_row(400.0);
+        assert!(
+            (control.right() - row.right()).abs() <= 1.0,
+            "{row:?} {control:?}"
+        );
+        assert!(row.y_range().contains(control.center().y));
+        assert!(row.height() < 2.0 * control.height() + 40.0, "{row:?}");
+
+        let (row, control) = standalone_row(170.0);
+        assert!(
+            (control.left() - row.left()).abs() <= 1.0,
+            "{row:?} {control:?}"
+        );
+        assert!(control.top() > row.top() + 20.0, "{row:?} {control:?}");
+    }
+
+    #[test]
+    fn a_note_on_its_own_takes_the_width_it_is_given() {
+        let mut row = Rect::NOTHING;
+        crate::test_ui(|ui| {
+            ui.allocate_ui(vec2(300.0, 400.0), |ui| {
+                row = SettingItem::new("Version 1.0").show_note(ui).rect;
+            });
+        });
+        assert_eq!(row.width(), 300.0);
+        assert!(row.height() > 0.0);
     }
 
     #[test]
