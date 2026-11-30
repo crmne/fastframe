@@ -365,3 +365,144 @@ mod history_tests {
         assert_eq!(escape("<b>A & B</b>"), "&lt;b&gt;A &amp; B&lt;/b&gt;");
     }
 }
+
+/// A signal from the Freedesktop notification server about one notification.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Signal {
+    /// `ActivationToken(id, token)`, which GNOME and KDE send just before
+    /// `ActionInvoked` (notification specification 1.2).
+    ActivationToken(u32, String),
+    /// `ActionInvoked(id, action)`: a click, `default` for the notification
+    /// itself.
+    ActionInvoked(u32, String),
+    /// `NotificationClosed(id, reason)`.
+    NotificationClosed(u32),
+}
+
+/// One notification's events from the server's signals, in the order they
+/// came: the activation token goes with the click that follows it.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) struct Clicks {
+    id: u32,
+    token: Option<String>,
+}
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+impl Clicks {
+    pub(crate) fn new(id: u32) -> Self {
+        Self { id, token: None }
+    }
+    /// The event `signal` ends the notification with, if any. Signals about
+    /// other notifications are ignored.
+    pub(crate) fn event(&mut self, signal: Signal) -> Option<crate::Event> {
+        match signal {
+            Signal::ActivationToken(id, token) if id == self.id => {
+                self.token = Some(token).filter(|token| !token.is_empty());
+                None
+            }
+            Signal::ActionInvoked(id, action) if id == self.id => {
+                Some(crate::Event::clicked(action, self.token.take()))
+            }
+            Signal::NotificationClosed(id) if id == self.id => Some(crate::Event::Dismissed),
+            _ => None,
+        }
+    }
+}
+#[cfg(test)]
+mod click_tests {
+    use super::*;
+    use crate::Event;
+
+    fn events(id: u32, signals: Vec<Signal>) -> Vec<Event> {
+        let mut clicks = Clicks::new(id);
+        signals
+            .into_iter()
+            .filter_map(|signal| clicks.event(signal))
+            .collect()
+    }
+
+    /// GNOME's order (ZapFast #1072): the token, then the click.
+    #[test]
+    fn the_token_goes_with_the_click_that_follows_it() {
+        assert_eq!(
+            events(
+                7,
+                vec![
+                    Signal::ActivationToken(7, "gnome-shell/1".into()),
+                    Signal::ActionInvoked(7, "default".into()),
+                ]
+            ),
+            [Event::Activated {
+                activation_token: Some("gnome-shell/1".into())
+            }]
+        );
+        assert_eq!(
+            events(
+                7,
+                vec![
+                    Signal::ActivationToken(7, "kde/2".into()),
+                    Signal::ActionInvoked(7, "reply".into()),
+                ]
+            ),
+            [Event::Action {
+                id: "reply".into(),
+                activation_token: Some("kde/2".into())
+            }]
+        );
+    }
+
+    #[test]
+    fn a_server_without_tokens_clicks_without_one() {
+        assert_eq!(
+            events(7, vec![Signal::ActionInvoked(7, "default".into())]),
+            [Event::Activated {
+                activation_token: None
+            }]
+        );
+        assert_eq!(
+            events(
+                7,
+                vec![
+                    Signal::ActivationToken(7, String::new()),
+                    Signal::ActionInvoked(7, "default".into()),
+                ]
+            ),
+            [Event::Activated {
+                activation_token: None
+            }],
+            "an empty token is none"
+        );
+    }
+
+    #[test]
+    fn another_notifications_token_is_not_taken() {
+        assert_eq!(
+            events(
+                7,
+                vec![
+                    Signal::ActivationToken(8, "for-eight".into()),
+                    Signal::ActionInvoked(8, "default".into()),
+                    Signal::NotificationClosed(8),
+                    Signal::ActionInvoked(7, "default".into()),
+                ]
+            ),
+            [Event::Activated {
+                activation_token: None
+            }]
+        );
+    }
+
+    #[test]
+    fn closing_dismisses() {
+        assert_eq!(
+            events(
+                7,
+                vec![
+                    Signal::ActivationToken(7, "unused".into()),
+                    Signal::NotificationClosed(7),
+                ]
+            ),
+            [Event::Dismissed]
+        );
+    }
+}

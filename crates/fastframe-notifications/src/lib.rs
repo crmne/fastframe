@@ -286,15 +286,46 @@ pub enum Event {
     /// Accepted by the OS, which may suppress presentation because of Focus or preferences.
     Shown,
     /// The user clicked the notification.
-    Activated,
+    Activated {
+        /// The xdg-activation token the notification server sent with the
+        /// click, for the window the app raises in answer. GNOME keeps its
+        /// busy cursor until a window is activated with it. `None` on macOS,
+        /// Windows and servers that send none; see the README.
+        activation_token: Option<String>,
+    },
     /// The user clicked a named action.
-    Action(String),
+    Action {
+        /// The action's ID, as given to [`Notification::action`].
+        id: String,
+        /// As for [`Event::Activated`].
+        activation_token: Option<String>,
+    },
     /// The user dismissed it, or its native lifetime ended.
     Dismissed,
     /// The app withdrew it.
     Closed,
     /// Delivery or replacement failed.
     Failed(Error),
+}
+impl Event {
+    /// The click on Linux and Windows, whose servers name the ordinary click
+    /// `default` (or, on Windows, nothing).
+    #[cfg(any(
+        target_os = "linux",
+        target_os = "freebsd",
+        target_os = "windows",
+        test
+    ))]
+    pub(crate) fn clicked(action: String, activation_token: Option<String>) -> Self {
+        if action.is_empty() || action == "default" {
+            Self::Activated { activation_token }
+        } else {
+            Self::Action {
+                id: action,
+                activation_token,
+            }
+        }
+    }
 }
 
 /// Platform differences an app can use without platform conditionals.

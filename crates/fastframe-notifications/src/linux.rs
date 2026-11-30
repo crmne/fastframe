@@ -1,4 +1,4 @@
-use crate::{App, Error, Event, Notification, Permission, Sound, worker};
+use crate::{App, Error, Event, Notification, Permission, Sound, mapping::Signal, worker};
 use futures_lite::StreamExt as _;
 use std::{cell::RefCell, collections::HashMap, rc::Rc};
 use zbus::{Proxy, zvariant::Value};
@@ -176,14 +176,11 @@ impl worker::Backend for Native {
     async fn show(&self, app: &App, key: &str, value: &Notification) -> Result<Delivered, Error> {
         let session = session().await?;
         // Subscribe before posting, so even an immediate action is observed.
-        let actions = session
+        // One stream for every signal keeps the server's order, so the
+        // activation token is read before the click it belongs to.
+        let mut signals = session
             .proxy
-            .receive_signal("ActionInvoked")
-            .await
-            .map_err(|_| unavailable(&session))?;
-        let closed = session
-            .proxy
-            .receive_signal("NotificationClosed")
+            .receive_all_signals()
             .await
             .map_err(|_| unavailable(&session))?;
         let id = session
@@ -194,30 +191,9 @@ impl worker::Backend for Native {
         let identity = app.clone();
         let observed_key = key.to_owned();
         let response: worker::Response = Box::pin(async move {
-            let mut messages = futures_lite::stream::or(actions, closed);
-            while let Some(message) = messages.next().await {
-                let event = match message.header().member().map(|name| name.as_str()) {
-                    Some("ActionInvoked") => {
-                        message.body().deserialize::<(u32, String)>().ok().and_then(
-                            |(number, action)| {
-                                (number == id).then(|| {
-                                    if action == "default" {
-                                        Event::Activated
-                                    } else {
-                                        Event::Action(action)
-                                    }
-                                })
-                            },
-                        )
-                    }
-                    Some("NotificationClosed") => message
-                        .body()
-                        .deserialize::<(u32, u32)>()
-                        .ok()
-                        .and_then(|(number, _)| (number == id).then_some(Event::Dismissed)),
-                    _ => None,
-                };
-                if let Some(event) = event {
+            let mut clicks = crate::mapping::Clicks::new(id);
+            while let Some(message) = signals.next().await {
+                if let Some(event) = signal(&message).and_then(|signal| clicks.event(signal)) {
                     observed.forget(&identity, &observed_key, id);
                     return event;
                 }
@@ -250,6 +226,26 @@ impl worker::Backend for Native {
         Ok(())
     }
 }
+/// The notification signal a message carries, if it is one this follows.
+fn signal(message: &zbus::Message) -> Option<Signal> {
+    let header = message.header();
+    let body = message.body();
+    match header.member()?.as_str() {
+        "ActivationToken" => body
+            .deserialize::<(u32, String)>()
+            .ok()
+            .map(|(id, token)| Signal::ActivationToken(id, token)),
+        "ActionInvoked" => body
+            .deserialize::<(u32, String)>()
+            .ok()
+            .map(|(id, action)| Signal::ActionInvoked(id, action)),
+        "NotificationClosed" => body
+            .deserialize::<(u32, u32)>()
+            .ok()
+            .map(|(id, _)| Signal::NotificationClosed(id)),
+        _ => None,
+    }
+}
 pub(crate) struct Delivered {
     app: App,
     key: String,
@@ -274,5 +270,67 @@ impl worker::Delivery for Delivered {
         self.session.close(self.id).await?;
         self.session.forget(&self.app, &self.key, self.id);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mapping::Clicks;
+
+    /// A signal as the notification server sends it, built without a bus.
+    macro_rules! message {
+        ($member:expr, $body:expr) => {
+            zbus::Message::signal(
+                "/org/freedesktop/Notifications",
+                "org.freedesktop.Notifications",
+                $member,
+            )
+            .and_then(|builder| builder.build(&$body))
+            .expect("a signal message")
+        };
+    }
+
+    #[test]
+    fn notification_signals_are_read() {
+        assert_eq!(
+            signal(&message!("ActivationToken", (7u32, "gnome-shell/1"))),
+            Some(Signal::ActivationToken(7, "gnome-shell/1".into()))
+        );
+        assert_eq!(
+            signal(&message!("ActionInvoked", (7u32, "default"))),
+            Some(Signal::ActionInvoked(7, "default".into()))
+        );
+        assert_eq!(
+            signal(&message!("NotificationClosed", (7u32, 2u32))),
+            Some(Signal::NotificationClosed(7))
+        );
+        assert_eq!(signal(&message!("NotificationReplied", (7u32, "hi"))), None);
+        assert_eq!(
+            signal(&message!("ActivationToken", (7u32,))),
+            None,
+            "a malformed body is ignored"
+        );
+    }
+
+    /// GNOME sends the token just before the click (ZapFast #1072).
+    #[test]
+    fn a_click_carries_the_token_sent_before_it() {
+        let messages = [
+            message!("ActivationToken", (7u32, "gnome-shell/1")),
+            message!("ActionInvoked", (7u32, "default")),
+        ];
+        let mut clicks = Clicks::new(7);
+        let events: Vec<Event> = messages
+            .iter()
+            .filter_map(signal)
+            .filter_map(|signal| clicks.event(signal))
+            .collect();
+        assert_eq!(
+            events,
+            [Event::Activated {
+                activation_token: Some("gnome-shell/1".into())
+            }]
+        );
     }
 }

@@ -233,7 +233,9 @@ fn permission_status(status: UNAuthorizationStatus) -> Permission {
 }
 fn response_event(action: &str, actions: &[String]) -> Option<Event> {
     if action == unsafe { UNNotificationDefaultActionIdentifier }.to_string() {
-        return Some(Event::Activated);
+        return Some(Event::Activated {
+            activation_token: None,
+        });
     }
     if action == unsafe { UNNotificationDismissActionIdentifier }.to_string() {
         return Some(Event::Dismissed);
@@ -241,7 +243,10 @@ fn response_event(action: &str, actions: &[String]) -> Option<Event> {
     action
         .strip_prefix(ACTION_PREFIX)
         .filter(|id| actions.iter().any(|a| a == id))
-        .map(|id| Event::Action(id.to_owned()))
+        .map(|id| Event::Action {
+            id: id.to_owned(),
+            activation_token: None,
+        })
 }
 fn generation_of(request: &UNNotificationRequest) -> Option<String> {
     let info = request.content().userInfo();
@@ -671,7 +676,13 @@ mod tests {
             Err(oneshot::error::TryRecvError::Empty)
         );
         state.respond("key", "new", "fastframe.action.open");
-        assert_eq!(receiver.try_recv(), Ok(Event::Action("open".into())));
+        assert_eq!(
+            receiver.try_recv(),
+            Ok(Event::Action {
+                id: "open".into(),
+                activation_token: None
+            })
+        );
     }
     #[test]
     fn authorization_asks_for_the_badge_with_alerts_and_sounds() {
@@ -713,7 +724,9 @@ mod tests {
                 &unsafe { UNNotificationDefaultActionIdentifier }.to_string(),
                 &[]
             ),
-            Some(Event::Activated)
+            Some(Event::Activated {
+                activation_token: None
+            })
         );
         assert_eq!(
             response_event(
@@ -981,6 +994,11 @@ mod tests {
             &unsafe { UNNotificationDefaultActionIdentifier }.to_string(),
         );
         state.finish_poll(&snapshot, &HashSet::new());
-        assert_eq!(receiver.try_recv(), Ok(Event::Activated));
+        assert_eq!(
+            receiver.try_recv(),
+            Ok(Event::Activated {
+                activation_token: None
+            })
+        );
     }
 }

@@ -102,12 +102,7 @@ fn post(
                     .and_then(|args| args.Arguments().ok())
                     .map(|arg| arg.to_string())
                     .unwrap_or_default();
-                let event = if action.is_empty() || action == "default" {
-                    Event::Activated
-                } else {
-                    Event::Action(action)
-                };
-                let _ = activated_events.send(event);
+                let _ = activated_events.send(Event::clicked(action, None));
                 Ok(())
             },
         ))

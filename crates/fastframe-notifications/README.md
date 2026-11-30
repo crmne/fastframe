@@ -22,8 +22,9 @@ let notice = notifications.show_with(
         .key("export-42")
         .sound(Sound::Default),
     |event| {
-        if event == Event::Activated {
-            // Send a message into the app's event queue and wake its UI.
+        if let Event::Activated { activation_token } = event {
+            // Send a message, with the token, into the app's event queue and
+            // wake its UI.
         }
     },
 )?;
@@ -105,6 +106,7 @@ AppleScript, Terminal impersonation, or busy-run-loop heuristic is used.
 | Feature | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Click and named actions while observed | Yes | Yes | Yes |
+| Activation token with a click | From servers that send one (GNOME, KDE) | No | No |
 | Replace and withdraw by key | Yes, within this client | Yes, including after restart | Yes, including after restart |
 | Live progress | Percentage and plain text | Ordinary notifications | Ordinary notifications |
 | App icon | Theme icon, or `logo` | Application bundle icon | `logo` on its colour |
@@ -118,6 +120,38 @@ retaining connections; keys cannot be recovered after a process restart. Apps
 keep their own durable routing data for a stable key. Never put message bodies
 or credentials in keys. Click callbacks belong to the running process; the
 crate does not install an app-launch COM service or persist application routing.
+
+## Activation tokens
+
+A click on Linux comes with an xdg-activation token when the notification
+server sends one: GNOME and KDE emit `ActivationToken` just before
+`ActionInvoked` (notification specification 1.2), and
+`Event::Activated { activation_token }` and `Event::Action { activation_token, .. }`
+carry it. It is `None` on macOS, Windows and servers that send none.
+
+GNOME shows the app as starting (a busy cursor and spinner) from the click
+until a window is activated with that token, and gives up after about 30
+seconds. An app that raises a window in answer to the click should do so with
+the token, once, on its UI thread:
+
+- **A new window** (a hidden app showing its window, or an app that reopens
+  its window to bring it forward on Wayland, as ZapFast does): create it with
+  winit's `WindowAttributesExtStartupNotify::with_activation_token(
+  ActivationToken::from_raw(token))`. eframe from the apps' egui fork reads
+  `XDG_ACTIVATION_TOKEN` (and X11's `DESKTOP_STARTUP_ID`) at every window it
+  creates and clears them, so setting `XDG_ACTIVATION_TOKEN` to the token just
+  before that window is created hands it over. winit applies it on Wayland
+  and X11.
+- **A window that is already open**: winit 0.30 cannot activate an existing
+  window with a token. Its Wayland `Window::focus_window` does nothing, and
+  `request_activation_token` asks the compositor for a new token to hand to
+  another program, which neither raises the window nor ends the spinner.
+  Setting the environment variables does nothing for a window that exists.
+  Using the token there needs new winit API (`xdg_activation_v1.activate` on
+  the window's surface); until then such an app falls back to
+  `ViewportCommand::Focus`, and GNOME's spinner runs out its time.
+
+Each token is single use. A token the app does not use expires on its own.
 
 Keep account scoping, visibility, preferences, event deduplication, rate limits
 and product text in the app. A daemon should be the single native delivery
