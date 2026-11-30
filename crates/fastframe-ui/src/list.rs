@@ -7,6 +7,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
+use crate::keys::{consume_exact_key, consume_plain_key};
 use crate::{Size, Skeleton, Tokens, VirtualList, drag, theme};
 
 /// A row's place in a [`List`]: its section and its row in that section.
@@ -391,8 +392,8 @@ impl<'a> List<'a> {
             {
                 let (up, down) = ui.input_mut(|input| {
                     (
-                        input.consume_key(Modifiers::ALT, Key::ArrowUp),
-                        input.consume_key(Modifiers::ALT, Key::ArrowDown),
+                        consume_exact_key(input, Modifiers::ALT, Key::ArrowUp),
+                        consume_exact_key(input, Modifiers::ALT, Key::ArrowDown),
                     )
                 });
                 let count = counts.get(selected.section).copied().unwrap_or(0);
@@ -426,7 +427,7 @@ impl<'a> List<'a> {
                 .find(|(key, step)| {
                     // Home and End stay with the search field's text.
                     let in_field = matches!(step, Step::First | Step::Last) && in_search;
-                    !in_field && input.consume_key(Modifiers::NONE, *key)
+                    !in_field && consume_plain_key(input, *key)
                 })
                 .map(|(_, step)| step)
             });
@@ -441,7 +442,7 @@ impl<'a> List<'a> {
                     state.reveal = true;
                 }
             }
-            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
+            if ui.input_mut(|input| consume_plain_key(input, Key::Enter))
                 && let Some(selected) = state.selected
                 && !self
                     .disabled
@@ -450,7 +451,7 @@ impl<'a> List<'a> {
             {
                 out.confirmed = Some(selected);
             }
-            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+            if ui.input_mut(|input| consume_plain_key(input, Key::Escape)) {
                 out.cancelled = true;
                 if self.reset_on_cancel {
                     out.selection_changed = state.selected.is_some();
@@ -1679,5 +1680,64 @@ mod tests {
             });
         }
         assert_eq!(drawn, 5);
+    }
+
+    #[test]
+    fn list_keys_ignore_a_held_shift_or_alt() {
+        let ctx = egui::Context::default();
+        let mut state = ListState {
+            selected: Some(ListIndex::new(0, 0)),
+            ..ListState::default()
+        };
+        let press = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let frame = |events: Vec<egui::Event>, state: &mut ListState| {
+            let mut out = None;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                let shown = List::new(state, 3).reorderable(true).show(ui, |ui, _row| {
+                    ui.label("row");
+                });
+                // Once: asking again would drop the filter that keeps
+                // Escape and the arrows with it.
+                if !shown.response.has_focus() {
+                    ui.memory_mut(|memory| memory.request_focus(shown.response.id));
+                }
+                out = Some(shown);
+            });
+            out.expect("the list was shown")
+        };
+        frame(Vec::new(), &mut state);
+        frame(Vec::new(), &mut state);
+        for (key, modifiers) in [
+            (Key::Enter, Modifiers::SHIFT),
+            (Key::Escape, Modifiers::SHIFT),
+            (Key::ArrowDown, Modifiers::SHIFT),
+            (Key::End, Modifiers::ALT),
+            (Key::ArrowDown, Modifiers::ALT | Modifiers::SHIFT),
+        ] {
+            let out = frame(vec![press(key, modifiers)], &mut state);
+            assert_eq!(out.confirmed, None, "{key:?} {modifiers:?}");
+            assert!(!out.cancelled, "{key:?} {modifiers:?}");
+            assert_eq!(out.moved, None, "{key:?} {modifiers:?}");
+            assert_eq!(state.selected, Some(ListIndex::new(0, 0)));
+        }
+        // The plain keys still act.
+        frame(vec![press(Key::ArrowDown, Modifiers::NONE)], &mut state);
+        assert_eq!(state.selected, Some(ListIndex::new(0, 1)));
+        let out = frame(vec![press(Key::Enter, Modifiers::NONE)], &mut state);
+        assert_eq!(out.confirmed, Some(ListIndex::new(0, 1)));
+        let out = frame(vec![press(Key::ArrowUp, Modifiers::ALT)], &mut state);
+        assert_eq!(out.moved.map(|moved| moved.to), Some(ListIndex::new(0, 0)));
+        let out = frame(vec![press(Key::Escape, Modifiers::NONE)], &mut state);
+        assert!(out.cancelled);
     }
 }

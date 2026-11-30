@@ -31,6 +31,7 @@ use egui::{
 use crate::alert::icons;
 use crate::button::ButtonRole;
 use crate::color::with_opacity;
+use crate::keys::{consume_exact_key, consume_plain_key};
 use crate::popover::{
     area_size, forget_overlay, mark_expanded, note_overlay, place, pressed_outside, show_area,
     surface_frame,
@@ -502,8 +503,8 @@ impl Menu {
         } else if !state.open && trigger.has_focus() {
             let (down, up) = ctx.input_mut(|input| {
                 (
-                    input.consume_key(Modifiers::NONE, Key::ArrowDown),
-                    input.consume_key(Modifiers::NONE, Key::ArrowUp),
+                    consume_plain_key(input, Key::ArrowDown),
+                    consume_plain_key(input, Key::ArrowUp),
                 )
             });
             if down || up {
@@ -564,8 +565,8 @@ impl Menu {
             );
         } else if response.has_focus()
             && ctx.input_mut(|input| {
-                input.consume_key(Modifiers::SHIFT, Key::F10)
-                    || input.consume_key(Modifiers::NONE, Key::Menu)
+                consume_exact_key(input, Modifiers::SHIFT, Key::F10)
+                    || consume_plain_key(input, Key::Menu)
             })
         {
             let gap = theme(&ctx).shape.metrics.popover_offset;
@@ -2613,5 +2614,46 @@ mod tests {
         let frame = row_frame(&ctx, Vec::new());
         assert!(!frame.open);
         assert_eq!(ctx.memory(|memory| memory.focused()), Some(frame.button_id));
+    }
+
+    #[test]
+    fn a_trigger_opens_only_on_plain_arrows() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        harness
+            .ctx
+            .memory_mut(|memory| memory.request_focus(harness.trigger_id));
+        harness.frame(Vec::new());
+        for modifiers in [Modifiers::SHIFT, Modifiers::ALT] {
+            harness.frame(vec![Event::Key {
+                key: Key::ArrowDown,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }]);
+            assert!(!harness.open, "{modifiers:?}");
+        }
+        harness.key(Key::ArrowDown);
+        assert!(harness.open);
+    }
+
+    #[test]
+    fn a_context_menu_opens_on_shift_f10_alone() {
+        let ctx = egui::Context::default();
+        let frame = row_frame(&ctx, Vec::new());
+        ctx.memory_mut(|memory| memory.request_focus(frame.button_id));
+        row_frame(&ctx, Vec::new());
+        let f10 = |modifiers| Event::Key {
+            key: Key::F10,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let frame = row_frame(&ctx, vec![f10(Modifiers::SHIFT | Modifiers::ALT)]);
+        assert!(!frame.open);
+        let frame = row_frame(&ctx, vec![f10(Modifiers::SHIFT)]);
+        assert!(frame.open);
     }
 }

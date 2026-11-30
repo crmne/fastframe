@@ -4,11 +4,12 @@
 use std::sync::Arc;
 
 use egui::{
-    Color32, CornerRadius, FontId, Galley, Image, Key, Modifiers, Painter, Rect, Response, Role,
-    Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Color32, CornerRadius, FontId, Galley, Image, Key, Painter, Rect, Response, Role, Sense,
+    Shadow, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::color::with_opacity;
+use crate::keys::consume_plain_key;
 use crate::{Size, Tokens, environment, paint, theme};
 
 /// gpui-kit's tab variants, which the built-in styles draw.
@@ -1286,11 +1287,11 @@ pub(crate) struct TabKeys {
 
 fn take_tab_keys(input: &mut egui::InputState) -> TabKeys {
     TabKeys {
-        left: input.consume_key(Modifiers::NONE, Key::ArrowLeft),
-        right: input.consume_key(Modifiers::NONE, Key::ArrowRight),
-        home: input.consume_key(Modifiers::NONE, Key::Home),
-        end: input.consume_key(Modifiers::NONE, Key::End),
-        delete: input.consume_key(Modifiers::NONE, Key::Delete),
+        left: consume_plain_key(input, Key::ArrowLeft),
+        right: consume_plain_key(input, Key::ArrowRight),
+        home: consume_plain_key(input, Key::Home),
+        end: consume_plain_key(input, Key::End),
+        delete: consume_plain_key(input, Key::Delete),
     }
 }
 
@@ -1366,6 +1367,7 @@ fn tab_test_id(ui: &Ui, salt: &str, index: usize) -> egui::Id {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::Modifiers;
 
     #[test]
     fn tabs_are_as_tall_as_shadcns_tab_list() {
@@ -1584,5 +1586,50 @@ mod tests {
         run(vec![], &mut selected, false);
         run(vec![key(Key::Enter)], &mut selected, false);
         assert_eq!(selected, 2);
+    }
+
+    #[test]
+    fn tab_keys_are_plain_presses() {
+        let taken = |modifiers| {
+            let ctx = egui::Context::default();
+            let mut keys = TabKeys::default();
+            let input = egui::RawInput {
+                events: [
+                    Key::ArrowLeft,
+                    Key::ArrowRight,
+                    Key::Home,
+                    Key::End,
+                    Key::Delete,
+                ]
+                .into_iter()
+                .map(|key| egui::Event::Key {
+                    key,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers,
+                })
+                .collect(),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                keys = ui.input_mut(take_tab_keys);
+            });
+            output.textures_delta.clear();
+            keys
+        };
+        assert_eq!(
+            taken(Modifiers::NONE),
+            TabKeys {
+                left: true,
+                right: true,
+                home: true,
+                end: true,
+                delete: true,
+            }
+        );
+        for modifiers in [Modifiers::SHIFT, Modifiers::ALT] {
+            assert_eq!(taken(modifiers), TabKeys::default(), "{modifiers:?}");
+        }
     }
 }

@@ -9,6 +9,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
+use crate::keys::consume_plain_key;
 use crate::{Tokens, theme};
 
 /// How far a floating surface keeps from the window's edges, in points
@@ -541,7 +542,7 @@ impl<'o> Popover<'o> {
             }
 
             let escape = is_topmost(&ctx, id)
-                && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, Key::Escape));
+                && ctx.input_mut(|input| consume_plain_key(input, Key::Escape));
             let outside = self.close_on_click_outside && pressed_outside(&ctx, id, &[trigger.rect]);
             if escape || closed_inside || outside {
                 return_focus = escape || focus_in_layer(&ctx, layer);
@@ -842,5 +843,40 @@ mod tests {
         };
         frame(&ctx, egui::RawInput::default(), &mut run);
         assert!(shown);
+    }
+
+    #[test]
+    fn shift_escape_leaves_a_popover_open() {
+        use std::cell::Cell;
+        let ctx = egui::Context::default();
+        let open = Cell::new(false);
+        let trigger_rect = Cell::new(Rect::NOTHING);
+        let mut run = |ui: &mut Ui| {
+            let trigger = ui.add(crate::Button::new("Open"));
+            trigger_rect.set(trigger.rect);
+            open.set(
+                Popover::new()
+                    .show(&trigger, |ui| ui.label("Hello"))
+                    .is_some(),
+            );
+        };
+        frame(&ctx, egui::RawInput::default(), &mut run);
+        click_at(&ctx, trigger_rect.get().center(), &mut run);
+        frame(&ctx, egui::RawInput::default(), &mut run);
+        assert!(open.get());
+        let escape = |modifiers| egui::RawInput {
+            events: vec![egui::Event::Key {
+                key: Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers,
+            }],
+            ..Default::default()
+        };
+        frame(&ctx, escape(egui::Modifiers::SHIFT), &mut run);
+        assert!(open.get());
+        frame(&ctx, escape(egui::Modifiers::NONE), &mut run);
+        assert!(!open.get());
     }
 }

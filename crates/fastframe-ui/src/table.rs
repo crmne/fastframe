@@ -9,6 +9,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
+use crate::keys::{consume_exact_key, consume_plain_key};
 use crate::list::glyphs;
 use crate::scrollable::Insets;
 use crate::{Scrollable, Size, Skeleton, Tokens, theme};
@@ -1149,7 +1150,7 @@ impl<'a> Table<'a> {
         events: &mut Events,
     ) {
         if state.editing.is_some() {
-            if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+            if ui.input_mut(|input| consume_plain_key(input, Key::Escape)) {
                 state.editing = None;
                 events.edit_cancelled = true;
             }
@@ -1170,8 +1171,7 @@ impl<'a> Table<'a> {
             ]
             .into_iter()
             .find(|(key, _)| {
-                input.consume_key(Modifiers::NONE, *key)
-                    || input.consume_key(Modifiers::SHIFT, *key)
+                consume_plain_key(input, *key) || consume_exact_key(input, Modifiers::SHIFT, *key)
             })
             .map(|(_, step)| step);
             (step, shift)
@@ -1202,12 +1202,12 @@ impl<'a> Table<'a> {
                 state.reveal = true;
             }
         }
-        if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Enter))
+        if ui.input_mut(|input| consume_plain_key(input, Key::Enter))
             && let Some(row) = position(state.selection.cursor)
         {
             events.activated = Some(row);
         }
-        if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
+        if ui.input_mut(|input| consume_plain_key(input, Key::Escape))
             && !state.selection.is_empty()
         {
             state.selection.clear();
@@ -2005,5 +2005,59 @@ mod tests {
         assert!(cells.len() <= 2 * 4, "{cells:?}");
         assert!(cells.contains(&(0, 0)) && cells.contains(&(0, 1)));
         assert!(!cells.iter().any(|(row, _)| *row > 4));
+    }
+
+    #[test]
+    fn table_keys_ignore_a_held_alt_and_enter_a_held_shift() {
+        let ctx = egui::Context::default();
+        let columns = [Column::new("a", "A")];
+        let mut state = TableState::default();
+        let press = |key, modifiers| egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        };
+        let frame = |events: Vec<egui::Event>, state: &mut TableState| {
+            let mut out = None;
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            crate::input::test_frame(&ctx, input, |ui| {
+                let shown = Table::new(&columns).show_cells(ui, state, 5, |ui, cell| {
+                    cell.label(ui, "x");
+                });
+                // Once: asking again would drop the filter that keeps
+                // Escape and the arrows with it.
+                if !shown.response.has_focus() {
+                    ui.memory_mut(|memory| memory.request_focus(shown.response.id));
+                }
+                out = Some(shown);
+            });
+            out.expect("the table was shown")
+        };
+        frame(Vec::new(), &mut state);
+        frame(Vec::new(), &mut state);
+        frame(vec![press(Key::ArrowDown, Modifiers::NONE)], &mut state);
+        assert_eq!(state.selection.cursor(), Some(0));
+        for (key, modifiers) in [
+            (Key::ArrowDown, Modifiers::ALT),
+            (Key::ArrowDown, Modifiers::ALT | Modifiers::SHIFT),
+            (Key::Enter, Modifiers::SHIFT),
+            (Key::Escape, Modifiers::ALT),
+        ] {
+            let out = frame(vec![press(key, modifiers)], &mut state);
+            assert_eq!(out.activated, None, "{key:?} {modifiers:?}");
+            assert!(!out.selection_changed, "{key:?} {modifiers:?}");
+            assert_eq!(state.selection.cursor(), Some(0));
+        }
+        // Shift and an arrow still extend the selection.
+        let out = frame(vec![press(Key::ArrowDown, Modifiers::SHIFT)], &mut state);
+        assert!(out.selection_changed);
+        assert_eq!(state.selection.cursor(), Some(1));
+        let out = frame(vec![press(Key::Enter, Modifiers::NONE)], &mut state);
+        assert_eq!(out.activated, Some(1));
     }
 }

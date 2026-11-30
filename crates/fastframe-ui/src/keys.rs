@@ -9,12 +9,18 @@ use egui::{Event, InputState, Key, Modifiers};
 /// takes Shift+`key` and Alt+`key`: Shift+Enter would submit where it should
 /// start a new line, and Shift+Escape would act as Escape.
 pub(crate) fn consume_plain_key(input: &mut InputState, key: Key) -> bool {
+    consume_exact_key(input, Modifiers::NONE, key)
+}
+
+/// Consumes a press of `key` with exactly `modifiers` held, and reports
+/// whether there was one: Shift+F10 takes no Alt+Shift+F10.
+pub(crate) fn consume_exact_key(input: &mut InputState, modifiers: Modifiers, key: Key) -> bool {
     let mut found = false;
     input.events.retain(|event| {
         let hit = matches!(
             event,
-            Event::Key { key: pressed, modifiers, pressed: true, .. }
-                if *pressed == key && modifiers.matches_exact(Modifiers::NONE)
+            Event::Key { key: pressed, modifiers: held, pressed: true, .. }
+                if *pressed == key && held.matches_exact(modifiers)
         );
         found |= hit;
         !hit
@@ -77,5 +83,29 @@ mod tests {
             takes(press(Key::Escape, Modifiers::NONE), Key::Enter),
             (false, 1)
         );
+    }
+
+    #[test]
+    fn an_exact_press_takes_no_other_modifier() {
+        let exact = |event: Event| {
+            let ctx = egui::Context::default();
+            let mut taken = false;
+            let input = egui::RawInput {
+                events: vec![event],
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                taken = ui.input_mut(|input| consume_exact_key(input, Modifiers::SHIFT, Key::F10));
+            });
+            output.textures_delta.clear();
+            taken
+        };
+        assert!(exact(press(Key::F10, Modifiers::SHIFT)));
+        assert!(!exact(press(Key::F10, Modifiers::NONE)));
+        assert!(!exact(press(Key::F10, Modifiers::SHIFT | Modifiers::ALT)));
+        assert!(!exact(press(
+            Key::F10,
+            Modifiers::SHIFT | Modifiers::COMMAND
+        )));
     }
 }
