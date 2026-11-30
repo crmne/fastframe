@@ -641,6 +641,9 @@ impl Colors {
     /// `lookup` returns the app's colour for a name (`window`, `surface`,
     /// `accent` and so on) or `None` when the app has none; everything else
     /// derives from those, then from the Neutral theme of that appearance.
+    /// The palette's `overlay`, its raised surface, fills popovers, menus
+    /// and dialogs (the window colour when it has none), and its `shadow`
+    /// dims the page under a dialog.
     ///
     /// [`fastframe-theme`'s `BASE_COLORS`]: https://fastframe.dev/fastframe-theme/
     #[must_use]
@@ -688,7 +691,10 @@ impl Colors {
         map("on_accent", &["primary_foreground"]);
         map("danger", &["danger"]);
         map("warning", &["warning"]);
-        map("overlay", &["overlay"]);
+        // In fastframe palettes `overlay` is the raised surface menus and
+        // dialogs sit on, and `shadow` the dark wash under them: the scrim.
+        map("overlay", &["popover"]);
+        map("shadow", &["overlay"]);
         let mode = if dark { Mode::Dark } else { Mode::Light };
         resolve(name.into(), mode, &colors, base_colors(mode))
     }
@@ -1309,6 +1315,25 @@ mod tests {
         assert_eq!(theme.button.primary.background, accent);
         assert_eq!(theme.ring, accent);
         assert_eq!(theme.border, Tokens::dark().border);
+        assert_eq!(theme.popover, from_rgb(0x121212));
+        assert_eq!(theme.overlay, Tokens::dark().overlay);
+    }
+
+    /// A fastframe palette's `overlay` is its raised surface, not the
+    /// scrim: it fills popovers, and `shadow` dims the page.
+    #[test]
+    fn base_overlay_is_the_raised_surface_and_shadow_the_scrim() {
+        let raised = from_rgb(0x2a2a2a);
+        let shadow = Color32::from_black_alpha(140);
+        let theme = Colors::from_base_colors("ZapFast", true, |name| match name {
+            "window" => Some(from_rgb(0x121212)),
+            "overlay" => Some(raised),
+            "shadow" => Some(shadow),
+            _ => None,
+        });
+        assert_eq!(theme.popover, raised);
+        assert_eq!(theme.overlay, shadow);
+        assert_eq!(theme.background, from_rgb(0x121212));
     }
 
     #[test]
