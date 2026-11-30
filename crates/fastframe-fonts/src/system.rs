@@ -366,6 +366,9 @@ mod scan {
         ("ko", "kr"),
     ];
 
+    /// Windows' interface faces whose names say neither "sans" nor "UI".
+    const WINDOWS_INTERFACE: &[&str] = &["malgun gothic"];
+
     /// A face that covers a script, and how well it suits the interface.
     pub(super) struct Candidate {
         /// Drawn for another Han region than the locale's. A Japanese face
@@ -512,7 +515,10 @@ mod scan {
         // The system's own interface faces end in "UI" instead (Segoe UI,
         // Nirmala UI, Leelawadee UI): they are what Windows itself draws
         // these scripts with. Symbol faces rarely say "sans".
-        let interface = family.contains("sans") || family.ends_with(" ui");
+        // Malgun Gothic, Windows' Korean interface face, says neither.
+        let interface = family.contains("sans")
+            || family.ends_with(" ui")
+            || WINDOWS_INTERFACE.contains(&family);
         if !interface && hint != "emoji" && hint != "symbol" {
             score += 50;
         }
@@ -532,6 +538,16 @@ mod scan {
             ("uighur", 80),
             ("condensed", 60),
             ("caption", 40),
+            // Novelty and handwriting faces: Comic Sans MS calls itself sans
+            // and maps Armenian, but is no interface face.
+            ("comic", 80),
+            ("script", 80),
+            ("print", 80),
+            ("handwriting", 80),
+            // Faces mapping many scripts thinly (Arial Unicode MS, Lucida
+            // Sans Unicode), often without the shaping complex scripts need,
+            // serve only where nothing better covers the script.
+            ("unicode", 60),
         ] {
             if family.contains(fragment) {
                 score += penalty;
@@ -742,6 +758,42 @@ mod scan {
         }
         // A face drawn for the script and calling itself sans still wins.
         assert!(score("noto sans arabic", "arabic") < score("segoe ui", "arabic"));
+    }
+
+    /// ZapFast #1264 drew Armenian with Comic Sans MS, Hebrew with Lucida
+    /// Sans Unicode and Hangul with Arial Unicode MS: each tied with
+    /// Windows' own face and won on its file name.
+    #[test]
+    fn windows_own_faces_win_over_novelty_and_pan_unicode_ones() {
+        let score = |family: &str, hint: &str| face_score(family, 400.0, "sc", hint);
+        for (interface, others, hint) in [
+            (
+                "segoe ui",
+                &["comic sans ms", "segoe print", "segoe script", "arial"][..],
+                "armenian",
+            ),
+            ("segoe ui", &["lucida sans unicode"][..], "hebrew"),
+            ("segoe ui", &["comic sans ms", "sylfaen"][..], "georgian"),
+            (
+                "malgun gothic",
+                &["arial unicode ms", "gulim", "batang"][..],
+                "cjk",
+            ),
+            ("nirmala ui", &["arial unicode ms"][..], "bengali"),
+            ("leelawadee ui", &["arial unicode ms"][..], "thai"),
+        ] {
+            for other in others {
+                assert!(
+                    score(interface, hint) < score(other, hint),
+                    "{interface} over {other} for {hint}"
+                );
+            }
+        }
+        // A novelty face loses even to a plain face that is not sans.
+        assert!(score("arial", "armenian") < score("comic sans ms", "armenian"));
+        // A face drawn for the script still beats Windows' own.
+        assert!(score("noto sans bengali", "bengali") < score("nirmala ui", "bengali"));
+        assert!(score("noto sans cjk sc", "cjk") < score("malgun gothic", "cjk"));
     }
 }
 
