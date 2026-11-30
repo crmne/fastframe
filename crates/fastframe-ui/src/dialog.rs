@@ -915,6 +915,8 @@ pub(crate) fn show_modal<R>(
         .data(|data| data.get_temp(memory_id))
         .unwrap_or_default();
     let focused = ctx.memory(|memory| memory.focused());
+    // The one place focus goes back to the opener, however the overlay
+    // closed.
     match focus_step(memory.open, *open, focused.is_some()) {
         FocusStep::Opened { move_in } => {
             memory = Opener {
@@ -994,8 +996,9 @@ pub(crate) fn show_modal<R>(
     }
     if closed {
         *open = false;
-        give_back_focus(ctx, memory.opener);
-        ctx.data_mut(|data| data.insert_temp(memory_id, Opener::default()));
+        // Focus goes back next pass, as for a close from outside: this
+        // pass already made the overlay egui's modal layer, which would
+        // take focus away from the opener beneath it again next pass.
         ctx.request_repaint();
     }
     Some(ModalOutput { inner, closed })
@@ -1172,6 +1175,59 @@ mod tests {
                 modifiers,
             }],
             ..Default::default()
+        }
+    }
+
+    /// Closing gives focus back to the opener once: a control focused
+    /// after that keeps it while the dialog animates out.
+    #[test]
+    fn closing_gives_focus_back_once() {
+        /// One frame: two buttons, the first of which opens the dialog,
+        /// focusing `focus` among them first. Returns their ids.
+        fn frame(
+            ctx: &egui::Context,
+            input: egui::RawInput,
+            open: &mut bool,
+            focus: Option<usize>,
+        ) -> [Id; 2] {
+            let mut ids = [Id::NULL; 2];
+            run(ctx, input, |ui| {
+                let buttons = [ui.button("Open"), ui.button("Other")];
+                if let Some(index) = focus {
+                    buttons[index].request_focus();
+                }
+                ids = [buttons[0].id, buttons[1].id];
+                Dialog::new("d").title("Hi").show(ui.ctx(), open, |ui| {
+                    let _ = ui.button("Inside");
+                });
+            });
+            ids
+        }
+        let ctx = egui::Context::default();
+        let focused = || ctx.memory(|memory| memory.focused());
+        let mut open = false;
+        let [opener, other] = frame(&ctx, egui::RawInput::default(), &mut open, Some(0));
+        frame(&ctx, egui::RawInput::default(), &mut open, None);
+        assert_eq!(focused(), Some(opener));
+        // Opened from the keyboard: focus moves in.
+        open = true;
+        for _ in 0..3 {
+            frame(&ctx, egui::RawInput::default(), &mut open, None);
+        }
+        assert!(focused().is_some_and(|id| id != opener));
+        frame(&ctx, key(egui::Key::Escape), &mut open, None);
+        assert!(!open);
+        // The dialog was egui's modal layer that pass, so the opener gets
+        // focus back the pass after, and keeps it.
+        for _ in 0..3 {
+            frame(&ctx, egui::RawInput::default(), &mut open, None);
+            assert_eq!(focused(), Some(opener));
+        }
+        // Focus moved on while the dialog fades out stays where it went.
+        frame(&ctx, egui::RawInput::default(), &mut open, Some(1));
+        for _ in 0..3 {
+            frame(&ctx, egui::RawInput::default(), &mut open, None);
+            assert_eq!(focused(), Some(other));
         }
     }
 
