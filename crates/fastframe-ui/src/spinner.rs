@@ -11,10 +11,11 @@ use crate::paint;
 pub(crate) use crate::motion::reduced_motion;
 
 /// Asks for the next frame of a looping animation, paced at
-/// [`paint::SPINNER_FPS`] rather than every frame.
+/// [`paint::SPINNER_FPS`] rather than every frame, and stepped at
+/// [`motion::STEP`](crate::motion::STEP) while a screen reader is attached
+/// ([`motion::request_frame_after`](crate::motion::request_frame_after)).
 pub(crate) fn request_frame(ui: &Ui) {
-    ui.ctx()
-        .request_repaint_after(Duration::from_secs_f64(1.0 / paint::SPINNER_FPS));
+    crate::motion::request_frame_after(ui.ctx(), Duration::from_secs_f64(1.0 / paint::SPINNER_FPS));
 }
 
 /// The fraction through a loop of `period` seconds at `time` seconds.
@@ -53,6 +54,50 @@ pub(crate) fn repaint_delay(still: bool, mut add: impl FnMut(&mut Ui)) -> Durati
         delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
     }
     delay
+}
+
+/// A context with AccessKit on, as when a screen reader is attached, or
+/// off, past the passes egui asks for by itself after starting.
+#[cfg(test)]
+pub(crate) fn reading(reader: bool) -> egui::Context {
+    let ctx = egui::Context::default();
+    if reader {
+        ctx.enable_accesskit();
+    }
+    for _ in 0..10 {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |_| ());
+        output.textures_delta.clear();
+        if output.viewport_output[&egui::ViewportId::ROOT].repaint_delay == Duration::MAX {
+            return ctx;
+        }
+    }
+    panic!("egui kept asking for frames");
+}
+
+/// What a frame of `add` at `time` seconds paints, and how long after it
+/// egui is asked to repaint, with a screen reader attached or not: two
+/// frames to lay out first, then the one measured.
+#[cfg(test)]
+pub(crate) fn frame_at(
+    reader: bool,
+    time: f64,
+    mut add: impl FnMut(&mut Ui),
+) -> (Duration, Vec<egui::epaint::ClippedShape>) {
+    let ctx = reading(reader);
+    let mut last = None;
+    for at in [time - 0.2, time - 0.1, time] {
+        let input = egui::RawInput {
+            time: Some(at),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| add(ui));
+        output.textures_delta.clear();
+        last = Some((
+            output.viewport_output[&egui::ViewportId::ROOT].repaint_delay,
+            output.shapes,
+        ));
+    }
+    last.unwrap_or_else(|| unreachable!("three frames ran"))
 }
 
 #[cfg(test)]

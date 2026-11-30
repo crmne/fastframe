@@ -48,7 +48,12 @@ and heavy that is: `Label::new("12 items").font(TextRole::Caption)` for one
 label, `ui.text_style(TextRole::Caption, |ui| ...)` for everything inside.
 Transitions name a `Speed` (quick, standard, slow) rather than seconds, and
 `fastframe_ui::motion` animates with the look's durations and curves,
-holding still when the app asks for reduced motion. `ViewThatFits` draws
+holding still when the app asks for reduced motion. While a screen
+reader is attached, spinners, typing dots and other looping decorative
+animations step at about ten frames a second, so the window's thread stays
+free to answer the reader; `motion::request_frame_after` does the same for
+an app's own (a marquee, say), and `motion::screen_reader_attached` says
+whether one is. `ViewThatFits` draws
 the first of several layouts that fits the width, measuring each once.
 
 Menus are egui popups: `egui::Popup::is_any_open` sees an open `Menu`,

@@ -6,7 +6,10 @@
 //! make the whole interface quicker or calmer at once. Every helper holds
 //! still when the app asks for reduced motion: egui has no setting of its
 //! own for it, so an app asks by setting [`egui::Style::animation_time`] to
-//! zero, which also stops egui's own transitions.
+//! zero, which also stops egui's own transitions. While a screen reader is
+//! attached, looping decorative animations (spinners, typing dots,
+//! shimmers) step at about ten frames a second instead
+//! ([`request_frame_after`]).
 //!
 //! ```
 //! # fn ui(ui: &mut egui::Ui, open: bool, left: f32) {
@@ -22,6 +25,8 @@
 //! # let _ = (shown, x, seconds);
 //! # }
 //! ```
+
+use std::time::Duration;
 
 use egui::emath::easing;
 use egui::{Context, Id, Ui};
@@ -164,6 +169,51 @@ pub fn reduced_motion(ui: &Ui) -> bool {
     ui.style().animation_time <= 0.0
 }
 
+/// The wait between frames of a decorative animation while a screen reader
+/// is attached: about ten frames a second, which leaves the window's thread
+/// about as free as when idle (see [`request_frame_after`]).
+pub const STEP: Duration = Duration::from_millis(100);
+
+/// Whether a screen reader, or another assistive client, reads the window.
+/// egui has no public flag, but it builds accessibility nodes only while
+/// AccessKit is active, and the root's node always exists then, so asking
+/// for it adds nothing to the tree.
+#[must_use]
+pub fn screen_reader_attached(ctx: &Context) -> bool {
+    ctx.accesskit_node_builder(egui::accesskit_root_id(), |_| ())
+        .is_some()
+}
+
+/// Asks for the next frame of a decorative animation (typing dots, a
+/// spinner, a shimmer, a marquee) `delay` from now, or at least a
+/// [`STEP`] from now while a screen reader is attached.
+///
+/// On Windows a window that redraws every frame keeps its thread busy
+/// drawing or blocked in the vsync swap, and that thread is the only one
+/// that can answer the `WM_GETOBJECT` messages a screen reader sends, so
+/// NVDA freezes for a second or two per key press while, say, a contact is
+/// typing (ZapFast's finding). Animations whose phase follows the clock
+/// (`ui.input(|input| input.time)`), as the components' do, then move in
+/// steps rather than slow down. Without a reader this is egui's
+/// [`request_repaint_after`](Context::request_repaint_after). Under
+/// reduced motion the components hold still and ask for nothing at all.
+///
+/// ```
+/// # fn dots(ui: &egui::Ui) {
+/// // About 30 frames a second, or ten with a screen reader.
+/// fastframe_ui::motion::request_frame_after(ui.ctx(), std::time::Duration::from_millis(33));
+/// # }
+/// ```
+#[track_caller]
+pub fn request_frame_after(ctx: &Context, delay: Duration) {
+    let delay = if screen_reader_attached(ctx) {
+        delay.max(STEP)
+    } else {
+        delay
+    };
+    ctx.request_repaint_after(delay);
+}
+
 /// `target`, reached over `speed`'s duration from wherever the value
 /// stood: egui's `animate_value_with_time` with the look's duration, and
 /// at once under reduced motion. It asks for frames while it moves.
@@ -184,6 +234,7 @@ pub fn animate_bool(ui: &Ui, id: Id, on: bool, speed: Speed, curve: Curve) -> f3
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::spinner::reading;
 
     #[test]
     fn the_curves_start_at_zero_and_end_at_one() {
@@ -216,5 +267,51 @@ mod tests {
             ui.style_mut().animation_time = 0.0;
             assert_eq!(Speed::Slow.seconds(ui), 0.0);
         });
+    }
+
+    /// Asking whether a reader is attached follows AccessKit and adds no
+    /// node to the tree (ZapFast's `the_probe_follows_accesskit_and_adds_no_node`).
+    #[test]
+    fn the_screen_reader_probe_follows_accesskit_and_adds_no_node() {
+        let nodes = |reader: bool, probe: bool| {
+            let ctx = reading(reader);
+            let mut attached = None;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.label("text");
+                if probe {
+                    attached = Some(screen_reader_attached(ui.ctx()));
+                }
+            });
+            output.textures_delta.clear();
+            let count = output
+                .platform_output
+                .accesskit_update
+                .map(|update| update.nodes.len());
+            (attached, count)
+        };
+        assert_eq!(nodes(false, true), (Some(false), None));
+        let (attached, probed) = nodes(true, true);
+        assert_eq!(attached, Some(true));
+        assert!(probed.is_some());
+        assert_eq!(probed, nodes(true, false).1);
+    }
+
+    /// Without a reader every delay is what was asked for; with one, at
+    /// least a step, and a slower animation keeps its own pace.
+    #[test]
+    fn decorative_frames_wait_at_least_a_step_with_a_reader() {
+        let delay = |reader: bool, millis: u64| {
+            let ctx = reading(reader);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                request_frame_after(ui.ctx(), Duration::from_millis(millis));
+            });
+            output.textures_delta.clear();
+            output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
+        };
+        assert_eq!(delay(false, 0), Duration::ZERO);
+        assert_eq!(delay(false, 33), Duration::from_millis(33));
+        assert_eq!(delay(true, 0), STEP);
+        assert_eq!(delay(true, 33), STEP);
+        assert_eq!(delay(true, 150), Duration::from_millis(150));
     }
 }

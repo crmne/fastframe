@@ -1051,6 +1051,37 @@ mod tests {
         }
     }
 
+    /// With a screen reader attached, every looping style (the spinner and
+    /// the typing dots among them) asks for a frame a step later, and
+    /// draws what it draws without one at the same moment, so it moves in
+    /// steps rather than slowing down (ZapFast's
+    /// `typing_dots_step_with_a_screen_reader_and_keep_their_phase`).
+    #[test]
+    fn with_a_screen_reader_it_steps_and_keeps_its_phase() {
+        use crate::spinner::frame_at;
+        for (index, style) in progress_styles::ALL.into_iter().enumerate() {
+            let draw = |reader: bool, time: f64| {
+                let (delay, shapes) = frame_at(reader, time, |ui| {
+                    ui.add(Progress::new().style(style));
+                });
+                let shapes: Vec<_> = shapes.into_iter().map(|clipped| clipped.shape).collect();
+                (delay, format!("{shapes:?}"))
+            };
+            for time in [0.35, 1.7, 3.3] {
+                let (plain_delay, plain) = draw(false, time);
+                let (stepped_delay, stepped) = draw(true, time);
+                assert!(
+                    plain_delay <= Duration::from_secs_f64(1.0 / crate::paint::SPINNER_FPS),
+                    "{plain_delay:?}"
+                );
+                assert_eq!(stepped_delay, crate::motion::STEP);
+                assert_eq!(plain, stepped, "the same phase at {time}");
+            }
+            // And it still moves from one step to the next.
+            assert_ne!(draw(true, 0.3).1, draw(true, 0.4).1, "style {index}");
+        }
+    }
+
     #[test]
     fn with_a_settled_value_it_asks_for_nothing() {
         for style in progress_styles::ALL {
