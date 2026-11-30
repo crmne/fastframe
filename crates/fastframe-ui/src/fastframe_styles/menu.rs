@@ -1,15 +1,15 @@
 //! fastframe's menus: a floating surface with soft rows.
 
-use egui::{Color32, CornerRadius, Frame, Margin, Stroke, Ui};
+use egui::{Color32, CornerRadius, Frame, Stroke, Ui};
 
 use crate::color::with_opacity;
 use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, theme};
 
 /// fastframe's menu, for what [`menu_styles::Standard`](crate::menu_styles::Standard)
-/// asks for: the popover surface with the large radius (TonePush's and
-/// Solco's ten points), the look's popup shadow and a hairline edge, its
-/// 28-point rows highlighted with a neutral fill (as all four apps do) and a
-/// destructive row in the danger colour.
+/// asks for: the popover surface with macOS's 8-point corners, the look's
+/// popup shadow and a hairline edge, its 28-point rows highlighted with a
+/// neutral fill (as all four apps do) and a destructive row in the danger
+/// colour.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Menu;
 
@@ -47,7 +47,6 @@ impl MenuStyle for Menu {
             .stroke(Stroke::new(1.0, super::edge(theme)))
             // macOS's menus: 8-point corners.
             .corner_radius(CornerRadius::from(8.0))
-            .inner_margin(Margin::same(5))
             .shadow(super::elevation(theme).popover)
     }
 }

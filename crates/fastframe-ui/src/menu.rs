@@ -84,8 +84,10 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
         .1
     }
 
-    /// The frame around a menu's rows, which pads them by 4 points more.
-    /// gpui-kit's popup surface by default.
+    /// The frame around a menu's rows: its fill, edge, corners and shadow.
+    /// Its inner margin is not used: the rows sit the look's
+    /// [`menu`](crate::Metrics::menu) padding in from the edge. gpui-kit's
+    /// popup surface by default.
     fn frame(&self, theme: &Tokens) -> Frame {
         surface_frame(theme)
     }
@@ -391,8 +393,8 @@ impl Menu {
         self
     }
 
-    /// Shorter rows (20 points instead of 26) with tighter corners:
-    /// [`Size::Small`].
+    /// Shorter rows (the look's small row height: 28 points instead of 32
+    /// in the default look) with tighter corners: [`Size::Small`].
     pub fn small(self) -> Self {
         self.size(Size::Small)
     }
@@ -1815,6 +1817,22 @@ mod tests {
         tokens.shape.text_styles.body.weight = crate::Weight::Medium;
         let size = tokens.shape.text_styles.body.size;
         assert_eq!(label_font(&tokens, &ctx), FontId::new(size, medium));
+    }
+
+    /// A menu replaces its frame's inner margin with the look's padding,
+    /// so no built-in style sets one that would read as if it counted.
+    #[test]
+    fn menu_styles_leave_the_padding_to_the_look() {
+        let theme = Tokens::light();
+        let styles: [&dyn MenuStyle; 4] = [
+            &menu_styles::Standard,
+            &crate::fastframe_styles::Menu,
+            &crate::signal_styles::Menu,
+            &crate::studio_styles::Menu,
+        ];
+        for style in styles {
+            assert_eq!(style.frame(&theme).inner_margin, Margin::ZERO);
+        }
     }
 
     fn row(name: &str, submenu: bool) -> Row {

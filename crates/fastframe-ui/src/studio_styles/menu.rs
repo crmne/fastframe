@@ -1,14 +1,14 @@
 //! Studio's menus: a close-set floating panel whose row under the pointer
 //! lights in the signal colour.
 
-use egui::{Color32, CornerRadius, Frame, Margin, Stroke, Ui};
+use egui::{Color32, CornerRadius, Frame, Stroke, Ui};
 
 use crate::color::with_opacity;
 use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, theme};
 
 /// Studio's menu, for what [`menu_styles::Standard`](crate::menu_styles::Standard)
-/// asks for: the popover surface with 4-point corners, the look's popup
-/// shadow and a seam edge, 22-point rows (18 in a small menu). The row
+/// asks for: the popover surface with 6-point corners, the look's popup
+/// shadow and a seam edge, 28-point rows (24 in a small menu). The row
 /// under the pointer or keyboard is filled with the signal colour and its
 /// words in the colour's ink, so it reads at a glance in a long menu; a
 /// destructive row is in the danger colour, and filled with it when
@@ -63,7 +63,6 @@ impl MenuStyle for Menu {
             .stroke(Stroke::new(1.0, theme.border))
             // Final Cut's popovers and menus: 6-point corners.
             .corner_radius(CornerRadius::from(6.0))
-            .inner_margin(Margin::same(3))
             .shadow(super::elevation(theme).popover)
     }
 }

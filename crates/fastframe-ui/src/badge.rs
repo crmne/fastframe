@@ -385,9 +385,6 @@ pub(crate) fn count_text(count: usize, max: usize) -> Option<String> {
     }
 }
 
-/// Where a count sits against its content's top right corner, as gpui-kit
-/// places it: `(top, right)` in points, for a count `chars` long. A
-/// positive `right` pushes the badge past the corner.
 /// The width of a count's pill `height` points tall around text
 /// `text_width` across: a circle for one digit, and four points either
 /// side of a longer count, so "12" or "99+" do not fill it to the edge.
@@ -395,6 +392,9 @@ pub(crate) fn count_width(text_width: f32, height: f32) -> f32 {
     (text_width + 8.0).max(height).round()
 }
 
+/// Where a count sits against its content's top right corner, as gpui-kit
+/// places it: `(top, right)` in points, for a count `chars` long. A
+/// positive `right` pushes the badge past the corner.
 fn count_offset(size: Size, chars: usize) -> (f32, f32) {
     let chars = chars as f32;
     match size {

@@ -136,7 +136,8 @@ look's own keeps its focus ring at 3:1 against the page.
 - `Colors::from_base_colors(name, dark, lookup)`: colours from the sixteen
   names every fastframe app's palette understands (see
   [fastframe-theme](../fastframe-theme)), so an app's own palette drives the
-  components.
+  components. The palette's `overlay`, its raised surface, fills popovers,
+  menus and dialogs, and its `shadow` dims the page under a dialog.
 
 Every colour is a public field, so an app can adjust a theme after loading
 it. Components read the result, `Tokens` (the theme's `Colors` and the

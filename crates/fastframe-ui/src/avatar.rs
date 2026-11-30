@@ -84,7 +84,7 @@ impl<'a> Avatar<'a> {
         self
     }
 
-    /// The size: 16, 24, 48 or 80 points across.
+    /// The size: 16, 24, 32 or 40 points across.
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
         self

@@ -1,6 +1,6 @@
 //! Signal's menus: a floating plate whose current row is lit.
 
-use egui::{Color32, CornerRadius, Frame, Margin, Rect, Stroke, Ui, pos2};
+use egui::{Color32, CornerRadius, Frame, Rect, Stroke, Ui, pos2};
 
 use crate::color::with_opacity;
 use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, theme};
@@ -59,7 +59,6 @@ impl MenuStyle for Menu {
             .fill(theme.popover)
             .stroke(Stroke::new(1.0, super::edge(theme)))
             .corner_radius(CornerRadius::from(theme.shape.radius_lg))
-            .inner_margin(Margin::same(4))
             .shadow(super::elevation(theme).popover)
     }
 }
