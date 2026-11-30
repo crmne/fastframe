@@ -72,13 +72,8 @@ impl ButtonStyle for Button {
         font(ctx, theme.shape.controls.text_size(size), weight)
     }
 
-    fn split_divider(&self, theme: &Tokens, button: &ButtonConfiguration<'_>) -> Option<Color32> {
-        match (self, tinted(button.tint)) {
-            (Self::Standard, Some(tint)) => Some(with_opacity(tint.fill(theme).foreground, 0.3)),
-            (Self::Standard, None) => Some(edge(theme)),
-            _ => None,
-        }
-    }
+    // No divider of its own: each half of a split button keeps its
+    // outline, and the seam where they meet is the one line between them.
 }
 
 fn tinted(tint: Option<Tint>) -> Option<Tint> {

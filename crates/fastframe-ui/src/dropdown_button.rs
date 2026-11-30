@@ -298,6 +298,45 @@ mod tests {
         }
     }
 
+    /// A filled split button draws one line between its halves in every
+    /// look: Studio, whose halves keep their outlines, draws none more.
+    #[test]
+    fn a_split_button_draws_one_divider_at_most() {
+        use crate::geometry_tests::LOOKS;
+        for (look_name, look) in LOOKS {
+            let ctx = egui::Context::default();
+            crate::set_look(&ctx, look());
+            crate::apply(&ctx, look().tokens(false));
+            let mut lines = 0;
+            for _ in 0..2 {
+                let mut caret = egui::Rect::NOTHING;
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    caret = DropdownButton::split(Button::primary("Run"))
+                        .show(ui, |menu| {
+                            menu.item("Run release");
+                        })
+                        .caret
+                        .rect;
+                });
+                output.textures_delta.clear();
+                let mut shapes = Vec::new();
+                for clipped in output.shapes {
+                    flatten(clipped.shape, &mut shapes);
+                }
+                lines = shapes
+                    .iter()
+                    .filter(|shape| {
+                        matches!(shape, egui::Shape::LineSegment { points, .. }
+                            if (points[0].x - caret.left()).abs() < 1.0
+                                && (points[1].x - caret.left()).abs() < 1.0)
+                    })
+                    .count();
+            }
+            let expected = usize::from(look_name != "Studio");
+            assert_eq!(lines, expected, "{look_name}");
+        }
+    }
+
     #[test]
     fn an_open_split_button_is_held_down_whole_in_every_look_and_tint() {
         use crate::Tint;
