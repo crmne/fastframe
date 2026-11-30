@@ -33,6 +33,9 @@ const HUES: u64 = 12;
 /// if ui.add(Avatar::new().name("Jason Lee").hue(hue).sense(egui::Sense::click())).clicked() {
 ///     // ...
 /// }
+///
+/// // The app's own palette colour, with initials that read on it.
+/// ui.add(Avatar::new().name("Jason Lee").color(egui::Color32::from_rgb(0x1f, 0x8a, 0x8a)));
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(avatar)`"]
@@ -46,6 +49,7 @@ pub struct Avatar<'a> {
     radius: Option<f32>,
     stroke: Option<Stroke>,
     hue: Option<f32>,
+    color: Option<Color32>,
     sense: Sense,
     overflow: bool,
 }
@@ -69,6 +73,7 @@ impl<'a> Avatar<'a> {
             radius: None,
             stroke: None,
             hue: None,
+            color: None,
             sense: Sense::hover(),
             overflow: false,
         }
@@ -146,6 +151,16 @@ impl<'a> Avatar<'a> {
         self
     }
 
+    /// Fills the avatar with exactly `color`, an opaque colour, instead of
+    /// one from the hue ring: for an app with its own palette. The initials
+    /// (or the placeholder icon) are white where white meets WCAG AA's
+    /// 4.5:1 on `color`, and black where it does not, which always does.
+    /// The border takes `color` too. Takes the place of [`Avatar::hue`].
+    pub fn color(mut self, color: Color32) -> Self {
+        self.color = Some(color);
+        self
+    }
+
     /// How it responds to the pointer: [`Sense::hover`] by default. With
     /// [`Sense::click`] it is a button: it takes the keyboard focus, shows
     /// the focus ring and is announced as a button named after the person.
@@ -166,6 +181,9 @@ impl<'a> Avatar<'a> {
     fn identity(&self, dark: bool) -> Option<Identity> {
         if self.overflow {
             return None;
+        }
+        if let Some(color) = self.color {
+            return Some(identity_for_color(color));
         }
         match (self.hue, &self.name) {
             (Some(hue), _) => Some(identity_for_hue(hue, dark)),
@@ -365,6 +383,22 @@ fn identity_for_hue(hue: f32, dark: bool) -> Identity {
             foreground: oklch(0.50, 0.145, hue),
             border: oklch(0.89, 0.05, hue),
         }
+    }
+}
+
+/// The colours for initials on `background`: white where it reads at
+/// WCAG AA, else black, which then does (the two ratios multiply to 21).
+fn identity_for_color(background: Color32) -> Identity {
+    let foreground = crate::color::ink_on(
+        background,
+        Color32::WHITE,
+        [Color32::WHITE, Color32::BLACK],
+        crate::ContrastIssue::TEXT,
+    );
+    Identity {
+        background,
+        foreground,
+        border: background,
     }
 }
 
@@ -854,6 +888,69 @@ mod tests {
         let identity = identity_for_hue(30.0, false);
         assert!(filled_with(&shapes, identity.background));
         assert!(texts(&shapes).is_empty());
+    }
+
+    /// An app with its own palette keeps its exact colour, in light and
+    /// dark themes and whatever the name or hue.
+    #[test]
+    fn a_given_colour_fills_the_avatar_exactly() {
+        let teal = Color32::from_rgb(0x0f, 0x5e, 0x5e);
+        let avatar = Avatar::new().name("Jason Lee").hue(210.0).color(teal);
+        for dark in [false, true] {
+            let identity = avatar.identity(dark).expect("named");
+            assert_eq!(identity.background, teal);
+            assert_eq!(identity.border, teal);
+        }
+        let shapes = painted(|ui| {
+            ui.add(Avatar::new().name("Jason Lee").color(teal));
+        });
+        assert!(filled_with(&shapes, teal));
+        let ink: Vec<Color32> = shapes
+            .iter()
+            .filter_map(|shape| match shape {
+                egui::Shape::Text(text) => text.override_text_color,
+                _ => None,
+            })
+            .collect();
+        assert_eq!(ink, [Color32::WHITE]);
+        // With no name, the icon sits on the colour too.
+        assert_eq!(
+            Avatar::new()
+                .color(teal)
+                .identity(false)
+                .map(|i| i.background),
+            Some(teal)
+        );
+    }
+
+    /// White initials where they read, black where white would not: AA on
+    /// every colour, from black to white and round the hue circle.
+    #[test]
+    fn initials_meet_aa_on_any_given_colour() {
+        assert_eq!(
+            identity_for_color(Color32::BLACK).foreground,
+            Color32::WHITE
+        );
+        assert_eq!(
+            identity_for_color(Color32::WHITE).foreground,
+            Color32::BLACK
+        );
+        // Yellow is too light for white.
+        let yellow = Color32::from_rgb(0xf5, 0xc5, 0x18);
+        assert_eq!(identity_for_color(yellow).foreground, Color32::BLACK);
+        // So is a mid teal, at 4.0:1.
+        let teal = Color32::from_rgb(0x1f, 0x8a, 0x8a);
+        assert_eq!(identity_for_color(teal).foreground, Color32::BLACK);
+        for r in (0..=255).step_by(17) {
+            for g in (0..=255).step_by(17) {
+                for b in (0..=255).step_by(17) {
+                    let fill = Color32::from_rgb(r, g, b);
+                    let ink = identity_for_color(fill).foreground;
+                    let ratio = contrast(ink, fill);
+                    assert!(ratio >= 4.5, "{fill:?} gets {ink:?} at {ratio:.2}");
+                }
+            }
+        }
     }
 
     /// A clickable avatar is allocated with its sense, so it keeps the
