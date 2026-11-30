@@ -169,6 +169,12 @@ struct Shared {
     footer: f32,
     footer_drawn: Option<f32>,
     theme: std::sync::Arc<Tokens>,
+    /// Whether any item had an icon on the frame before: then an item
+    /// without one keeps the icon's column, so every label starts in one
+    /// line.
+    icons: bool,
+    /// Whether any item has had an icon on this frame.
+    saw_icon: bool,
 }
 
 /// The regions and items of a [`Sidebar`] being shown.
@@ -361,6 +367,11 @@ impl Sidebar {
         }
         child.visuals_mut().override_text_color = Some(theme.sidebar_foreground);
 
+        let icons_id = id.with("icons");
+        let icons = ui
+            .ctx()
+            .data(|data| data.get_temp::<bool>(icons_id))
+            .unwrap_or(false);
         let mut shared = Shared {
             id,
             collapsed: layout.icon_collapsed,
@@ -369,11 +380,19 @@ impl Sidebar {
             footer,
             footer_drawn: None,
             theme,
+            icons,
+            saw_icon: false,
         };
         let inner = add(&mut SidebarUi {
             ui: &mut child,
             shared: &mut shared,
         });
+        if shared.saw_icon != icons {
+            ui.ctx()
+                .data_mut(|data| data.insert_temp(icons_id, shared.saw_icon));
+            ui.ctx()
+                .request_discard("fastframe-ui sidebar labels moved to the icon column");
+        }
         let drawn = shared.footer_drawn.unwrap_or(0.0);
         if (drawn - footer).abs() > 0.5 {
             ui.ctx()
@@ -575,7 +594,16 @@ impl SidebarUi<'_> {
     pub fn item(&mut self, item: SidebarMenuItem<'_>) -> Response {
         let collapsed = self.shared.collapsed;
         let theme = self.shared.theme.clone();
-        item.show(self.ui, collapsed, &theme, None).0
+        let indent = self.icon_column(&item);
+        item.show(self.ui, collapsed, &theme, None, indent).0
+    }
+
+    /// Whether `item`, without an icon of its own, keeps the icon's
+    /// column because other items have one; and notes whether it has one.
+    fn icon_column(&mut self, item: &SidebarMenuItem<'_>) -> bool {
+        let has_icon = item.icon.is_some();
+        self.shared.saw_icon |= has_icon;
+        !has_icon && self.shared.icons
     }
 
     /// A menu item with sub-items under it, folding open with its caret,
@@ -596,7 +624,8 @@ impl SidebarUi<'_> {
             .ctx()
             .data(|data| data.get_temp::<bool>(open_id))
             .unwrap_or(item.default_open);
-        let (response, toggled) = item.show(self.ui, collapsed, &theme, Some(open));
+        let indent = self.icon_column(&item);
+        let (response, toggled) = item.show(self.ui, collapsed, &theme, Some(open), indent);
         if toggled {
             open = !open;
         }
@@ -791,6 +820,7 @@ impl<'a> SidebarMenuItem<'a> {
         collapsed: bool,
         theme: &Tokens,
         open: Option<bool>,
+        icon_column: bool,
     ) -> (Response, bool) {
         let enabled = ui.is_enabled() && !self.disabled;
         let width = ui.available_width();
@@ -856,6 +886,8 @@ impl<'a> SidebarMenuItem<'a> {
             if !collapsed {
                 x += 16.0 + 8.0;
             }
+        } else if icon_column && !collapsed {
+            x += 16.0 + 8.0;
         }
         let badge = self
             .badge
@@ -1419,6 +1451,45 @@ mod tests {
         assert_eq!(short.left(), 25.0);
         let long = rail_badge_rect(center, 18.0);
         assert!(long.right() <= 48.0 - 1.5, "{long:?}");
+    }
+
+    /// An item without an icon, in a sidebar whose other items have one,
+    /// starts its label in the same line as theirs.
+    #[test]
+    fn labels_line_up_past_the_icon_column() {
+        let ctx = egui::Context::default();
+        let mut lefts = std::collections::HashMap::new();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                Sidebar::new("nav").show(ui, |nav| {
+                    nav.content(|nav| {
+                        let icon = egui::Image::new(egui::ImageSource::Uri("bytes://icon".into()));
+                        nav.group("Mailboxes", |nav| {
+                            nav.item(SidebarMenuItem::new("Inbox").icon(icon));
+                        });
+                        nav.group("Labels", |nav| {
+                            nav.item(SidebarMenuItem::new("Family"));
+                        });
+                    });
+                });
+            });
+            output.textures_delta.clear();
+            let mut stack: Vec<egui::Shape> = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    egui::Shape::Vec(shapes) => stack.extend(shapes),
+                    egui::Shape::Text(text) => {
+                        lefts.insert(text.galley.text().to_owned(), text.pos.x);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(lefts.get("Inbox"), lefts.get("Family"), "{lefts:?}");
     }
 
     #[test]

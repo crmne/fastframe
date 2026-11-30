@@ -267,6 +267,12 @@ pub(crate) fn rows(
     max_height: f32,
 ) -> ListOutput {
     let mut output = ListOutput::default();
+    // When any row has an icon, the rows without one keep its column, so
+    // every label starts in one line (a palette's "Go to" commands under
+    // its "Issues" ones).
+    let icon_column = entries
+        .iter()
+        .any(|entry| matches!(entry, Entry::Row(row) if row.icon.is_some()));
     // Top to bottom whatever the caller's layout, so rows stack even when the
     // list sits in a horizontal row.
     ui.vertical(|ui| {
@@ -284,7 +290,7 @@ pub(crate) fn rows(
                         Entry::Separator => separator(ui),
                         Entry::Row(row) => {
                             let lit = highlighted == Some(index);
-                            let response = paint_row(ui, list, &row, metrics, lit);
+                            let response = paint_row(ui, list, &row, metrics, lit, icon_column);
                             if lit && reveal {
                                 response.scroll_to_me(None);
                             }
@@ -389,7 +395,14 @@ pub(crate) fn row_look(
     }
 }
 
-fn paint_row(ui: &mut Ui, list: Id, row: &Row<'_>, metrics: Metrics, lit: bool) -> Response {
+fn paint_row(
+    ui: &mut Ui,
+    list: Id,
+    row: &Row<'_>,
+    metrics: Metrics,
+    lit: bool,
+    icon_column: bool,
+) -> Response {
     let theme = crate::theme(ui.ctx());
     let width = ui.available_width();
     let id = row_id(list, row.key);
@@ -434,6 +447,8 @@ fn paint_row(ui: &mut Ui, list: Id, row: &Row<'_>, metrics: Metrics, lit: bool) 
             Vec2::splat(icon_side),
         );
         icon.clone().tint(look.icon).paint_at(ui, icon_rect);
+        left += icon_side + 8.0;
+    } else if icon_column {
         left += icon_side + 8.0;
     }
     match &row.trailing {

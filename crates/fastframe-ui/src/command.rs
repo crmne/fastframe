@@ -1062,6 +1062,40 @@ mod tests {
         );
     }
 
+    /// Commands without an icon start their labels in line with those
+    /// that have one, in a palette where some do.
+    #[test]
+    fn labels_line_up_past_the_icon_column() {
+        let ctx = egui::Context::default();
+        let mut lefts = std::collections::HashMap::new();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let icon = egui::Image::new(egui::ImageSource::Uri("bytes://icon".into()));
+                Command::new("aligned")
+                    .width(300.0)
+                    .group(CommandGroup::new("Issues").item(CommandItem::new("New").icon(icon)))
+                    .group(CommandGroup::new("Go to").item(CommandItem::new("Settings")))
+                    .show(ui);
+            });
+            output.textures_delta.clear();
+            let mut stack: Vec<egui::Shape> = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    egui::Shape::Vec(shapes) => stack.extend(shapes),
+                    egui::Shape::Text(text) => {
+                        lefts.insert(text.galley.text().to_owned(), text.pos.x);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        assert_eq!(lefts.get("New"), lefts.get("Settings"), "{lefts:?}");
+    }
+
     #[test]
     fn a_palette_in_a_horizontal_row_still_stacks_its_commands() {
         let ctx = egui::Context::default();
