@@ -748,7 +748,7 @@ impl MenuUi<'_> {
         let galley = elided(
             self.ui.painter(),
             &text,
-            theme.shape.text_styles.body.size,
+            label_font(&theme, self.ui.ctx()),
             theme.muted_foreground,
             max,
         );
@@ -1034,7 +1034,7 @@ impl MenuUi<'_> {
         let label = elided(
             &painter,
             &item.label,
-            theme.shape.text_styles.body.size,
+            label_font(&theme, self.ui.ctx()),
             theme.foreground,
             max_label,
         );
@@ -1135,9 +1135,21 @@ pub(crate) fn row_look(
     (background, foreground)
 }
 
-/// `text` on one line, ending in an ellipsis past `max_width`.
-fn elided(painter: &Painter, text: &str, size: f32, color: Color32, max_width: f32) -> Arc<Galley> {
-    let mut job = LayoutJob::simple_singleline(text.to_owned(), FontId::proportional(size), color);
+/// The font of a menu's rows and headings: the look's body style, in its
+/// family and weight.
+fn label_font(theme: &Tokens, ctx: &egui::Context) -> FontId {
+    theme.shape.text_styles.body.font_id(ctx)
+}
+
+/// `text` on one line in `font`, ending in an ellipsis past `max_width`.
+fn elided(
+    painter: &Painter,
+    text: &str,
+    font: FontId,
+    color: Color32,
+    max_width: f32,
+) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(text.to_owned(), font, color);
     job.wrap = TextWrapping {
         max_width,
         max_rows: 1,
@@ -1784,6 +1796,26 @@ fn handle_keys(ctx: &egui::Context, events: &mut Vec<Event>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Menu rows draw in the look's body style, family and weight included,
+    /// not in egui's proportional face at the body size.
+    #[test]
+    fn menu_labels_use_the_looks_body_font() {
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        let regular = fonts.families[&egui::FontFamily::Proportional].clone();
+        let medium = egui::FontFamily::Name(crate::Weight::Medium.name().into());
+        fonts.families.insert(medium.clone(), regular);
+        ctx.set_fonts(fonts);
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
+            output.textures_delta.clear();
+        }
+        let mut tokens = (*theme(&ctx)).clone();
+        tokens.shape.text_styles.body.weight = crate::Weight::Medium;
+        let size = tokens.shape.text_styles.body.size;
+        assert_eq!(label_font(&tokens, &ctx), FontId::new(size, medium));
+    }
 
     fn row(name: &str, submenu: bool) -> Row {
         Row {
