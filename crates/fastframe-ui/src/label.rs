@@ -132,6 +132,7 @@ pub struct Label {
     role: Option<TextRole>,
     align: Option<Align>,
     color: Option<Color32>,
+    max_lines: Option<usize>,
 }
 
 impl Label {
@@ -147,6 +148,7 @@ impl Label {
             role: None,
             align: None,
             color: None,
+            max_lines: None,
         }
     }
 
@@ -208,6 +210,14 @@ impl Label {
     /// Draws the label itself in this colour instead of the foreground.
     pub fn color(mut self, color: Color32) -> Self {
         self.color = Some(color);
+        self
+    }
+
+    /// Wraps onto at most this many lines, ending the last in an ellipsis
+    /// when the text runs on: for a preview in a list row, which should
+    /// not leave one word alone on a line of its own.
+    pub fn max_lines(mut self, lines: usize) -> Self {
+        self.max_lines = Some(lines.max(1));
         self
     }
 
@@ -310,6 +320,10 @@ impl egui::Widget for Label {
         }
         let available = ui.available_width();
         job.wrap.max_width = available;
+        if let Some(lines) = self.max_lines {
+            job.wrap.max_rows = lines;
+            job.wrap.overflow_character = Some('…');
+        }
         job.halign = align;
         let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
         // A label aligned other than to the left spans the width, so the
@@ -387,6 +401,18 @@ mod tests {
             caption.size
         );
         assert!(titled > plain);
+    }
+
+    #[test]
+    fn a_label_stops_at_its_lines() {
+        let mut heights = (0.0, 0.0);
+        crate::test_ui(|ui| {
+            ui.set_width(120.0);
+            let long = "We meet at the station at nine. Bring water and a map.";
+            heights.0 = ui.add(Label::new(long)).rect.height();
+            heights.1 = ui.add(Label::new(long).max_lines(1)).rect.height();
+        });
+        assert!(heights.0 > heights.1 * 1.5, "{heights:?}");
     }
 
     #[test]

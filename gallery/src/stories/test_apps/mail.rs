@@ -248,6 +248,7 @@ fn message_list(ui: &mut egui::Ui, probe: &mut Probe, list: &mut ListState, sear
                 let preview = ui.add(
                     Label::new(message.preview)
                         .font(TextRole::Caption)
+                        .max_lines(1)
                         .color(muted),
                 );
                 rows.push((avatar.rect, top.response.rect, subject.rect, preview.rect));
