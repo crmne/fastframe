@@ -146,22 +146,33 @@ fn metrics() -> Metrics {
         inset,
     };
     Metrics {
-        // A row's content (4 in, 8 of padding) and the sidebar's rows.
-        content_inset: 12.0,
+        // macOS's three lines: selection fills 10 in, text and icons
+        // 16 (the row's padding on the fill), pages 20; bar ends 12.
+        content_inset: 16.0,
         bar_inset: 12.0,
-        page_inset: 12.0,
+        page_inset: 20.0,
+        // Toolbar items 8 apart, as macOS spaces them.
         toolbars: [
-            bar(28.0, 4.0, 4.0),
-            bar(32.0, 4.0, 4.0),
+            bar(28.0, 4.0, 8.0),
+            bar(32.0, 4.0, 8.0),
             bar(44.0, 8.0, 8.0),
             bar(48.0, 8.0, 8.0),
         ],
-        title_bar: bar(34.0, 0.0, 8.0),
-        status_bar: bar(0.0, 4.0, 8.0),
+        // A compact window toolbar.
+        title_bar: bar(38.0, 0.0, 8.0),
+        status_bar: bar(24.0, 4.0, 8.0),
+        // macOS's menu: 22-point rows back to back, 5 of padding, labels
+        // 15 from its edge, 9-point separators.
         menu: MenuMetrics {
-            row_height: 28.0,
-            small_row_height: 22.0,
-            ..MenuMetrics::default()
+            row_height: 22.0,
+            small_row_height: 20.0,
+            label_height: 22.0,
+            row_gap: 0.0,
+            padding: 5.0,
+            inset: 10.0,
+            icon: 12.0,
+            icon_gap: 6.0,
+            separator: 9.0,
         },
         popover_offset: 4.0,
         form_row_gaps: [6.0, 6.0, 8.0, 12.0],
@@ -172,12 +183,14 @@ fn metrics() -> Metrics {
             vec2(10.0, 5.0),
             vec2(12.0, 6.0),
         ],
-        list_row: row(vec2(8.0, 4.0), 4.0),
-        tree_row: row(vec2(6.0, 4.0), 4.0),
+        list_row: row(vec2(6.0, 4.0), 10.0),
+        tree_row: row(vec2(6.0, 4.0), 10.0),
         tree_indent: 16.0,
-        sidebar_row: row(vec2(8.0, 0.0), 12.0),
-        sidebar_row_gap: 8.0,
-        sidebar_group_gap: 12.0,
+        // Source-list rows back to back; a group's 32-point label row
+        // is the space between groups.
+        sidebar_row: row(vec2(6.0, 0.0), 10.0),
+        sidebar_row_gap: 0.0,
+        sidebar_group_gap: 0.0,
         // The palette's corners are a card's; its rows, 4 points in, take
         // 6, a menu row's.
         command_row: RowMetrics {
@@ -185,13 +198,14 @@ fn metrics() -> Metrics {
             ..row(vec2(10.0, 0.0), 0.0)
         },
         table: TableMetrics {
-            row_heights: HEIGHTS,
-            header_heights: HEIGHTS,
+            // macOS's table rows, under a 28-point header.
+            row_heights: [20.0, 20.0, 24.0, 28.0],
+            header_heights: [28.0; 4],
             cell_paddings: [
-                vec2(6.0, 2.0),
+                vec2(6.0, 1.0),
+                vec2(6.0, 1.0),
                 vec2(8.0, 3.0),
-                vec2(10.0, 4.0),
-                vec2(12.0, 6.0),
+                vec2(10.0, 5.0),
             ],
             radius: Corner::LargeRadius(1.0),
         },
@@ -208,23 +222,25 @@ fn metrics() -> Metrics {
             radius: Corner::Points(12.0),
         },
         sheet: SurfaceMetrics {
-            padding: vec2(16.0, 12.0),
+            padding: vec2(20.0, 16.0),
             radius: Corner::NONE,
         },
         notification: SurfaceMetrics {
             padding: vec2(14.0, 12.0),
             radius: Corner::LargeRadius(1.0),
         },
+        // System Settings' forms: rows 36 (50 with a subtitle) split by
+        // hairlines, 10 across, groups 10 apart, pages 20 in.
         settings: SettingsMetrics {
-            page: vec2(12.0, 16.0),
-            group_gap: 32.0,
+            page: vec2(20.0, 20.0),
+            group_gap: 10.0,
             group: SurfaceMetrics {
-                padding: vec2(14.0, 14.0),
+                padding: vec2(10.0, 0.0),
                 radius: Corner::Radius(1.0),
             },
-            row_height: 0.0,
-            row_padding: 0.0,
-            row_gap: 16.0,
+            row_height: 36.0,
+            row_padding: 6.0,
+            row_gap: 0.0,
         },
         empty: SurfaceMetrics {
             padding: vec2(24.0, 24.0),
@@ -253,10 +269,11 @@ fn text_styles() -> TextStyles {
         title: style(20.0, Weight::SemiBold, 26.0),
         title2: style(17.0, Weight::SemiBold, 22.0),
         title3: style(15.0, Weight::SemiBold, 20.0),
-        headline: style(13.0, Weight::SemiBold, 18.0),
-        body: style(13.0, Weight::Regular, 18.0),
+        // Inter at 13 needs 17 points of line, a point more than SF.
+        headline: style(13.0, Weight::SemiBold, 17.0),
+        body: style(13.0, Weight::Regular, 17.0),
         callout: style(12.0, Weight::Regular, 16.0),
-        subheadline: style(12.0, Weight::Regular, 16.0),
+        subheadline: style(11.0, Weight::Regular, 14.0),
         caption: style(11.0, Weight::Regular, 14.0),
         section: style(11.0, Weight::SemiBold, 14.0).caps(0.8),
     }
@@ -451,7 +468,8 @@ mod tests {
         assert!(look.dark.elevation.is_some());
         // Rows, tables and calendars on the same grid as the controls.
         assert_eq!(look.light.metrics.list_row.height, 28.0);
-        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 28.0);
+        // macOS's table rows, shorter than its controls.
+        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 24.0);
         assert_eq!(
             look.dark.metrics.calendar.cells[Size::Medium as usize],
             28.0

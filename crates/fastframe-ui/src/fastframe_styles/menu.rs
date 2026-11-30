@@ -45,7 +45,8 @@ impl MenuStyle for Menu {
         Frame::new()
             .fill(theme.popover)
             .stroke(Stroke::new(1.0, super::edge(theme)))
-            .corner_radius(CornerRadius::from(theme.shape.radius_lg))
+            // macOS's menus: 8-point corners.
+            .corner_radius(CornerRadius::from(8.0))
             .inner_margin(Margin::same(5))
             .shadow(super::elevation(theme).popover)
     }

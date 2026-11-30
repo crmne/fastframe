@@ -397,7 +397,9 @@ fn setting_row(
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(description)
-                        .font(FontId::proportional(theme.shape.text_styles.body.size))
+                        .font(FontId::proportional(
+                            theme.shape.text_styles.subheadline.size,
+                        ))
                         .color(theme.muted_foreground),
                 )
                 .wrap(),
@@ -430,40 +432,50 @@ fn setting_row(
         let (text, drawn) = match side_by_side(width, measured, stacked || item.stacked) {
             Some(text_width) => {
                 // Both laid out at the height they had, so each is centred
-                // in the row rather than started at its top.
-                let content = control_height.max(text_height);
+                // in the row rather than started at its top; on an even
+                // height, so a control of an even height centres on whole
+                // pixels. The look's row height and padding go round it.
+                let content = (control_height.max(text_height) / 2.0).ceil() * 2.0;
                 let height = (content + 2.0 * metrics.row_padding).max(metrics.row_height);
-                ui.allocate_ui_with_layout(
-                    vec2(width, height),
-                    Layout::left_to_right(Align::Center),
-                    |ui| {
-                        ui.set_min_height(height);
-                        ui.spacing_mut().item_spacing.x = ROW_GAP;
-                        let text = ui
-                            .allocate_ui_with_layout(
-                                vec2(text_width, text_height),
-                                Layout::top_down(Align::Min),
-                                |ui| {
-                                    ui.set_width(text_width);
-                                    // Centred on its capitals, as the
-                                    // control beside it centres its own.
-                                    let start = crate::paint::shape_count(ui);
-                                    texts(ui);
-                                    let end = crate::paint::shape_count(ui);
-                                    crate::paint::settle_on_capitals(ui, start..end);
-                                },
-                            )
-                            .response
-                            .rect;
-                        let drawn = ui
-                            .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                control(ui);
-                            })
-                            .response
-                            .rect;
-                        (text, drawn)
-                    },
-                )
+                let above = ((height - content) / 2.0).round();
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    ui.add_space(above);
+                    let row = ui
+                        .allocate_ui_with_layout(
+                            vec2(width, content),
+                            Layout::left_to_right(Align::Center),
+                            |ui| {
+                                ui.spacing_mut().item_spacing.x = ROW_GAP;
+                                let text = ui
+                                    .allocate_ui_with_layout(
+                                        vec2(text_width, text_height),
+                                        Layout::top_down(Align::Min),
+                                        |ui| {
+                                            ui.set_width(text_width);
+                                            // Centred on its capitals, as the
+                                            // control beside it centres its own.
+                                            let start = crate::paint::shape_count(ui);
+                                            texts(ui);
+                                            let end = crate::paint::shape_count(ui);
+                                            crate::paint::settle_on_capitals(ui, start..end);
+                                        },
+                                    )
+                                    .response
+                                    .rect;
+                                let drawn = ui
+                                    .with_layout(Layout::right_to_left(Align::Center), |ui| {
+                                        control(ui);
+                                    })
+                                    .response
+                                    .rect;
+                                (text, drawn)
+                            },
+                        )
+                        .inner;
+                    ui.add_space(height - content - above);
+                    row
+                })
                 .inner
             }
             None => {
@@ -895,6 +907,37 @@ mod tests {
                 .collect(),
             ..PageInfo::default()
         }
+    }
+
+    /// In a look whose rows touch (fastframe's, as System Settings), a
+    /// row is at least the look's row height, its text and control
+    /// centred in it.
+    #[test]
+    fn a_row_is_at_least_the_looks_row_height() {
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, crate::Look::fastframe());
+        let mut height = 0.0;
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                height = ui
+                    .scope(|ui| {
+                        setting_row(
+                            ui,
+                            &SettingItem::new("Sounds"),
+                            false,
+                            true,
+                            Some(Box::new(|ui: &mut Ui| {
+                                ui.allocate_exact_size(vec2(20.0, 20.0), Sense::hover());
+                            })),
+                        );
+                    })
+                    .response
+                    .rect
+                    .height();
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(height, 36.0);
     }
 
     #[test]

@@ -546,7 +546,7 @@ impl SidebarUi<'_> {
                 if !collapsed {
                     let (rect, _) =
                         ui.allocate_exact_size(vec2(ui.available_width(), 32.0), Sense::hover());
-                    let inner = rect.shrink2(vec2(8.0, 0.0));
+                    let inner = rect.shrink2(vec2(theme.shape.metrics.sidebar_row.padding.x, 0.0));
                     let mut row = ui.new_child(
                         UiBuilder::new()
                             .max_rect(inner)
