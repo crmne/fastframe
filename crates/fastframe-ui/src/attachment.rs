@@ -424,9 +424,13 @@ impl<'a> Attachment<'a> {
         actions: Option<impl FnOnce(&mut Ui) -> A>,
     ) -> AttachmentResponse<A> {
         let theme = theme(ui.ctx());
-        let id = self
-            .id_salt
-            .map_or_else(|| ui.next_auto_id(), |salt| ui.make_persistent_id(salt));
+        // The automatic id is the one the space allocated below takes, so
+        // the card's own is derived from it: sharing it, the card would
+        // lose the keyboard focus every frame.
+        let id = self.id_salt.map_or_else(
+            || ui.next_auto_id().with("attachment"),
+            |salt| ui.make_persistent_id(salt),
+        );
         let size = self.size;
         let m = metrics(size);
         let radius = card_radius(&theme, size);
@@ -1383,12 +1387,7 @@ mod tests {
                 ..Default::default()
             };
             crate::input::test_frame(&ctx, input, |ui| {
-                // A named id: an automatic one is shared with the space
-                // the card allocates, and loses the focus every frame.
-                let shown = Attachment::new("a.pdf")
-                    .id_salt("card")
-                    .removable(true)
-                    .show(ui);
+                let shown = Attachment::new("a.pdf").removable(true).show(ui);
                 if !shown.response.has_focus() {
                     shown.response.request_focus();
                 }
@@ -1406,5 +1405,23 @@ mod tests {
         }
         assert!(run(vec![press(Key::Delete, egui::Modifiers::NONE)]));
         assert!(run(vec![press(Key::Backspace, egui::Modifiers::NONE)]));
+    }
+
+    #[test]
+    fn a_card_without_an_id_keeps_the_keyboard_focus() {
+        let ctx = egui::Context::default();
+        let mut card = Id::NULL;
+        for frame in 0..4 {
+            crate::input::test_frame(&ctx, egui::RawInput::default(), |ui| {
+                let shown = Attachment::new("a.pdf").clickable(true).show(ui);
+                card = shown.response.id;
+                if frame == 0 {
+                    shown.response.request_focus();
+                } else {
+                    assert!(shown.response.has_focus(), "lost in frame {frame}");
+                }
+            });
+        }
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(card));
     }
 }
