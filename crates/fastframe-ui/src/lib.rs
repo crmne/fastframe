@@ -359,6 +359,11 @@ impl Size {
 #[cfg(test)]
 mod geometry_tests;
 
+/// Components that take the next automatic id for their own.
+/// They read a debug-build hook in egui, so they run only in debug builds.
+#[cfg(all(test, debug_assertions))]
+mod auto_id_tests;
+
 /// Runs one frame of `add` in a fresh context, for tests.
 #[cfg(test)]
 pub(crate) fn test_ui(mut add: impl FnMut(&mut egui::Ui)) {
