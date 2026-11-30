@@ -262,7 +262,11 @@ impl<'a> TitleBar<'a> {
                     )
                     .selectable(false)
                     .truncate(),
-                )
+                );
+                // A group's step after the title, so what follows it on
+                // the left (a breadcrumb, a search) does not read as part
+                // of the window's name.
+                ui.add_space((theme.shape.spacing.large - GAP).max(0.0));
             });
         }
         let inner = add(&mut bar);
@@ -303,6 +307,33 @@ mod tests {
         }
         assert_eq!(end, inset);
         assert_eq!(edges(Some(70.0), 138.0, inset), (70.0, 146.0));
+    }
+
+    #[test]
+    fn the_title_stands_apart_from_what_follows_it() {
+        let mut rects = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                TitleBar::new().title("Tracker").show(ui, |bar| {
+                    rects.1 = bar.left(|ui| ui.label("Fieldwork")).rect;
+                });
+            });
+            output.textures_delta.clear();
+            for clipped in &output.shapes {
+                if let egui::Shape::Text(text) = &clipped.shape
+                    && text.galley.text() == "Tracker"
+                {
+                    rects.0 = egui::Rect::from_min_size(text.pos, text.galley.size());
+                }
+            }
+        }
+        let gap = rects.1.left() - rects.0.right();
+        let large = Tokens::light().shape.spacing.large;
+        assert!(
+            gap >= large - 0.5,
+            "{gap} between the title and the breadcrumb"
+        );
     }
 
     #[test]
