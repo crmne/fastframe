@@ -312,6 +312,8 @@ impl<'a> Command<'a> {
 
     /// Draws the border and rounding around the palette. On by default;
     /// [`CommandDialog`] turns it off, its frame being the dialog's.
+    /// Without it the palette paints no surface of its own, so it takes
+    /// the colour and corners of whatever holds it.
     pub fn bordered(mut self, bordered: bool) -> Self {
         self.bordered = bordered;
         self
@@ -445,15 +447,17 @@ impl<'a> Command<'a> {
         let theme = theme(ui.ctx());
         let width = self.width.unwrap_or_else(|| ui.available_width());
         let corner = theme.shape.metrics.command_row.radius.resolve(&theme, 0.0);
-        let radius = if self.bordered { corner } else { 0.0 };
-        let frame = Frame::new()
-            .fill(theme.popover)
-            .corner_radius(CornerRadius::from(radius))
-            .stroke(if self.bordered {
-                Stroke::new(1.0, theme.border)
-            } else {
-                Stroke::NONE
-            });
+        // Without its border the palette sits in a frame of its own (a
+        // dialog's, a popover's) and paints no surface: a square fill
+        // would show past that frame's rounded corners.
+        let frame = if self.bordered {
+            Frame::new()
+                .fill(theme.popover)
+                .corner_radius(CornerRadius::from(corner))
+                .stroke(Stroke::new(1.0, theme.border))
+        } else {
+            Frame::new()
+        };
         let inner_width = width - if self.bordered { 2.0 } else { 0.0 };
         let inner = frame.show(ui, |ui| {
             ui.set_width(inner_width);
@@ -1015,6 +1019,47 @@ mod tests {
             (Some(CommandIndex { group: 0, item: 0 }), false)
         );
         assert_eq!(results[3], (None, true));
+    }
+
+    /// Every rectangle the open palette dialog fills with its surface
+    /// colour has the dialog's round corners: no square fill inside shows
+    /// past them.
+    #[test]
+    fn the_palette_dialog_paints_no_square_corners() {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|style| style.animation_time = 0.0);
+        let theme = theme(&ctx);
+        let mut open = true;
+        let mut fills = Vec::new();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                CommandDialog::new(&mut open).show(ui.ctx(), palette());
+            });
+            output.textures_delta.clear();
+            fills.clear();
+            fn walk(shape: &egui::Shape, out: &mut Vec<egui::epaint::RectShape>) {
+                match shape {
+                    egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, out)),
+                    egui::Shape::Rect(rect) => out.push(rect.clone()),
+                    _ => {}
+                }
+            }
+            let mut rects = Vec::new();
+            for clipped in &output.shapes {
+                walk(&clipped.shape, &mut rects);
+            }
+            fills.extend(
+                rects
+                    .iter()
+                    .filter(|rect| rect.fill == theme.popover && rect.rect.width() > 100.0)
+                    .map(|rect| rect.corner_radius),
+            );
+        }
+        assert!(!fills.is_empty(), "the dialog paints its surface");
+        assert!(
+            fills.iter().all(|radius| radius.nw > 0),
+            "square fills: {fills:?}"
+        );
     }
 
     #[test]
