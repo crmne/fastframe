@@ -1,7 +1,7 @@
 //! Chat bubbles, as gpui-kit's `Bubble` draws them, with ZapFast's tails
 //! and grouped runs.
 
-mod shape;
+pub(crate) mod shape;
 
 use std::sync::Arc;
 
@@ -824,7 +824,9 @@ fn status_color(
     match status {
         MessageStatus::Failed if variant != BubbleVariant::Filled => theme.danger.background,
         // Blue ticks disappear on a primary fill; they keep its foreground.
-        MessageStatus::Read if variant != BubbleVariant::Filled => theme.info.background,
+        MessageStatus::Read | MessageStatus::Played if variant != BubbleVariant::Filled => {
+            theme.info.background
+        }
         _ => meta,
     }
 }

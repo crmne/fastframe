@@ -81,6 +81,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 MessageStatus::Sent,
                 MessageStatus::Delivered,
                 MessageStatus::Read,
+                MessageStatus::Played,
             ] {
                 Message::new()
                     .alignment(MessageAlignment::End)

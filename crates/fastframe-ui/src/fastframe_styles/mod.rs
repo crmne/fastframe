@@ -392,14 +392,13 @@ pub(crate) fn raised(
     theme: &Tokens,
 ) {
     let shadow = elevation(theme).raised;
-    painter.add(shadow.as_shape(rect, radius));
     if theme.dark {
-        // The lit edge: a copy of the fill one point up, lightened, under
-        // the fill, so only its top shows.
+        // The lit edge: the fill lightened, one point up and under it, so
+        // only its top shows.
         let lit = blend(fill, Color32::WHITE, 0.09);
-        painter.rect_filled(rect.translate(egui::vec2(0.0, -1.0)), radius, lit);
-        painter.rect_filled(rect, radius, fill);
+        crate::paint::raised_rect(painter, rect, radius, fill, shadow, lit);
     } else {
+        painter.add(shadow.as_shape(rect, radius));
         painter.rect(
             rect,
             radius,

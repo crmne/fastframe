@@ -6,9 +6,11 @@
 use egui::{Color32, Rect, Vec2, pos2, vec2};
 
 /// The side a bubble's tail points to.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Side {
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Side {
+    /// Out of the left side: a message received, left to right.
     Left,
+    /// Out of the right side: a message sent, left to right.
     Right,
 }
 
@@ -19,8 +21,9 @@ const TOP_TAIL_HEIGHT: f32 = 11.0;
 
 /// The text size Messages lays its balloons out for on the Mac (ChatKit's
 /// 13-point balloon font). A balloon around other text scales by its size
-/// over this one, keeping Apple's proportions.
-pub(super) const MESSAGES_TEXT_SIZE: f32 = 13.0;
+/// over this one, keeping Apple's proportions: the `scale` of
+/// [`messages_balloon`] is the text size over this.
+pub const MESSAGES_TEXT_SIZE: f32 = 13.0;
 
 /// The room Messages keeps beside every balloon for its tail, tailless ones
 /// too, so a run's bodies line up: its images are 43 points wide, a 38-point
@@ -186,11 +189,25 @@ pub(super) mod balloon {
 }
 
 /// The outline of a Messages balloon whose body fills `rect`, clockwise on
-/// screen, flattened to points: Apple's corners, and with `tail` its curl out
-/// of the bottom corner on that side, reaching [`balloon::TIP`] past it. All
-/// lengths are Apple's times `scale`, shrunk together for a balloon too small
-/// for them, so the outline never crosses itself.
-pub(super) fn messages_balloon(rect: Rect, tail: Option<Side>, scale: f32) -> Vec<egui::Pos2> {
+/// screen, flattened to chords about two points long: Apple's corners
+/// (a single line's round ones up to 37 points times `scale` tall, the
+/// continuous corners of several lines above that), and with `tail` its
+/// curl out of the bottom corner on that side, reaching 4.8 points times
+/// `scale` past it. All lengths are Apple's times `scale` (the text size
+/// over [`MESSAGES_TEXT_SIZE`]), shrunk together for a balloon too small
+/// for them, so the outline never crosses itself. Fill it with
+/// [`fill_outline`].
+///
+/// ```
+/// use fastframe_ui::paint::{self, Side};
+///
+/// let body = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), egui::vec2(120.0, 30.0));
+/// let scale = 14.5 / paint::MESSAGES_TEXT_SIZE;
+/// let outline = paint::messages_balloon(body, Some(Side::Right), scale);
+/// let mesh = paint::fill_outline(&outline, |_| egui::Color32::LIGHT_BLUE, 1.0);
+/// # let _ = egui::Shape::mesh(mesh);
+/// ```
+pub fn messages_balloon(rect: Rect, tail: Option<Side>, scale: f32) -> Vec<egui::Pos2> {
     use balloon::Step;
     let multiline = rect.height() > balloon::SINGLE_LINE_MAX * scale;
     // A single line is at least the image's own height; anything smaller,
@@ -324,8 +341,10 @@ fn trace(
 /// around it that fades to clear, as egui anti-aliases its own shapes. The
 /// fill and its edge are one mesh, so no seam can open between them at any
 /// scale. A colour that changes linearly over the polygon, such as a
-/// vertical gradient, comes out exact, whatever the triangles.
-pub(super) fn fill_outline(
+/// vertical gradient, comes out exact, whatever the triangles. A feather
+/// of one physical pixel (`1.0 / pixels_per_point`) matches egui's own
+/// anti-aliasing. Fewer than three points give an empty mesh.
+pub fn fill_outline(
     points: &[egui::Pos2],
     color: impl Fn(egui::Pos2) -> Color32,
     feather: f32,
@@ -502,6 +521,86 @@ mod tests {
         let reach = left.iter().map(|p| p.x).fold(f32::MAX, f32::min);
         assert!((reach - (rect.left() - balloon::TIP[0] * scale)).abs() < 1e-3);
         assert!(left.iter().all(|p| p.x <= rect.right() + 1e-3));
+    }
+
+    /// ZapFast's scale: its 14.5-point message text over Messages' 13.
+    const ZAPFAST_SCALE: f32 = 14.5 / MESSAGES_TEXT_SIZE;
+
+    /// A one-line and a two-line balloon at `scale`, as Messages sizes them.
+    fn balloons(scale: f32) -> [Rect; 2] {
+        [29.3, 44.6]
+            .map(|height| Rect::from_min_size(pos2(100.0, 100.0), vec2(180.0, height) * scale))
+    }
+
+    /// A single line has circular corners of 13.5 points; several lines
+    /// Apple's continuous corner, which meets its edges 14 points from the
+    /// corner and passes through the joins of its three curves (ZapFast's
+    /// `messages_corners_are_apples`).
+    #[test]
+    fn the_messages_corners_are_apples_at_any_scale() {
+        for scale in [1.0, ZAPFAST_SCALE, 2.0] {
+            let [single, multiple] = balloons(scale);
+            let radius = balloon::PILL_RADIUS * scale;
+            let centre = single.left_top() + vec2(radius, radius);
+            let corner: Vec<_> = messages_balloon(single, None, scale)
+                .into_iter()
+                .filter(|point| point.x <= centre.x && point.y <= centre.y)
+                .collect();
+            assert!(corner.len() > 4, "the corner is a curve");
+            for point in &corner {
+                // Apple's arc is a cubic, a few thousandths off the circle.
+                assert!(
+                    (point.distance(centre) - radius).abs() < 0.01 * scale,
+                    "{point:?} is off the {radius} point corner"
+                );
+            }
+            let outline = messages_balloon(multiple, None, scale);
+            let reach = balloon::CORNER * scale;
+            for expected in [
+                multiple.left_top() + vec2(0.0, reach),
+                multiple.left_top() + vec2(reach, 0.0),
+                multiple.right_top() + vec2(-6.767_773, 1.828_331) * scale,
+                multiple.right_top() + vec2(-1.828_331, 6.767_773) * scale,
+                multiple.left_bottom() + vec2(6.767_773, -1.828_331) * scale,
+            ] {
+                assert!(
+                    outline.iter().any(|point| point.distance(expected) < 1e-3),
+                    "the continuous corner misses {expected:?} at {scale}"
+                );
+            }
+            // A taller balloon of several lines keeps the same corners.
+            let tall = Rect::from_min_size(multiple.min, vec2(multiple.width(), 300.0));
+            assert!(
+                messages_balloon(tall, Some(Side::Right), scale)
+                    .iter()
+                    .any(|point| point.distance(tall.right_top() + vec2(-reach, 0.0)) < 1e-3)
+            );
+            for rect in [single, multiple, tall] {
+                for tail in [None, Some(Side::Left), Some(Side::Right)] {
+                    assert_simple(
+                        &messages_balloon(rect, tail, scale),
+                        &format!("{rect:?} {tail:?} at {scale}"),
+                    );
+                }
+            }
+        }
+    }
+
+    /// The balloon grows with the text it holds: at twice the scale, a body
+    /// twice the size has a tail reaching twice as far and four times the
+    /// area (ZapFast's `messages_balloons_scale_with_text_size`).
+    #[test]
+    fn a_balloon_scales_with_its_text_size() {
+        for (rect, tail) in balloons(1.0).into_iter().zip([Some(Side::Right), None]) {
+            let small = messages_balloon(rect, tail, 1.0);
+            let big = messages_balloon(Rect::from_min_size(rect.min, rect.size() * 2.0), tail, 2.0);
+            let ratio = twice_area(&big) / twice_area(&small);
+            assert!((ratio - 4.0).abs() < 0.02, "{ratio}");
+            let reach = |outline: &[egui::Pos2]| {
+                outline.iter().map(|p| p.x).fold(f32::MIN, f32::max) - rect.left()
+            };
+            assert!((reach(&big) - 2.0 * reach(&small)).abs() < 1e-3);
+        }
     }
 
     #[test]

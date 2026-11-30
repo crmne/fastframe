@@ -1,12 +1,89 @@
-//! Drawing shared by several components.
+//! Painters the components draw with, for an app drawing its own surfaces
+//! the same way: Apple's Messages balloon ([`messages_balloon`], filled
+//! with [`fill_outline`]), a raised surface ([`raised`],
+//! [`raised_rect`]), a message's delivery mark ([`message_status`]) and
+//! where a line's capitals sit ([`cap_middle`]).
+//!
+//! They take explicit colours and shadows rather than reading the theme,
+//! so an app with its own palette draws them in its colours.
 
 use std::sync::Arc;
 
 use egui::layers::ShapeIdx;
-use egui::{Color32, CornerRadius, Galley, Painter, Rect, Shape, Stroke, StrokeKind, Ui, pos2};
+use egui::{
+    Color32, CornerRadius, Frame, Galley, InnerResponse, Painter, Rect, Shape, Stroke, StrokeKind,
+    Ui, pos2, vec2,
+};
+
+pub use crate::bubble::shape::{MESSAGES_TEXT_SIZE, Side, fill_outline, messages_balloon};
+pub use crate::message::paint_status as message_status;
 
 use crate::Tokens;
 use crate::color::with_opacity;
+
+/// How far above a raised surface its lit edge sits: one point, so only
+/// its top shows above the fill.
+const RAISED_EDGE: f32 = 1.0;
+
+/// Shows `frame` raised off what is under it, as ZapFast raises its
+/// composer and the strips over a chat: the frame with its own shadow, and
+/// under its fill a copy of its outline one point higher in `edge`, so a
+/// lit line shows along its top and thins out down the rounded corners.
+/// `edge` is usually the fill lightened a little.
+///
+/// ```
+/// fn composer(ui: &mut egui::Ui) {
+///     let shadow = egui::Shadow {
+///         offset: [0, 2],
+///         blur: 6,
+///         spread: 0,
+///         color: egui::Color32::from_black_alpha(60),
+///     };
+///     let frame = egui::Frame::new()
+///         .fill(egui::Color32::from_gray(40))
+///         .corner_radius(10)
+///         .inner_margin(8)
+///         .shadow(shadow);
+///     let edge = egui::Color32::from_gray(52);
+///     fastframe_ui::paint::raised(ui, frame, edge, |ui| ui.label("Raised"));
+/// }
+/// ```
+pub fn raised<R>(
+    ui: &mut Ui,
+    frame: Frame,
+    edge: Color32,
+    add: impl FnOnce(&mut Ui) -> R,
+) -> InnerResponse<R> {
+    // Reserved before the frame paints, so the edge lies under its fill.
+    let edge_at = ui.painter().add(Shape::Noop);
+    let radius = frame.corner_radius;
+    let shown = frame.show(ui, add);
+    ui.painter().set(
+        edge_at,
+        Shape::rect_filled(
+            shown.response.rect.translate(vec2(0.0, -RAISED_EDGE)),
+            radius,
+            edge,
+        ),
+    );
+    shown
+}
+
+/// Paints a surface raised off what is under it in `rect`: `shadow`, then
+/// a copy of the surface one point higher in `edge`, then the surface in
+/// `fill`, so a lit line shows along its top, as [`raised`] draws a frame.
+pub fn raised_rect(
+    painter: &Painter,
+    rect: Rect,
+    radius: CornerRadius,
+    fill: Color32,
+    shadow: egui::Shadow,
+    edge: Color32,
+) {
+    painter.add(shadow.as_shape(rect, radius));
+    painter.rect_filled(rect.translate(vec2(0.0, -RAISED_EDGE)), radius, edge);
+    painter.rect_filled(rect, radius, fill);
+}
 
 /// The focus ring around a focused control: two points of the theme's ring
 /// colour, just outside its edge.
@@ -128,9 +205,27 @@ pub(crate) fn line_rect(
 }
 
 /// How far below `galley`'s top the middle of its first line's capitals
-/// sits, in points: measured from where egui put that line's baseline,
-/// so it holds for a galley with a line height of its own.
-pub(crate) fn cap_middle(ctx: &egui::Context, galley: &egui::Galley) -> f32 {
+/// sits, in points: where egui put that line's baseline, less half the
+/// height of a capital "H" in the galley's first font. It holds for a
+/// galley with a line height of its own and whatever letters the line
+/// starts with, so text centres on its capitals, as the icons beside it
+/// are: paint the galley at `centre_y - cap_middle(ctx, &galley)`. A
+/// galley with no ink falls back to the middle of its box.
+///
+/// ```
+/// # let ctx = egui::Context::default();
+/// # let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+/// let galley = ui.painter().layout_no_wrap(
+///     "Search".to_owned(),
+///     egui::FontId::proportional(14.0),
+///     egui::Color32::WHITE,
+/// );
+/// let middle = fastframe_ui::paint::cap_middle(ui.ctx(), &galley);
+/// assert!(middle > 0.0 && middle < galley.size().y);
+/// # });
+/// # output.textures_delta.clear();
+/// ```
+pub fn cap_middle(ctx: &egui::Context, galley: &egui::Galley) -> f32 {
     let font = galley
         .job
         .sections
@@ -160,8 +255,7 @@ fn cap_middle_with(ctx: &egui::Context, galley: &egui::Galley, ink: Option<f32>)
     let baseline = galley
         .rows
         .first()
-        .and_then(|row| row.glyphs.first())
-        .map(|glyph| glyph.pos.y);
+        .and_then(|row| Some(row.pos.y + row.glyphs.first()?.pos.y));
     match (baseline, ink) {
         (Some(baseline), Some(ink)) => baseline + ink,
         _ => {
@@ -372,6 +466,124 @@ pub(crate) fn left_to_right<R>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every filled rectangle painted, in paint order, looking inside
+    /// grouped shapes (a frame groups its shadow with its fill).
+    fn filled_rects(shapes: &[egui::epaint::ClippedShape]) -> Vec<(Rect, Color32)> {
+        let mut fills = Vec::new();
+        let mut pending: Vec<&Shape> = shapes.iter().rev().map(|clipped| &clipped.shape).collect();
+        while let Some(shape) = pending.pop() {
+            match shape {
+                Shape::Vec(shapes) => pending.extend(shapes.iter().rev()),
+                Shape::Rect(shape) => fills.push((shape.rect, shape.fill)),
+                _ => {}
+            }
+        }
+        fills
+    }
+
+    /// A raised frame lies on its edge: one point higher, under its fill,
+    /// in the edge colour, with the frame's own shadow (ZapFast's
+    /// `a_raised_frame_draws_its_edge_under_its_fill`).
+    #[test]
+    fn a_raised_frame_draws_its_edge_under_its_fill() {
+        let fill = Color32::from_gray(40);
+        let edge = Color32::from_gray(60);
+        let shadow = egui::Shadow {
+            offset: [0, 2],
+            blur: 6,
+            spread: 0,
+            color: Color32::from_black_alpha(80),
+        };
+        let ctx = egui::Context::default();
+        let mut rect = Rect::NOTHING;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let frame = Frame::new().fill(fill).inner_margin(8).shadow(shadow);
+            rect = raised(ui, frame, edge, |ui| ui.label("x")).response.rect;
+        });
+        output.textures_delta.clear();
+        let fills = filled_rects(&output.shapes);
+        let lit = fills
+            .iter()
+            .position(|&(at, color)| at == rect.translate(vec2(0.0, -1.0)) && color == edge)
+            .expect("the edge is drawn");
+        let body = fills
+            .iter()
+            .position(|&(at, color)| at == rect && color == fill)
+            .expect("the frame is drawn");
+        assert!(lit < body, "the edge lies under the fill");
+        assert!(
+            fills.iter().any(|(_, color)| *color == shadow.color),
+            "the frame keeps its shadow"
+        );
+    }
+
+    /// A raised rectangle paints its shadow, then its edge a point up,
+    /// then its fill.
+    #[test]
+    fn a_raised_rect_paints_shadow_edge_then_fill() {
+        let rect = Rect::from_min_size(pos2(10.0, 10.0), egui::vec2(100.0, 30.0));
+        let (fill, edge) = (Color32::from_gray(40), Color32::from_gray(60));
+        let shadow = egui::Shadow {
+            offset: [0, 2],
+            blur: 6,
+            spread: 0,
+            color: Color32::from_black_alpha(80),
+        };
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            raised_rect(
+                ui.painter(),
+                rect,
+                CornerRadius::same(8),
+                fill,
+                shadow,
+                edge,
+            );
+        });
+        output.textures_delta.clear();
+        let fills = filled_rects(&output.shapes);
+        let at = |wanted: (Rect, Color32)| {
+            fills
+                .iter()
+                .position(|&found| found == wanted)
+                .unwrap_or_else(|| panic!("{wanted:?} is painted: {fills:?}"))
+        };
+        let shadow_at = fills
+            .iter()
+            .position(|(_, color)| *color == shadow.color)
+            .expect("the shadow is painted");
+        let edge_at = at((rect.translate(vec2(0.0, -1.0)), edge));
+        let fill_at = at((rect, fill));
+        assert!(shadow_at < edge_at && edge_at < fill_at, "{fills:?}");
+    }
+
+    /// The middle of a line's capitals is measured from where egui put
+    /// the line's baseline, so in a galley whose first row is taller than
+    /// its text (a minimum first-row height), where egui sets the text
+    /// lower, it still finds the capitals.
+    #[test]
+    fn cap_middle_follows_the_baseline_down() {
+        crate::test_ui(|ui| {
+            let font = egui::FontId::proportional(14.0);
+            let plain =
+                ui.painter()
+                    .layout_no_wrap("Hello".to_owned(), font.clone(), Color32::WHITE);
+            let mut job =
+                egui::text::LayoutJob::simple_singleline("Hello".to_owned(), font, Color32::WHITE);
+            job.first_row_min_height = 40.0;
+            let tall = ui.painter().layout_job(job);
+            let lowered = tall.rows[0].pos.y - plain.rows[0].pos.y + tall.rows[0].glyphs[0].pos.y
+                - plain.rows[0].glyphs[0].pos.y;
+            assert!(lowered > 10.0, "egui sets the text lower: {lowered}");
+            let middle = cap_middle(ui.ctx(), &plain);
+            assert!(middle > 0.0 && middle < plain.size().y, "{middle}");
+            assert!(
+                (cap_middle(ui.ctx(), &tall) - (middle + lowered)).abs() < 1e-3,
+                "moved down with its row by {lowered}"
+            );
+        });
+    }
 
     /// The lit top line of a raised face sits on the face, clear of its
     /// anti-aliased top row, and follows the rounded corners down to

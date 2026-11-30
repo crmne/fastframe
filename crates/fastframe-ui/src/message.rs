@@ -40,6 +40,8 @@ pub enum MessageStatus {
     Delivered,
     /// Read: two ticks in the info colour.
     Read,
+    /// A voice or video message played: two ticks, as read.
+    Played,
     /// Not sent: a warning in the danger colour.
     Failed,
 }
@@ -53,43 +55,148 @@ impl MessageStatus {
             Self::Sent => "Sent",
             Self::Delivered => "Delivered",
             Self::Read => "Read",
+            Self::Played => "Played",
             Self::Failed => "Failed to send",
         }
     }
 }
 
-/// Paints the mark for `status` in `rect`, on Lucide's 24-unit grid.
-pub(crate) fn paint_status(painter: &Painter, rect: Rect, status: MessageStatus, color: Color32) {
-    let at = |x: f32, y: f32| {
+/// The strokes of a status mark on a 24-unit grid, two units wide with
+/// round caps and joins: ZapFast's own ticks, both as tall as each other,
+/// and Lucide's `clock` and `circle-alert` lines (their circles are drawn
+/// apart).
+fn status_strokes(status: MessageStatus) -> &'static [&'static [(f32, f32)]] {
+    match status {
+        MessageStatus::Sending => &[&[(12.0, 6.0), (12.0, 12.0), (16.0, 14.0)]],
+        MessageStatus::Sent => &[&[(4.75, 13.0), (9.25, 17.5), (19.25, 6.5)]],
+        MessageStatus::Delivered | MessageStatus::Read | MessageStatus::Played => &[
+            &[(1.5, 13.0), (6.0, 17.5), (16.0, 6.5)],
+            &[(11.2, 16.2), (12.5, 17.5), (22.5, 6.5)],
+        ],
+        MessageStatus::Failed => &[&[(12.0, 8.0), (12.0, 12.0)], &[(12.0, 16.0)]],
+    }
+}
+
+/// Paints the mark for `status` in `rect`, in `color`, on a 24-unit grid
+/// with two-unit strokes and round caps: a clock while sending, one tick
+/// when sent, two ticks as tall as each other when delivered, read or
+/// played, and a circled exclamation mark when sending failed. The caller
+/// chooses the colour, so read and played ticks can take their own (the
+/// message components use the info colour) and ticks over a picture a
+/// plain one.
+///
+/// ```
+/// use fastframe_ui::MessageStatus;
+///
+/// fn ticks(ui: &egui::Ui, rect: egui::Rect, read: egui::Color32, plain: egui::Color32) {
+///     let status = MessageStatus::Played;
+///     let color = match status {
+///         MessageStatus::Read | MessageStatus::Played => read,
+///         _ => plain,
+///     };
+///     fastframe_ui::paint::message_status(ui.painter(), rect, status, color);
+/// }
+/// ```
+pub fn paint_status(painter: &Painter, rect: Rect, status: MessageStatus, color: Color32) {
+    let at = |(x, y): (f32, f32)| {
         pos2(
             rect.left() + x / 24.0 * rect.width(),
             rect.top() + y / 24.0 * rect.height(),
         )
     };
-    let stroke = Stroke::new((rect.width() / 12.0).max(1.0), color);
-    let line = |points: &[(f32, f32)]| {
-        painter.add(Shape::line(
-            points.iter().map(|&(x, y)| at(x, y)).collect(),
-            stroke,
-        ));
-    };
-    match status {
-        MessageStatus::Sending => {
-            painter.circle_stroke(at(12.0, 12.0), rect.width() * 9.0 / 24.0, stroke);
-            line(&[(12.0, 7.0), (12.0, 12.0), (15.0, 14.0)]);
-        }
-        MessageStatus::Sent => line(&[(20.0, 6.0), (9.0, 17.0), (4.0, 12.0)]),
-        MessageStatus::Delivered | MessageStatus::Read => {
-            // Lucide's `check-check`.
-            line(&[(18.0, 6.0), (7.0, 17.0), (2.0, 12.0)]);
-            line(&[(22.0, 10.0), (14.5, 17.5), (13.0, 16.0)]);
-        }
-        MessageStatus::Failed => {
-            painter.circle_stroke(at(12.0, 12.0), rect.width() * 10.0 / 24.0, stroke);
-            line(&[(12.0, 8.0), (12.0, 12.0)]);
-            painter.circle_filled(at(12.0, 16.0), stroke.width * 0.6, color);
-        }
+    let width = (rect.width() / 12.0).max(1.0);
+    let feather = 1.0 / painter.pixels_per_point();
+    if matches!(status, MessageStatus::Sending | MessageStatus::Failed) {
+        let stroke = Stroke::new(width, color);
+        painter.circle_stroke(at((12.0, 12.0)), rect.width() * 10.0 / 24.0, stroke);
     }
+    for stroke in status_strokes(status) {
+        let points: Vec<_> = stroke.iter().copied().map(at).collect();
+        if let [dot] = points[..] {
+            painter.circle_filled(dot, width / 2.0, color);
+            continue;
+        }
+        let outline = round_stroke(&points, width / 2.0);
+        painter.add(Shape::mesh(crate::paint::fill_outline(
+            &outline,
+            |_| color,
+            feather,
+        )));
+    }
+}
+
+/// The outline of `points` stroked `half_width` either side, with round
+/// caps at both ends and round joins on the outside of each bend, as an
+/// SVG stroke with `stroke-linecap` and `stroke-linejoin` round: one
+/// simple polygon, so it fills in one pass and a translucent colour does
+/// not darken where segments meet.
+fn round_stroke(points: &[egui::Pos2], half_width: f32) -> Vec<egui::Pos2> {
+    let mut points = points.to_vec();
+    points.dedup_by(|b, a| a.distance(*b) < 1e-4);
+    if points.len() < 2 {
+        return Vec::new();
+    }
+    let directions: Vec<Vec2> = points
+        .windows(2)
+        .map(|pair| (pair[1] - pair[0]).normalized())
+        .collect();
+    let normal = |direction: Vec2| vec2(-direction.y, direction.x);
+    // Points on the arc round `centre` from `from` turning by `sweep`
+    // radians, the first left out.
+    let arc = |outline: &mut Vec<egui::Pos2>, centre: egui::Pos2, from: Vec2, sweep: f32| {
+        let steps = ((sweep.abs() / (std::f32::consts::PI / 8.0)).ceil() as usize).max(1);
+        let start = from.y.atan2(from.x);
+        outline.extend((1..=steps).map(|step| {
+            let angle = start + sweep * step as f32 / steps as f32;
+            centre + vec2(angle.cos(), angle.sin()) * half_width
+        }));
+    };
+    // One side of the stroke, from the first point to the last.
+    let side = |outline: &mut Vec<egui::Pos2>, points: &[egui::Pos2], directions: &[Vec2]| {
+        outline.push(points[0] + normal(directions[0]) * half_width);
+        for i in 1..directions.len() {
+            let (before, after) = (directions[i - 1], directions[i]);
+            let turn = before.x * after.y - before.y * after.x;
+            let along = before.dot(after);
+            if turn.abs() < 1e-4 && along > 0.0 {
+                continue;
+            }
+            if turn > 0.0 {
+                // The inside of the bend: where the two edges cross.
+                let miter = (normal(before) + normal(after)) * (half_width / (1.0 + along));
+                outline.push(points[i] + miter);
+            } else {
+                outline.push(points[i] + normal(before) * half_width);
+                arc(outline, points[i], normal(before), turn.atan2(along));
+            }
+        }
+        let last = points.len() - 1;
+        outline.push(points[last] + normal(directions[last - 1]) * half_width);
+        // The round cap, back to the other side.
+        arc(
+            outline,
+            points[last],
+            normal(directions[last - 1]),
+            -std::f32::consts::PI,
+        );
+    };
+    let mut outline = Vec::new();
+    side(&mut outline, &points, &directions);
+    let reversed: Vec<_> = points.iter().rev().copied().collect();
+    let back: Vec<Vec2> = directions
+        .iter()
+        .rev()
+        .map(|direction| -*direction)
+        .collect();
+    side(&mut outline, &reversed, &back);
+    outline.dedup_by(|b, a| a.distance(*b) < 1e-4);
+    if outline
+        .last()
+        .is_some_and(|last| last.distance(outline[0]) < 1e-4)
+    {
+        outline.pop();
+    }
+    outline
 }
 
 /// A message row: avatar, author and time above, content in the middle
@@ -546,7 +653,155 @@ mod tests {
     #[test]
     fn statuses_have_labels() {
         assert_eq!(MessageStatus::Read.label(), "Read");
+        assert_eq!(MessageStatus::Played.label(), "Played");
         assert_eq!(MessageStatus::Failed.label(), "Failed to send");
+    }
+
+    /// Sent shows one tick; delivered, read and played two, where the
+    /// second reaches as high as the first and sits to its right
+    /// (ZapFast's `delivery_ticks_are_our_own_equal_height_glyphs`).
+    #[test]
+    fn the_ticks_are_as_tall_as_each_other() {
+        assert_eq!(status_strokes(MessageStatus::Sent).len(), 1);
+        for status in [
+            MessageStatus::Delivered,
+            MessageStatus::Read,
+            MessageStatus::Played,
+        ] {
+            let ticks = status_strokes(status);
+            assert_eq!(ticks.len(), 2, "{status:?}");
+            let tops: Vec<(f32, f32)> = ticks
+                .iter()
+                .map(|tick| *tick.last().expect("a tick has points"))
+                .collect();
+            assert_eq!(tops[0].1, tops[1].1, "both ticks are as tall: {tops:?}");
+            assert!(tops[1].0 > tops[0].0, "the second tick sits to the right");
+            let bottoms: Vec<f32> = ticks.iter().map(|tick| tick[1].1).collect();
+            assert_eq!(bottoms[0], bottoms[1], "and as deep: {bottoms:?}");
+        }
+        assert_eq!(
+            status_strokes(MessageStatus::Played),
+            status_strokes(MessageStatus::Read)
+        );
+    }
+
+    /// A stroke's outline runs half its width from the line all round,
+    /// round at both ends and on the outside of each bend, and never
+    /// crosses itself, so it fills in one pass.
+    #[test]
+    fn a_round_stroke_is_one_simple_outline_half_its_width_from_the_line() {
+        let distance_to = |line: &[egui::Pos2], point: egui::Pos2| {
+            line.windows(2)
+                .map(|pair| {
+                    let (a, b) = (pair[0], pair[1]);
+                    let t = ((point - a).dot(b - a) / (b - a).length_sq()).clamp(0.0, 1.0);
+                    point.distance(a + (b - a) * t)
+                })
+                .fold(f32::MAX, f32::min)
+        };
+        let crosses = |a: egui::Pos2, b: egui::Pos2, c: egui::Pos2, d: egui::Pos2| {
+            let turn = |p: egui::Pos2, q: egui::Pos2, r: egui::Pos2| {
+                (q - p).x * (r - p).y - (q - p).y * (r - p).x
+            };
+            turn(a, b, c) * turn(a, b, d) < 0.0 && turn(c, d, a) * turn(c, d, b) < 0.0
+        };
+        for status in [
+            MessageStatus::Sending,
+            MessageStatus::Sent,
+            MessageStatus::Delivered,
+            MessageStatus::Failed,
+        ] {
+            for size in [12.0, 14.0, 24.0] {
+                for stroke in status_strokes(status).iter().filter(|s| s.len() > 1) {
+                    let line: Vec<_> = stroke
+                        .iter()
+                        .map(|&(x, y)| pos2(3.0 + x / 24.0 * size, 5.0 + y / 24.0 * size))
+                        .collect();
+                    let half = size / 24.0;
+                    let outline = round_stroke(&line, half);
+                    let n = outline.len();
+                    assert!(n >= 8, "{status:?}: {n} points");
+                    for point in &outline {
+                        let away = distance_to(&line, *point);
+                        assert!((away - half).abs() < 1e-3, "{status:?} {point:?}: {away}");
+                    }
+                    for i in 0..n {
+                        for j in i + 2..n {
+                            if (j + 1) % n == i {
+                                continue;
+                            }
+                            assert!(
+                                !crosses(
+                                    outline[i],
+                                    outline[(i + 1) % n],
+                                    outline[j],
+                                    outline[(j + 1) % n]
+                                ),
+                                "{status:?} at {size}: edges {i} and {j} cross"
+                            );
+                        }
+                    }
+                    // Round caps reach past both ends.
+                    let ends = [line[0], line[line.len() - 1]];
+                    for (end, next) in [(ends[0], line[1]), (ends[1], line[line.len() - 2])] {
+                        let beyond = end + (end - next).normalized() * half;
+                        assert!(
+                            outline
+                                .iter()
+                                .any(|point| point.distance(beyond) < 0.05 * half),
+                            "{status:?}: no cap at {end:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every mark is painted in the colour it is given, so an app chooses
+    /// its own for read and played ticks or ticks over a picture.
+    #[test]
+    fn a_status_is_painted_in_the_colour_given() {
+        let color = Color32::from_rgb(52, 183, 241);
+        for status in [
+            MessageStatus::Sending,
+            MessageStatus::Sent,
+            MessageStatus::Delivered,
+            MessageStatus::Read,
+            MessageStatus::Played,
+            MessageStatus::Failed,
+        ] {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let rect = Rect::from_min_size(pos2(10.0, 10.0), Vec2::splat(16.0));
+                crate::paint::message_status(ui.painter(), rect, status, color);
+            });
+            output.textures_delta.clear();
+            let mut colours = Vec::new();
+            for clipped in &output.shapes {
+                match &clipped.shape {
+                    Shape::Mesh(mesh) => colours.extend(
+                        mesh.vertices
+                            .iter()
+                            .map(|vertex| vertex.color)
+                            .filter(|colour| *colour != Color32::TRANSPARENT),
+                    ),
+                    Shape::Circle(circle) => {
+                        colours.push(if circle.fill == Color32::TRANSPARENT {
+                            circle.stroke.color
+                        } else {
+                            circle.fill
+                        });
+                    }
+                    // Nothing else is painted but the frame's background.
+                    _ => {}
+                }
+            }
+            assert!(!colours.is_empty(), "{status:?} paints");
+            assert!(
+                colours.iter().all(|c| *c == color),
+                "{status:?}: {colours:?}"
+            );
+        }
     }
 
     #[test]

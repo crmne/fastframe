@@ -86,7 +86,7 @@ mod notification;
 mod number_input;
 mod otp_input;
 mod pagination;
-mod paint;
+pub mod paint;
 mod picker;
 mod popover;
 pub mod presets;

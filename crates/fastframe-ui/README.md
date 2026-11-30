@@ -58,6 +58,14 @@ for example on a secondary click it read over a whole row:
 `Menu::open_at(ctx, id, pos)`, or `Menu::open_from_keyboard_at` to focus
 its first row.
 
+`fastframe_ui::paint` holds the painters the components draw with, for an
+app painting its own surfaces the same way in its own colours: Apple's
+Messages balloon (`messages_balloon`, filled with `fill_outline`), a
+raised surface with a lit top edge (`raised` for a frame, `raised_rect`
+for a rectangle), a message's delivery mark (`message_status`: a clock,
+one tick, two equal ticks for delivered, read and played, or a failure
+mark) and where a line's capitals sit (`cap_middle`).
+
 ## Looks and themes
 
 How the components look is two choices, made apart: a **look** decides
