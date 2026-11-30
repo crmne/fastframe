@@ -6,7 +6,7 @@ use std::time::Duration;
 use egui::emath::TSTransform;
 use egui::{
     Align, Color32, CornerRadius, Frame, LayerId, Layout, Order, RectAlign, Response, Shadow,
-    Stroke, WidgetText, vec2,
+    Stroke, Ui, WidgetText, vec2,
 };
 
 use crate::{Tokens, theme};
@@ -68,6 +68,7 @@ pub struct Tooltip {
     shortcut: Option<String>,
     placement: TooltipPlacement,
     delay: Option<Duration>,
+    width: Option<f32>,
 }
 
 impl Tooltip {
@@ -78,6 +79,7 @@ impl Tooltip {
             shortcut: None,
             placement: TooltipPlacement::Top,
             delay: None,
+            width: None,
         }
     }
 
@@ -99,9 +101,40 @@ impl Tooltip {
         self
     }
 
+    /// The widest it grows, in points, before its text wraps onto more
+    /// lines (or the width custom content lays out in). Without it, the
+    /// text stays on one line up to egui's `tooltip_width`.
+    pub fn width(mut self, points: f32) -> Self {
+        self.width = Some(points.max(1.0));
+        self
+    }
+
     /// Shows the tooltip while `response`'s control is hovered, enabled
     /// or not, and returns the response.
     pub fn show(self, response: Response) -> Response {
+        self.show_content(response, None::<fn(&mut Ui)>)
+    }
+
+    /// Shows what `add` lays out in the tooltip's frame instead of its
+    /// text and shortcut, for more than a line of text: the whole of a
+    /// message cut short in a list, say. The text names the tooltip for
+    /// screen readers. It shows and hides as [`show`](Self::show) does,
+    /// and `add` runs only while it shows.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, preview: egui::Response, message: &str) {
+    /// use fastframe_ui::Tooltip;
+    ///
+    /// Tooltip::new("Last message").width(360.0).show_ui(preview, |ui| {
+    ///     ui.add(egui::Label::new(message).wrap());
+    /// });
+    /// # }
+    /// ```
+    pub fn show_ui(self, response: Response, add: impl FnOnce(&mut Ui)) -> Response {
+        self.show_content(response, Some(add))
+    }
+
+    fn show_content(self, response: Response, add: Option<impl FnOnce(&mut Ui)>) -> Response {
         let ctx = response.ctx.clone();
         let hover_id = response.id.with("fastframe-tooltip-since");
         let enter_id = response.id.with("fastframe-tooltip-enter");
@@ -158,32 +191,59 @@ impl Tooltip {
             .align(self.placement.aligns()[0])
             .align_alternatives(self.placement.aligns())
             .gap(12.0);
+        if let Some(width) = self.width {
+            tooltip.popup = tooltip.popup.width(width);
+        }
         let text = self.text;
         let shortcut = self.shortcut;
-        tooltip.show(|ui| {
-            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                let space = crate::theme::spacing(ui.ctx());
-                ui.spacing_mut().item_spacing.x = space.medium;
-                ui.style_mut().override_font_id =
-                    Some(theme.shape.text_styles.body.font_id(ui.ctx()));
-                ui.add(egui::Label::new(text.color(theme.popover_foreground)));
-                if let Some(shortcut) = shortcut {
-                    ui.label(
-                        egui::RichText::new(shortcut)
-                            .font(theme.shape.text_styles.caption.font_id(ui.ctx()))
-                            .color(theme.muted_foreground),
-                    );
+        let width = self.width;
+        let Some(add) = add else {
+            tooltip.show(|ui| {
+                if let Some(width) = width {
+                    ui.set_max_width(width);
                 }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let space = crate::theme::spacing(ui.ctx());
+                    ui.spacing_mut().item_spacing.x = space.medium;
+                    ui.style_mut().override_font_id =
+                        Some(theme.shape.text_styles.body.font_id(ui.ctx()));
+                    let label = egui::Label::new(text.color(theme.popover_foreground));
+                    ui.add(if width.is_some() { label.wrap() } else { label });
+                    if let Some(shortcut) = shortcut {
+                        ui.label(
+                            egui::RichText::new(shortcut)
+                                .font(theme.shape.text_styles.caption.font_id(ui.ctx()))
+                                .color(theme.muted_foreground),
+                        );
+                    }
+                });
             });
+            slide_in(&ctx, response.id, progress);
+            return response;
+        };
+        tooltip = tooltip.accessible_name(text.text());
+        tooltip.show(|ui| {
+            if let Some(width) = width {
+                ui.set_max_width(width);
+            }
+            ui.style_mut().override_font_id = Some(theme.shape.text_styles.body.font_id(ui.ctx()));
+            ui.visuals_mut().override_text_color = Some(theme.popover_foreground);
+            add(ui);
         });
-        let eased = 1.0 - (1.0 - progress).powi(3);
-        let layer = LayerId::new(Order::Tooltip, egui::Tooltip::tooltip_id(response.id, 0));
-        ctx.set_transform_layer(
-            layer,
-            TSTransform::from_translation(vec2(0.0, ENTER_SLIDE * (1.0 - eased))),
-        );
+        slide_in(&ctx, response.id, progress);
         response
     }
+}
+
+/// Slides the tooltip of the widget `widget` up into place as `progress`
+/// goes from 0 to 1.
+fn slide_in(ctx: &egui::Context, widget: egui::Id, progress: f32) {
+    let eased = 1.0 - (1.0 - progress).powi(3);
+    let layer = LayerId::new(Order::Tooltip, egui::Tooltip::tooltip_id(widget, 0));
+    ctx.set_transform_layer(
+        layer,
+        TSTransform::from_translation(vec2(0.0, ENTER_SLIDE * (1.0 - eased))),
+    );
 }
 
 /// The popover frame: popover fill, a hairline border, the theme's
@@ -291,6 +351,99 @@ mod tests {
             ..resting(1.0)
         };
         assert_eq!(decide(&left, SHOW_DELAY), Decision::Hide);
+    }
+
+    /// The tooltip's rect, after a few frames with the pointer resting on
+    /// a button it describes; `show` shows it.
+    fn tooltip_rect(show: impl Fn(Response)) -> Option<egui::Rect> {
+        let ctx = egui::Context::default();
+        let mut id = egui::Id::NULL;
+        let mut time = 0.0;
+        for frame in 0..4 {
+            time += 0.1;
+            let events = if frame == 0 {
+                Vec::new()
+            } else {
+                vec![egui::Event::PointerMoved(egui::pos2(40.0, 228.0))]
+            };
+            let input = egui::RawInput {
+                events,
+                time: Some(time),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(1000.0, 600.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.add_space(200.0);
+                let response = ui.add_sized([80.0, 40.0], egui::Button::new("Save"));
+                id = response.id;
+                show(response);
+            });
+            output.textures_delta.clear();
+        }
+        ctx.memory(|memory| memory.area_rect(egui::Tooltip::tooltip_id(id, 0)))
+    }
+
+    const LONG: &str = "The whole of a long message that a chat list cut short, \
+        shown in full while the pointer rests on it.";
+
+    /// ZapFast's chat rows show the whole last message in a tooltip that
+    /// wraps at 360 points.
+    #[test]
+    fn a_width_wraps_the_text() {
+        let wide = tooltip_rect(|response| {
+            Tooltip::new(LONG).delay(Duration::ZERO).show(response);
+        })
+        .expect("the tooltip shows");
+        let narrow = tooltip_rect(|response| {
+            Tooltip::new(LONG)
+                .delay(Duration::ZERO)
+                .width(200.0)
+                .show(response);
+        })
+        .expect("the tooltip shows");
+        assert!(wide.width() > 240.0, "{wide:?}");
+        assert!(narrow.width() <= 240.0, "{narrow:?}");
+        assert!(narrow.height() > wide.height(), "{narrow:?} and {wide:?}");
+        // A short text keeps its own width.
+        let short = tooltip_rect(|response| {
+            Tooltip::new("Save")
+                .delay(Duration::ZERO)
+                .width(360.0)
+                .show(response);
+        })
+        .expect("the tooltip shows");
+        assert!(short.width() < 120.0, "{short:?}");
+    }
+
+    #[test]
+    fn custom_content_fills_the_tooltip() {
+        let shown = tooltip_rect(|response| {
+            Tooltip::new("Preview")
+                .delay(Duration::ZERO)
+                .show_ui(response, |ui| {
+                    ui.allocate_exact_size(vec2(150.0, 90.0), egui::Sense::hover());
+                });
+        })
+        .expect("the tooltip shows");
+        assert!(
+            shown.width() >= 150.0 && shown.height() >= 90.0,
+            "{shown:?}"
+        );
+
+        // Not hovered: the content is never laid out.
+        let ctx = egui::Context::default();
+        let mut ran = false;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let response = ui.button("Save");
+            Tooltip::new("Preview")
+                .delay(Duration::ZERO)
+                .show_ui(response, |_| ran = true);
+        });
+        output.textures_delta.clear();
+        assert!(!ran);
     }
 
     #[test]
