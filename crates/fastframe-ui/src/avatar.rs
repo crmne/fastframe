@@ -2,15 +2,11 @@
 //! `Avatar` and `AvatarGroup` draw them.
 
 use egui::{
-    Align2, Color32, CornerRadius, FontFamily, FontId, Image, Painter, Pos2, Rect, Response, Role,
-    Sense, Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, vec2,
+    Align2, Color32, CornerRadius, FontId, Image, Painter, Pos2, Rect, Response, Role, Sense,
+    Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, vec2,
 };
 
 use crate::{Size, Tokens, theme};
-
-/// The family fastframe-fonts registers for Inter SemiBold. Avatars use it
-/// for large initials when the app has it, and the regular face otherwise.
-const SEMIBOLD: &str = "inter-semibold";
 
 /// How many hues the initials' colours are picked from.
 const HUES: u64 = 12;
@@ -134,6 +130,15 @@ impl<'a> Avatar<'a> {
             .round()
     }
 
+    /// The colours of a named avatar's initials, picked from the whole
+    /// name, so two people with the same initials still tell apart.
+    fn identity(&self, dark: bool) -> Option<Identity> {
+        match &self.name {
+            Some(name) if !self.overflow => Some(identity_colors(name, dark)),
+            _ => None,
+        }
+    }
+
     fn spoken(&self) -> String {
         self.name.clone().unwrap_or_default()
     }
@@ -143,8 +148,7 @@ impl<'a> Avatar<'a> {
         let side = rect.width();
         let radius = self.radius.unwrap_or(side / 2.0).min(side / 2.0);
         let painter = ui.painter();
-        let identity = (self.name.is_some() && !self.overflow)
-            .then(|| identity_colors(&self.initials, theme.dark));
+        let identity = self.identity(theme.dark);
         let background = match (identity, self.overflow) {
             (_, true) => theme.secondary.background,
             (Some(identity), false) if self.image.is_none() => identity.background,
@@ -211,7 +215,13 @@ fn shown_initials(initials: &str, size: Size, diameter: Option<f32>) -> String {
     }
 }
 
-/// The initials' font: gpui-kit's 30-point semibold when large, the body
+/// A large avatar's initials: gpui-kit's 30 points, in the weight the
+/// look gives its titles (semibold in the built-in looks).
+fn large_initials_style(ctx: &egui::Context) -> crate::TextStyle {
+    crate::TextStyle::new(30.0, crate::theme(ctx).shape.text_styles.title.weight)
+}
+
+/// The initials' font: 30 points in the look's title weight when large, the body
 /// size when medium, and in proportion below that (two letters at four
 /// tenths of a small avatar, the one letter at half an extra small one),
 /// so they keep a margin inside the circle. At most the look's caption
@@ -225,18 +235,7 @@ fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontI
         return FontId::proportional((side * 0.3).round().max(small));
     }
     match size {
-        Size::Large => {
-            let semibold = FontFamily::Name(SEMIBOLD.into());
-            let has_semibold = ui.ctx().fonts(|fonts| fonts.families().contains(&semibold));
-            FontId::new(
-                30.0,
-                if has_semibold {
-                    semibold
-                } else {
-                    FontFamily::Proportional
-                },
-            )
-        }
+        Size::Large => large_initials_style(ui.ctx()).font_id(ui.ctx()),
         Size::Medium => FontId::proportional(crate::theme(ui.ctx()).shape.text_styles.body.size),
         Size::Small => FontId::proportional((side * 0.4).round().min(caption)),
         Size::XSmall => FontId::proportional((side * 0.5).round().min(caption)),
@@ -288,25 +287,23 @@ pub(crate) struct Identity {
     pub(crate) border: Color32,
 }
 
-/// Which of the twelve hues `initials` get, in degrees. FNV-1a with a
+/// Which of the twelve hues `name` gets, in degrees. FNV-1a with a
 /// SplitMix64 finish, so it is the same on every platform and every run and
 /// short strings still spread over the ring.
-pub(crate) fn hue_for(initials: &str) -> f32 {
-    let mut hash = initials
-        .bytes()
-        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-        });
+pub(crate) fn hue_for(name: &str) -> f32 {
+    let mut hash = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
+    });
     hash = (hash ^ (hash >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
     hash = (hash ^ (hash >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
     hash ^= hash >> 31;
     (hash % HUES) as f32 * (360.0 / HUES as f32)
 }
 
-/// The colours for `initials`: gpui-kit's OkLCH ring, which holds WCAG AA
-/// contrast between the initials and their background on every hue.
-pub(crate) fn identity_colors(initials: &str, dark: bool) -> Identity {
-    identity_for_hue(hue_for(initials), dark)
+/// The colours for `name`'s initials: gpui-kit's OkLCH ring, which holds
+/// WCAG AA contrast between the initials and their background on every hue.
+pub(crate) fn identity_colors(name: &str, dark: bool) -> Identity {
+    identity_for_hue(hue_for(name), dark)
 }
 
 fn identity_for_hue(hue: f32, dark: bool) -> Identity {
@@ -619,6 +616,26 @@ mod tests {
         assert!(hues.iter().all(|hue| hue % 30 == 0 && *hue < 360));
     }
 
+    /// Everyone called "JL" used to share a colour: it comes from the
+    /// whole name, and stays the same for that name.
+    #[test]
+    fn people_with_the_same_initials_get_their_own_colours() {
+        let names = ["Jason Lee", "Julia Lopez", "Jamie Lin", "John Lennon"];
+        let hues: std::collections::BTreeSet<u32> =
+            names.iter().map(|name| hue_for(name) as u32).collect();
+        assert_eq!(hues.len(), names.len(), "{hues:?}");
+        for name in names {
+            let avatar = Avatar::new().name(name);
+            assert_eq!(avatar.initials, "JL");
+            assert_eq!(avatar.identity(false), Some(identity_colors(name, false)));
+            assert_eq!(
+                Avatar::new().name(name).identity(true),
+                avatar.identity(true)
+            );
+        }
+        assert_eq!(Avatar::new().identity(false), None);
+    }
+
     #[test]
     fn initials_stay_legible_on_every_hue() {
         for dark in [false, true] {
@@ -676,6 +693,37 @@ mod tests {
             assert_eq!(size(32.0), 13.0_f32.min(caption).max(10.0));
             assert_eq!(size(100.0), 30.0);
         });
+    }
+
+    /// Large initials take the look's title weight, not a family named in
+    /// the code: a look with regular titles draws them regular.
+    #[test]
+    fn large_initials_follow_the_looks_title_weight() {
+        // Register the semibold family, as an app with fastframe-fonts does.
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        let regular = fonts.families[&egui::FontFamily::Proportional].clone();
+        let semibold = egui::FontFamily::Name(crate::Weight::SemiBold.name().into());
+        fonts.families.insert(semibold.clone(), regular);
+        ctx.set_fonts(fonts);
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
+            output.textures_delta.clear();
+        }
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let ctx = ui.ctx().clone();
+            let mut tokens = (*crate::theme(&ctx)).clone();
+            tokens.shape.text_styles.title.weight = crate::Weight::Regular;
+            crate::set_tokens(&ctx, tokens.clone());
+            let font = initials_font(ui, Size::Large, None, 40.0);
+            assert_eq!(font, FontId::proportional(30.0));
+
+            tokens.shape.text_styles.title.weight = crate::Weight::SemiBold;
+            crate::set_tokens(&ctx, tokens);
+            let font = initials_font(ui, Size::Large, None, 40.0);
+            assert_eq!(font, FontId::new(30.0, semibold.clone()));
+        });
+        output.textures_delta.clear();
     }
 
     #[test]
