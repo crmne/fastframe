@@ -566,10 +566,12 @@ pub struct Toggle<'a> {
 }
 
 impl<'a> Toggle<'a> {
-    /// A toggle with a label.
+    /// A toggle with a label. An empty label is no label: the toggle
+    /// takes no room for it, as [`Toggle::without_label`] does.
     pub fn new(on: &'a mut bool, label: impl Into<WidgetText>) -> Self {
+        let label: WidgetText = label.into();
         Self {
-            label: Some(label.into()),
+            label: (!label.is_empty()).then_some(label),
             ..Self::without_label(on)
         }
     }
@@ -871,6 +873,22 @@ mod tests {
             switch_look(&theme, true, None, false).thumb,
             theme.switch_thumb
         );
+    }
+
+    #[test]
+    fn an_empty_label_takes_no_room() {
+        let mut widths = Vec::new();
+        crate::test_ui(|ui| {
+            let (mut a, mut b) = (false, false);
+            let style = &toggle_styles::Checkbox;
+            widths.push(ui.add(Toggle::new(&mut a, "").style(style)).rect.width());
+            widths.push(
+                ui.add(Toggle::without_label(&mut b).style(style))
+                    .rect
+                    .width(),
+            );
+        });
+        assert_eq!(widths[0], widths[1]);
     }
 
     #[test]

@@ -9,7 +9,7 @@ use fastframe_ui::{
 
 use super::super::Story;
 use super::super::empty::glyph;
-use super::{Probe, TestApp, centred_row};
+use super::{Probe, TestApp};
 
 pub(crate) const APP: TestApp = TestApp {
     name: "Settings",
@@ -81,23 +81,27 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                         SettingItem::new("Open at login")
                             .description("Start the app when you log in, in the background."),
                         |ui| {
-                            ui.add(Toggle::without_label(&mut state.launch));
+                            let toggle = ui.add(Toggle::without_label(&mut state.launch));
+                            probe.right_edge("general controls", &toggle);
                         },
                     );
                     group.item(
                         SettingItem::new("Check for updates")
                             .description("Look for a new version once a day."),
                         |ui| {
-                            ui.add(Toggle::without_label(&mut state.updates));
+                            let toggle = ui.add(Toggle::without_label(&mut state.updates));
+                            probe.right_edge("general controls", &toggle);
                         },
                     );
                     group.item(
                         SettingItem::new("Play sounds")
                             .description("A short sound when a task finishes."),
                         |ui| {
-                            ui.add(
-                                Toggle::new(&mut state.sounds, "").style(&toggle_styles::Checkbox),
+                            let checkbox = ui.add(
+                                Toggle::without_label(&mut state.sounds)
+                                    .style(&toggle_styles::Checkbox),
                             );
+                            probe.right_edge("general controls", &checkbox);
                         },
                     );
                 });
@@ -117,23 +121,25 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                             );
                             let reset = ui.add(Button::new("Reset"));
                             probe.controls("language row", [&picker, &reset]);
+                            probe.right_edge("general controls", &picker);
                         },
                     );
                     group.item(
                         SettingItem::new("Text size")
                             .description("The size of text in lists and pages, in points."),
                         |ui| {
-                            centred_row(ui, |ui| {
-                                ui.spacing_mut().item_spacing.x = spacing.small;
-                                let value =
-                                    ui.add(Label::new(format!("{:.0} pt", state.text_size)));
-                                let track = theme(ui.ctx()).shape.metrics.slider.track;
-                                let slider = ui.add_sized(
-                                    [160.0, track],
-                                    Slider::new(&mut state.text_size, 11.0..=18.0).step(1.0),
-                                );
-                                probe.centred("text size row", [&value, &slider]);
-                            });
+                            // The row's controls run right to left: the
+                            // slider ends at the edge the switches and
+                            // pickers above end at, its value before it.
+                            ui.spacing_mut().item_spacing.x = spacing.small;
+                            let track = theme(ui.ctx()).shape.metrics.slider.track;
+                            let slider = ui.add_sized(
+                                [160.0, track],
+                                Slider::new(&mut state.text_size, 11.0..=18.0).step(1.0),
+                            );
+                            let value = ui.add(Label::new(format!("{:.0} pt", state.text_size)));
+                            probe.centred("text size row", [&value, &slider]);
+                            probe.right_edge("general controls", &slider);
                         },
                     );
                 });

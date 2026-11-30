@@ -72,6 +72,9 @@ pub(crate) struct Probe {
     pub(crate) lines: Vec<Line>,
     pub(crate) stacks: Vec<Stack>,
     pub(crate) insets: Vec<Inset>,
+    /// Columns of controls that end on one right edge, by name: a
+    /// settings page's switches, pickers and sliders.
+    pub(crate) columns: std::collections::BTreeMap<String, Vec<Rect>>,
 }
 
 impl Probe {
@@ -139,6 +142,15 @@ impl Probe {
             name: name.into(),
             items: items.into_iter().collect(),
         });
+    }
+
+    /// A control that ends on the right edge of column `name`, with the
+    /// others recorded in it.
+    pub(crate) fn right_edge(&mut self, name: &str, item: &Response) {
+        self.columns
+            .entry(name.to_owned())
+            .or_default()
+            .push(item.rect);
     }
 
     /// A panel of `role` and the rectangle its content filled.
