@@ -87,6 +87,30 @@ pub(crate) fn slot_ends(measured: &Measured, starts: [f32; 3], right: f32, gap: 
     [end(1), end(2), right]
 }
 
+/// Where slot `index` may draw: the bar's `clip`, cut halfway through
+/// the gap before the next slot used and after the one before it. A slot
+/// with more than its room (a crowded toolbar in a narrow pane) is cut
+/// off there instead of drawing over its neighbour's items.
+fn slot_clip(
+    clip: Rect,
+    starts: [f32; 3],
+    ends: [f32; 3],
+    widths: &[Option<f32>; 3],
+    index: usize,
+    gap: f32,
+) -> Rect {
+    let after = (index + 1..3).any(|next| widths[next].is_some());
+    let before = (0..index).any(|previous| widths[previous].is_some());
+    let mut clip = clip;
+    if after {
+        clip.max.x = clip.max.x.min(ends[index] + gap / 2.0);
+    }
+    if before {
+        clip.min.x = clip.min.x.max(starts[index] - gap / 2.0);
+    }
+    clip
+}
+
 /// A bar with left, centre and right slots, each a left-to-right row.
 pub(crate) struct SlotBar {
     id: Id,
@@ -165,6 +189,7 @@ impl SlotBar {
             self.id,
         );
         let ends = slot_ends(&self.last, starts, self.content.right(), self.gap);
+        let last_widths = self.last.widths;
         let ppp = parent.pixels_per_point();
         self.uis[index].get_or_insert_with(|| {
             // On whole pixels, and never past the bar's end: the right slot
@@ -179,7 +204,10 @@ impl SlotBar {
                     .max_rect(rect)
                     .layout(Layout::left_to_right(Align::Center)),
             );
-            child.set_clip_rect(clip.intersect(parent.clip_rect()));
+            child.set_clip_rect(
+                slot_clip(clip, starts, ends, &last_widths, index, gap)
+                    .intersect(parent.clip_rect()),
+            );
             child.spacing_mut().item_spacing.x = gap;
             if let Some(font) = font {
                 child.style_mut().override_font_id = Some(font);
@@ -432,6 +460,40 @@ mod tests {
             "the field ends at {}, the button starts at {}",
             field.right(),
             button.left()
+        );
+    }
+
+    #[test]
+    fn a_crowded_left_slot_is_cut_off_before_the_right_slot() {
+        let ctx = egui::Context::default();
+        let (mut clip, mut button) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        for _ in 0..4 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.set_width(300.0);
+                crate::Toolbar::new().show(ui, |bar| {
+                    for label in ["Archive", "Move", "Label", "Snooze", "Report"] {
+                        bar.button(crate::Button::new(label));
+                    }
+                    clip = bar.ui().clip_rect();
+                    bar.right(|bar| {
+                        button = bar.button(crate::Button::primary("Send")).rect;
+                    });
+                });
+            });
+            output.textures_delta.clear();
+        }
+        // The left slot's buttons run past the right slot's start, but
+        // draw no further than halfway through the gap before it.
+        assert!(
+            clip.right() <= button.left() - 0.01,
+            "the left slot draws to {}, over the right slot from {}",
+            clip.right(),
+            button.left()
+        );
+        assert!(
+            button.right() <= 300.0,
+            "the right slot ends at {}",
+            button.right()
         );
     }
 
