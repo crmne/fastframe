@@ -394,7 +394,7 @@ impl<'a> Dialog<'a> {
                     } else {
                         0.0
                     };
-                    header(
+                    let has_header = header(
                         ui,
                         theme,
                         title,
@@ -409,18 +409,45 @@ impl<'a> Dialog<'a> {
                     } else {
                         0.0
                     };
+                    // The header stands a section apart from the body
+                    // (shadcn's `gap-4`, as the look's section gap), more
+                    // than a form's rows are, past the item spacing
+                    // already under it. An empty body, an alert's, takes
+                    // no gap, so its buttons stay where they were.
+                    let header_gap = if has_header {
+                        (space.xlarge - space.small).max(0.0)
+                    } else {
+                        0.0
+                    };
                     let used = ui.min_rect().height();
                     let body_max =
-                        (max_height - 2.0 * padding - used - footer_height - 8.0).max(0.0);
+                        (max_height - 2.0 * padding - used - header_gap - footer_height - 8.0)
+                            .max(0.0);
+                    let body_top = ui.cursor().min;
+                    let mut body_ui = ui.new_child(
+                        UiBuilder::new()
+                            .max_rect(Rect::from_min_size(
+                                body_top + vec2(0.0, header_gap),
+                                vec2(inner_width, body_max),
+                            ))
+                            .layout(Layout::top_down(Align::Min)),
+                    );
                     let inner = egui::ScrollArea::vertical()
                         .id_salt(id.with("body"))
                         .max_height(body_max)
                         .auto_shrink([false, true])
-                        .show(ui, |ui| {
+                        .show(&mut body_ui, |ui| {
                             ui.set_width(inner_width);
                             add_body(ui)
                         })
                         .inner;
+                    let body_height = body_ui.min_rect().height();
+                    let taken = if body_height > 0.0 {
+                        header_gap + body_height
+                    } else {
+                        0.0
+                    };
+                    ui.allocate_exact_size(vec2(inner_width, taken), Sense::hover());
                     if let Some(footer) = footer {
                         ui.add_space((padding.max(8.0) - 8.0).max(0.0));
                         let footer_ui = ui.allocate_ui_with_layout(
@@ -475,7 +502,8 @@ impl<'a> Dialog<'a> {
     }
 }
 
-/// The title and description, beside an optional icon.
+/// The title and description, beside an optional icon; whether there
+/// was any.
 fn header(
     ui: &mut Ui,
     theme: &Tokens,
@@ -483,9 +511,9 @@ fn header(
     description: Option<WidgetText>,
     icon: Option<Image<'_>>,
     width: f32,
-) {
+) -> bool {
     if title.is_none() && description.is_none() && icon.is_none() {
-        return;
+        return false;
     }
     let title_font = theme.shape.text_styles.title3.font_id(ui.ctx());
     let body_font = theme.shape.text_styles.body.font_id(ui.ctx());
@@ -526,6 +554,7 @@ fn header(
             }
         });
     });
+    true
 }
 
 /// The dialog's surface: the popover colour (a raised surface, lighter

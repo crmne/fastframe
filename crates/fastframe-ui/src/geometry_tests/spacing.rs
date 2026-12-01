@@ -63,3 +63,95 @@ fn a_dialogs_items_are_a_step_of_the_scale_apart() {
     }
     failures.finish("dialog spacing");
 }
+
+#[test]
+fn a_dialogs_header_stands_a_section_apart_from_its_body() {
+    use crate::{Dialog, Field, Form, Input};
+    let mut failures = Failures::default();
+    for (look_name, look) in LOOKS {
+        let look = look();
+        let spacing = look.light.spacing;
+        let (_, frame) = super::draw(&look, 1.0, |ui| {
+            let mut open = true;
+            let mut text = String::new();
+            Dialog::new("spaced")
+                .title("New issue")
+                .description("Describe what happened.")
+                .show(&ui.ctx().clone(), &mut open, |ui| {
+                    Form::vertical().show(ui, |form| {
+                        form.field(Field::new().label("Summary"), |ui| {
+                            ui.add(Input::new(&mut text));
+                        });
+                    });
+                });
+        });
+        let (Some(description), Some(label)) =
+            (frame.text("Describe what happened."), frame.text("Summary"))
+        else {
+            failures.check(false, || {
+                format!("Dialog in {look_name}: its text was not drawn")
+            });
+            continue;
+        };
+        let gap = frame.text_rect(label).top() - frame.text_rect(description).bottom();
+        // shadcn's `gap-4` between its header and its content, scaled to
+        // the look as the gap between a surface's sections.
+        failures.check(super::near(gap, spacing.xlarge), || {
+            format!(
+                "Dialog in {look_name}: {gap} from the description to the body, not {}",
+                spacing.xlarge
+            )
+        });
+        let row_gap = look.light.metrics.form_row_gaps[crate::Size::Medium as usize];
+        failures.check(gap >= row_gap + spacing.xsmall, || {
+            format!(
+                "Dialog in {look_name}: {gap} under the header, too close to a form row's {row_gap}"
+            )
+        });
+    }
+    failures.finish("dialog header gap");
+}
+
+/// How far below an alert's description its OK button's text starts,
+/// with `add_body` between them.
+fn description_to_ok(look: &crate::Look, add_body: fn(&mut egui::Ui)) -> Option<f32> {
+    let (_, frame) = super::draw(look, 1.0, |ui| {
+        let mut open = true;
+        crate::AlertDialog::new("spaced")
+            .title("Title")
+            .description("Description")
+            .show_with_body(&ui.ctx().clone(), &mut open, add_body);
+    });
+    let description = frame.text_rect(frame.text("Description")?);
+    let ok = frame.text_rect(frame.text("OK")?);
+    Some(ok.top() - description.bottom())
+}
+
+#[test]
+fn an_empty_dialog_body_takes_no_header_gap() {
+    let mut failures = Failures::default();
+    for (look_name, look) in LOOKS {
+        let look = look();
+        let spacing = look.light.spacing;
+        let empty = description_to_ok(&look, |_| {});
+        let body = description_to_ok(&look, |ui| {
+            ui.allocate_exact_size(egui::vec2(10.0, 20.0), egui::Sense::hover());
+        });
+        let (Some(empty), Some(body)) = (empty, body) else {
+            failures.check(false, || {
+                format!("Alert in {look_name}: its text was not drawn")
+            });
+            continue;
+        };
+        // A body brings itself and the header's section gap; no body
+        // brings neither, so an alert's buttons stay under its text.
+        let expected = 20.0 + spacing.xlarge - spacing.small;
+        failures.check(super::near(body - empty, expected), || {
+            format!(
+                "Alert in {look_name}: a 20-point body moved the buttons {}, not {expected}",
+                body - empty
+            )
+        });
+    }
+    failures.finish("empty dialog body");
+}
