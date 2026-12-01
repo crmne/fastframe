@@ -133,7 +133,18 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
         rect.left() + inset + full / 2.0 + travel * t,
         rect.center().y,
     );
-    let thumb = Rect::from_center_size(centre, Vec2::splat(side));
+    // On whole pixels: the smaller thumb of a switch that is off is a
+    // fraction of a point across (11.2 on a small switch).
+    let ppp = painter.pixels_per_point();
+    let side = (side * ppp).round() / ppp;
+    let thumb = Rect::from_min_size(
+        pos2(
+            ((centre.x - side / 2.0) * ppp).round() / ppp,
+            ((centre.y - side / 2.0) * ppp).round() / ppp,
+        ),
+        Vec2::splat(side),
+    );
+    let centre = thumb.center();
     let thumb_fill = with_opacity(
         colors.thumb.fill,
         if toggle.state.enabled { 1.0 } else { 0.8 },
@@ -270,5 +281,67 @@ fn paint_button(ui: &Ui, toggle: &ToggleConfiguration<'_>, outline: bool) {
     toggle.paint_label(ui, with_opacity(ink, fade));
     if s.focused {
         focus_ring(painter, rect, radius, &theme);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::Shape;
+
+    use crate::{Look, Size};
+
+    /// A switch's thumb lands on whole pixels on or off, small or
+    /// medium: off, it is four fifths of the track's inner height, a
+    /// fraction of a point across.
+    #[test]
+    fn a_switchs_thumb_lands_on_whole_pixels() {
+        for ppp in [1.0, 2.0] {
+            for dark in [false, true] {
+                for on in [false, true] {
+                    for size in [Size::Small, Size::Medium] {
+                        let ctx = egui::Context::default();
+                        ctx.set_pixels_per_point(ppp);
+                        let look = Look::fastframe();
+                        let tokens = look.tokens(dark);
+                        crate::set_look(&ctx, look);
+                        crate::apply(&ctx, tokens);
+                        ctx.global_style_mut(|style| style.animation_time = 0.0);
+                        let mut shapes = Vec::new();
+                        for _ in 0..2 {
+                            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                                let mut value = on;
+                                ui.add(crate::Toggle::new(&mut value, "Print the map").size(size));
+                            });
+                            output.textures_delta.clear();
+                            shapes = output.shapes;
+                        }
+                        let mut stack: Vec<Shape> =
+                            shapes.into_iter().map(|clipped| clipped.shape).collect();
+                        let mut rects = Vec::new();
+                        while let Some(shape) = stack.pop() {
+                            match shape {
+                                Shape::Vec(shapes) => stack.extend(shapes),
+                                Shape::Rect(rect)
+                                    if rect.blur_width == 0.0 && rect.fill.a() > 0 =>
+                                {
+                                    rects.push(rect.rect);
+                                }
+                                _ => {}
+                            }
+                        }
+                        assert!(rects.len() >= 2, "a track and a thumb");
+                        for rect in rects {
+                            for value in [rect.left(), rect.right(), rect.top(), rect.bottom()] {
+                                let pixels = value * ppp;
+                                assert!(
+                                    (pixels - pixels.round()).abs() < 0.01,
+                                    "{rect:?} at {ppp}x, {size:?}, on {on}, dark {dark}"
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
