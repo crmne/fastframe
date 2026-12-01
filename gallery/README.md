@@ -1,6 +1,6 @@
 # fastframe-gallery
 
-Every fastframe-ui component in every variant, and six test apps that put
+Every fastframe-ui component in every variant, and seven test apps that put
 the components together as real applications do.
 
 ```sh
@@ -25,6 +25,7 @@ beside fields and the text of neighbouring controls on one line.
 | `code` | Dock with a tree, the code editor, a diff and a problems list, a breadcrumb, a split button, a status bar |
 | `chat` | Conversations, a message scroller with bubbles, a marker, attachments, a composer, a popover |
 | `admin` | Sidebar counts past 99, underlined and pill tabs with counts, a crowded toolbar on a narrow table, a table without a header row, a confirmation and an edit dialog |
+| `notes` | A sidebar with counts that folds to a rail, a note list, a small dock split three ways with overflowing tabs, avatar groups of pictures and initials, a shortcut, a status bar, a popover with an underlined tab bar |
 
 Run one alone, in a window of its own:
 
@@ -40,9 +41,9 @@ cargo run -p fastframe-gallery -- app tracker --look fastframe --theme catppucci
 otherwise follows the system. The same flags work for the whole gallery,
 where the apps are listed under "Test apps".
 
-Five more states are drawn by the checks and contact sheets and open alone
-too: `tracker-dialog`, `tracker-palette`, `chat-popover`, `admin-confirm` and
-`admin-edit`.
+Seven more states are drawn by the checks and contact sheets and open alone
+too: `tracker-dialog`, `tracker-palette`, `chat-popover`, `admin-confirm`, `admin-edit`,
+`notes-rail` and `notes-share`.
 
 ### Checks and contact sheets
 

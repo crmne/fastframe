@@ -22,6 +22,7 @@ mod code;
 mod harness;
 mod mail;
 mod music;
+mod notes;
 pub(crate) mod probe;
 #[cfg(test)]
 mod raster;
@@ -57,6 +58,9 @@ pub(crate) const APPS: &[TestApp] = &[
     admin::APP,
     admin::CONFIRM,
     admin::EDIT,
+    notes::APP,
+    notes::RAIL,
+    notes::SHARE,
 ];
 
 /// The apps as gallery stories.
@@ -68,6 +72,7 @@ pub(crate) const STORIES: &[Story] = &[
     code::STORY,
     chat::STORY,
     admin::STORY,
+    notes::STORY,
 ];
 
 /// What the apps hold between frames.
@@ -80,6 +85,7 @@ pub(crate) struct State {
     pub(crate) code: code::State,
     pub(crate) chat: chat::State,
     pub(crate) admin: admin::State,
+    pub(crate) notes: notes::State,
 }
 
 /// The size of an app's window in the gallery and in the checks, in

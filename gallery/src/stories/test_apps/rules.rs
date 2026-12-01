@@ -516,6 +516,16 @@ const KNOWN: &[(&str, &str, &str)] = &[
     ),
     (
         "whole pixels",
+        "Notes",
+        "egui_dock sizes its tabs to their titles' fractional widths, upstream, and the fastframe, Signal and Studio badges ring their count in a 1.5-point cut-out, half a pixel off the grid at 1x",
+    ),
+    (
+        "nothing clipped",
+        "Notes",
+        "a dock panel with more tabs than fit scrolls them, as fastframe-ui's tab bar does, and cuts the last one off at its edge; whether to show that more tabs exist (a fade, an overflow menu) is for the maintainer to decide",
+    ),
+    (
+        "whole pixels",
         " in Signal, ",
         "Signal's keys stand on lips 1.5 points deep at small sizes, and its lit bars and lifted segments sit half a point off the grid at 1x",
     ),
