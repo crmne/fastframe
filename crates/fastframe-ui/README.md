@@ -64,6 +64,8 @@ for example on a secondary click it read over a whole row:
 its first row. `Menu::move_to(ctx, id, pos)` moves an open menu, keeping
 its focused row and open submenus, and does nothing while it is closed, so
 an app can call it every frame to keep a menu beside something that moves.
+`Menu::rect(ctx, id)`, read after the menu is shown, is where its panel
+drew this frame, for placing a picker or anything else beside it.
 `.close_on_click_outside(false)` keeps an open menu
 open on clicks outside it while the app says so, for example while a picker
 it draws beside the menu is showing; Escape still closes it. As in macOS

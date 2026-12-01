@@ -653,6 +653,41 @@ impl Menu {
         // Its submenus follow from where it drew, a frame later.
         ctx.request_repaint();
     }
+
+    /// The screen rectangle of the open menu `id`'s panel, its submenus
+    /// aside, for placing something beside it, such as a reaction picker
+    /// (ZapFast). Read after [`Menu::show`] or [`Menu::show_context`], it
+    /// is where the menu drew this frame; before, where it drew in the
+    /// last. None while it is closed or before it first draws. Give the
+    /// menu its id with [`Menu::id`].
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui) {
+    /// use fastframe_ui::Menu;
+    ///
+    /// let id = ui.id().with("message menu");
+    /// let message = ui.label("Hello");
+    /// Menu::new().id(id).show_context(&message, |menu| {
+    ///     menu.item("Reply");
+    /// });
+    /// if let Some(menu) = Menu::rect(ui.ctx(), id) {
+    ///     let picker_at = menu.left_top() - egui::vec2(0.0, 48.0);
+    ///     // Draw the picker at `picker_at`.
+    /// #   let _ = picker_at;
+    /// }
+    /// # }
+    /// ```
+    #[must_use]
+    pub fn rect(ctx: &egui::Context, id: Id) -> Option<Rect> {
+        if !is_open(ctx, id) {
+            return None;
+        }
+        load(ctx, id)
+            .levels
+            .first()
+            .map(|level| level.rect)
+            .filter(|rect| rect.is_positive())
+    }
 }
 
 /// Opens the menu `id` at `pos` outside a frame of it, with the opener
@@ -3026,5 +3061,52 @@ mod tests {
         );
         assert_eq!(ctx.memory(|memory| memory.focused()), Some(email));
         assert!(egui::Popup::is_id_open(&ctx, menu_id));
+    }
+
+    #[test]
+    fn the_app_reads_where_the_open_menu_drew_this_frame() {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("picker menu");
+        // The rows' rectangles and the menu's, read after it is shown.
+        let frame = |open_at: Option<Pos2>, move_to: Option<Pos2>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut rows = Vec::new();
+            let mut rect = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Message"));
+                if let Some(pos) = open_at {
+                    Menu::open_at(ui.ctx(), id, pos);
+                }
+                if let Some(pos) = move_to {
+                    Menu::move_to(ui.ctx(), id, pos);
+                }
+                Menu::new().id(id).show_context(&button, |menu| {
+                    rows.push(menu.item("Reply").rect);
+                    rows.push(menu.item("Copy").rect);
+                });
+                rect = Menu::rect(ui.ctx(), id);
+            });
+            output.textures_delta.clear();
+            (rows, rect)
+        };
+        assert_eq!(frame(None, None).1, None);
+        frame(Some(pos2(100.0, 100.0)), None);
+        let (rows, rect) = frame(None, None);
+        let rect = rect.expect("the open menu has drawn");
+        assert!(rect.contains_rect(rows[0].union(rows[1])), "{rect:?}");
+        assert!((rect.left() - 100.0).abs() < 1.0, "{rect:?}");
+
+        // Moved, it reports where it drew this frame, not the last.
+        let (rows, moved) = frame(None, Some(pos2(400.0, 200.0)));
+        let moved = moved.expect("still open");
+        assert!((moved.left() - 400.0).abs() < 1.0, "{moved:?}");
+        assert!(moved.contains_rect(rows[0]));
+        assert_eq!(moved.size(), rect.size());
+
+        egui::Popup::close_id(&ctx, id);
+        assert_eq!(frame(None, None).1, None);
     }
 }
