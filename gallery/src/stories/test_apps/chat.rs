@@ -128,7 +128,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             .resizable(false)
             .show_separator_line(false)
             .frame(egui::Frame::NONE)
-            .show_inside(ui, |composer_ui| {
+            .show(ui, |composer_ui| {
                 let composer = composer_ui.max_rect();
                 composer_ui.painter().hline(
                     composer.x_range(),
