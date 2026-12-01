@@ -494,7 +494,7 @@ impl View<'_> {
         let JobBuilder {
             job, links, code, ..
         } = builder;
-        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        let galley = crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)));
         Laid {
             galley,
             links,
@@ -712,7 +712,7 @@ impl View<'_> {
                 },
             );
             job.wrap.max_width = ui.available_width().max(1.0);
-            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+            let galley = crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)));
             let sense = self.sense(ui, false);
             let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
             let label = galley.text().to_owned();

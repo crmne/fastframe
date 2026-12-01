@@ -259,12 +259,12 @@ impl egui::Widget for Shimmer {
         let theme = theme(ui.ctx());
         let (rect, response, galley, label) = match &self.content {
             Content::Text(text) => {
-                let galley = text.clone().into_galley(
+                let galley = crate::bidi::reorder(text.clone().into_galley(
                     ui,
                     Some(TextWrapMode::Wrap),
                     ui.available_width(),
                     egui::TextStyle::Body,
-                );
+                ));
                 let (rect, response) = ui.allocate_exact_size(galley.size(), Sense::hover());
                 (rect, response, Some(galley), Some(text.text().to_owned()))
             }

@@ -498,7 +498,7 @@ fn text_galley(ui: &Ui, text: &str, font: FontId, line_height: f32, width: f32) 
     for section in &mut job.sections {
         section.format.line_height = Some(line_height);
     }
-    ui.painter().layout_job(job)
+    crate::bidi::reorder(ui.painter().layout_job(job))
 }
 
 /// Allocates the available width and the galley's height, and paints it.

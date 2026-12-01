@@ -132,7 +132,12 @@ pub(crate) fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
         TextWrapMode::Extend
     };
     let galley = |text: &str, size: f32| {
-        WidgetText::from(text).into_galley(ui, Some(wrap), width, FontId::proportional(size))
+        crate::bidi::reorder(WidgetText::from(text).into_galley(
+            ui,
+            Some(wrap),
+            width,
+            FontId::proportional(size),
+        ))
     };
     let label = (!option.label.is_empty()).then(|| {
         galley(
@@ -550,12 +555,12 @@ fn card_description(
     color: Color32,
 ) -> Option<Arc<Galley>> {
     option.description.map(|text| {
-        ui.painter().layout(
+        crate::bidi::reorder(ui.painter().layout(
             text.to_owned(),
             FontId::proportional(12.5),
             color,
             option.available_width - 64.0,
-        )
+        ))
     })
 }
 
@@ -660,7 +665,7 @@ fn paint_card_label(ui: &Ui, theme: &Tokens, rect: Rect, label: &str, selected: 
     job.wrap.max_rows = 1;
     job.wrap.break_anywhere = false;
     job.wrap.overflow_character = Some('\u{2026}');
-    let galley = ui.painter().layout_job(job);
+    let galley = crate::bidi::reorder(ui.painter().layout_job(job));
     if selected {
         ui.painter()
             .rect_filled(rect, rect.height() / 2.0, theme.foreground);

@@ -779,7 +779,7 @@ impl<'a> Attachment<'a> {
 fn truncated(ui: &Ui, text: &str, font: FontId, width: f32, color: Color32) -> Arc<Galley> {
     let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width);
-    ui.painter().layout_job(job)
+    crate::bidi::reorder(ui.painter().layout_job(job))
 }
 
 /// Draws the media slot, returning whether its retry button was clicked.

@@ -372,12 +372,12 @@ impl PickerConfiguration<'_> {
     /// The label laid out on one line in `font`.
     #[must_use]
     pub fn label_galley(&self, ui: &Ui, font: FontId) -> Arc<Galley> {
-        WidgetText::from(self.label).into_galley(
+        crate::bidi::reorder(WidgetText::from(self.label).into_galley(
             ui,
             Some(egui::TextWrapMode::Extend),
             f32::INFINITY,
             font,
-        )
+        ))
     }
 
     /// Paints the label in `font` and `color`, centred in the option.

@@ -210,7 +210,7 @@ pub(crate) fn allocate_row(
         TextWrapMode::Extend
     };
     let galley = |text: WidgetText, size: f32| {
-        text.into_galley(ui, Some(wrap), width, FontId::proportional(size))
+        crate::bidi::reorder(text.into_galley(ui, Some(wrap), width, FontId::proportional(size)))
     };
     let label = label.map(|text| galley(text, layout.text_size));
     // gpui-kit's stories set descriptions in `text_xs`.

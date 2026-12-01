@@ -39,11 +39,15 @@
 //! Neutral theme, following egui's own appearance. An app with its own
 //! palette builds colours from fastframe's shared colour names with
 //! [`Colors::from_base_colors`].
+//!
+//! Labels holding Hebrew, Arabic or other right-to-left text read in visual
+//! order in an app built against the apps' egui fork: see [`bidi`].
 
 mod alert;
 mod attachment;
 mod avatar;
 mod badge;
+pub mod bidi;
 mod breadcrumb;
 mod bubble;
 mod button;

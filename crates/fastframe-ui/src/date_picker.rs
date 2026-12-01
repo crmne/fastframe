@@ -136,12 +136,12 @@ impl DatePickerConfiguration<'_> {
         let rect = self.rect;
         let padding = theme.shape.controls.padding(self.size);
         let font = FontId::proportional(field_text_size(theme, self.size));
-        let galley = ui.painter().layout(
+        let galley = crate::bidi::reorder(ui.painter().layout(
             label.to_owned(),
             font,
             color,
             (self.icon_rect.left() - 4.0 - rect.left() - padding).max(0.0),
-        );
+        ));
         let top = crate::paint::text_top(ui.ctx(), rect.center().y, &galley);
         let text_rect = Rect::from_min_size(pos2(rect.left() + padding, top), galley.size());
         self.painter

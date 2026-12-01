@@ -670,12 +670,12 @@ impl egui::Widget for Progress<'_> {
 
         let still = reduced_motion(ui);
         let text = self.text.map(|text| {
-            text.into_galley(
+            crate::bidi::reorder(text.into_galley(
                 ui,
                 Some(egui::TextWrapMode::Extend),
                 f32::INFINITY,
                 egui::TextStyle::Body,
-            )
+            ))
         });
         let configuration = ProgressConfiguration {
             rect,

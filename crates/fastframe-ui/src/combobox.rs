@@ -528,11 +528,11 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             let galleys: Vec<_> = values
                 .iter()
                 .map(|value| {
-                    ui.painter().layout_no_wrap(
+                    crate::bidi::reorder(ui.painter().layout_no_wrap(
                         label_of(value),
                         FontId::proportional(metrics.text_size),
                         tag_look.foreground,
-                    )
+                    ))
                 })
                 .collect();
             let widths: Vec<f32> = galleys

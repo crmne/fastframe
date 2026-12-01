@@ -91,12 +91,12 @@ impl egui::Widget for Link {
         } else {
             egui::TextWrapMode::Wrap
         };
-        let galley = self.text.into_galley(
+        let galley = crate::bidi::reorder(self.text.into_galley(
             ui,
             Some(wrap),
             ui.available_width(),
             egui::FontId::proportional(theme.shape.font_size),
-        );
+        ));
         let enabled = ui.is_enabled() && !self.disabled;
         let sense = if enabled {
             Sense::click()

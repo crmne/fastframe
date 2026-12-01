@@ -106,11 +106,11 @@ impl egui::Widget for Separator {
         let theme = theme(ui.ctx());
         let color = self.color.unwrap_or(theme.border);
         let galley: Option<Arc<Galley>> = self.label.as_ref().map(|label| {
-            ui.painter().layout_no_wrap(
+            crate::bidi::reorder(ui.painter().layout_no_wrap(
                 label.clone(),
                 theme.shape.text_styles.caption.font_id(ui.ctx()),
                 theme.muted_foreground,
-            )
+            ))
         });
         let label_size = galley.as_ref().map_or(Vec2::ZERO, |galley| {
             (galley.size() + 2.0 * LABEL_PADDING).ceil()

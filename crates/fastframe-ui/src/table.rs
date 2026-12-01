@@ -229,6 +229,7 @@ impl TableCell<'_> {
     /// Draws `text` on one line, cut short with an ellipsis (the whole of
     /// it on hover) when it does not fit.
     pub fn label(&self, ui: &mut Ui, text: impl Into<egui::WidgetText>) -> Response {
+        let text = crate::bidi::label_text(ui, text, egui::TextWrapMode::Truncate);
         ui.add(egui::Label::new(text).truncate().selectable(false))
     }
 }
@@ -1382,12 +1383,12 @@ impl<'a> Table<'a> {
                 text_right = again.left() - 4.0;
             }
         }
-        let galley = painter.layout(
+        let galley = crate::bidi::reorder(painter.layout(
             spec.title.clone(),
             font.clone(),
             theme.table_head_foreground,
             f32::INFINITY,
-        );
+        ));
         let text_width = (text_right - rect.left() - padding.x).max(0.0);
         let galley = if galley.size().x > text_width {
             let mut job = egui::text::LayoutJob::simple_singleline(
@@ -1396,7 +1397,7 @@ impl<'a> Table<'a> {
                 theme.table_head_foreground,
             );
             job.wrap = egui::text::TextWrapping::truncate_at_width(text_width);
-            painter.layout_job(job)
+            crate::bidi::reorder(painter.layout_job(job))
         } else {
             galley
         };

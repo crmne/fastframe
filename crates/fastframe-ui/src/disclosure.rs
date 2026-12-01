@@ -684,7 +684,8 @@ impl<'a> Header<'a> {
         let wrap_width =
             (width - 2.0 * layout.padding.x - layout.leading - layout.trailing - icon_room)
                 .max(1.0);
-        let galley = title.into_galley(ui, Some(layout.wrap), wrap_width, layout.font);
+        let galley =
+            crate::bidi::reorder(title.into_galley(ui, Some(layout.wrap), wrap_width, layout.font));
         let height = (galley.size().y + 2.0 * layout.padding.y)
             .round()
             .max(layout.min_height);

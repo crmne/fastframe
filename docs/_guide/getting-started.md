@@ -100,6 +100,12 @@ that line out. With egui `ba6790fe` or later (emilk/egui#8621), a window or
 menu is left out of the accessibility tree on the frame that sizes it, so a
 test that reads the tree right after opening one runs one more frame first.
 
+fastframe-ui puts right-to-left labels in reading order only on the 0.37
+fork (`apps-0.37`), whose glyphs carry what that needs, and a library cannot
+see which egui an app patches in. An app on that fork also sets
+`FASTFRAME_EGUI_BIDI = "1"` under `[env]` in its `.cargo/config.toml`; see
+`fastframe_ui::bidi`. Setting it with stock egui fails to build.
+
 What the forks carry, and where each patch stands upstream. Each patch goes
 upstream as a pull request and stays in the fork until an egui or winit
 release includes it; then the fork drops it.

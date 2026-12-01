@@ -168,6 +168,42 @@ Every colour is a public field, so an app can adjust a theme after loading
 it. Components read the result, `Tokens` (the theme's `Colors` and the
 look's `Shape` for one appearance), with `fastframe_ui::theme(ctx)`.
 
+## Right-to-left text
+
+egui lays a line's shaped runs out left to right in text order, so Hebrew
+and Arabic, alone or mixed with English, read in the wrong order. Every
+component passes the galleys of its labels (buttons, tags, list, menu,
+sidebar and table rows, settings rows, dialogs, bubbles and the rest)
+through one hook, `fastframe_ui::bidi::reorder`, which puts each row in the
+Unicode bidi algorithm's visual order while the text stays in logical order
+for copying, links and carets. Text without a right-to-left letter is not
+copied.
+
+Reordering needs glyph clusters that only the apps' egui fork
+(crmne/egui `apps-0.37`) gives a galley, and a library cannot see which egui
+an app patches in. An app on the fork turns it on in `.cargo/config.toml`:
+
+```toml
+[env]
+FASTFRAME_EGUI_BIDI = "1"
+```
+
+With stock egui, or without the variable, labels are drawn as egui lays them
+out (`fastframe_ui::bidi::REORDERS` is `false`). An app's own text goes
+through the same hook:
+
+```rust
+fn paint(ui: &egui::Ui, job: egui::text::LayoutJob, at: egui::Pos2) {
+    let galley = fastframe_ui::bidi::layout_job(ui, job);
+    ui.painter().galley(at, galley, egui::Color32::WHITE);
+}
+```
+
+`bidi::label_text` does the same for an `egui::Label` (an app's own content
+in a `Tooltip::show_ui`, say), `bidi::layout_field` is a single-line
+`TextEdit` layouter, and
+`bidi::base_rtl`, `message_rtl` and `is_rtl` tell a text's direction.
+
 ## Licence
 
 The crate is MIT. The bundled theme files are gpui-kit's (Apache-2.0) and the

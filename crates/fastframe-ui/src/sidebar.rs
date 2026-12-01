@@ -563,11 +563,13 @@ impl SidebarUi<'_> {
                         row.add(egui::Label::new(galley).selectable(false));
                     } else {
                         row.add(
-                            egui::Label::new(
+                            egui::Label::new(crate::bidi::label_text(
+                                &row,
                                 egui::RichText::new(label.text())
                                     .font(theme.shape.text_styles.caption.font_id(row.ctx()))
                                     .color(color),
-                            )
+                                egui::TextWrapMode::Truncate,
+                            ))
                             .selectable(false)
                             .truncate(),
                         );
@@ -963,9 +965,12 @@ impl<'a> SidebarMenuItem<'a> {
         } else {
             FontId::proportional(body)
         };
-        let galley = ui
-            .painter()
-            .layout(text, font, look.foreground, (right - x).max(0.0));
+        let galley = crate::bidi::reorder(ui.painter().layout(
+            text,
+            font,
+            look.foreground,
+            (right - x).max(0.0),
+        ));
         let galley = if galley.size().y > 20.0 {
             truncated(ui, &self.label, right - x, look.foreground, active)
         } else {
@@ -999,7 +1004,7 @@ fn truncated(
     };
     let mut job = egui::text::LayoutJob::simple_singleline(label.text().to_owned(), font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(0.0));
-    ui.fonts_mut(|fonts| fonts.layout_job(job))
+    crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)))
 }
 
 /// The colours of a sidebar row.
@@ -1244,7 +1249,7 @@ impl<'a> SidebarHeader<'a> {
         let title_galley = {
             let mut job = egui::text::LayoutJob::simple_singleline(title, title_font, foreground);
             job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(0.0));
-            ui.fonts_mut(|fonts| fonts.layout_job(job))
+            crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)))
         };
         let subtitle_galley = self.subtitle.map(|subtitle| {
             let mut job = egui::text::LayoutJob::simple_singleline(
@@ -1253,7 +1258,7 @@ impl<'a> SidebarHeader<'a> {
                 foreground,
             );
             job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(0.0));
-            ui.fonts_mut(|fonts| fonts.layout_job(job))
+            crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)))
         });
         let total = title_galley.size().y + subtitle_galley.as_ref().map_or(0.0, |g| g.size().y);
         let mut y = (rect.center().y - total / 2.0).round();

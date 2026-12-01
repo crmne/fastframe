@@ -1270,12 +1270,12 @@ impl egui::Widget for Button<'_> {
         let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
 
         let galley = self.label.as_ref().map(|label| {
-            label.clone().into_galley(
+            crate::bidi::reorder(label.clone().into_galley(
                 ui,
                 Some(egui::TextWrapMode::Extend),
                 f32::INFINITY,
                 font.clone(),
-            )
+            ))
         });
         let ButtonLayout {
             width,

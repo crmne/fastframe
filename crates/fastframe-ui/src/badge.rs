@@ -350,11 +350,11 @@ impl<'a> Badge<'a> {
         let (badge_size, spoken, mark, count, icon, icon_side, chars) = match self.mark {
             Mark::Count => {
                 let text = count_text(self.count, self.max)?;
-                let galley = ui.painter().layout_no_wrap(
+                let galley = crate::bidi::reorder(ui.painter().layout_no_wrap(
                     text.clone(),
                     FontId::proportional(10.0),
                     Color32::WHITE,
-                );
+                ));
                 let badge_size = vec2(count_width(galley.size().x, 14.0), 14.0);
                 let spoken = Some(self.label.unwrap_or_else(|| self.count.to_string()));
                 (

@@ -166,7 +166,7 @@ impl TextStyle {
             },
         );
         job.wrap.max_width = f32::INFINITY;
-        ctx.fonts_mut(|fonts| fonts.layout_job(job))
+        crate::bidi::reorder(ctx.fonts_mut(|fonts| fonts.layout_job(job)))
     }
 
     /// The same style with lines `line_height` points tall.

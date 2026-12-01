@@ -12,7 +12,7 @@ repository.workspace = true
 readme = "README.md"
 keywords = ["egui", "components", "widgets", "theme", "gpui-kit"]
 categories = ["gui"]
-include = ["src/**", "themes/**", "README.md", "NOTICE"]
+include = ["build.rs", "src/**", "themes/**", "README.md", "NOTICE"]
 
 [dependencies]
 egui.workspace = true
@@ -23,6 +23,18 @@ log.workspace = true
 # The interface face's weights, for the text styles. Already in every app;
 # without Inter, which the app bundles or not.
 fastframe-fonts = { path = "../fastframe-fonts", default-features = false }
+# Unicode bidi levels for right-to-left labels (src/bidi.rs). ZapFast builds
+# this version, and the apps' egui fork already depends on it to shape
+# right-to-left runs.
+unicode-bidi = "0.3.18"
+
+[dev-dependencies]
+# Grapheme boundaries in the bidi caret tests. Already in the tree through
+# egui.
+unicode-segmentation = "1"
+# Inter in the bidi tests, which have Hebrew and Arabic fall back behind it
+# as in the apps. Tests only; the library still leaves the choice to the app.
+fastframe-fonts = { path = "../fastframe-fonts" }
 
 [lints]
 workspace = true

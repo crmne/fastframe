@@ -198,11 +198,11 @@ impl Breadcrumb {
                         let item = &self.items[index];
                         let current = index == last;
                         let active = item.clickable && !item.disabled && ui.is_enabled();
-                        let galley = ui.painter().layout_no_wrap(
+                        let galley = crate::bidi::reorder(ui.painter().layout_no_wrap(
                             item.label.clone(),
                             font.clone(),
                             theme.muted_foreground,
-                        );
+                        ));
                         let size = vec2(galley.size().x.ceil(), line);
                         let sense = if active {
                             Sense::click()

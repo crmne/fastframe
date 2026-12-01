@@ -233,7 +233,7 @@ impl<'a> Avatar<'a> {
             } else {
                 shown_initials(&self.initials, self.size, self.diameter)
             };
-            let galley = painter.layout_no_wrap(text, font, color);
+            let galley = crate::bidi::reorder(painter.layout_no_wrap(text, font, color));
             let position = (rect.center() - galley.size() / 2.0).round();
             painter.galley_with_override_text_color(position, galley, color);
         } else {

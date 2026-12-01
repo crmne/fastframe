@@ -310,7 +310,7 @@ pub(crate) fn text_with_ink(
     color: Color32,
     ink: Option<f32>,
 ) -> Rect {
-    let galley = painter.layout_no_wrap(text.to_string(), font, color);
+    let galley = crate::bidi::reorder(painter.layout_no_wrap(text.to_string(), font, color));
     let mut rect = anchor.anchor_size(pos, galley.size());
     if anchor.y() == egui::Align::Center {
         let ctx = painter.ctx();

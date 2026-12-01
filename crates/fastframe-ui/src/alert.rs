@@ -523,14 +523,23 @@ impl<'a> Alert<'a> {
                                     ui.style_mut().override_font_id =
                                         Some(layout.title_font.clone());
                                     ui.add(
-                                        egui::Label::new(title.color(layout.title_color))
-                                            .truncate(),
+                                        egui::Label::new(crate::bidi::label_text(
+                                            ui,
+                                            title.color(layout.title_color),
+                                            egui::TextWrapMode::Truncate,
+                                        ))
+                                        .truncate(),
                                     );
                                 });
                             }
                             ui.style_mut().override_font_id = Some(layout.message_font.clone());
                             ui.add(
-                                egui::Label::new(self.message.color(layout.message_color)).wrap(),
+                                egui::Label::new(crate::bidi::label_text(
+                                    ui,
+                                    self.message.color(layout.message_color),
+                                    egui::TextWrapMode::Wrap,
+                                ))
+                                .wrap(),
                             );
                             // The text centred on its capitals, as the
                             // icon beside it is centred.

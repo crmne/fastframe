@@ -501,13 +501,27 @@ fn header(
             if let Some(title) = title {
                 ui.scope(|ui| {
                     ui.style_mut().override_font_id = Some(title_font);
-                    ui.add(egui::Label::new(title.color(theme.foreground)).wrap());
+                    ui.add(
+                        egui::Label::new(crate::bidi::label_text(
+                            ui,
+                            title.color(theme.foreground),
+                            egui::TextWrapMode::Wrap,
+                        ))
+                        .wrap(),
+                    );
                 });
             }
             if let Some(description) = description {
                 ui.scope(|ui| {
                     ui.style_mut().override_font_id = Some(body_font);
-                    ui.add(egui::Label::new(description.color(theme.muted_foreground)).wrap());
+                    ui.add(
+                        egui::Label::new(crate::bidi::label_text(
+                            ui,
+                            description.color(theme.muted_foreground),
+                            egui::TextWrapMode::Wrap,
+                        ))
+                        .wrap(),
+                    );
                 });
             }
         });

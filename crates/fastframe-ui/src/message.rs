@@ -595,8 +595,10 @@ fn meta_row(ui: &mut Ui, right: bool, inset: f32, parts: &[String], font: &FontI
     let galleys: Vec<_> = parts
         .iter()
         .map(|part| {
-            ui.painter()
-                .layout_no_wrap(part.clone(), font.clone(), color)
+            crate::bidi::reorder(
+                ui.painter()
+                    .layout_no_wrap(part.clone(), font.clone(), color),
+            )
         })
         .collect();
     let width = galleys.iter().map(|galley| galley.size().x).sum::<f32>()

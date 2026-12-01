@@ -272,10 +272,11 @@ impl egui::Widget for Stepper<'_> {
             .items
             .into_iter()
             .map(|item| {
-                let label = item.label.into_galley(ui, wrap, text_room, font.clone());
-                let description = item
-                    .description
-                    .map(|text| text.into_galley(ui, wrap, text_room, font.clone()));
+                let label =
+                    crate::bidi::reorder(item.label.into_galley(ui, wrap, text_room, font.clone()));
+                let description = item.description.map(|text| {
+                    crate::bidi::reorder(text.into_galley(ui, wrap, text_room, font.clone()))
+                });
                 let text = vec2(
                     label
                         .size()

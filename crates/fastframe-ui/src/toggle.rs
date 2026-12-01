@@ -738,12 +738,12 @@ impl<'a> Toggle<'a> {
                 let icon_gap = controls.gap(size);
                 let text_size = controls.text_size(size);
                 let galley = label.map(|label| {
-                    label.into_galley(
+                    crate::bidi::reorder(label.into_galley(
                         ui,
                         Some(TextWrapMode::Extend),
                         f32::INFINITY,
                         FontId::proportional(text_size),
-                    )
+                    ))
                 });
                 let text_width = galley.as_ref().map_or(0.0, |galley| galley.size().x);
                 let icon_width = if icon.is_some() { icon_size } else { 0.0 };

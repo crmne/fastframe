@@ -522,15 +522,18 @@ impl egui::Widget for Tag<'_> {
             .unwrap_or_default();
         let (text_size, padding_x, padding_y) = metrics(size);
         let font = FontId::proportional(text_size);
-        let galley = self.text.into_galley(
+        let galley = crate::bidi::reorder(self.text.into_galley(
             ui,
             Some(egui::TextWrapMode::Extend),
             f32::INFINITY,
             font.clone(),
-        );
+        ));
         let count = (self.count > 0).then(|| {
-            ui.painter()
-                .layout_no_wrap(self.count.to_string(), font, Color32::PLACEHOLDER)
+            crate::bidi::reorder(ui.painter().layout_no_wrap(
+                self.count.to_string(),
+                font,
+                Color32::PLACEHOLDER,
+            ))
         });
         // gpui-kit's line height of 1.25, the padding and a 1-point border.
         let line = (text_size * 1.25).round();

@@ -395,12 +395,12 @@ impl egui::Widget for ColorPicker<'_> {
         } else {
             let side = trigger_side(self.size);
             let label = self.label.as_ref().map(|label| {
-                egui::WidgetText::from(label.as_str()).into_galley(
+                crate::bidi::reorder(egui::WidgetText::from(label.as_str()).into_galley(
                     ui,
                     Some(egui::TextWrapMode::Extend),
                     f32::INFINITY,
                     FontId::proportional(theme.shape.controls.text_size(self.size)),
-                )
+                ))
             });
             let width = side + label.as_ref().map_or(0.0, |g| 8.0 + g.size().x);
             let height = side.max(label.as_ref().map_or(0.0, |g| g.size().y));

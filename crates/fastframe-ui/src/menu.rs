@@ -1263,7 +1263,7 @@ fn elided(
         break_anywhere: true,
         overflow_character: Some('\u{2026}'),
     };
-    painter.layout_job(job)
+    crate::bidi::reorder(painter.layout_job(job))
 }
 
 /// Lucide's `external-link`: a box with an arrow leaving its corner.

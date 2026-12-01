@@ -805,9 +805,9 @@ fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
     );
     let layout = |text: &Option<String>, font: &egui::FontId| {
         text.as_ref().map(|text| {
-            ctx.fonts_mut(|fonts| {
+            crate::bidi::reorder(ctx.fonts_mut(|fonts| {
                 fonts.layout(text.clone(), font.clone(), Color32::PLACEHOLDER, wrap)
-            })
+            }))
         })
     };
     let title = layout(&notification.title, &title_font);

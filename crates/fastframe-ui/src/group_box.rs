@@ -273,7 +273,14 @@ impl<'a> GroupBox<'a> {
                         );
                     }
                     None => {
-                        ui.add(egui::Label::new(title.color(theme.muted_foreground)).wrap());
+                        ui.add(
+                            egui::Label::new(crate::bidi::label_text(
+                                ui,
+                                title.color(theme.muted_foreground),
+                                egui::TextWrapMode::Wrap,
+                            ))
+                            .wrap(),
+                        );
                     }
                 }
                 ui.add_space(style.title_gap());
@@ -308,7 +315,14 @@ impl<'a> GroupBox<'a> {
                 ui.scope(|ui| {
                     ui.style_mut().override_font_id =
                         Some(theme.shape.text_styles.body.font_id(ui.ctx()));
-                    ui.add(egui::Label::new(footer.color(theme.muted_foreground)).wrap());
+                    ui.add(
+                        egui::Label::new(crate::bidi::label_text(
+                            ui,
+                            footer.color(theme.muted_foreground),
+                            egui::TextWrapMode::Wrap,
+                        ))
+                        .wrap(),
+                    );
                 });
             }
             inner

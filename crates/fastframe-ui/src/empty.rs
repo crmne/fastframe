@@ -279,7 +279,7 @@ fn centred_text(
             section.format.line_height = line_height;
         }
     }
-    ui.painter().layout_job(job)
+    crate::bidi::reorder(ui.painter().layout_job(job))
 }
 
 /// Allocates room for `galley` in the centred column and paints it, with

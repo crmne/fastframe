@@ -781,8 +781,11 @@ impl Calendar<'_> {
         let month_text = labels.months[usize::from(state.month - 1)].clone();
         let year_text = state.year.to_string();
         let galley = |text: &str| {
-            ui.painter()
-                .layout_no_wrap(text.to_owned(), font.clone(), theme.foreground)
+            crate::bidi::reorder(ui.painter().layout_no_wrap(
+                text.to_owned(),
+                font.clone(),
+                theme.foreground,
+            ))
         };
         let month_galley = galley(&month_text);
         let year_galley = galley(&year_text);

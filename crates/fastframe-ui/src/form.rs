@@ -269,7 +269,7 @@ impl FormUi<'_> {
         );
         let small = theme.shape.text_styles.caption.font_id(self.ui.ctx());
         let wrap = |ui: &Ui, text: WidgetText, font: FontId, width: f32| {
-            text.into_galley(ui, Some(egui::TextWrapMode::Wrap), width, font)
+            crate::bidi::reorder(text.into_galley(ui, Some(egui::TextWrapMode::Wrap), width, font))
         };
 
         let indent = horizontal && field.label_indent;

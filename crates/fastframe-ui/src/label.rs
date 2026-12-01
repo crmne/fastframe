@@ -6,7 +6,7 @@ use std::ops::Range;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align, Color32, FontId, Response, Role, Sense, Ui, WidgetInfo};
 
-use crate::input::base_rtl;
+use crate::bidi::base_rtl;
 use crate::typography::{line_height, text_role};
 use crate::{TextRole, Tokens, theme};
 
@@ -325,7 +325,7 @@ impl egui::Widget for Label {
             job.wrap.overflow_character = Some('…');
         }
         job.halign = align;
-        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        let galley = crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)));
         // A label aligned other than to the left spans the width, so the
         // alignment shows.
         let width = if align == Align::LEFT {

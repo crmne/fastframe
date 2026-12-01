@@ -126,6 +126,9 @@ impl Tooltip {
     /// use fastframe_ui::Tooltip;
     ///
     /// Tooltip::new("Last message").width(360.0).show_ui(preview, |ui| {
+    ///     // Through the bidi hook, as the tooltip's own text is.
+    ///     let wrap = egui::TextWrapMode::Wrap;
+    ///     let message = fastframe_ui::bidi::label_text(ui, message, wrap);
     ///     ui.add(egui::Label::new(message).wrap());
     /// });
     /// # }
@@ -207,14 +210,25 @@ impl Tooltip {
                     ui.spacing_mut().item_spacing.x = space.medium;
                     ui.style_mut().override_font_id =
                         Some(theme.shape.text_styles.body.font_id(ui.ctx()));
-                    let label = egui::Label::new(text.color(theme.popover_foreground));
+                    let wrap = if width.is_some() {
+                        egui::TextWrapMode::Wrap
+                    } else {
+                        egui::TextWrapMode::Extend
+                    };
+                    let label = egui::Label::new(crate::bidi::label_text(
+                        ui,
+                        text.color(theme.popover_foreground),
+                        wrap,
+                    ));
                     ui.add(if width.is_some() { label.wrap() } else { label });
                     if let Some(shortcut) = shortcut {
-                        ui.label(
+                        ui.label(crate::bidi::label_text(
+                            ui,
                             egui::RichText::new(shortcut)
                                 .font(theme.shape.text_styles.caption.font_id(ui.ctx()))
                                 .color(theme.muted_foreground),
-                        );
+                            egui::TextWrapMode::Extend,
+                        ));
                     }
                 });
             });

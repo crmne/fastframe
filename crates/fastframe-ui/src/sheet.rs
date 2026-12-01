@@ -269,12 +269,12 @@ impl<'a> Sheet<'a> {
                 ui.allocate_rect(row, Sense::hover());
                 if let Some(title) = title {
                     let font = crate::theme(&ctx).shape.text_styles.title3.font_id(&ctx);
-                    let galley = title.into_galley(
+                    let galley = crate::bidi::reorder(title.into_galley(
                         ui,
                         Some(egui::TextWrapMode::Truncate),
                         (row.width() - pad.x - 12.0 - 24.0 - 8.0).max(0.0),
                         font,
-                    );
+                    ));
                     let position = pos2(
                         row.left() + pad.x,
                         crate::paint::text_top(ui.ctx(), row.center().y, &galley).round(),

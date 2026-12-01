@@ -290,7 +290,7 @@ fn marker_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32) -> Arc<
             section.format.color = color;
         }
     }
-    ui.painter().layout_job(Arc::unwrap_or_clone(job))
+    crate::bidi::reorder(ui.painter().layout_job(Arc::unwrap_or_clone(job)))
 }
 
 /// The highlight's centre, as a share of the text's width from its left

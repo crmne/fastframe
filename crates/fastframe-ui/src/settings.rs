@@ -415,22 +415,26 @@ fn setting_row(
         let space = crate::theme::spacing(ui.ctx());
         ui.spacing_mut().item_spacing.y = space.xxsmall;
         ui.add(
-            egui::Label::new(
+            egui::Label::new(crate::bidi::label_text(
+                ui,
                 egui::RichText::new(&item.title)
                     .font(FontId::proportional(theme.shape.text_styles.body.size))
                     .color(theme.foreground),
-            )
+                egui::TextWrapMode::Wrap,
+            ))
             .wrap(),
         );
         if let Some(description) = &item.description {
             ui.add(
-                egui::Label::new(
+                egui::Label::new(crate::bidi::label_text(
+                    ui,
                     egui::RichText::new(description)
                         .font(FontId::proportional(
                             theme.shape.text_styles.subheadline.size,
                         ))
                         .color(theme.muted_foreground),
-                )
+                    egui::TextWrapMode::Wrap,
+                ))
                 .wrap(),
             );
         }
@@ -567,22 +571,26 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
             let space = crate::theme::spacing(ui.ctx());
             ui.spacing_mut().item_spacing.y = space.medium;
             ui.add(
-                egui::Label::new(
-                    // A page's title stands a clear step above its rows'
-                    // titles: the second-level title, not the dialog one.
+                // A page's title stands a clear step above its rows'
+                // titles: the second-level title, not the dialog one.
+                egui::Label::new(crate::bidi::label_text(
+                    ui,
                     egui::RichText::new(&page.title)
                         .font(theme.shape.text_styles.title2.font_id(ui.ctx()))
                         .color(theme.foreground),
-                )
+                    egui::TextWrapMode::Wrap,
+                ))
                 .wrap(),
             );
             if let Some(description) = &page.description {
                 ui.add(
-                    egui::Label::new(
+                    egui::Label::new(crate::bidi::label_text(
+                        ui,
                         egui::RichText::new(description)
                             .font(FontId::proportional(theme.shape.text_styles.body.size))
                             .color(theme.muted_foreground),
-                    )
+                        egui::TextWrapMode::Wrap,
+                    ))
                     .wrap(),
                 );
             }

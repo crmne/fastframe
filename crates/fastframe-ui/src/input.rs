@@ -17,6 +17,7 @@ use egui::{
     WidgetInfo, WidgetText, emath::GuiRounding as _, pos2, vec2,
 };
 
+use crate::bidi::base_rtl;
 use crate::button::{self, GlyphFn, Rounded, Scheme};
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
@@ -46,22 +47,6 @@ fn slot_gap(size: Size) -> f32 {
         Size::Large => 8.0,
         Size::XSmall | Size::Medium => 6.0,
     }
-}
-
-/// Whether `text` reads right to left: its first strong character is
-/// Hebrew, Arabic or another right-to-left script. A field holding such text
-/// aligns it to the right, as ZapFast's and Spotifast's fields do.
-pub(crate) fn base_rtl(text: &str) -> bool {
-    for c in text.chars() {
-        if !c.is_alphabetic() {
-            continue;
-        }
-        return matches!(
-            c as u32,
-            0x0590..=0x08FF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF | 0x10800..=0x10FFF | 0x1E800..=0x1EFFF
-        );
-    }
-    false
 }
 
 /// Draws the frame of a text field, like SwiftUI's `TextFieldStyle`.
@@ -516,8 +501,12 @@ impl Slot<'_> {
             }
             Slot::Text(text) => {
                 let font = egui::FontId::proportional(theme.shape.controls.text_size(size));
-                let galley =
-                    text.into_galley(ui, Some(egui::TextWrapMode::Extend), f32::INFINITY, font);
+                let galley = crate::bidi::reorder(text.into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Extend),
+                    f32::INFINITY,
+                    font,
+                ));
                 let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
                 ui.painter().galley_with_override_text_color(
                     rect.min,

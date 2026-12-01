@@ -429,7 +429,7 @@ impl<'a> EditableText<'a> {
         let room = (self.width.unwrap_or(ui.available_width()) - margin.x * 2.0).max(0.0);
         let mut job = egui::text::LayoutJob::simple_singleline(shown.to_owned(), font, color);
         job.wrap = egui::text::TextWrapping::truncate_at_width(room);
-        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        let galley = crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)));
         let height = galley
             .size()
             .y

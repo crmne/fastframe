@@ -925,8 +925,11 @@ impl<'a> TabBar<'a> {
             .iter()
             .map(|tab| {
                 (!tab.is_icon_only()).then(|| {
-                    ui.painter()
-                        .layout_no_wrap(tab.name().to_owned(), font.clone(), Color32::WHITE)
+                    crate::bidi::reorder(ui.painter().layout_no_wrap(
+                        tab.name().to_owned(),
+                        font.clone(),
+                        Color32::WHITE,
+                    ))
                 })
             })
             .collect();
@@ -935,11 +938,11 @@ impl<'a> TabBar<'a> {
             .iter()
             .map(|tab| {
                 tab.suffix.as_ref().map(|suffix| {
-                    ui.painter().layout_no_wrap(
+                    crate::bidi::reorder(ui.painter().layout_no_wrap(
                         suffix.clone(),
                         FontId::proportional(text_size(size) - 2.0),
                         Color32::WHITE,
-                    )
+                    ))
                 })
             })
             .collect();

@@ -245,8 +245,18 @@ impl egui::Widget for DescriptionList {
                 };
                 let cell = if self.vertical {
                     let text_width = (item_width - 2.0 * padding.x).max(1.0);
-                    let label = label.into_galley(ui, wrap, text_width, label_font.clone());
-                    let value = value.into_galley(ui, wrap, text_width, value_font.clone());
+                    let label = crate::bidi::reorder(label.into_galley(
+                        ui,
+                        wrap,
+                        text_width,
+                        label_font.clone(),
+                    ));
+                    let value = crate::bidi::reorder(value.into_galley(
+                        ui,
+                        wrap,
+                        text_width,
+                        value_font.clone(),
+                    ));
                     let height = label.size().y + value.size().y + 4.0 * padding.y + border;
                     Cell {
                         width: item_width,
@@ -258,8 +268,18 @@ impl egui::Widget for DescriptionList {
                     let label_width = self.label_width.min(item_width);
                     let label_text = (label_width - lead - border - 2.0 * padding.x).max(1.0);
                     let value_text = (item_width - label_width - 2.0 * padding.x).max(1.0);
-                    let label = label.into_galley(ui, wrap, label_text, label_font.clone());
-                    let value = value.into_galley(ui, wrap, value_text, value_font.clone());
+                    let label = crate::bidi::reorder(label.into_galley(
+                        ui,
+                        wrap,
+                        label_text,
+                        label_font.clone(),
+                    ));
+                    let value = crate::bidi::reorder(value.into_galley(
+                        ui,
+                        wrap,
+                        value_text,
+                        value_font.clone(),
+                    ));
                     let height = label.size().y.max(value.size().y) + 2.0 * padding.y;
                     Cell {
                         width: item_width,

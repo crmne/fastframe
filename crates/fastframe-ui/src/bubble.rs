@@ -617,24 +617,7 @@ pub(crate) fn fits_inline(text_width: f32, last_row: f32, footer: f32, max_width
 /// Arabic, Syriac, Thaana, N'Ko or another right-to-left script (bidi
 /// classes R and AL).
 pub(crate) fn text_is_rtl(text: &str) -> bool {
-    for c in text.chars() {
-        if is_strong_rtl(c) {
-            return true;
-        }
-        if c.is_alphabetic() {
-            return false;
-        }
-    }
-    false
-}
-
-fn is_strong_rtl(c: char) -> bool {
-    matches!(u32::from(c),
-        0x0590..=0x08FF
-        | 0xFB1D..=0xFDFF
-        | 0xFE70..=0xFEFF
-        | 0x10800..=0x10FFF
-        | 0x1E800..=0x1EFFF)
+    crate::bidi::message_rtl(text)
 }
 
 /// A bubble's padding and tail room.
@@ -807,7 +790,7 @@ fn text_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32, rtl: bool
             section.format.color = color;
         }
     }
-    ui.painter().layout_job(Arc::unwrap_or_clone(job))
+    crate::bidi::reorder(ui.painter().layout_job(Arc::unwrap_or_clone(job)))
 }
 
 fn footer_galley(ui: &Ui, time: &str, color: Color32) -> Arc<Galley> {
@@ -872,11 +855,11 @@ fn paint_reactions(
     let galleys: Vec<_> = reactions
         .iter()
         .map(|text| {
-            ui.painter().layout_no_wrap(
+            crate::bidi::reorder(ui.painter().layout_no_wrap(
                 text.clone(),
                 theme.shape.text_styles.body.font_id(ui.ctx()),
                 theme.foreground,
-            )
+            ))
         })
         .collect();
     let height = 20.0 + 2.0 * (PADDING.y + RING);

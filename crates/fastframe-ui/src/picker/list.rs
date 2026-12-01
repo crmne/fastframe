@@ -326,8 +326,11 @@ fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
     let galley = if section.uppercase {
         section.layout(ui.ctx(), text, theme.muted_foreground)
     } else {
-        ui.painter()
-            .layout_no_wrap(text.to_owned(), font, theme.muted_foreground)
+        crate::bidi::reorder(ui.painter().layout_no_wrap(
+            text.to_owned(),
+            font,
+            theme.muted_foreground,
+        ))
     };
     let (rect, _) = ui.allocate_exact_size(
         vec2(ui.available_width(), metrics.heading_height),
@@ -570,7 +573,7 @@ pub(crate) fn label_galley(
     if at < text.len() || text.is_empty() {
         job.append(&text[at..], 0.0, TextFormat::simple(font, color));
     }
-    ui.fonts_mut(|fonts| fonts.layout_job(job))
+    crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)))
 }
 
 /// The empty state: Lucide's inbox, 28 points, in the muted colour at
@@ -579,12 +582,12 @@ pub(crate) fn empty(ui: &mut Ui, text: Option<&str>) {
     let theme = crate::theme(ui.ctx());
     let color = with_opacity(theme.muted_foreground, 0.6);
     let galley = text.map(|text| {
-        ui.painter().layout(
+        crate::bidi::reorder(ui.painter().layout(
             text.to_owned(),
             theme.shape.text_styles.body.font_id(ui.ctx()),
             theme.muted_foreground,
             ui.available_width(),
-        )
+        ))
     });
     let height = 48.0 + galley.as_ref().map_or(28.0, |galley| galley.size().y);
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
