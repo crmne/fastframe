@@ -505,11 +505,6 @@ const KNOWN: &[(&str, &str, &str)] = &[
         "Signal's keys stand on a lip and centre their label on the face above it, so a key's text sits a point above a field's or a ghost button's beside it",
     ),
     (
-        "nothing overlaps",
-        "\"DP\" and \"CM\"",
-        "an avatar group overlaps its avatars, so small avatars' initials touch",
-    ),
-    (
         "type scale",
         "",
         "avatar initials scale with the avatar, and tags and badge counts keep gpui-kit's 10-point text in every look",

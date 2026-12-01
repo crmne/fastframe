@@ -196,6 +196,33 @@ impl<'a> Avatar<'a> {
         self.name.clone().unwrap_or_default()
     }
 
+    /// How wide the initials (or "+N") run when the avatar is drawn at
+    /// `size`, `side` points across, or `None` when it shows a picture or
+    /// an icon instead.
+    fn letters_width(&self, ui: &Ui, dark: bool, size: Size, side: f32) -> Option<f32> {
+        if self
+            .image
+            .as_ref()
+            .is_some_and(|image| image_ready(ui.ctx(), image, Vec2::splat(side)))
+        {
+            return None;
+        }
+        let text = if self.overflow {
+            self.initials.clone()
+        } else if self.identity(dark).is_some() && !self.initials.is_empty() {
+            shown_initials(&self.initials, size, None)
+        } else {
+            return None;
+        };
+        let font = initials_font(ui, size, None, side);
+        Some(ui.fonts_mut(|fonts| {
+            fonts
+                .layout_no_wrap(text, font, Color32::PLACEHOLDER)
+                .size()
+                .x
+        }))
+    }
+
     /// Draws the avatar filling `rect`.
     fn paint(&self, ui: &Ui, theme: &Tokens, rect: Rect) {
         let side = rect.width();
@@ -458,8 +485,9 @@ impl egui::Widget for Avatar<'_> {
 
 /// Avatars overlapping in a row, the first on top, each ringed in the
 /// background colour (shadcn's `ring-2 ring-background`) so the one below
-/// shows a clean cut rather than letters running under the edge, with an
-/// optional "+N" avatar for those past the limit.
+/// shows a clean cut, with an optional "+N" avatar for those past the
+/// limit. Pictures overlap by 30 percent; an avatar showing initials is
+/// overlapped only as far as leaves its letters whole.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
@@ -544,17 +572,40 @@ impl<'a> AvatarGroup<'a> {
 /// points.
 const GROUP_RING: f32 = 2.0;
 
-/// The left edges of `shown` avatars `side` points across, overlapping by
-/// 30 percent, then of the "+N" avatar if there is one, and the row's
-/// width.
-pub(crate) fn group_layout(side: f32, shown: usize, overflow: bool) -> (Vec<f32>, f32) {
-    let step = (side * 0.7).round();
-    let mut lefts: Vec<f32> = (0..shown).map(|i| i as f32 * step).collect();
-    let mut width = if shown == 0 {
-        0.0
-    } else {
-        side + (shown - 1) as f32 * step
-    };
+/// How far the avatar before one `side` points across may overlap it: 30
+/// percent, or, when it shows letters `letters` points wide, only as far
+/// as leaves a point between the ring round the one above and its
+/// letters.
+pub(crate) fn group_overlap(side: f32, letters: Option<f32>) -> f32 {
+    let most = (side * 0.3).round();
+    match letters {
+        Some(width) => ((side - width) / 2.0 - GROUP_RING - 1.0)
+            .floor()
+            .clamp(0.0, most),
+        None => most,
+    }
+}
+
+/// The left edges of avatars `side` points across, each after the first
+/// overlapped by its entry in `overlaps` (one per avatar after the first),
+/// then of the "+N" avatar if there is one, and the row's width.
+pub(crate) fn group_layout(
+    side: f32,
+    overlaps: &[f32],
+    shown: usize,
+    overflow: bool,
+) -> (Vec<f32>, f32) {
+    let mut lefts: Vec<f32> = Vec::with_capacity(shown + 1);
+    let mut width: f32 = 0.0;
+    for i in 0..shown {
+        let left = if i == 0 {
+            0.0
+        } else {
+            width - overlaps.get(i - 1).copied().unwrap_or(0.0)
+        };
+        lefts.push(left);
+        width = left + side;
+    }
     if overflow {
         let left = if shown == 0 { 0.0 } else { width + 4.0 };
         lefts.push(left);
@@ -570,7 +621,16 @@ impl egui::Widget for AvatarGroup<'_> {
         let shown = self.avatars.len().min(self.limit);
         let hidden = self.avatars.len() - shown;
         let overflow = self.ellipsis && hidden > 0;
-        let (lefts, width) = group_layout(side, shown, overflow);
+        let overlaps: Vec<f32> = self
+            .avatars
+            .iter()
+            .take(shown)
+            .skip(1)
+            .map(|avatar| {
+                group_overlap(side, avatar.letters_width(ui, theme.dark, self.size, side))
+            })
+            .collect();
+        let (lefts, width) = group_layout(side, &overlaps, shown, overflow);
         let (rect, response) = ui.allocate_exact_size(vec2(width, side), Sense::hover());
 
         let mut names: Vec<String> = self
@@ -1016,10 +1076,68 @@ mod tests {
     }
 
     #[test]
-    fn groups_overlap_by_thirty_percent() {
-        assert_eq!(group_layout(48.0, 3, false), (vec![0.0, 34.0, 68.0], 116.0));
-        assert_eq!(group_layout(48.0, 2, true), (vec![0.0, 34.0, 86.0], 134.0));
-        assert_eq!(group_layout(48.0, 0, false), (vec![], 0.0));
+    fn pictures_in_a_group_overlap_by_thirty_percent() {
+        assert_eq!(group_overlap(48.0, None), 14.0);
+        assert_eq!(
+            group_layout(48.0, &[14.0, 14.0], 3, false),
+            (vec![0.0, 34.0, 68.0], 116.0)
+        );
+        assert_eq!(
+            group_layout(48.0, &[14.0], 2, true),
+            (vec![0.0, 34.0, 86.0], 134.0)
+        );
+        assert_eq!(group_layout(48.0, &[], 0, false), (vec![], 0.0));
+    }
+
+    #[test]
+    fn initials_in_a_group_are_overlapped_only_short_of_their_letters() {
+        // Sixteen points of letters on a 24-point avatar leave 4 each side:
+        // the ring takes 2 and a point stays clear, so 1 overlaps.
+        assert_eq!(group_overlap(24.0, Some(16.0)), 1.0);
+        // Letters as wide as the avatar are never overlapped...
+        assert_eq!(group_overlap(24.0, Some(23.0)), 0.0);
+        // ...and narrow ones no further than a picture is.
+        assert_eq!(group_overlap(48.0, Some(10.0)), 14.0);
+        assert_eq!(
+            group_layout(24.0, &[1.0, 3.0], 3, false),
+            (vec![0.0, 23.0, 44.0], 68.0)
+        );
+    }
+
+    #[test]
+    fn a_group_of_initials_leaves_every_letter_showing() {
+        let names = ["Mara Quint", "Ben Ito", "Cleo Marsh", "Dev Patel"];
+        for size in [Size::Small, Size::Medium, Size::Large] {
+            let side = avatar_size(size);
+            let mut room = Vec::new();
+            let mut width = 0.0;
+            crate::test_ui(|ui| {
+                let dark = theme(ui.ctx()).dark;
+                room = names
+                    .iter()
+                    .skip(1)
+                    .map(|name| {
+                        let letters = Avatar::new()
+                            .name(*name)
+                            .letters_width(ui, dark, size, side);
+                        (side - letters.expect("initials")) / 2.0
+                    })
+                    .collect();
+                width = ui
+                    .add(
+                        AvatarGroup::new()
+                            .size(size)
+                            .limit(4)
+                            .children(names.map(|name| Avatar::new().name(name))),
+                    )
+                    .rect
+                    .width();
+            });
+            let overlapped = 4.0 * side - width;
+            // A large avatar's letters can reach its edge, leaving no room.
+            let clear: f32 = room.iter().map(|room| (room - GROUP_RING).max(0.0)).sum();
+            assert!(overlapped <= clear, "{size:?}: {overlapped} over {clear}");
+        }
     }
 
     #[test]
@@ -1043,6 +1161,8 @@ mod tests {
                 .ellipsis();
             sides.push(ui.add(group).rect.width());
         });
-        assert_eq!(sides, vec![16.0, 24.0, 32.0, 40.0, 100.0, 112.0]);
+        // The group: three medium avatars, each after the first overlapped
+        // 4 points short of its two letters, then "+2" after a 4-point gap.
+        assert_eq!(sides, vec![16.0, 24.0, 32.0, 40.0, 100.0, 124.0]);
     }
 }
