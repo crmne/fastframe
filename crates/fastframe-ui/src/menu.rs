@@ -957,8 +957,10 @@ impl MenuUi<'_> {
         }
     }
 
-    /// A line between groups of rows. One at the end of the menu, or right
-    /// after another, is not drawn.
+    /// A line between groups of rows. As in macOS and GTK menus, one at
+    /// the start or end of the menu or submenu is not drawn, and two or
+    /// more in a row draw as one, so rows added only sometimes need no
+    /// care around their separators.
     pub fn separator(&mut self) {
         self.separator = true;
     }
@@ -3304,5 +3306,85 @@ mod tests {
             let menu = menu.expect("open");
             assert!(window.contains_rect(menu), "{menu:?}");
         }
+    }
+
+    /// The rows of a menu holding a Share submenu, Copy and Delete, with
+    /// separators where `separators` says (`[before Share, after Share,
+    /// after Copy, after Delete]` in the menu and `[before Email, after
+    /// Email, after Messages]` in the submenu, as counts), each frame
+    /// from opening it at the same place and opening the submenu.
+    fn separated_rows(menu: [usize; 4], submenu: [usize; 3]) -> Vec<Rect> {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("separated menu");
+        let frame = |open: bool, events: Vec<Event>| {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut rows = Vec::new();
+            let mut rect = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Message"));
+                if open {
+                    Menu::open_from_keyboard_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new().id(id).show_context(&button, |ui| {
+                    let separators = |ui: &mut MenuUi<'_>, count: usize| {
+                        for _ in 0..count {
+                            ui.separator();
+                        }
+                    };
+                    separators(ui, menu[0]);
+                    let share = ui.submenu("Share", |ui| {
+                        let mut rows = Vec::new();
+                        separators(ui, submenu[0]);
+                        rows.push(ui.item("Email").rect);
+                        separators(ui, submenu[1]);
+                        rows.push(ui.item("Messages").rect);
+                        separators(ui, submenu[2]);
+                        rows
+                    });
+                    separators(ui, menu[1]);
+                    rows.push(ui.item("Copy").rect);
+                    separators(ui, menu[2]);
+                    rows.push(ui.item("Delete").rect);
+                    separators(ui, menu[3]);
+                    rows.extend(share.into_iter().flatten());
+                });
+                rect = Menu::rect(ui.ctx(), id);
+            });
+            output.textures_delta.clear();
+            (rect.unwrap_or(Rect::NOTHING), rows)
+        };
+        frame(false, Vec::new());
+        frame(true, Vec::new());
+        frame(false, Vec::new());
+        frame(false, vec![key_event(Key::ArrowRight, true)]);
+        (0..3)
+            .flat_map(|_| {
+                let (menu, rows) = frame(false, Vec::new());
+                std::iter::once(menu).chain(rows)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn separators_at_the_edges_or_in_a_row_draw_as_macos_and_gtk_draw_them() {
+        // Share, a line, Copy, a line, Delete; Email, a line, Messages.
+        let clean = separated_rows([0, 1, 1, 0], [0, 1, 0]);
+        assert_eq!(
+            clean.len(),
+            3 * 5,
+            "the menu, its two rows and the submenu's two"
+        );
+        let one_line = clean[2].top() - clean[1].bottom();
+        assert!(one_line > 0.0, "a separator takes room: {clean:?}");
+        // Leading and trailing ones dropped, runs drawn as one, in the
+        // menu and in its submenu.
+        assert_eq!(separated_rows([2, 3, 1, 2], [1, 3, 2]), clean);
+        // Without separators at all the rows close up.
+        let bare = separated_rows([0, 0, 0, 0], [0, 0, 0]);
+        assert!(bare[2].top() - bare[1].bottom() < one_line, "{bare:?}");
     }
 }

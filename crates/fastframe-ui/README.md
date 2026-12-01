@@ -69,7 +69,9 @@ drew this frame, for placing a picker or anything else beside it.
 As in macOS and GTK, a menu stays inside the window: with no room below
 its trigger or point it opens above, a context menu near the right edge
 opens before its point, and a submenu with no room past its menu opens on
-the menu's other side.
+the menu's other side. A separator at the start or end of a menu or
+submenu is not drawn and a run of them draws as one, so rows an app adds
+only sometimes need no care around their separators.
 `.close_on_click_outside(false)` keeps an open menu
 open on clicks outside it while the app says so, for example while a picker
 it draws beside the menu is showing; Escape still closes it. As in macOS
