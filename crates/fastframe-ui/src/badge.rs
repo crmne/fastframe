@@ -462,6 +462,14 @@ pub(crate) fn count_text(count: usize, max: usize) -> Option<String> {
     }
 }
 
+/// How far a ring cut out round a badge reaches past it, in points: a
+/// point and a half, rounded to whole physical pixels so the ring's edge
+/// lands on the pixel grid as the badge's does (two points at 1x, one and
+/// a half at 2x).
+pub(crate) fn ring_width(pixels_per_point: f32) -> f32 {
+    (1.5 * pixels_per_point).round() / pixels_per_point
+}
+
 /// The width of a count's pill `height` points tall around text
 /// `text_width` across: a circle for one digit, and four points either
 /// side of a longer count, so "12" or "99+" do not fill it to the edge.
@@ -493,6 +501,20 @@ fn icon_sizes(size: Size) -> (f32, f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_badges_ring_lands_on_whole_pixels() {
+        for ppp in [1.0, 1.25, 1.5, 2.0, 3.0] {
+            let pixels = ring_width(ppp) * ppp;
+            assert!(
+                (pixels - pixels.round()).abs() < 1e-4,
+                "{ppp}x: the ring is {pixels} pixels"
+            );
+            assert!((ring_width(ppp) - 1.5).abs() <= 0.5 / ppp + 1e-4);
+        }
+        assert_eq!(ring_width(1.0), 2.0);
+        assert_eq!(ring_width(2.0), 1.5);
+    }
 
     #[test]
     fn counts_cap_at_the_maximum() {

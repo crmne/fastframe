@@ -22,7 +22,7 @@ impl BadgeStyle for Badge {
             BadgeMark::Count | BadgeMark::Icon => {
                 let radius = CornerRadius::from(rect.height().min(rect.width()) / 2.0);
                 painter.rect(
-                    rect.expand(1.5),
+                    rect.expand(crate::badge::ring_width(ui.pixels_per_point())),
                     radius + 1,
                     theme.background,
                     Stroke::NONE,
