@@ -306,13 +306,17 @@ fn shown_initials(initials: &str, size: Size, diameter: Option<f32>) -> String {
     }
 }
 
-/// A large avatar's initials: gpui-kit's 30 points, in the weight the
-/// look gives its titles (semibold in the built-in looks).
-fn large_initials_style(ctx: &egui::Context) -> crate::TextStyle {
-    crate::TextStyle::new(30.0, crate::theme(ctx).shape.text_styles.title.weight)
+/// A large avatar's initials, `side` points across: three eighths of it,
+/// as gpui-kit sets 30 points on its 80-point large avatar, and never
+/// smaller than a medium avatar's, in the weight the look gives its
+/// titles (semibold in the built-in looks).
+fn large_initials_style(ctx: &egui::Context, side: f32) -> crate::TextStyle {
+    let styles = &crate::theme(ctx).shape.text_styles;
+    let size = (side * 0.375).round().max(styles.body.size);
+    crate::TextStyle::new(size, styles.title.weight)
 }
 
-/// The initials' font: 30 points in the look's title weight when large, the body
+/// The initials' font: in proportion and in the look's title weight when large, the body
 /// size when medium, and in proportion below that (two letters at four
 /// tenths of a small avatar, the one letter at half an extra small one),
 /// so they keep a margin inside the circle. At most the look's caption
@@ -326,7 +330,7 @@ fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontI
         return FontId::proportional((side * 0.3).round().max(small));
     }
     match size {
-        Size::Large => large_initials_style(ui.ctx()).font_id(ui.ctx()),
+        Size::Large => large_initials_style(ui.ctx(), side).font_id(ui.ctx()),
         Size::Medium => FontId::proportional(crate::theme(ui.ctx()).shape.text_styles.body.size),
         Size::Small => FontId::proportional((side * 0.4).round().min(caption)),
         Size::XSmall => FontId::proportional((side * 0.5).round().min(caption)),
@@ -848,6 +852,41 @@ mod tests {
         });
     }
 
+    /// Initials, and the "+N" of a group, fit inside the circle at every
+    /// size in every look: a large avatar's letters once stood 30 points
+    /// tall in a 40-point circle and spilled past it.
+    #[test]
+    fn initials_fit_inside_the_avatar_at_every_size() {
+        for look in [
+            crate::Look::shadcn(),
+            crate::Look::fastframe(),
+            crate::Look::signal(),
+            crate::Look::studio(),
+        ] {
+            let ctx = egui::Context::default();
+            let tokens = look.tokens(false);
+            crate::set_look(&ctx, look);
+            crate::apply(&ctx, tokens);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
+                    let side = avatar_size(size);
+                    let font = initials_font(ui, size, None, side);
+                    for text in [shown_initials("MQ", size, None), "+5".to_owned()] {
+                        let galley = ui.fonts_mut(|fonts| {
+                            fonts.layout_no_wrap(text.clone(), font.clone(), Color32::WHITE)
+                        });
+                        let measured = galley.size();
+                        assert!(
+                            measured.x <= side - 4.0 && font.size <= side * 0.5,
+                            "{text:?} at {size:?} is {measured:?} in a {side}-point avatar"
+                        );
+                    }
+                }
+            });
+            output.textures_delta.clear();
+        }
+    }
+
     /// Large initials take the look's title weight, not a family named in
     /// the code: a look with regular titles draws them regular.
     #[test]
@@ -868,13 +907,16 @@ mod tests {
             let mut tokens = (*crate::theme(&ctx)).clone();
             tokens.shape.text_styles.title.weight = crate::Weight::Regular;
             crate::set_tokens(&ctx, tokens.clone());
+            let large = (40.0_f32 * 0.375)
+                .round()
+                .max(tokens.shape.text_styles.body.size);
             let font = initials_font(ui, Size::Large, None, 40.0);
-            assert_eq!(font, FontId::proportional(30.0));
+            assert_eq!(font, FontId::proportional(large));
 
             tokens.shape.text_styles.title.weight = crate::Weight::SemiBold;
             crate::set_tokens(&ctx, tokens);
             let font = initials_font(ui, Size::Large, None, 40.0);
-            assert_eq!(font, FontId::new(30.0, semibold.clone()));
+            assert_eq!(font, FontId::new(large, semibold.clone()));
         });
         output.textures_delta.clear();
     }
