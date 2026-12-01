@@ -298,6 +298,13 @@ const SUBMENU_MARGIN: f32 = 4.0;
 /// [`Menu::show_context`]; the closure adds the rows through a
 /// [`MenuUi`].
 ///
+/// A menu and its submenus stay inside the window, as in macOS and GTK: a
+/// menu with no room below its trigger or point opens above it, a context
+/// menu with no room after its point opens before it, and a submenu with
+/// no room past its menu opens on the menu's other side; whatever still
+/// does not fit slides along the edge, and a menu taller than the window
+/// scrolls.
+///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, wrap: &mut bool) {
 /// use egui::{Key, KeyboardShortcut, Modifiers};
@@ -392,7 +399,7 @@ impl Menu {
     }
 
     /// At most this wide, in points, instead of 500: longer labels end in
-    /// an ellipsis.
+    /// an ellipsis. A menu is never wider than the window.
     pub fn max_width(mut self, width: f32) -> Self {
         self.max_width = width;
         self
@@ -658,8 +665,10 @@ impl Menu {
     /// aside, for placing something beside it, such as a reaction picker
     /// (ZapFast). Read after [`Menu::show`] or [`Menu::show_context`], it
     /// is where the menu drew this frame; before, where it drew in the
-    /// last. None while it is closed or before it first draws. Give the
-    /// menu its id with [`Menu::id`].
+    /// last. In the frame it opens, while egui measures it unseen, it is
+    /// where the menu draws from the next frame. None while it is closed
+    /// or before it is first shown. Give the menu its id with
+    /// [`Menu::id`].
     ///
     /// ```
     /// # fn ui(ui: &mut egui::Ui) {
@@ -1378,21 +1387,55 @@ fn external_link(painter: &Painter, rect: Rect, color: Color32) {
     ));
 }
 
+/// Where a menu of `size` opened at `point` goes, as macOS and GTK place a
+/// context menu: below and after the point; before it when there is no
+/// room after it, and above it when there is no room below, so the
+/// pointer stays at a corner of the menu rather than inside it; then slid
+/// into the window when neither side has room.
+pub(crate) fn place_at_point(point: Pos2, size: Vec2, screen: Rect) -> Pos2 {
+    let bounds = screen.shrink(crate::popover::WINDOW_MARGIN);
+    let x = flip_along(point.x, point.x, size.x, bounds.min.x, bounds.max.x);
+    let y = flip_along(point.y, point.y, size.y, bounds.min.y, bounds.max.y);
+    crate::popover::clamp_into(Rect::from_min_size(pos2(x, y), size), bounds)
+        .min
+        .round_ui()
+}
+
+/// Where a run of `length` starts on one axis: at `after`, running
+/// forwards, when it fits before `max`; else ending at `before` when that
+/// fits after `min`; and when neither fits, on the side with more room.
+fn flip_along(after: f32, before: f32, length: f32, min: f32, max: f32) -> f32 {
+    let room_after = max - after;
+    let room_before = before - min;
+    if length <= room_after || (length > room_before && room_after >= room_before) {
+        after
+    } else {
+        before - length
+    }
+}
+
 /// Where a submenu of `size` opens beside the `row` of the menu at
 /// `menu`: past the menu's end, overlapping it by its padding `edge` so
 /// its first row lines up with `row`; before the menu's start when there
-/// is no room after it; and lifted to end at the row's bottom when there
-/// is no room below.
+/// is no room after it (or more room before it when neither side has
+/// enough); and lifted to end at the row's bottom when there is no room
+/// below. Whatever is left over is slid into the window.
 pub(crate) fn place_submenu(menu: Rect, row: Rect, size: Vec2, screen: Rect, edge: f32) -> Pos2 {
     let bounds = screen.shrink(SUBMENU_MARGIN);
-    let mut x = menu.right() - edge;
-    if x + size.x > bounds.right() {
-        x = menu.left() + edge - size.x;
-    }
-    let mut y = row.top() - edge;
-    if y + size.y > bounds.bottom() {
-        y = row.bottom() + edge - size.y;
-    }
+    let x = flip_along(
+        menu.right() - edge,
+        menu.left() + edge,
+        size.x,
+        bounds.min.x,
+        bounds.max.x,
+    );
+    let y = flip_along(
+        row.top() - edge,
+        row.bottom() + edge,
+        size.y,
+        bounds.min.y,
+        bounds.max.y,
+    );
     crate::popover::clamp_into(Rect::from_min_size(pos2(x, y), size), bounds)
         .min
         .round_ui()
@@ -1582,6 +1625,11 @@ fn run<R>(
     let placement = config.placement;
     let mut config = config.clone();
     config.size = config.size.or_else(|| environment::control_size(ctx));
+    // No wider than the window, so it never runs past an edge: its labels
+    // end in an ellipsis sooner instead.
+    let widest = (screen.width() - 2.0 * crate::popover::WINDOW_MARGIN).max(0.0);
+    config.max_width = config.max_width.min(widest);
+    config.min_width = config.min_width.min(config.max_width);
     let style = environment::style::<MenuStyleKey>(ctx, config.style, &menu_styles::Standard);
     let mut build = Build {
         state,
@@ -1603,12 +1651,7 @@ fn run<R>(
                 let gap = theme(ctx).shape.metrics.popover_offset;
                 place(rect, size, screen, placement, gap).0.min
             }
-            Anchor::Point(point) => {
-                let at = Rect::from_min_size(point, Vec2::ZERO);
-                place(at, size, screen, PopoverPlacement::BottomStart, 0.0)
-                    .0
-                    .min
-            }
+            Anchor::Point(point) => place_at_point(point, size, screen),
         },
         add,
     );
@@ -1647,12 +1690,13 @@ fn level<R>(
     ctx: &egui::Context,
     depth: usize,
     id: Id,
-    pos: impl FnOnce(Vec2) -> Pos2,
+    place: impl Fn(Vec2) -> Pos2,
     add: impl FnOnce(&mut MenuUi<'_>) -> R,
 ) -> Option<R> {
     note_overlay(ctx, id, None);
     let theme = theme(ctx);
-    let pos = pos(area_size(ctx, id));
+    let measuring = crate::popover::measuring(ctx, id);
+    let pos = place(area_size(ctx, id));
     let slot = build
         .state
         .levels
@@ -1718,7 +1762,17 @@ fn level<R>(
     if shown.inner.response.should_close() {
         build.close = true;
     }
-    let rect = shown.response.rect;
+    let mut rect = shown.response.rect;
+    if measuring {
+        // Measured unseen, at a place found for the size it had before:
+        // note where it goes now its size is known, which the next frame
+        // draws it at, for `Menu::rect` and a submenu opening beside it.
+        // Rounded to pixels as egui rounds an area's position.
+        let pos = place(rect.size())
+            .round_to_pixels(ctx.pixels_per_point())
+            .round_ui();
+        rect = Rect::from_min_size(pos, rect.size());
+    }
     note_overlay(ctx, id, Some(rect));
     if let Some(level) = build.levels.get_mut(depth) {
         level.rect = rect;
@@ -2275,6 +2329,59 @@ mod tests {
         assert_eq!(place_submenu(right, row, size, screen, 4.0).x, 454.0);
         let low = Rect::from_min_size(pos2(104.0, 560.0), vec2(192.0, 26.0));
         assert_eq!(place_submenu(menu, low, size, screen, 4.0).y, 490.0);
+    }
+
+    #[test]
+    fn a_submenu_without_room_on_either_side_takes_the_roomier_one() {
+        // 140 points free after the menu and 100 before it: neither fits
+        // 150, so it opens after, slid back into the window, rather than
+        // flipping to the narrower side.
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(400.0, 600.0));
+        let menu = Rect::from_min_size(pos2(100.0, 100.0), vec2(160.0, 300.0));
+        let row = Rect::from_min_size(pos2(104.0, 160.0), vec2(152.0, 26.0));
+        let size = vec2(150.0, 100.0);
+        assert_eq!(place_submenu(menu, row, size, screen, 4.0).x, 246.0);
+        // A tall submenu low down with more room above lifts; one with
+        // more room below stays, slid up only as far as it must.
+        let tall = vec2(150.0, 400.0);
+        let low = Rect::from_min_size(pos2(104.0, 400.0), vec2(152.0, 26.0));
+        assert_eq!(place_submenu(menu, low, tall, screen, 4.0).y, 30.0);
+        let high = Rect::from_min_size(pos2(104.0, 150.0), vec2(152.0, 26.0));
+        assert_eq!(place_submenu(menu, high, tall, screen, 4.0).y, 146.0);
+    }
+
+    #[test]
+    fn a_context_menu_flips_away_from_the_edges_it_has_no_room_at() {
+        let screen = Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0));
+        let size = vec2(150.0, 200.0);
+        // Room after and below: the point is its top left corner.
+        assert_eq!(
+            place_at_point(pos2(100.0, 100.0), size, screen),
+            pos2(100.0, 100.0)
+        );
+        // Near the right edge it opens before the point, near the bottom
+        // above it, so the pointer stays at a corner, outside the rows.
+        assert_eq!(
+            place_at_point(pos2(780.0, 100.0), size, screen),
+            pos2(630.0, 100.0)
+        );
+        assert_eq!(
+            place_at_point(pos2(100.0, 580.0), size, screen),
+            pos2(100.0, 380.0)
+        );
+        assert_eq!(
+            place_at_point(pos2(780.0, 580.0), size, screen),
+            pos2(630.0, 380.0)
+        );
+        // Too tall for either side, it slides into the window.
+        let tall = vec2(150.0, 500.0);
+        let at = place_at_point(pos2(100.0, 300.0), tall, screen);
+        assert!(
+            screen
+                .shrink(crate::popover::WINDOW_MARGIN)
+                .contains_rect(Rect::from_min_size(at, tall)),
+            "{at:?}"
+        );
     }
 
     #[test]
@@ -3108,5 +3215,94 @@ mod tests {
 
         egui::Popup::close_id(&ctx, id);
         assert_eq!(frame(None, None).1, None);
+    }
+
+    /// A frame of a context menu of `rows` rows and a Share submenu of
+    /// long rows, opened from the keyboard at `open_at` when given, in a
+    /// window of `screen`; returns the menu's rectangle and the
+    /// submenu's rows.
+    fn edge_menu_frame(
+        ctx: &egui::Context,
+        screen: Vec2,
+        open_at: Option<Pos2>,
+        events: Vec<Event>,
+    ) -> (Option<Rect>, Vec<Rect>) {
+        let id = Id::NULL.with("edge menu");
+        let input = egui::RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, screen)),
+            ..Default::default()
+        };
+        let mut submenu = Vec::new();
+        let mut rect = None;
+        let mut output = ctx.run_ui(input, |ui| {
+            let button = ui.add(crate::Button::new("Message"));
+            if let Some(pos) = open_at {
+                Menu::open_from_keyboard_at(ui.ctx(), id, pos);
+            }
+            Menu::new().id(id).show_context(&button, |menu| {
+                menu.submenu("Share", |menu| {
+                    for name in ["Email to everyone in the thread", "Messages", "AirDrop"] {
+                        submenu.push(menu.item(name).rect);
+                    }
+                });
+                for row in 0..8 {
+                    menu.item(format!("A rather long row {row} to make it wide"));
+                }
+            });
+            rect = Menu::rect(ui.ctx(), id);
+        });
+        output.textures_delta.clear();
+        (rect, submenu)
+    }
+
+    #[test]
+    fn a_menu_and_its_submenu_stay_inside_the_window_at_its_corner() {
+        let ctx = egui::Context::default();
+        let size = vec2(800.0, 600.0);
+        let window = Rect::from_min_size(Pos2::ZERO, size);
+        let corner = pos2(790.0, 590.0);
+        edge_menu_frame(&ctx, size, None, Vec::new());
+        // Every frame from the one it opens in, measured unseen or drawn,
+        // it reports a place inside the window.
+        let (opened, _) = edge_menu_frame(&ctx, size, Some(corner), Vec::new());
+        let opened = opened.expect("open");
+        assert!(window.contains_rect(opened), "{opened:?}");
+        let (menu, _) = edge_menu_frame(&ctx, size, None, Vec::new());
+        let menu = menu.expect("open");
+        // Where it said it would draw, but for the sub-pixel rounding of
+        // its measured width.
+        let apart = (menu.min - opened.min).length() + (menu.max - opened.max).length();
+        assert!(apart < 0.5, "{menu:?} is not at {opened:?}");
+        // Above and before the point, which stays at its corner.
+        assert!((menu.right() - corner.x).abs() <= 1.0, "{menu:?}");
+        assert!((menu.bottom() - corner.y).abs() <= 1.0, "{menu:?}");
+
+        // Share, its first row, opens from the keyboard: before the menu,
+        // with no room past it, and inside the window.
+        edge_menu_frame(&ctx, size, None, vec![key_event(Key::ArrowRight, true)]);
+        for _ in 0..3 {
+            let (menu, rows) = edge_menu_frame(&ctx, size, None, Vec::new());
+            let menu = menu.expect("open");
+            let submenu = rows.iter().fold(Rect::NOTHING, |all, row| all.union(*row));
+            assert!(submenu.is_positive(), "the submenu is open");
+            assert!(window.contains_rect(menu), "{menu:?}");
+            assert!(window.contains_rect(submenu), "{submenu:?}");
+            assert!(submenu.right() <= menu.left() + 8.0, "{submenu:?} {menu:?}");
+        }
+    }
+
+    #[test]
+    fn a_menu_is_never_wider_than_the_window() {
+        let ctx = egui::Context::default();
+        let size = vec2(240.0, 400.0);
+        let window = Rect::from_min_size(Pos2::ZERO, size);
+        edge_menu_frame(&ctx, size, None, Vec::new());
+        edge_menu_frame(&ctx, size, Some(pos2(120.0, 20.0)), Vec::new());
+        for _ in 0..3 {
+            let (menu, _) = edge_menu_frame(&ctx, size, None, Vec::new());
+            let menu = menu.expect("open");
+            assert!(window.contains_rect(menu), "{menu:?}");
+        }
     }
 }

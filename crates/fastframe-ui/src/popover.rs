@@ -200,6 +200,13 @@ pub(crate) fn area_size(ctx: &egui::Context, id: Id) -> Vec2 {
         .unwrap_or(Vec2::ZERO)
 }
 
+/// Whether [`show_area`] measures the area `id` unseen this frame, as it
+/// does in the first frame it appears.
+pub(crate) fn measuring(ctx: &egui::Context, id: Id) -> bool {
+    let layer = LayerId::new(Order::Foreground, id);
+    !ctx.memory(|memory| memory.areas().visible_last_frame(&layer))
+}
+
 /// Shows a floating area at `pos` above the app: measured unseen in the
 /// first frame it appears, so it can be placed by its real size from the
 /// next.
@@ -211,15 +218,14 @@ pub(crate) fn show_area<R>(
     role: egui::Role,
     add: impl FnOnce(&mut Ui) -> R,
 ) -> InnerResponse<R> {
-    let layer = LayerId::new(Order::Foreground, id);
-    let shown_before = ctx.memory(|memory| memory.areas().visible_last_frame(&layer));
+    let measuring = measuring(ctx, id);
     Area::new(id)
         .kind(kind)
         .role(role)
         .order(Order::Foreground)
         .fixed_pos(pos)
         .constrain(false)
-        .sizing_pass(!shown_before)
+        .sizing_pass(measuring)
         .show(ctx, add)
 }
 
