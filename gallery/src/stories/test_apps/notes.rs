@@ -559,6 +559,15 @@ impl TabViewer for Panes<'_> {
         tab.title().into()
     }
 
+    // The outline's rows sit in from the pane's edge themselves.
+    fn tab_style_override(
+        &self,
+        tab: &Pane,
+        style: &fastframe_ui_dock::egui_dock::TabStyle,
+    ) -> Option<fastframe_ui_dock::egui_dock::TabStyle> {
+        (*tab == Pane::Outline).then(|| fastframe_ui_dock::flush_sides(style))
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Pane) {
         let theme = theme(ui.ctx());
         let spacing = theme.shape.spacing;
