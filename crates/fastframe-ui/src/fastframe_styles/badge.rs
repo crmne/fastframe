@@ -2,7 +2,7 @@
 
 use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{BadgeConfiguration, BadgeMark, BadgeStyle, theme};
+use crate::{BadgeConfiguration, BadgeMark, BadgeStyle};
 
 /// fastframe's badge, for what
 /// [`badge_styles::Standard`](crate::badge_styles::Standard) asks for: a
@@ -14,17 +14,18 @@ pub struct Badge;
 
 impl BadgeStyle for Badge {
     fn paint(&self, ui: &Ui, badge: &BadgeConfiguration<'_>) {
-        let theme = theme(ui.ctx());
         let rect = badge.rect;
         let painter = badge.painter();
-        let ring = Stroke::new(1.5, theme.background);
+        // Cut out of whatever the badge sits on, not only the page.
+        let backdrop = crate::environment::backdrop(ui.ctx());
+        let ring = Stroke::new(1.5, backdrop);
         match badge.mark {
             BadgeMark::Count | BadgeMark::Icon => {
                 let radius = CornerRadius::from(rect.height().min(rect.width()) / 2.0);
                 painter.rect(
                     rect.expand(crate::badge::ring_width(ui.pixels_per_point())),
                     radius + 1,
-                    theme.background,
+                    backdrop,
                     Stroke::NONE,
                     StrokeKind::Inside,
                 );

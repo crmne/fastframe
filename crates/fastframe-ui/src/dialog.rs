@@ -375,158 +375,173 @@ impl<'a> Dialog<'a> {
         };
         let max_height = place.height();
 
-        let scope = ui.scope_builder(
-            UiBuilder::new()
-                .id_salt(id.with("surface"))
-                .max_rect(rect)
-                .sense(Sense::click())
-                .layout(Layout::top_down(Align::Min)),
+        // What the dialog holds cuts itself out of the dialog's colour.
+        let scope = crate::environment::with::<crate::environment::BackdropKey, _>(
+            ui,
+            theme.popover,
             |ui| {
-                if self.entrance != DialogEntrance::None {
-                    ui.set_opacity(pass.eased);
-                }
-                let frame = frame(theme, padding).show(ui, |ui| {
-                    // The frame's hairline border sits outside its padding.
-                    let inner_width = (rect.width() - 2.0 * padding - 2.0).max(0.0);
-                    ui.set_width(inner_width);
-                    ui.set_min_height((MIN_HEIGHT - 2.0 * padding).max(0.0));
-                    let space = crate::theme::spacing(ui.ctx());
-                    ui.spacing_mut().item_spacing = vec2(space.small, space.small);
-                    let header_room = if self.close_button {
-                        // Keep the title clear of the close button.
-                        24.0 + (padding - 10.0).max(8.0) - padding + 4.0
-                    } else {
-                        0.0
-                    };
-                    let has_header = header(
-                        ui,
-                        theme,
-                        title,
-                        description,
-                        icon,
-                        (inner_width - header_room.max(0.0)).max(0.0),
-                    );
-                    let footer_height = if footer.is_some() {
-                        ctx.data(|data| data.get_temp::<f32>(footer_height_id))
-                            .unwrap_or(32.0)
-                            + padding.max(8.0)
-                    } else {
-                        0.0
-                    };
-                    // The header stands apart from the body by shadcn's
-                    // `gap-4`, the look's group gap, past the item spacing
-                    // already under it: text under it reads on from the
-                    // description. A form that starts the body stands a
-                    // section apart, more than its rows are from each
-                    // other, so its first label does not read as part of
-                    // the header. An empty body, an alert's, takes no gap,
-                    // so its buttons stay where they were.
-                    let form_first_id = id.with("form-first");
-                    let form_first = ctx
-                        .data(|data| data.get_temp::<bool>(form_first_id))
-                        .unwrap_or(false);
-                    let header_gap = if has_header {
-                        (body_gap(space, form_first) - space.small).max(0.0)
-                    } else {
-                        0.0
-                    };
-                    let used = ui.min_rect().height();
-                    let body_max =
-                        (max_height - 2.0 * padding - used - header_gap - footer_height - 8.0)
-                            .max(0.0);
-                    let body_top = ui.cursor().min;
-                    let mut body_ui = ui.new_child(
-                        UiBuilder::new()
-                            .max_rect(Rect::from_min_size(
-                                body_top + vec2(0.0, header_gap),
-                                vec2(inner_width, body_max),
-                            ))
-                            .layout(Layout::top_down(Align::Min)),
-                    );
-                    let inner = egui::ScrollArea::vertical()
-                        .id_salt(id.with("body"))
-                        .max_height(body_max)
-                        .auto_shrink([false, true])
-                        .show(&mut body_ui, |ui| {
+                ui.scope_builder(
+                    UiBuilder::new()
+                        .id_salt(id.with("surface"))
+                        .max_rect(rect)
+                        .sense(Sense::click())
+                        .layout(Layout::top_down(Align::Min)),
+                    |ui| {
+                        if self.entrance != DialogEntrance::None {
+                            ui.set_opacity(pass.eased);
+                        }
+                        let frame = frame(theme, padding).show(ui, |ui| {
+                            // The frame's hairline border sits outside its padding.
+                            let inner_width = (rect.width() - 2.0 * padding - 2.0).max(0.0);
                             ui.set_width(inner_width);
-                            let top = ui.cursor().min.y;
-                            let outer = ctx.data_mut(|data| {
-                                let outer = data.get_temp::<OpenBody>(Id::NULL.with(OPEN_BODY));
-                                data.insert_temp(
-                                    Id::NULL.with(OPEN_BODY),
-                                    OpenBody {
-                                        top,
-                                        form_first: false,
+                            ui.set_min_height((MIN_HEIGHT - 2.0 * padding).max(0.0));
+                            let space = crate::theme::spacing(ui.ctx());
+                            ui.spacing_mut().item_spacing = vec2(space.small, space.small);
+                            let header_room = if self.close_button {
+                                // Keep the title clear of the close button.
+                                24.0 + (padding - 10.0).max(8.0) - padding + 4.0
+                            } else {
+                                0.0
+                            };
+                            let has_header = header(
+                                ui,
+                                theme,
+                                title,
+                                description,
+                                icon,
+                                (inner_width - header_room.max(0.0)).max(0.0),
+                            );
+                            let footer_height = if footer.is_some() {
+                                ctx.data(|data| data.get_temp::<f32>(footer_height_id))
+                                    .unwrap_or(32.0)
+                                    + padding.max(8.0)
+                            } else {
+                                0.0
+                            };
+                            // The header stands apart from the body by shadcn's
+                            // `gap-4`, the look's group gap, past the item spacing
+                            // already under it: text under it reads on from the
+                            // description. A form that starts the body stands a
+                            // section apart, more than its rows are from each
+                            // other, so its first label does not read as part of
+                            // the header. An empty body, an alert's, takes no gap,
+                            // so its buttons stay where they were.
+                            let form_first_id = id.with("form-first");
+                            let form_first = ctx
+                                .data(|data| data.get_temp::<bool>(form_first_id))
+                                .unwrap_or(false);
+                            let header_gap = if has_header {
+                                (body_gap(space, form_first) - space.small).max(0.0)
+                            } else {
+                                0.0
+                            };
+                            let used = ui.min_rect().height();
+                            let body_max = (max_height
+                                - 2.0 * padding
+                                - used
+                                - header_gap
+                                - footer_height
+                                - 8.0)
+                                .max(0.0);
+                            let body_top = ui.cursor().min;
+                            let mut body_ui = ui.new_child(
+                                UiBuilder::new()
+                                    .max_rect(Rect::from_min_size(
+                                        body_top + vec2(0.0, header_gap),
+                                        vec2(inner_width, body_max),
+                                    ))
+                                    .layout(Layout::top_down(Align::Min)),
+                            );
+                            let inner = egui::ScrollArea::vertical()
+                                .id_salt(id.with("body"))
+                                .max_height(body_max)
+                                .auto_shrink([false, true])
+                                .show(&mut body_ui, |ui| {
+                                    ui.set_width(inner_width);
+                                    let top = ui.cursor().min.y;
+                                    let outer = ctx.data_mut(|data| {
+                                        let outer =
+                                            data.get_temp::<OpenBody>(Id::NULL.with(OPEN_BODY));
+                                        data.insert_temp(
+                                            Id::NULL.with(OPEN_BODY),
+                                            OpenBody {
+                                                top,
+                                                form_first: false,
+                                            },
+                                        );
+                                        outer
+                                    });
+                                    let inner = add_body(ui);
+                                    let body = ctx.data_mut(|data| {
+                                        let key = Id::NULL.with(OPEN_BODY);
+                                        let body = data.get_temp::<OpenBody>(key);
+                                        if let Some(outer) = outer {
+                                            data.insert_temp(key, outer);
+                                        } else {
+                                            data.remove::<OpenBody>(key);
+                                        }
+                                        body
+                                    });
+                                    let now = body.is_some_and(|body| body.form_first);
+                                    if now != form_first {
+                                        ctx.data_mut(|data| data.insert_temp(form_first_id, now));
+                                        ctx.request_discard(
+                                            "a dialog's body changed what it starts with",
+                                        );
+                                    }
+                                    inner
+                                })
+                                .inner;
+                            let body_height = body_ui.min_rect().height();
+                            let taken = if body_height > 0.0 {
+                                header_gap + body_height
+                            } else {
+                                0.0
+                            };
+                            ui.allocate_exact_size(vec2(inner_width, taken), Sense::hover());
+                            if let Some(footer) = footer {
+                                ui.add_space((padding.max(8.0) - 8.0).max(0.0));
+                                let footer_ui = ui.allocate_ui_with_layout(
+                                    vec2(inner_width, 0.0),
+                                    Layout::right_to_left(Align::Center),
+                                    |ui| {
+                                        let space = crate::theme::spacing(ui.ctx());
+                                        ui.spacing_mut().item_spacing =
+                                            vec2(space.small, space.small);
+                                        footer(ui, footer_pass);
                                     },
                                 );
-                                outer
-                            });
-                            let inner = add_body(ui);
-                            let body = ctx.data_mut(|data| {
-                                let key = Id::NULL.with(OPEN_BODY);
-                                let body = data.get_temp::<OpenBody>(key);
-                                if let Some(outer) = outer {
-                                    data.insert_temp(key, outer);
-                                } else {
-                                    data.remove::<OpenBody>(key);
-                                }
-                                body
-                            });
-                            let now = body.is_some_and(|body| body.form_first);
-                            if now != form_first {
-                                ctx.data_mut(|data| data.insert_temp(form_first_id, now));
-                                ctx.request_discard("a dialog's body changed what it starts with");
+                                let height = footer_ui.response.rect.height();
+                                ctx.data_mut(|data| data.insert_temp(footer_height_id, height));
                             }
                             inner
-                        })
-                        .inner;
-                    let body_height = body_ui.min_rect().height();
-                    let taken = if body_height > 0.0 {
-                        header_gap + body_height
-                    } else {
-                        0.0
-                    };
-                    ui.allocate_exact_size(vec2(inner_width, taken), Sense::hover());
-                    if let Some(footer) = footer {
-                        ui.add_space((padding.max(8.0) - 8.0).max(0.0));
-                        let footer_ui = ui.allocate_ui_with_layout(
-                            vec2(inner_width, 0.0),
-                            Layout::right_to_left(Align::Center),
-                            |ui| {
-                                let space = crate::theme::spacing(ui.ctx());
-                                ui.spacing_mut().item_spacing = vec2(space.small, space.small);
-                                footer(ui, footer_pass);
-                            },
-                        );
-                        let height = footer_ui.response.rect.height();
-                        ctx.data_mut(|data| data.insert_temp(footer_height_id, height));
-                    }
-                    inner
-                });
-                let frame_rect = frame.response.rect;
-                if self.close_button {
-                    let inset_top = (padding - 10.0).max(8.0);
-                    let inset_right = (padding - 10.0).max(8.0);
-                    let button_rect = Rect::from_min_size(
-                        pos2(
-                            frame_rect.right() - inset_right - 24.0,
-                            frame_rect.top() + inset_top,
-                        ),
-                        Vec2::splat(24.0),
-                    );
-                    let close = ui.place(
-                        button_rect,
-                        Button::glyph_only(icons::x)
-                            .style(&crate::button_styles::Ghost)
-                            .small(),
-                    );
-                    close.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
-                    if close.clicked() {
-                        ui.close();
-                    }
-                }
-                ctx.data_mut(|data| data.insert_temp(height_id, frame_rect.height()));
-                frame.inner
+                        });
+                        let frame_rect = frame.response.rect;
+                        if self.close_button {
+                            let inset_top = (padding - 10.0).max(8.0);
+                            let inset_right = (padding - 10.0).max(8.0);
+                            let button_rect = Rect::from_min_size(
+                                pos2(
+                                    frame_rect.right() - inset_right - 24.0,
+                                    frame_rect.top() + inset_top,
+                                ),
+                                Vec2::splat(24.0),
+                            );
+                            let close = ui.place(
+                                button_rect,
+                                Button::glyph_only(icons::x)
+                                    .style(&crate::button_styles::Ghost)
+                                    .small(),
+                            );
+                            close.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Close"));
+                            if close.clicked() {
+                                ui.close();
+                            }
+                        }
+                        ctx.data_mut(|data| data.insert_temp(height_id, frame_rect.height()));
+                        frame.inner
+                    },
+                )
             },
         );
         let response = scope.response;

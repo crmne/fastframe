@@ -373,6 +373,7 @@ impl Sidebar {
             .ctx()
             .data(|data| data.get_temp::<bool>(icons_id))
             .unwrap_or(false);
+        let sidebar_fill = theme.sidebar;
         let mut shared = Shared {
             id,
             collapsed: layout.icon_collapsed,
@@ -384,10 +385,17 @@ impl Sidebar {
             icons,
             saw_icon: false,
         };
-        let inner = add(&mut SidebarUi {
-            ui: &mut child,
-            shared: &mut shared,
-        });
+        // What the sidebar holds cuts itself out of the sidebar's colour.
+        let inner = crate::environment::with::<crate::environment::BackdropKey, _>(
+            &mut child,
+            sidebar_fill,
+            |child| {
+                add(&mut SidebarUi {
+                    ui: child,
+                    shared: &mut shared,
+                })
+            },
+        );
         if shared.saw_icon != icons {
             ui.ctx()
                 .data_mut(|data| data.insert_temp(icons_id, shared.saw_icon));

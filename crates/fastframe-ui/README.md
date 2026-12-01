@@ -40,7 +40,10 @@ size; a `ButtonStyle` draws it. The built-in styles draw gpui-kit's
 buttons; write your own by implementing `ButtonStyle`, and set it for one
 button with `.style(&MyStyle)` or for everything inside a closure with
 `ui.button_style(MyStyle, |ui| ...)`. `ui.control_size(Size::Small, ...)`
-does the same for sizes.
+does the same for sizes. Status bars, toolbars, sidebars, popovers and
+dialogs hand down the colour they fill themselves with
+(`environment::backdrop`), so an avatar group's rings and a badge's
+cut-out match what they sit on rather than the page.
 
 Text works the same way. A `TextRole` (title, headline, body, caption...)
 says what a piece of text is, and the look's type scale says how large

@@ -533,7 +533,11 @@ impl<'o> Popover<'o> {
                                 .show(ui, |ui| {
                                     ui.visuals_mut().override_text_color =
                                         Some(theme.popover_foreground);
-                                    add(ui)
+                                    crate::environment::with::<crate::environment::BackdropKey, _>(
+                                        ui,
+                                        theme.popover,
+                                        add,
+                                    )
                                 })
                                 .inner
                         }

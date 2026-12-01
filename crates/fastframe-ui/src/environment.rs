@@ -97,6 +97,19 @@ impl Key for ControlSizeKey {
     const NAME: &'static str = "fastframe-ui-env-control-size";
 }
 
+/// The key of the colour the surface being drawn on is filled with, which
+/// a component cutting itself out of what is behind it paints its ring in:
+/// an avatar group's avatars, a badge on a corner. Bars, sidebars and
+/// floating surfaces that fill themselves set it for what they hold; an
+/// app that fills a panel of its own sets it with [`with`] (`with::<BackdropKey, _>(ui,
+/// color, |ui| ...)`). Read it with [`backdrop`].
+pub struct BackdropKey;
+
+impl Key for BackdropKey {
+    type Value = egui::Color32;
+    const NAME: &'static str = "fastframe-ui-env-backdrop";
+}
+
 /// What the context keeps for one key: the values set around the point
 /// being drawn, innermost last, and what the [`Look`](crate::Look) gives.
 #[derive(Clone)]
@@ -282,6 +295,12 @@ pub(crate) fn set_look_value<K: Key>(
 /// [`UiExt::control_size`] sets it.
 pub fn control_size(ctx: &Context) -> Option<Size> {
     get::<ControlSizeKey>(ctx)
+}
+
+/// The colour of the surface being drawn on, as [`BackdropKey`] sets it:
+/// the theme's background where nothing fills its own.
+pub fn backdrop(ctx: &Context) -> egui::Color32 {
+    get::<BackdropKey>(ctx).unwrap_or_else(|| crate::theme(ctx).background)
 }
 
 /// Sets environment values for everything a closure draws.
@@ -586,5 +605,48 @@ mod tests {
             });
             assert_eq!(control_size(ui.ctx()), None);
         });
+    }
+
+    /// Bars, sidebars and floating surfaces hand down the colour they
+    /// fill themselves with, so an avatar group's rings and a badge's
+    /// cut-out match what is behind them; elsewhere it is the page's.
+    #[test]
+    fn surfaces_hand_down_the_colour_they_fill() {
+        let ctx = egui::Context::default();
+        let theme = crate::theme(&ctx);
+        let seen = std::cell::RefCell::new(Vec::<(&str, egui::Color32)>::new());
+        let note = |name: &'static str, ui: &Ui| seen.borrow_mut().push((name, backdrop(ui.ctx())));
+        for _ in 0..3 {
+            seen.borrow_mut().clear();
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                note("page", ui);
+                crate::StatusBar::new().show(ui, |bar| bar.left(|ui| note("status bar", ui)));
+                crate::Toolbar::new()
+                    .attached()
+                    .show(ui, |bar| note("attached toolbar", bar.ui()));
+                crate::Sidebar::new("sidebar").show(ui, |nav| note("sidebar", nav.ui()));
+                let trigger = ui.button("Share");
+                crate::Popover::new()
+                    .default_open(true)
+                    .show(&trigger, |ui| note("popover", ui));
+                crate::Dialog::new("dialog").show(ui.ctx(), &mut true, |ui| note("dialog", ui));
+                note("page after", ui);
+            });
+            output.textures_delta.clear();
+        }
+        let seen = seen.into_inner();
+        let colour = |name: &str| {
+            seen.iter()
+                .find(|(seen, _)| *seen == name)
+                .map(|(_, colour)| *colour)
+                .unwrap_or_else(|| panic!("{name} was drawn"))
+        };
+        assert_eq!(colour("page"), theme.background);
+        assert_eq!(colour("status bar"), theme.status_bar);
+        assert_eq!(colour("attached toolbar"), theme.table);
+        assert_eq!(colour("sidebar"), theme.sidebar);
+        assert_eq!(colour("popover"), theme.popover);
+        assert_eq!(colour("dialog"), theme.popover);
+        assert_eq!(colour("page after"), theme.background);
     }
 }

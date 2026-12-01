@@ -364,10 +364,18 @@ impl StatusBar {
                 theme.shape.text_styles.caption.font_id(ui.ctx()),
                 theme.muted_foreground,
             );
-        let mut bar = StatusBarUi { ui, slots };
-        let inner = add(&mut bar);
-        let StatusBarUi { ui, slots } = bar;
-        slots.finish(ui);
+        // What is in the bar cuts itself out of the bar's colour.
+        let inner = crate::environment::with::<crate::environment::BackdropKey, _>(
+            ui,
+            theme.status_bar,
+            |ui| {
+                let mut bar = StatusBarUi { ui, slots };
+                let inner = add(&mut bar);
+                let StatusBarUi { ui, slots } = bar;
+                slots.finish(ui);
+                inner
+            },
+        );
         egui::InnerResponse::new(inner, response)
     }
 }

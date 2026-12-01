@@ -666,7 +666,9 @@ impl egui::Widget for AvatarGroup<'_> {
             more.paint(ui, &theme, at(lefts[shown]));
         }
         // The first avatar sits on top, so the row paints from the end,
-        // each ringed in the background so it cuts cleanly into the next.
+        // each ringed in the colour behind the group (a status bar's, a
+        // popover's) so it cuts cleanly into the next.
+        let backdrop = crate::environment::backdrop(ui.ctx());
         for (avatar, left) in self.avatars.into_iter().take(shown).zip(lefts).rev() {
             let avatar = Avatar {
                 size: self.size,
@@ -678,7 +680,7 @@ impl egui::Widget for AvatarGroup<'_> {
             ui.painter().rect_filled(
                 rect.expand(GROUP_RING),
                 CornerRadius::from(radius + GROUP_RING),
-                theme.background,
+                backdrop,
             );
             avatar.paint(ui, &theme, rect);
         }
@@ -689,6 +691,38 @@ impl egui::Widget for AvatarGroup<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A group's rings are the colour of what it sits on (here a status
+    /// bar's), not the page's, so no halo shows round its avatars.
+    #[test]
+    fn a_groups_rings_match_the_surface_behind_it() {
+        let ctx = egui::Context::default();
+        let theme = crate::theme(&ctx);
+        let bar = egui::Color32::from_rgb(1, 2, 3);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            crate::environment::with::<crate::environment::BackdropKey, _>(ui, bar, |ui| {
+                ui.add(AvatarGroup::new().children(
+                    ["Ada Lovelace", "Alan Turing"].map(|name| Avatar::new().name(name)),
+                ));
+            });
+        });
+        output.textures_delta.clear();
+        let mut fills = Vec::new();
+        let mut stack: Vec<egui::Shape> = output
+            .shapes
+            .into_iter()
+            .map(|clipped| clipped.shape)
+            .collect();
+        while let Some(shape) = stack.pop() {
+            match shape {
+                egui::Shape::Vec(shapes) => stack.extend(shapes),
+                egui::Shape::Rect(rect) => fills.push(rect.fill),
+                _ => {}
+            }
+        }
+        assert_eq!(fills.iter().filter(|fill| **fill == bar).count(), 2);
+        assert!(!fills.contains(&theme.background));
+    }
 
     #[test]
     fn an_avatar_after_text_of_any_width_draws_on_whole_pixels() {

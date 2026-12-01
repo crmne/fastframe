@@ -237,25 +237,36 @@ impl Toolbar {
         let slots = SlotBar::new(ui, id, content, metrics.gap)
             .clip_to(rect)
             .text_style(FontId::proportional(metrics.text_size), theme.foreground);
-        let mut bar = ToolbarUi {
-            ui,
-            slots,
-            slot: Slot::Left,
-            size: self.size,
-            enabled,
-            focusable: Vec::new(),
+        // What is in the bar cuts itself out of the colour behind it.
+        let backdrop = match self.frame {
+            Frame::Pane if theme.toolbar.a() > 0 => theme.toolbar,
+            Frame::Attached => theme.table,
+            Frame::Pane | Frame::Bordered => crate::environment::backdrop(ui.ctx()),
         };
-        let inner = add(&mut bar);
-        let ToolbarUi {
-            ui,
-            slots,
-            focusable,
-            ..
-        } = bar;
-        slots.finish(ui);
-        if enabled {
-            arrow_keys(ui, &focusable);
-        }
+        let size = self.size;
+        let inner =
+            crate::environment::with::<crate::environment::BackdropKey, _>(ui, backdrop, |ui| {
+                let mut bar = ToolbarUi {
+                    ui,
+                    slots,
+                    slot: Slot::Left,
+                    size,
+                    enabled,
+                    focusable: Vec::new(),
+                };
+                let inner = add(&mut bar);
+                let ToolbarUi {
+                    ui,
+                    slots,
+                    focusable,
+                    ..
+                } = bar;
+                slots.finish(ui);
+                if enabled {
+                    arrow_keys(ui, &focusable);
+                }
+                inner
+            });
         InnerResponse::new(inner, response)
     }
 }

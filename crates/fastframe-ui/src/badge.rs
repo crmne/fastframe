@@ -116,7 +116,6 @@ pub mod badge_styles {
     use egui::{CornerRadius, Stroke, StrokeKind};
 
     use super::{BadgeConfiguration, BadgeMark, BadgeStyle};
-    use crate::theme;
 
     /// A filled pill for a count, a dot, or a disc ringed in the
     /// background colour for an icon, with white content (near-black on a
@@ -140,7 +139,7 @@ pub mod badge_styles {
                         rect,
                         CornerRadius::from(rect.width() / 2.0),
                         badge.color,
-                        Stroke::new(1.0, theme(ui.ctx()).background),
+                        Stroke::new(1.0, crate::environment::backdrop(ui.ctx())),
                         StrokeKind::Inside,
                     );
                 }

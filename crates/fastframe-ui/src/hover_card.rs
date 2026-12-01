@@ -165,7 +165,11 @@ impl HoverCard {
                         .inner_margin(theme.shape.metrics.popover.margin())
                         .show(ui, |ui| {
                             ui.visuals_mut().override_text_color = Some(theme.popover_foreground);
-                            add(ui)
+                            crate::environment::with::<crate::environment::BackdropKey, _>(
+                                ui,
+                                theme.popover,
+                                add,
+                            )
                         })
                         .inner
                 },
