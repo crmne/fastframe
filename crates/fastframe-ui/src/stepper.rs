@@ -457,7 +457,8 @@ impl egui::Widget for Stepper<'_> {
                 );
             } else {
                 let number = painter.layout_no_wrap((index + 1).to_string(), font.clone(), ink);
-                painter.galley(indicator.center() - number.size() / 2.0, number, ink);
+                let position = paint::centred_text_pos(ui.ctx(), indicator, &number);
+                painter.galley(position, number, ink);
             }
 
             let text_color = theme.foreground;

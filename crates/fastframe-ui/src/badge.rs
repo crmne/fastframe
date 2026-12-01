@@ -94,10 +94,12 @@ impl BadgeConfiguration<'_> {
         ink(self.color)
     }
 
-    /// Paints the count or the icon, centred, in `color`. A dot has none.
+    /// Paints the count or the icon, centred, in `color`: a count on its
+    /// digits' ink, not its line box, so it looks centred in any font. A
+    /// dot has none.
     pub fn paint_content(&self, ui: &Ui, color: Color32) {
         if let Some(galley) = &self.count {
-            let position = (self.rect.center() - galley.size() / 2.0).round();
+            let position = crate::paint::centred_text_pos(self.painter.ctx(), self.rect, galley);
             self.painter
                 .galley_with_override_text_color(position, galley.clone(), color);
         }
@@ -580,6 +582,41 @@ mod tests {
         assert!((painted.center() - pos2(100.0, 50.0)).length() <= 0.5);
         assert_eq!(painted.height(), 14.0);
         assert!(painted.width() > painted.height());
+    }
+
+    /// A badge's count sits in the middle of its pill on its digits' ink,
+    /// whether the font's ink sits high, even or low in its line box, as
+    /// Segoe UI's and Inter's differ.
+    #[test]
+    fn a_badges_count_centres_on_its_digits_in_any_font() {
+        for shift in [-0.12, 0.0, 0.12] {
+            for ppp in [1.0, 2.0] {
+                let ctx = crate::paint::testing::context_with_ink_shifted(shift, ppp);
+                for count in [3, 12, 103] {
+                    let mut painted = None;
+                    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                        painted = Badge::new().count(count).paint_at(
+                            ui,
+                            Id::unique("count"),
+                            pos2(100.0, 50.0),
+                        );
+                    });
+                    output.textures_delta.clear();
+                    let rect = painted.expect("a count badge is painted");
+                    let texts = crate::paint::testing::text_ink(&output.shapes);
+                    let &[(pos, ink)] = texts.as_slice() else {
+                        panic!("one count is painted: {texts:?}");
+                    };
+                    crate::paint::testing::assert_count_centred(
+                        pos,
+                        ink,
+                        rect,
+                        ppp,
+                        &format!("{count}, ink shifted {shift}, {ppp}x"),
+                    );
+                }
+            }
+        }
     }
 
     #[test]

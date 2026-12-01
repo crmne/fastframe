@@ -451,7 +451,7 @@ impl TabConfiguration<'_> {
         }
         if let Some(suffix) = self.suffix {
             x += 6.0;
-            let position = pos2(x, center_y - suffix.size().y / 2.0);
+            let position = pos2(x, crate::paint::text_top(ui.ctx(), center_y, suffix));
             let suffix_color = if self.state.enabled {
                 with_opacity(color, 0.6)
             } else {

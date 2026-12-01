@@ -279,6 +279,17 @@ pub(crate) fn text_top(ctx: &egui::Context, centre_y: f32, galley: &egui::Galley
     top_on_grid(ctx, centre_y - cap_middle(ctx, galley))
 }
 
+/// Where to paint `galley`, one short line such as a count, so it sits in
+/// the middle of `rect`: across on whole pixels, and up and down on its
+/// capitals, as [`text_top`] places a label. Digits stand as tall as
+/// capitals, so a count looks centred in a badge in any font, not only in
+/// one whose line box happens to sit evenly around its ink.
+pub(crate) fn centred_text_pos(ctx: &egui::Context, rect: Rect, galley: &Galley) -> egui::Pos2 {
+    let ppp = ctx.pixels_per_point();
+    let x = ((rect.center().x - galley.size().x / 2.0) * ppp).round() / ppp;
+    pos2(x, text_top(ctx, rect.center().y, galley))
+}
+
 /// `ideal` on the pixel grid, half a pixel up where it falls between two.
 fn top_on_grid(ctx: &egui::Context, ideal: f32) -> f32 {
     let ppp = ctx.pixels_per_point();
@@ -463,6 +474,101 @@ pub(crate) fn left_to_right<R>(
     shown
 }
 
+/// Fonts and measurements for tests of where text sits.
+#[cfg(test)]
+pub(crate) mod testing {
+    use egui::epaint::ClippedShape;
+    use egui::{Pos2, Rect, Shape};
+
+    /// A context at `pixels_per_point` whose proportional glyphs sit
+    /// `shift` of their size lower in their line box than the bundled
+    /// font's do (higher for a negative `shift`). Where the ink sits in
+    /// the line box is what differs between Inter, Segoe UI, San Francisco
+    /// and Liberation Sans, so a test can pin centring for all of them
+    /// without shipping or finding those fonts.
+    pub(crate) fn context_with_ink_shifted(shift: f32, pixels_per_point: f32) -> egui::Context {
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        for name in &fonts.families[&egui::FontFamily::Proportional] {
+            if let Some(data) = fonts.font_data.get_mut(name) {
+                let tweak = egui::FontTweak {
+                    y_offset_factor: data.tweak.y_offset_factor + shift,
+                    ..data.tweak.clone()
+                };
+                *data = std::sync::Arc::new((**data).clone().tweak(tweak));
+            }
+        }
+        ctx.set_fonts(fonts);
+        ctx.set_pixels_per_point(pixels_per_point);
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
+            output.textures_delta.clear();
+        }
+        ctx
+    }
+
+    /// Every text painted in `shapes`: where it went and the box around
+    /// its glyphs' ink.
+    pub(crate) fn text_ink(shapes: &[ClippedShape]) -> Vec<(Pos2, Rect)> {
+        let mut found = Vec::new();
+        let mut pending: Vec<&Shape> = shapes.iter().rev().map(|clipped| &clipped.shape).collect();
+        while let Some(shape) = pending.pop() {
+            match shape {
+                Shape::Vec(shapes) => pending.extend(shapes.iter().rev()),
+                Shape::Text(text) => {
+                    let mut ink = Rect::NOTHING;
+                    for row in &text.galley.rows {
+                        for glyph in &row.glyphs {
+                            if glyph.uv_rect.is_nothing() {
+                                continue;
+                            }
+                            let min = text.pos
+                                + row.pos.to_vec2()
+                                + glyph.pos.to_vec2()
+                                + glyph.uv_rect.offset;
+                            ink = ink.union(Rect::from_min_size(min, glyph.uv_rect.size));
+                        }
+                    }
+                    found.push((text.pos, ink));
+                }
+                _ => {}
+            }
+        }
+        found
+    }
+
+    /// Asserts a count painted at `pos`, its digits inking `ink`, sits in
+    /// the middle of `rect` as the eye reads it at `pixels_per_point`: on
+    /// whole pixels, its ink centred up and down within half a pixel (a
+    /// font whose digits are an odd number of pixels tall cannot do better
+    /// on the grid), and across within a pixel.
+    pub(crate) fn assert_count_centred(
+        pos: Pos2,
+        ink: Rect,
+        rect: Rect,
+        pixels_per_point: f32,
+        what: &str,
+    ) {
+        let pixel = 1.0 / pixels_per_point;
+        let off_grid = |v: f32| (v * pixels_per_point - (v * pixels_per_point).round()).abs();
+        assert!(
+            off_grid(pos.x) < 1e-3 && off_grid(pos.y) < 1e-3,
+            "{what}: painted on whole pixels, at {pos:?}"
+        );
+        let off = ink.center() - rect.center();
+        assert!(
+            off.y.abs() <= pixel / 2.0 + 1e-3,
+            "{what}: digits {ink:?} centred up and down in {rect:?}, {} off",
+            off.y
+        );
+        assert!(
+            off.x.abs() <= pixel + 1e-3,
+            "{what}: digits {ink:?} centred across in {rect:?}, {} off",
+            off.x
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -641,6 +747,44 @@ mod tests {
             (second.right() - parent.right()).abs() <= 0.5,
             "at the end: {second:?}"
         );
+    }
+
+    /// A count centres on its digits' ink, not its line box, so it sits in
+    /// the middle of a badge in fonts whose ink sits high or low in that
+    /// box (Segoe UI's sits differently from Inter's), at one and two
+    /// pixels per point.
+    #[test]
+    fn counts_centre_on_their_digits_in_any_font() {
+        let counts = ["3", "12", "99+"];
+        for shift in [-0.12, 0.0, 0.12] {
+            for ppp in [1.0, 2.0] {
+                let ctx = testing::context_with_ink_shifted(shift, ppp);
+                let rect = Rect::from_min_size(pos2(10.0, 20.0), vec2(16.0, 16.0));
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    for text in counts {
+                        let galley = ui.painter().layout_no_wrap(
+                            text.to_owned(),
+                            egui::FontId::proportional(10.0),
+                            Color32::WHITE,
+                        );
+                        let position = centred_text_pos(ui.ctx(), rect, &galley);
+                        ui.painter().galley(position, galley, Color32::WHITE);
+                    }
+                });
+                output.textures_delta.clear();
+                let texts = testing::text_ink(&output.shapes);
+                assert_eq!(texts.len(), counts.len());
+                for (text, (pos, ink)) in counts.iter().zip(texts) {
+                    testing::assert_count_centred(
+                        pos,
+                        ink,
+                        rect,
+                        ppp,
+                        &format!("{text:?}, ink shifted {shift}, {ppp}x"),
+                    );
+                }
+            }
+        }
     }
 
     #[test]

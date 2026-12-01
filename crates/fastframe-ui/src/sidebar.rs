@@ -1065,7 +1065,7 @@ fn count_pill(painter: &Painter, end: Pos2, text: &str, color: Color32) -> f32 {
     painter.rect_filled(rect, CornerRadius::from(8.0), color);
     // The badge's own text colour, as a Badge picks it for the fill.
     painter.galley(
-        (rect.center() - galley.size() / 2.0).round_to_pixels(ppp),
+        crate::paint::centred_text_pos(painter.ctx(), rect, &galley),
         galley,
         crate::badge::ink(color),
     );
@@ -1106,7 +1106,7 @@ fn rail_badge(painter: &Painter, center: Pos2, text: &str, color: Color32, ring:
     painter.rect_filled(rect, CornerRadius::from(7.0), color);
     // The badge's own text colour, as a Badge picks it for the fill.
     painter.galley(
-        (rect.center() - galley.size() / 2.0).round_to_pixels(ppp),
+        crate::paint::centred_text_pos(painter.ctx(), rect, &galley),
         galley,
         crate::badge::ink(color),
     );
@@ -1389,6 +1389,53 @@ impl egui::Widget for SidebarToggleButton {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A sidebar row's count pill and a rail's count badge put their
+    /// digits' ink in the middle, whether the font's ink sits high, even
+    /// or low in its line box, as Segoe UI's and Inter's differ.
+    #[test]
+    fn sidebar_counts_centre_on_their_digits_in_any_font() {
+        for shift in [-0.12, 0.0, 0.12] {
+            for ppp in [1.0, 2.0] {
+                let ctx = crate::paint::testing::context_with_ink_shifted(shift, ppp);
+                for text in ["3", "12", "99+"] {
+                    let mut rects = Vec::new();
+                    let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                        let painter = ui.painter();
+                        let end = pos2(200.0, 50.0);
+                        count_pill(painter, end, text, Color32::RED);
+                        let width = painter
+                            .layout_no_wrap(
+                                text.to_owned(),
+                                FontId::proportional(10.0),
+                                Color32::WHITE,
+                            )
+                            .size()
+                            .x;
+                        rects.push(count_pill_rect(end, width, ppp));
+                        let icon = pos2(40.0, 100.0);
+                        rail_badge(painter, icon, text, Color32::RED, Color32::BLACK);
+                        rects.push(rail_badge_rect(icon, width).round_to_pixels(ppp));
+                    });
+                    output.textures_delta.clear();
+                    let texts = crate::paint::testing::text_ink(&output.shapes);
+                    assert_eq!(texts.len(), 2, "{texts:?}");
+                    for (what, ((pos, ink), rect)) in ["count pill", "rail badge"]
+                        .iter()
+                        .zip(texts.into_iter().zip(rects))
+                    {
+                        crate::paint::testing::assert_count_centred(
+                            pos,
+                            ink,
+                            rect,
+                            ppp,
+                            &format!("{what} {text:?}, ink shifted {shift}, {ppp}x"),
+                        );
+                    }
+                }
+            }
+        }
+    }
 
     /// A count pill lands on the screen's pixels, not on whole points: at
     /// twice the density it keeps a half-point edge.
