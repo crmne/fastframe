@@ -89,3 +89,41 @@ jobs:
       # Apps on `tracing` take fastframe-log without its `log` logger.
       - name: Tests (fastframe-log without the logger)
         run: mbx test --locked -p fastframe-log --no-default-features
+
+  # fastframe-ui reorders right-to-left labels (src/bidi.rs) only against
+  # the egui fork the apps patch in, crmne/egui `apps-0.37`: it reads glyph
+  # clusters and sets the bidi flag that stock epaint 0.37 does not have, so
+  # that code sits behind the `egui_bidi` cfg and the jobs above never build
+  # it. This job builds and tests it against the revision the apps pin,
+  # patched in from a temporary Cargo config on the command line, so the
+  # workspace itself stays on crates.io egui. Not `--locked`: the patch
+  # changes the lock file in this job only. Move the revision when the apps
+  # move theirs.
+  egui-fork:
+    name: egui fork (bidi)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FASTFRAME_EGUI_BIDI: "1"
+      EGUI_FORK_REV: a22fbd80c536088db084aa607d2ddce85d495270
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: jdx/mr-boxington-action@v1
+        with:
+          cache-generation: egui-fork-v1
+      - name: Patch in the apps' egui fork
+        run: |
+          {
+            echo '[patch.crates-io]'
+            for crate in ecolor egui emath epaint epaint_default_fonts; do
+              echo "$crate = { git = \"https://github.com/crmne/egui\", rev = \"$EGUI_FORK_REV\" }"
+            done
+          } > "$RUNNER_TEMP/egui-fork.toml"
+          cat "$RUNNER_TEMP/egui-fork.toml"
+      - name: Clippy (fastframe-ui on the fork)
+        run: mbx clippy --config "$RUNNER_TEMP/egui-fork.toml" -p fastframe-ui --all-targets -- -D warnings
+      - name: Tests (fastframe-ui on the fork)
+        run: mbx test --config "$RUNNER_TEMP/egui-fork.toml" -p fastframe-ui
