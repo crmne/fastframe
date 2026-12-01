@@ -196,7 +196,10 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         });
         bar.right(|ui| {
             let search = ui.add(Button::ghost("Search").small());
-            let kbd = ui.add(Kbd::new("Ctrl K"));
+            let kbd = ui.add(Kbd::shortcut(egui::KeyboardShortcut::new(
+                egui::Modifiers::COMMAND,
+                egui::Key::K,
+            )));
             if search.clicked() {
                 state.palette = true;
             }
