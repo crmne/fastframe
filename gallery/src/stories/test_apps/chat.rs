@@ -121,12 +121,70 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     row.vertical(|ui| {
         ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
         header(ui, state, probe);
-        let composer_height = 152.0;
+        // The composer takes the height of what is in it, and the
+        // transcript the rest above it.
+        let bar_inset = inset(ui);
+        egui::Panel::bottom("chat-composer")
+            .resizable(false)
+            .show_separator_line(false)
+            .frame(egui::Frame::NONE)
+            .show_inside(ui, |composer_ui| {
+                let composer = composer_ui.max_rect();
+                composer_ui.painter().hline(
+                    composer.x_range(),
+                    composer.top() + 0.5,
+                    egui::Stroke::new(1.0, theme.border),
+                );
+                padded(
+                    composer_ui,
+                    probe,
+                    "bar",
+                    egui::vec2(bar_inset, spacing.medium),
+                    |ui, probe| {
+                        ui.spacing_mut().item_spacing.y = spacing.small;
+                        let mut removed = None;
+                        let files = ui.scope(|ui| {
+                            AttachmentGroup::new("chat-files").show(ui, |ui| {
+                                for (index, (name, bytes)) in state.files.iter().enumerate() {
+                                    let shown = Attachment::new(*name)
+                                        .bytes(*bytes)
+                                        .removable(true)
+                                        .id_salt(*name)
+                                        .show(ui);
+                                    if shown.remove_clicked {
+                                        removed = Some(index);
+                                    }
+                                }
+                            });
+                        });
+                        if let Some(index) = removed {
+                            state.files.remove(index);
+                        }
+                        let input = centred_row(ui, |ui| {
+                            ui.spacing_mut().item_spacing.x = spacing.small;
+                            let attach =
+                                ui.add(Button::new("Attach").style(&button_styles::Outline));
+                            // Send ends at the bar's edge and the field takes what
+                            // is left between the two buttons.
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let send = ui.add(Button::primary("Send"));
+                                    let field = Textarea::new(&mut state.draft)
+                                        .placeholder("Write a message")
+                                        .rows(1)
+                                        .width(ui.available_width())
+                                        .show(ui)
+                                        .response;
+                                    probe.controls("composer", [&attach, &field, &send]);
+                                },
+                            );
+                        });
+                        probe.stack("composer", [files.response.rect, input.response.rect]);
+                    },
+                );
+            });
         let transcript = ui.available_rect_before_wrap();
-        let transcript = egui::Rect::from_min_max(
-            transcript.min,
-            egui::pos2(transcript.max.x, transcript.max.y - composer_height),
-        );
         let mut transcript_ui = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(transcript)
@@ -165,64 +223,6 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                     }
                 });
             });
-        let composer = egui::Rect::from_min_max(
-            egui::pos2(transcript.min.x, transcript.max.y),
-            ui.max_rect().max,
-        );
-        let mut composer_ui = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(composer)
-                .layout(egui::Layout::top_down(egui::Align::Min)),
-        );
-        composer_ui.painter().hline(
-            composer.x_range(),
-            composer.top() + 0.5,
-            egui::Stroke::new(1.0, theme.border),
-        );
-        padded(
-            &mut composer_ui,
-            probe,
-            "bar",
-            egui::vec2(inset(ui), spacing.medium),
-            |ui, probe| {
-                ui.spacing_mut().item_spacing.y = spacing.small;
-                let mut removed = None;
-                let files = ui.scope(|ui| {
-                    AttachmentGroup::new("chat-files").show(ui, |ui| {
-                        for (index, (name, bytes)) in state.files.iter().enumerate() {
-                            let shown = Attachment::new(*name)
-                                .bytes(*bytes)
-                                .removable(true)
-                                .id_salt(*name)
-                                .show(ui);
-                            if shown.remove_clicked {
-                                removed = Some(index);
-                            }
-                        }
-                    });
-                });
-                if let Some(index) = removed {
-                    state.files.remove(index);
-                }
-                let input = centred_row(ui, |ui| {
-                    ui.spacing_mut().item_spacing.x = spacing.small;
-                    let attach = ui.add(Button::new("Attach").style(&button_styles::Outline));
-                    // Send ends at the bar's edge and the field takes what
-                    // is left between the two buttons.
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let send = ui.add(Button::primary("Send"));
-                        let field = Textarea::new(&mut state.draft)
-                            .placeholder("Write a message")
-                            .rows(1)
-                            .width(ui.available_width())
-                            .show(ui)
-                            .response;
-                        probe.controls("composer", [&attach, &field, &send]);
-                    });
-                });
-                probe.stack("composer", [files.response.rect, input.response.rect]);
-            },
-        );
     });
 }
 
