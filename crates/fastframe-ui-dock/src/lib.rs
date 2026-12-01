@@ -109,18 +109,19 @@ pub mod dock_styles {
     pub struct Pill;
 
     /// The fastframe look's dock (`Look::fastframe`): the tab bar on the
-    /// panel colour at the look's control height, the chosen tab lifted
-    /// onto the page's colour with its name in the ink, the rest in the
-    /// secondary colour, and hairlines between panes. An app sets it for
-    /// its look with `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
+    /// panel colour, as tall as a control one size smaller than the
+    /// dock's, the chosen tab lifted onto the page's colour with its name
+    /// in the ink, the rest in the secondary colour, and hairlines between
+    /// panes. An app sets it for its look with
+    /// `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Fastframe;
 
     /// The Signal look's dock (`Look::signal`): the tab bar a sunken
-    /// tray at the look's control height, the chosen tab standing in it
-    /// on the page's colour with its name in the ink, the rest in the
-    /// secondary colour, the keyboard's tab ringed in the signal. An app
-    /// sets it for its look with
+    /// tray as tall as a control one size smaller than the dock's, the
+    /// chosen tab standing in it on the page's colour with its name in
+    /// the ink, the rest in the secondary colour, the keyboard's tab ringed
+    /// in the signal. An app sets it for its look with
     /// `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Signal;
@@ -225,6 +226,18 @@ pub mod dock_styles {
         }
     }
 
+    /// The height of a tab bar whose tabs round their top corners by the
+    /// look's radius: a control one size smaller than the dock's, so the
+    /// corners read in proportion to the tab, as on a small button.
+    fn rounded_tab_height(theme: &Tokens, size: Size) -> f32 {
+        let smaller = match size {
+            Size::XSmall | Size::Small => Size::XSmall,
+            Size::Medium => Size::Small,
+            Size::Large => Size::Medium,
+        };
+        theme.shape.controls.height(smaller)
+    }
+
     fn radius(points: f32) -> u8 {
         #[expect(
             clippy::cast_possible_truncation,
@@ -275,7 +288,7 @@ pub mod dock_styles {
     impl DockStyle for Fastframe {
         fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
-            style.tab_bar.height = theme.shape.controls.height(size) + 6.0;
+            style.tab_bar.height = rounded_tab_height(theme, size);
             style.tab_bar.bg_fill = theme.sidebar;
             style.tab_bar.hline_color = theme.border;
             let round = CornerRadius {
@@ -312,7 +325,7 @@ pub mod dock_styles {
     impl DockStyle for Signal {
         fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
-            style.tab_bar.height = theme.shape.controls.height(size) + 6.0;
+            style.tab_bar.height = rounded_tab_height(theme, size);
             style.tab_bar.bg_fill = theme.tab_bar_segmented;
             style.tab_bar.hline_color = theme.border;
             let round = CornerRadius {
@@ -616,6 +629,33 @@ mod tests {
         let pill = dock_styles::Pill.dock_style(&theme, Size::Medium);
         assert_eq!(pill.tab.active.bg_fill, theme.secondary.background);
         assert_eq!(pill.tab_bar.bg_fill, theme.background);
+    }
+
+    #[test]
+    fn each_looks_tab_bar_is_as_tall_as_its_corners_allow() {
+        use fastframe_ui::Look;
+        // (look, dock style, tab bar height, tab corner radius) at the
+        // default size: the rounded tabs of fastframe and Signal stand a
+        // small control tall, so their top corners read in proportion.
+        let looks: [(Look, &dyn DockStyle, f32, u8); 4] = [
+            (Look::shadcn(), &dock_styles::Standard, 36.0, 0),
+            (Look::fastframe(), &dock_styles::Fastframe, 32.0, 8),
+            (Look::signal(), &dock_styles::Signal, 32.0, 6),
+            (Look::studio(), &dock_styles::Studio, 34.0, 0),
+        ];
+        for (look, dock, height, radius) in looks {
+            for dark in [false, true] {
+                let style = dock.dock_style(&look.tokens(dark), Size::Medium);
+                assert_eq!(style.tab_bar.height, height, "{}", look.name);
+                assert_eq!(style.tab.active.corner_radius.nw, radius, "{}", look.name);
+            }
+        }
+        let fastframe = Look::fastframe().tokens(false);
+        let small = dock_styles::Fastframe.dock_style(&fastframe, Size::Small);
+        assert_eq!(
+            small.tab_bar.height,
+            fastframe.shape.controls.height(Size::XSmall)
+        );
     }
 
     #[test]
