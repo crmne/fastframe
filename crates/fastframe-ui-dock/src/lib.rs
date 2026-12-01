@@ -185,6 +185,11 @@ pub mod dock_styles {
                 inner_margin: Margin::symmetric(inset(theme), 0),
                 corner_radius: CornerRadius::ZERO,
                 hline_color: edge,
+                // Tabs that do not fit scroll with the wheel, as
+                // fastframe-ui's tab bar does. egui_dock's bar for them
+                // takes 7.5 points off the top of the panel, off the
+                // pixel grid, in egui's colours rather than the theme's.
+                show_scroll_bar_on_overflow: false,
                 ..TabBarStyle::default()
             },
             tab: TabStyle::default(),
@@ -656,6 +661,32 @@ mod tests {
             small.tab_bar.height,
             fastframe.shape.controls.height(Size::XSmall)
         );
+    }
+
+    /// A panel with more tabs than fit scrolls them with the wheel and
+    /// keeps its whole height: no scroll bar under the tabs, in any look.
+    #[test]
+    fn overflowing_tabs_draw_no_scroll_bar() {
+        let styles: [&dyn DockStyle; 5] = [
+            &dock_styles::Standard,
+            &dock_styles::Pill,
+            &dock_styles::Fastframe,
+            &dock_styles::Signal,
+            &dock_styles::Studio,
+        ];
+        for dark in [false, true] {
+            let theme = if dark {
+                Tokens::dark()
+            } else {
+                Tokens::light()
+            };
+            for style in styles {
+                for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
+                    let style = style.dock_style(&theme, size);
+                    assert!(!style.tab_bar.show_scroll_bar_on_overflow);
+                }
+            }
+        }
     }
 
     #[test]
