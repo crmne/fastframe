@@ -494,7 +494,7 @@ mod tests {
         assert_eq!(look.theme, Theme::studio());
         for dark in [false, true] {
             let tokens = look.tokens(dark);
-            let cyan = Theme::studio_cyan();
+            let cyan = Theme::studio();
             let theirs = if dark { &cyan.dark } else { &cyan.light };
             assert_eq!(tokens.primary, theirs.primary);
             assert_eq!(tokens.ring, theirs.ring);

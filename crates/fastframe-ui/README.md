@@ -148,8 +148,7 @@ every colour by gpui-kit's names). Each look's own:
 
 Then shadcn/ui's colour themes on the neutral greys: `orange()` (the
 logo's), `blue()`, `green()`, `violet()`, `rose()` and `cyan()`; and the
-colours Signal had before turning neutral, `signal_orange()`, and
-`studio_cyan()`, the same colours as `studio()`. Each keeps text on its primary at WCAG AA, and every
+colours Signal had before turning neutral, `signal_orange()`. Each keeps text on its primary at WCAG AA, and every
 look's own keeps its focus ring at 3:1 against the page.
 
 - `Theme::built_in()`, `Theme::all()` (with the presets) and

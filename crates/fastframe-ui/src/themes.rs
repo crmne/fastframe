@@ -43,8 +43,7 @@ use crate::theme::Fill;
 /// [`blue`](Self::blue), [`green`](Self::green), [`violet`](Self::violet),
 /// [`rose`](Self::rose), [`cyan`](Self::cyan)), then the colours Signal had
 /// before its default turned neutral
-/// ([`signal_orange`](Self::signal_orange)) and Studio's under its older
-/// name ([`studio_cyan`](Self::studio_cyan)). [`all`](Self::all) adds the
+/// ([`signal_orange`](Self::signal_orange)). [`all`](Self::all) adds the
 /// gpui-kit themes in [`presets`](crate::presets), and any gpui-kit theme
 /// file loads with [`from_file`](Self::from_file).
 #[derive(Clone, Debug, PartialEq)]
@@ -121,6 +120,11 @@ impl Theme {
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let wanted = slug(name);
+        // Studio's colours were once a second theme of this name; a choice
+        // saved then still finds them.
+        if wanted == "studio-cyan" {
+            return Some(Self::studio());
+        }
         Self::all()
             .into_iter()
             .find(|theme| slug(&theme.name) == wanted)
@@ -129,7 +133,7 @@ impl Theme {
     /// Every built-in theme, as a switcher lists them: each look's own,
     /// shadcn/ui's colour themes, then Signal's and Studio's colours.
     #[must_use]
-    pub fn built_in() -> [Self; 12] {
+    pub fn built_in() -> [Self; 11] {
         [
             Self::fastframe(),
             Self::neutral(),
@@ -142,7 +146,6 @@ impl Theme {
             Self::rose(),
             Self::cyan(),
             Self::signal_orange(),
-            Self::studio_cyan(),
         ]
     }
 
@@ -217,17 +220,16 @@ impl Theme {
     /// as the primary, so what is on, chosen or focused shows in colour.
     #[must_use]
     pub fn studio() -> Self {
-        cached(&STUDIO, || Self::studio_cyan().named_as("Studio"))
+        cached(&STUDIO, || {
+            load(include_str!("../themes/studio.json")).named_as("Studio")
+        })
     }
 
-    /// Studio cyan: Studio's greys with its signal cyan as the primary.
-    /// The same colours as [`Theme::studio`], under the name apps that
-    /// picked it before Studio's own theme took the cyan back know it by.
+    /// Studio's colours under the name of the second theme they once were.
+    #[deprecated(note = "the same colours as `Theme::studio`; use that")]
     #[must_use]
     pub fn studio_cyan() -> Self {
-        cached(&STUDIO_CYAN, || {
-            load(include_str!("../themes/studio.json")).named_as("Studio cyan")
-        })
+        Self::studio()
     }
 
     /// Orange: fastframe's logo, the two ends of its tile's gradient, on
@@ -354,7 +356,7 @@ impl Theme {
     #[must_use]
     pub fn cyan() -> Self {
         Self::neutral()
-            .with_accent_of(&Self::studio_cyan())
+            .with_accent_of(&Self::studio())
             .named_as("Cyan")
     }
 
@@ -391,7 +393,6 @@ static NEUTRAL: OnceLock<Theme> = OnceLock::new();
 static SIGNAL: OnceLock<Theme> = OnceLock::new();
 static SIGNAL_ORANGE: OnceLock<Theme> = OnceLock::new();
 static STUDIO: OnceLock<Theme> = OnceLock::new();
-static STUDIO_CYAN: OnceLock<Theme> = OnceLock::new();
 
 /// The theme in `cell`, built once.
 fn cached(cell: &'static OnceLock<Theme>, build: impl FnOnce() -> Theme) -> Theme {
@@ -622,17 +623,11 @@ mod tests {
             Theme::signal().light.background,
             Theme::signal_orange().light.background
         );
-        // Studio lights state in its own cyan; Studio cyan is the same.
-        assert_eq!(
-            Theme::studio().light.primary,
-            Theme::studio_cyan().light.primary
-        );
-        assert_eq!(Theme::studio().dark.ring, Theme::studio_cyan().dark.ring);
+        // Studio lights state in its own cyan; the old name finds it.
+        assert_eq!(Theme::named("Studio cyan"), Some(Theme::studio()));
+        assert!(Theme::all().iter().all(|theme| theme.name != "Studio cyan"));
         assert_ne!(Theme::studio().dark.primary, neutral.dark.primary);
-        assert_eq!(
-            Theme::cyan().light.primary,
-            Theme::studio_cyan().light.primary
-        );
+        assert_eq!(Theme::cyan().light.primary, Theme::studio().light.primary);
         assert_eq!(Theme::cyan().light.background, neutral.light.background);
     }
 
