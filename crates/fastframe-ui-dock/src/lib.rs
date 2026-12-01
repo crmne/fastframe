@@ -441,6 +441,32 @@ pub mod dock_styles {
     }
 }
 
+/// `style` with no padding at the sides of a tab's content, for a pane
+/// that holds a list, a tree or a table: their rows already sit in from
+/// the edge, by as much as the dock pads a pane, so padded again their
+/// text would start twice as far in as the tab's title. Return it from
+/// [`TabViewer::tab_style_override`] for those tabs:
+///
+/// ```
+/// # use fastframe_ui_dock::{TabViewer, egui_dock::TabStyle};
+/// # struct Panes;
+/// # impl TabViewer for Panes {
+/// #     type Tab = &'static str;
+/// #     fn id(&mut self, tab: &mut Self::Tab) -> egui::Id { egui::Id::new(*tab) }
+/// #     fn title(&mut self, tab: &mut Self::Tab) -> egui::WidgetText { (*tab).into() }
+/// #     fn ui(&mut self, _ui: &mut egui::Ui, _tab: &mut Self::Tab) {}
+/// fn tab_style_override(&self, tab: &Self::Tab, style: &TabStyle) -> Option<TabStyle> {
+///     (*tab == "Outline").then(|| fastframe_ui_dock::flush_sides(style))
+/// }
+/// # }
+/// ```
+pub fn flush_sides(style: &egui_dock::TabStyle) -> egui_dock::TabStyle {
+    let mut style = style.clone();
+    style.tab_body.inner_margin.left = 0;
+    style.tab_body.inner_margin.right = 0;
+    style
+}
+
 /// The key of the [`DockStyle`] set around a point, so an app's
 /// [`Look`](fastframe_ui::Look) can give one:
 /// `look.replace::<DockStyleKey, ...>(..)`.
@@ -594,6 +620,23 @@ mod tests {
         fn ui(&mut self, _ui: &mut Ui, tab: &mut String) {
             self.drawn.push(tab.clone());
         }
+    }
+
+    #[test]
+    fn a_flush_pane_drops_only_its_side_padding() {
+        let mut style = egui_dock::TabStyle::default();
+        style.tab_body.inner_margin = egui::Margin::same(20);
+        let flush = flush_sides(&style);
+        assert_eq!(
+            flush.tab_body.inner_margin,
+            egui::Margin {
+                left: 0,
+                right: 0,
+                top: 20,
+                bottom: 20
+            }
+        );
+        assert_eq!(flush.tab_body.bg_fill, style.tab_body.bg_fill);
     }
 
     fn state() -> DockState<String> {

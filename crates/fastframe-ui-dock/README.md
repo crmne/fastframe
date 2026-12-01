@@ -68,6 +68,12 @@ A style of your own implements `DockStyle`, which builds egui_dock's
 need. Any other egui_dock option is one call away with
 `Dock::area(|area| ...)`.
 
+Every style pads a pane's content by the look's content inset, so text
+lines up with the tab's title. A pane that holds a list, a tree or a table
+should drop the side padding, since its rows already sit in by that much:
+return `fastframe_ui_dock::flush_sides(style)` from
+`TabViewer::tab_style_override` for that tab.
+
 ## Why egui_dock
 
 egui_dock and egui_tiles both dock tabs in egui 0.37. egui_dock was chosen
