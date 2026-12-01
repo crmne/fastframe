@@ -635,6 +635,24 @@ impl Menu {
     pub fn open_from_keyboard_at(ctx: &egui::Context, id: Id, pos: Pos2) {
         open_from_code(ctx, id, pos, OpenedBy::Keyboard { last: false });
     }
+
+    /// Moves the open menu `id` to `pos`, placed as [`Menu::open_at`]
+    /// places it, keeping its focused row and open submenus. Does nothing
+    /// while it is closed, so an app can call it every frame to keep a
+    /// menu beside something that moves, such as a message's menu beside
+    /// its reaction picker (ZapFast). It takes effect from the next
+    /// [`Menu::show`] or [`Menu::show_context`] given this [`Menu::id`].
+    pub fn move_to(ctx: &egui::Context, id: Id, pos: Pos2) {
+        let mut state = load(ctx, id);
+        let anchor = Some(Anchor::Point(pos));
+        if !state.open || !egui::Popup::is_id_open(ctx, id) || state.anchor == anchor {
+            return;
+        }
+        state.anchor = anchor;
+        store(ctx, id, state);
+        // Its submenus follow from where it drew, a frame later.
+        ctx.request_repaint();
+    }
 }
 
 /// Opens the menu `id` at `pos` outside a frame of it, with the opener
@@ -2925,5 +2943,88 @@ mod tests {
             &ctx,
             Id::NULL.with("keyboard menu")
         ));
+    }
+
+    /// A frame of a message menu (Copy, and a Share submenu holding
+    /// Email) that the app opens from the keyboard on Shift+Z and moves to
+    /// `move_to` when given; returns the rows drawn, by label.
+    fn moving_menu_frame(
+        ctx: &egui::Context,
+        events: Vec<Event>,
+        move_to: Option<Pos2>,
+    ) -> Vec<(&'static str, Rect, Id)> {
+        let input = egui::RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+        let menu_id = Id::NULL.with("message menu");
+        let mut rows = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            let button = ui.add(crate::Button::new("Message"));
+            if ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::Z)) {
+                Menu::open_from_keyboard_at(ui.ctx(), menu_id, button.rect.left_bottom());
+            }
+            if let Some(pos) = move_to {
+                Menu::move_to(ui.ctx(), menu_id, pos);
+            }
+            Menu::new().id(menu_id).show_context(&button, |menu| {
+                let copy = menu.item("Copy");
+                rows.push(("Copy", copy.rect, copy.id));
+                menu.submenu("Share", |menu| {
+                    let email = menu.item("Email");
+                    rows.push(("Email", email.rect, email.id));
+                });
+            });
+        });
+        output.textures_delta.clear();
+        rows
+    }
+
+    fn row_named(rows: &[(&'static str, Rect, Id)], name: &str) -> Option<(Rect, Id)> {
+        rows.iter()
+            .find(|(label, _, _)| *label == name)
+            .map(|(_, rect, id)| (*rect, *id))
+    }
+
+    #[test]
+    fn moving_an_open_menu_keeps_its_focus_and_submenus() {
+        let ctx = egui::Context::default();
+        let menu_id = Id::NULL.with("message menu");
+        // Closed, moving it does not open it.
+        moving_menu_frame(&ctx, Vec::new(), Some(pos2(300.0, 300.0)));
+        moving_menu_frame(&ctx, Vec::new(), Some(pos2(300.0, 300.0)));
+        assert!(!egui::Popup::is_id_open(&ctx, menu_id));
+
+        moving_menu_frame(&ctx, vec![shift_z()], None);
+        moving_menu_frame(&ctx, Vec::new(), None);
+        moving_menu_frame(&ctx, vec![key_event(Key::ArrowDown, true)], None);
+        moving_menu_frame(&ctx, vec![key_event(Key::ArrowRight, true)], None);
+        let rows = moving_menu_frame(&ctx, Vec::new(), None);
+        let (email_before, email) = row_named(&rows, "Email").expect("the submenu is open");
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(email));
+        let (copy_before, _) = row_named(&rows, "Copy").expect("the menu is open");
+        assert!(copy_before.top() < 100.0, "{copy_before:?}");
+
+        // Moved every frame, as ZapFast does, to the same place.
+        let to = pos2(300.0, 300.0);
+        for _ in 0..3 {
+            moving_menu_frame(&ctx, Vec::new(), Some(to));
+        }
+        let rows = moving_menu_frame(&ctx, Vec::new(), Some(to));
+        let (copy, _) = row_named(&rows, "Copy").expect("still open");
+        assert!(
+            copy.left() > to.x && copy.left() < to.x + 20.0,
+            "{copy:?} is not at {to:?}"
+        );
+        assert!(copy.top() > to.y && copy.top() < to.y + 20.0, "{copy:?}");
+        let (email_after, _) = row_named(&rows, "Email").expect("the submenu stays open");
+        assert_eq!(
+            email_after.min - email_before.min,
+            copy.min - copy_before.min,
+            "the submenu moves with its menu"
+        );
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(email));
+        assert!(egui::Popup::is_id_open(&ctx, menu_id));
     }
 }

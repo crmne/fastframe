@@ -61,7 +61,10 @@ Menus are egui popups: `egui::Popup::is_any_open` sees an open `Menu`,
 Give a menu an id with `.id(...)` and the app can open it where it chooses,
 for example on a secondary click it read over a whole row:
 `Menu::open_at(ctx, id, pos)`, or `Menu::open_from_keyboard_at` to focus
-its first row. `.close_on_click_outside(false)` keeps an open menu
+its first row. `Menu::move_to(ctx, id, pos)` moves an open menu, keeping
+its focused row and open submenus, and does nothing while it is closed, so
+an app can call it every frame to keep a menu beside something that moves.
+`.close_on_click_outside(false)` keeps an open menu
 open on clicks outside it while the app says so, for example while a picker
 it draws beside the menu is showing; Escape still closes it. As in macOS
 and GTK menus, the keyboard (Tab, the arrows, Home, End and type-ahead)
