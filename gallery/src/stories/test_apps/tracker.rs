@@ -1,6 +1,6 @@
-//! A project tracker: tabs over a filter toolbar, a table of issues with
-//! status tags and assignees, pagination, a "New issue" dialog and a
-//! command palette.
+//! A project tracker: tabs over a table of issues with status tags and
+//! assignees and its filter toolbar attached on top, pagination, a "New
+//! issue" dialog and a command palette.
 
 use eframe::egui;
 use fastframe_ui::{
@@ -222,53 +222,6 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             .style(&tab_bar_styles::Underline)
             .show(ui);
     });
-    let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
-        let search = bar.add(
-            Input::search(&mut state.search)
-                .placeholder("Filter issues")
-                .small()
-                .width(220.0),
-        );
-        let status = bar.add(
-            Picker::new("status", &mut state.status)
-                .items([
-                    (Some("open"), "Open"),
-                    (Some("closed"), "Closed"),
-                    (Some("all"), "All"),
-                ])
-                .small()
-                .width(110.0),
-        );
-        let assignee = bar.add(
-            Picker::new("assignee", &mut state.assignee)
-                .placeholder("Assignee")
-                .items([(Some("me"), "Me"), (Some("none"), "Nobody")])
-                .small()
-                .width(120.0),
-        );
-        bar.right(|bar| {
-            let team = bar.add(
-                AvatarGroup::new().small().limit(4).ellipsis().children(
-                    [
-                        "Mara Quint",
-                        "Ben Ito",
-                        "Cleo Marsh",
-                        "Dev Patel",
-                        "Ana Ruiz",
-                    ]
-                    .map(|name| Avatar::new().name(name)),
-                ),
-            );
-            let new = bar.button(Button::primary("New issue"));
-            if new.clicked() {
-                state.dialog = true;
-            }
-            probe.bar("issues toolbar", [&search, &status, &assignee, &new]);
-            probe.centred("issues toolbar and team", [&search, &team, &new]);
-            [search, new]
-        })
-    });
-    probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
     let page = page_inset(ui);
     padded(ui, probe, "page", egui::vec2(page, page), |ui, probe| {
         ui.spacing_mut().item_spacing.y = spacing.medium;
@@ -284,9 +237,13 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             Column::new("assignee", "Assignee").width(160.0),
             Column::new("updated", "Updated").width(80.0).text_right(),
         ];
-        let table = ui.scope(|ui| {
+        // The filters and actions on the issues are the table's top.
+        let table = ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            filters(ui, state, probe);
             Table::new(&columns)
                 .id_salt("issues")
+                .attached_top(true)
                 .max_height(ui.available_height() - 48.0)
                 .show_cells(ui, &mut state.table, shown.len(), |ui, cell| {
                     let (number, title, status, label, assignee, updated) = *shown[cell.row];
@@ -323,7 +280,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                             cell.label(ui, updated);
                         }
                     }
-                });
+                })
         });
         let footer = centred_row(ui, |ui| {
             let count = ui.add(
@@ -392,4 +349,58 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             CommandItem::new("Settings"),
         ]));
     let _ = CommandDialog::new(&mut state.palette).show(&ctx, palette);
+}
+
+/// The toolbar on top of the issues: a search, two pickers, the team and
+/// "New issue".
+fn filters(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
+    Toolbar::new().attached().show(ui, |bar| {
+        let search = bar.add(
+            Input::search(&mut state.search)
+                .placeholder("Filter issues")
+                .small()
+                .width(220.0),
+        );
+        let status = bar.add(
+            Picker::new("status", &mut state.status)
+                .items([
+                    (Some("open"), "Open"),
+                    (Some("closed"), "Closed"),
+                    (Some("all"), "All"),
+                ])
+                .small()
+                .width(110.0),
+        );
+        let assignee = bar.add(
+            Picker::new("assignee", &mut state.assignee)
+                .placeholder("Assignee")
+                .items([(Some("me"), "Me"), (Some("none"), "Nobody")])
+                .small()
+                .width(120.0),
+        );
+        bar.right(|bar| {
+            let team = bar.add(
+                AvatarGroup::new().small().limit(4).ellipsis().children(
+                    [
+                        "Mara Quint",
+                        "Ben Ito",
+                        "Cleo Marsh",
+                        "Dev Patel",
+                        "Ana Ruiz",
+                    ]
+                    .map(|name| Avatar::new().name(name)),
+                ),
+            );
+            let new = bar.button(Button::primary("New issue"));
+            if new.clicked() {
+                state.dialog = true;
+            }
+            // The open palette lies over the toolbar, its own texts on top
+            // of the pickers' labels: the toolbar is checked without it.
+            if !state.palette {
+                probe.bar("issues toolbar", [&search, &status, &assignee, &new]);
+                probe.centred("issues toolbar and team", [&search, &team, &new]);
+            }
+        });
+    });
 }

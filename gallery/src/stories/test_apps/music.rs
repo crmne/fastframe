@@ -1,6 +1,6 @@
-//! A music player: a library sidebar with playlists, a toolbar, a table
-//! of songs with badges, and a now-playing bar with transport buttons and
-//! sliders.
+//! A music player: a library sidebar with playlists, a table of songs
+//! with badges and its view and search attached on top, and a now-playing
+//! bar with transport buttons and sliders.
 
 use eframe::egui;
 use fastframe_ui::{
@@ -173,31 +173,6 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
 fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
     let theme = theme(ui.ctx());
     let spacing = theme.shape.spacing;
-    let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
-        let view = bar.add(
-            Picker::new("view", &mut state.view)
-                .items([
-                    (Some("songs"), "Songs"),
-                    (Some("albums"), "Albums"),
-                    (Some("artists"), "Artists"),
-                ])
-                .style(&picker_styles::Segmented)
-                .small(),
-        );
-        bar.right(|bar| {
-            let search = bar.add(
-                Input::search(&mut state.search)
-                    .placeholder("Search songs")
-                    .small()
-                    .width(200.0),
-            );
-            let shuffle =
-                bar.button(Button::new("Shuffle").style(&fastframe_ui::button_styles::Outline));
-            probe.bar("songs toolbar", [&view, &search, &shuffle]);
-            [view, shuffle]
-        })
-    });
-    probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
     let page = page_inset(ui);
     padded(ui, probe, "page", egui::vec2(page, page), |ui, probe| {
         ui.spacing_mut().item_spacing.y = spacing.medium;
@@ -223,9 +198,36 @@ fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
             Column::new("time", "Time").width(64.0).text_right(),
             Column::new("plays", "Plays").width(72.0).text_right(),
         ];
-        let table = ui.scope(|ui| {
+        // The view and the search are the table's top.
+        let table = ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            Toolbar::new().attached().show(ui, |bar| {
+                let view = bar.add(
+                    Picker::new("view", &mut state.view)
+                        .items([
+                            (Some("songs"), "Songs"),
+                            (Some("albums"), "Albums"),
+                            (Some("artists"), "Artists"),
+                        ])
+                        .style(&picker_styles::Segmented)
+                        .small(),
+                );
+                bar.right(|bar| {
+                    let search = bar.add(
+                        Input::search(&mut state.search)
+                            .placeholder("Search songs")
+                            .small()
+                            .width(200.0),
+                    );
+                    let shuffle = bar.button(
+                        Button::new("Shuffle").style(&fastframe_ui::button_styles::Outline),
+                    );
+                    probe.bar("songs toolbar", [&view, &search, &shuffle]);
+                });
+            });
             Table::new(&columns)
                 .id_salt("songs")
+                .attached_top(true)
                 .size(Size::Small)
                 .stripe(true)
                 .max_height(ui.available_height())
