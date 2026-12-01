@@ -63,7 +63,13 @@ for example on a secondary click it read over a whole row:
 `Menu::open_at(ctx, id, pos)`, or `Menu::open_from_keyboard_at` to focus
 its first row. `.close_on_click_outside(false)` keeps an open menu
 open on clicks outside it while the app says so, for example while a picker
-it draws beside the menu is showing; Escape still closes it.
+it draws beside the menu is showing; Escape still closes it. As in macOS
+and GTK menus, the keyboard (Tab, the arrows, Home, End and type-ahead)
+passes over disabled rows, and a menu opened from the keyboard focuses its
+first enabled row; a disabled row still shows, and a screen reader finds
+it as disabled. `MenuItem::focusable(true)` lets a disabled row take the
+focus anyway, so a screen reader lands on it and says why it is
+unavailable.
 
 `fastframe_ui::paint` holds the painters the components draw with, for an
 app painting its own surfaces the same way in its own colours: Apple's

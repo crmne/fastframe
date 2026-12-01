@@ -6,7 +6,9 @@
 //! through the rows, Right opens a submenu and Left or Escape closes it,
 //! Enter or Space chooses a row, and typed letters jump to the next row
 //! that starts with them (ZapFast's type-ahead: it reads what was typed,
-//! so it works on any keyboard layout). A menu reads its keys before the
+//! so it works on any keyboard layout). As in macOS and GTK menus, the
+//! keyboard passes over disabled rows, unless a row asks to be
+//! [focusable](MenuItem::focusable). A menu reads its keys before the
 //! rest of the app does, so a letter typed into a menu never reaches a
 //! shortcut behind it.
 //!
@@ -673,8 +675,10 @@ pub(crate) fn is_open(ctx: &egui::Context, id: Id) -> bool {
 /// A row in a [`Menu`]: a label with an optional icon, shortcut, check
 /// mark or reason it is unavailable.
 ///
-/// A disabled row still takes the keyboard focus, so a screen reader can
-/// read it and say why it is unavailable (ZapFast), but it ignores clicks.
+/// A disabled row shows greyed out, ignores clicks, and a screen reader
+/// finds it as disabled, but the keyboard passes over it, as in macOS and
+/// GTK menus. A [focusable](MenuItem::focusable) one takes the focus, so a
+/// screen reader reads it and says why it is unavailable (ZapFast).
 #[must_use = "add it with `menu.add(item)`"]
 pub struct MenuItem<'a> {
     label: String,
@@ -682,6 +686,7 @@ pub struct MenuItem<'a> {
     hint: Option<Hint>,
     checked: Option<bool>,
     disabled: bool,
+    focusable: bool,
     role: ButtonRole,
     keep_open: bool,
     accessible_name: Option<String>,
@@ -712,6 +717,7 @@ impl<'a> MenuItem<'a> {
             hint: None,
             checked: None,
             disabled: false,
+            focusable: false,
             role: ButtonRole::Normal,
             keep_open: false,
             accessible_name: None,
@@ -744,9 +750,19 @@ impl<'a> MenuItem<'a> {
         self
     }
 
-    /// Greys it out and ignores clicks. It still takes the keyboard focus.
+    /// Greys it out and ignores clicks. The keyboard passes over it unless
+    /// it is [focusable](MenuItem::focusable).
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
+        self
+    }
+
+    /// Lets it take the keyboard focus while disabled, for a row a screen
+    /// reader should land on to say why it is unavailable, such as the one
+    /// row of a menu opened from the keyboard (ZapFast). It still ignores
+    /// clicks. An enabled row always takes the focus.
+    pub fn focusable(mut self, focusable: bool) -> Self {
+        self.focusable = focusable;
         self
     }
 
@@ -982,7 +998,7 @@ impl MenuUi<'_> {
         );
         let rect = inner.response.rect;
         let response = self.ui.interact(rect, id, Sense::click());
-        self.note_row(id, None, false);
+        self.note_row(id, None, false, self.usable());
         self.track_pointer(&response, enabled, false);
         item.rect = rect;
         self.build.style.paint(self.ui, &item);
@@ -1060,12 +1076,20 @@ impl MenuUi<'_> {
         self.level.with((label, count))
     }
 
-    fn note_row(&mut self, id: Id, letter: Option<char>, submenu: bool) {
+    /// Whether the rows here can be used: the `Ui` is enabled, or it is
+    /// the sizing pass, which egui draws in a disabled `Ui` but whose rows
+    /// the keyboard still needs, to focus the first one on opening.
+    fn usable(&self) -> bool {
+        self.ui.is_enabled() || self.ui.is_sizing_pass()
+    }
+
+    fn note_row(&mut self, id: Id, letter: Option<char>, submenu: bool, focusable: bool) {
         if let Some(level) = self.build.levels.get_mut(self.depth) {
             level.rows.push(Row {
                 id,
                 letter,
                 submenu,
+                focusable,
             });
             level.drawn = true;
         }
@@ -1101,6 +1125,8 @@ impl MenuUi<'_> {
         let theme = theme(self.ui.ctx());
         let config = self.build.config.clone();
         let enabled = !item.disabled && self.ui.is_enabled();
+        let usable = self.usable();
+        let focusable = usable && (!item.disabled || item.focusable);
         let left_check = item.checked == Some(true) && !config.checks_right;
         if item.icon.is_some() || left_check {
             self.slot = true;
@@ -1149,14 +1175,18 @@ impl MenuUi<'_> {
         let height = config.item_height(&theme, &*self.build.style);
         let sense = if enabled {
             Sense::click()
-        } else {
+        } else if focusable {
             Sense::focusable_noninteractive()
+        } else {
+            Sense::hover()
         };
         let (rect, _) = self
             .ui
             .allocate_exact_size(vec2(width, height), Sense::hover());
         let response = self.ui.interact(rect, id, sense);
-        self.note_row(id, first_letter(&item.label), submenu);
+        // A disabled submenu does not open, from the keyboard either.
+        let opens = submenu && usable && !item.disabled;
+        self.note_row(id, first_letter(&item.label), opens, focusable);
         self.track_pointer(&response, enabled, submenu);
 
         let state = &self.build.state;
@@ -1339,13 +1369,17 @@ enum OpenedBy {
     },
 }
 
-/// A row that takes the focus, as the keyboard knows it.
+/// A row, as the keyboard knows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Row {
     id: Id,
     /// The letter its label is found by, folded as [`fold_letter`] folds.
     letter: Option<char>,
+    /// Whether it opens a submenu (an enabled submenu row).
     submenu: bool,
+    /// Whether the keyboard stops on it: an enabled row, or a disabled one
+    /// made [focusable](MenuItem::focusable).
+    focusable: bool,
 }
 
 /// One open menu or submenu, as drawn in the last frame.
@@ -1642,10 +1676,9 @@ fn level<R>(
     if let Some((edge_depth, last)) = build.state.focus_edge
         && edge_depth == depth
     {
-        let rows = build.levels.get(depth).map(|level| &level.rows);
-        let row = rows.and_then(|rows| if last { rows.last() } else { rows.first() });
-        if let Some(row) = row {
-            ctx.memory_mut(|memory| memory.request_focus(row.id));
+        let rows = build.levels.get(depth).map_or(&[][..], |level| &level.rows);
+        if let Some(index) = step(rows, None, !last) {
+            ctx.memory_mut(|memory| memory.request_focus(rows[index].id));
             ctx.request_repaint();
         }
         build.state.focus_edge = None;
@@ -1736,13 +1769,12 @@ fn navigate(levels: &[Level], at: Option<(usize, usize)>, nav: Nav) -> Outcome {
     if rows.is_empty() && !matches!(nav, Nav::Escape | Nav::Out) {
         return Outcome::Nothing;
     }
+    let moved = |to: Option<usize>| to.map_or(Outcome::Nothing, focus);
     match nav {
-        Nav::Next => focus(index.map_or(0, |index| (index + 1) % rows.len())),
-        Nav::Previous => focus(index.map_or(rows.len() - 1, |index| {
-            (index + rows.len() - 1) % rows.len()
-        })),
-        Nav::First => focus(0),
-        Nav::Last => focus(rows.len() - 1),
+        Nav::Next => moved(step(rows, index, true)),
+        Nav::Previous => moved(step(rows, index, false)),
+        Nav::First => moved(step(rows, None, true)),
+        Nav::Last => moved(step(rows, None, false)),
         Nav::Into => match index.and_then(|index| rows.get(index)) {
             Some(row) if row.submenu => Outcome::Open { depth, id: row.id },
             _ => Outcome::Nothing,
@@ -1752,10 +1784,29 @@ fn navigate(levels: &[Level], at: Option<(usize, usize)>, nav: Nav) -> Outcome {
         Nav::Escape if deepest > 0 => close_level(deepest),
         Nav::Escape => Outcome::CloseAll,
         Nav::Letter(letter) => {
-            let letters: Vec<Option<char>> = rows.iter().map(|row| row.letter).collect();
+            let letters: Vec<Option<char>> = rows
+                .iter()
+                .map(|row| row.letter.filter(|_| row.focusable))
+                .collect();
             next_with_letter(&letters, index, letter).map_or(Outcome::Nothing, focus)
         }
     }
+}
+
+/// The index of the next row of `rows` the keyboard stops on after `from`
+/// (forwards) or before it, wrapping; from the start (or the end) when
+/// `from` is none. `from` itself when it is the only one. None when no row
+/// takes the focus.
+fn step(rows: &[Row], from: Option<usize>, forward: bool) -> Option<usize> {
+    let count = rows.len();
+    (0..count)
+        .map(|offset| match (from, forward) {
+            (Some(from), true) => (from + 1 + offset) % count,
+            (Some(from), false) => (from + 2 * count - 1 - offset) % count,
+            (None, true) => offset,
+            (None, false) => count - 1 - offset,
+        })
+        .find(|&index| rows[index].focusable)
 }
 
 /// Where the row `id` is in `levels`: its level and index.
@@ -1968,6 +2019,14 @@ mod tests {
             id: Id::NULL.with(name),
             letter: first_letter(name),
             submenu,
+            focusable: true,
+        }
+    }
+
+    fn disabled_row(name: &str) -> Row {
+        Row {
+            focusable: false,
+            ..row(name, false)
         }
     }
 
@@ -2030,6 +2089,49 @@ mod tests {
                 id: id("Share")
             }
         );
+    }
+
+    #[test]
+    fn the_keyboard_passes_over_disabled_rows() {
+        let levels = vec![level(
+            Id::NULL.with("root"),
+            vec![
+                disabled_row("Undo"),
+                row("Copy", false),
+                disabled_row("Cut"),
+                row("Paste", false),
+                disabled_row("Delete"),
+            ],
+        )];
+        let focus = |name: &str| Outcome::Focus {
+            depth: 0,
+            id: Id::NULL.with(name),
+        };
+        assert_eq!(navigate(&levels, None, Nav::Next), focus("Copy"));
+        assert_eq!(navigate(&levels, None, Nav::Previous), focus("Paste"));
+        assert_eq!(navigate(&levels, Some((0, 1)), Nav::Next), focus("Paste"));
+        assert_eq!(navigate(&levels, Some((0, 3)), Nav::Next), focus("Copy"));
+        assert_eq!(
+            navigate(&levels, Some((0, 1)), Nav::Previous),
+            focus("Paste")
+        );
+        assert_eq!(navigate(&levels, Some((0, 3)), Nav::First), focus("Copy"));
+        assert_eq!(navigate(&levels, Some((0, 1)), Nav::Last), focus("Paste"));
+        // Type-ahead skips Cut for the next enabled row with a "c".
+        assert_eq!(
+            navigate(&levels, Some((0, 1)), Nav::Letter('c')),
+            focus("Copy")
+        );
+        assert_eq!(
+            navigate(&levels, Some((0, 1)), Nav::Letter('d')),
+            Outcome::Nothing
+        );
+
+        // A menu of disabled rows only has nowhere to go.
+        let none = vec![level(Id::NULL.with("root"), vec![disabled_row("Undo")])];
+        for nav in [Nav::Next, Nav::Previous, Nav::First, Nav::Last] {
+            assert_eq!(navigate(&none, None, nav), Outcome::Nothing, "{nav:?}");
+        }
     }
 
     #[test]
@@ -2363,10 +2465,16 @@ mod tests {
         assert_eq!(harness.focused().as_deref(), Some("Copy"));
         harness.key(Key::ArrowDown);
         assert_eq!(harness.focused().as_deref(), Some("Cut"));
-        // Disabled rows take the focus too.
+        // The keyboard passes over the disabled Delete row.
         harness.key(Key::End);
-        assert_eq!(harness.focused().as_deref(), Some("Delete"));
+        assert_eq!(harness.focused().as_deref(), Some("Paste"));
         harness.key(Key::ArrowDown);
+        assert_eq!(harness.focused().as_deref(), Some("Copy"));
+        harness.key(Key::ArrowUp);
+        assert_eq!(harness.focused().as_deref(), Some("Paste"));
+        harness.frame(vec![Event::Text("d".to_owned())]);
+        assert_eq!(harness.focused().as_deref(), Some("Paste"));
+        harness.key(Key::Home);
         assert_eq!(harness.focused().as_deref(), Some("Copy"));
         harness.frame(vec![Event::Text("p".to_owned())]);
         assert_eq!(harness.focused().as_deref(), Some("Paste"));
@@ -2718,5 +2826,104 @@ mod tests {
         assert!(!frame.open);
         let frame = row_frame(&ctx, vec![f10(Modifiers::SHIFT)]);
         assert!(frame.open);
+    }
+
+    /// One frame of a menu the app opens from the keyboard (on Shift+Z,
+    /// read by the app), whose rows are `(label, disabled, focusable)`;
+    /// returns each row's id and the accesskit nodes drawn.
+    fn keyboard_menu_frame(
+        ctx: &egui::Context,
+        events: Vec<Event>,
+        rows: &[(&str, bool, bool)],
+    ) -> (Vec<Id>, Vec<(accesskit::NodeId, accesskit::Node)>) {
+        let input = egui::RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+        let menu_id = Id::NULL.with("keyboard menu");
+        let mut ids = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            let button = ui.add(crate::Button::new("Message"));
+            if ui.input_mut(|input| input.consume_key(Modifiers::SHIFT, Key::Z)) {
+                Menu::open_from_keyboard_at(ui.ctx(), menu_id, button.rect.left_bottom());
+            }
+            Menu::new().id(menu_id).show_context(&button, |menu| {
+                for (label, disabled, focusable) in rows {
+                    let item = MenuItem::new(*label)
+                        .disabled(*disabled)
+                        .focusable(*focusable);
+                    ids.push(menu.add(item).id);
+                }
+            });
+        });
+        output.textures_delta.clear();
+        let nodes = output
+            .platform_output
+            .accesskit_update
+            .map(|update| update.nodes)
+            .unwrap_or_default();
+        (ids, nodes)
+    }
+
+    fn shift_z() -> Event {
+        Event::Key {
+            key: Key::Z,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::SHIFT,
+        }
+    }
+
+    #[test]
+    fn opening_from_the_keyboard_focuses_the_first_enabled_row() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let rows = [("Undo", true, false), ("Copy", false, false)];
+        keyboard_menu_frame(&ctx, Vec::new(), &rows);
+        keyboard_menu_frame(&ctx, vec![shift_z()], &rows);
+        let (ids, nodes) = keyboard_menu_frame(&ctx, Vec::new(), &rows);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[1]));
+
+        // The disabled row still shows, and a screen reader finds it as
+        // disabled.
+        let undo = nodes
+            .iter()
+            .find(|(node, _)| *node == ids[0].accesskit_id())
+            .map(|(_, node)| node)
+            .expect("the disabled row has a node");
+        assert_eq!(undo.role(), accesskit::Role::MenuItem);
+        assert_eq!(undo.label(), Some("Undo"));
+        assert!(undo.is_disabled());
+
+        // The arrows and Tab pass over it both ways.
+        keyboard_menu_frame(&ctx, vec![key_event(Key::ArrowUp, true)], &rows);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[1]));
+        keyboard_menu_frame(&ctx, vec![key_event(Key::Tab, true)], &rows);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[1]));
+    }
+
+    /// ZapFast's menu with one unavailable row: opened from the keyboard,
+    /// the row takes the focus so a screen reader says why.
+    #[test]
+    fn a_focusable_disabled_row_takes_the_focus_but_not_the_click() {
+        let ctx = egui::Context::default();
+        let rows = [("Call unavailable", true, true), ("Copy", false, false)];
+        keyboard_menu_frame(&ctx, Vec::new(), &rows);
+        keyboard_menu_frame(&ctx, vec![shift_z()], &rows);
+        let (ids, _) = keyboard_menu_frame(&ctx, Vec::new(), &rows);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[0]));
+        keyboard_menu_frame(&ctx, vec![key_event(Key::ArrowDown, true)], &rows);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[1]));
+        keyboard_menu_frame(&ctx, vec![key_event(Key::ArrowDown, true)], &rows);
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(ids[0]));
+        // Enter on it chooses nothing and leaves the menu open.
+        keyboard_menu_frame(&ctx, vec![key_event(Key::Enter, true)], &rows);
+        keyboard_menu_frame(&ctx, Vec::new(), &rows);
+        assert!(egui::Popup::is_id_open(
+            &ctx,
+            Id::NULL.with("keyboard menu")
+        ));
     }
 }
