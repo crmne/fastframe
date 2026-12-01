@@ -1,3 +1,0 @@
-# Takt runs this workspace's Linux jobs in the `ci` stage of the root
-# Dockerfile, on whichever machine is free. macOS and Windows jobs run on
-# their hosts (`--feature darwin`).
