@@ -42,9 +42,12 @@ impl TabBarStyle for TabBar {
             Size::Large => 12.0,
         };
         match self {
+            // As tall as a control, so the line sits about ten points
+            // under the labels' baseline, as shadcn's does, rather than a
+            // gap away from them.
             Self::Standard | Self::Underline => TabMetrics {
-                height: control + 4.0,
-                inner_height: control + 4.0,
+                height: control,
+                inner_height: control,
                 padding: 0.0,
                 gap: match size {
                     Size::XSmall => 10.0,

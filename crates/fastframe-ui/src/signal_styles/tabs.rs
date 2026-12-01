@@ -49,9 +49,12 @@ impl TabBarStyle for TabBar {
             Size::Large => 14.0,
         };
         match self {
+            // As tall as a control, as shadcn's underlined tabs are at the
+            // medium size, so the lit bar sits about ten points under the
+            // labels' baseline rather than a gap away from them.
             Self::Standard | Self::Underline => TabMetrics {
-                height: control + 8.0,
-                inner_height: control + 8.0,
+                height: control,
+                inner_height: control,
                 padding: 0.0,
                 gap: match size {
                     Size::XSmall => 12.0,

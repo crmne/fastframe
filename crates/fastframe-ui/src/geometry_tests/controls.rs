@@ -977,3 +977,72 @@ fn controls_side_by_side_line_up() {
     eprintln!("rows of controls: {checks} checks");
     failures.finish("row alignment");
 }
+
+/// An underlined tab bar's line sits under its labels as shadcn's does,
+/// about ten points below their baseline, in every look, the bar as tall
+/// as the look's control: a taller bar leaves the line adrift from the
+/// tab it marks.
+#[test]
+fn an_underline_sits_close_under_its_tabs_labels() {
+    let mut failures = Failures::default();
+    let mut gaps = Vec::new();
+    for (look_name, look) in LOOKS {
+        let look = look();
+        for ppp in [1.0, 2.0] {
+            let (bar, frame) = draw(&look, ppp, |ui| {
+                let mut selected = 0;
+                TabBar::new("tabs", &mut selected)
+                    .tab(Tab::new("Issues"))
+                    .tab(Tab::new("Milestones"))
+                    .style(&tab_bar_styles::Underline)
+                    .size(Size::Medium)
+                    .show(ui)
+                    .response
+                    .rect
+            });
+            let what = format!("{look_name}, {ppp}x");
+            let Some(text) = frame.text("Issues") else {
+                failures.check(false, || format!("{what}: no label"));
+                continue;
+            };
+            let row = &text.galley.rows[0];
+            let baseline = (text.pos.y * ppp).round() / ppp + row.pos.y + row.glyphs[0].pos.y;
+            // The line: the two-point bar under the chosen tab.
+            let line = frame.shapes.iter().find_map(|shape| match shape {
+                egui::Shape::Rect(rect)
+                    if rect.fill.a() == 255
+                        && (rect.rect.height() - 2.0).abs() < 0.01
+                        && rect.rect.top() > baseline
+                        && bar.contains_rect(rect.rect) =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            });
+            let Some(line) = line else {
+                failures.check(false, || format!("{what}: no line under the label"));
+                continue;
+            };
+            let gap = line.top() - baseline;
+            gaps.push(format!("{what}: {gap:.2}"));
+            // Within half a pixel either way of ten to eleven points: where
+            // egui puts the label's pixel row moves it by half a point at 2x.
+            failures.check((9.0..=12.0).contains(&gap), || {
+                format!("{what}: the line is {gap:.2} points under the baseline")
+            });
+            // shadcn's own table sets its height; every other look's bar is
+            // exactly its control height, on whole points.
+            if look_name != "shadcn" {
+                let control = look.light.controls.height(Size::Medium);
+                failures.check(bar.height() == control, || {
+                    format!(
+                        "{what}: the bar is {} points tall, a control {control}",
+                        bar.height()
+                    )
+                });
+            }
+        }
+    }
+    eprintln!("underline gaps: {gaps:?}");
+    failures.finish("underline gap");
+}
