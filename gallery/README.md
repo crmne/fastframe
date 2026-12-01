@@ -24,6 +24,7 @@ beside fields and the text of neighbouring controls on one line.
 | `tracker` | Tabs, a filter toolbar with pickers and avatars, a table with tags, pagination, a dialog, a command palette |
 | `code` | Dock with a tree, the code editor, a diff and a problems list, a breadcrumb, a split button, a status bar |
 | `chat` | Conversations, a message scroller with bubbles, a marker, attachments, a composer, a popover |
+| `admin` | Sidebar counts past 99, underlined and pill tabs with counts, a crowded toolbar on a narrow table, a table without a header row, a confirmation and an edit dialog |
 
 Run one alone, in a window of its own:
 
@@ -39,8 +40,9 @@ cargo run -p fastframe-gallery -- app tracker --look fastframe --theme catppucci
 otherwise follows the system. The same flags work for the whole gallery,
 where the apps are listed under "Test apps".
 
-Three more states are drawn by the checks and contact sheets and open alone
-too: `tracker-dialog`, `tracker-palette` and `chat-popover`.
+Five more states are drawn by the checks and contact sheets and open alone
+too: `tracker-dialog`, `tracker-palette`, `chat-popover`, `admin-confirm` and
+`admin-edit`.
 
 ### Checks and contact sheets
 

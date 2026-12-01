@@ -15,6 +15,7 @@ use fastframe_ui::theme;
 
 use super::Story;
 
+mod admin;
 mod chat;
 mod code;
 #[cfg(test)]
@@ -53,6 +54,9 @@ pub(crate) const APPS: &[TestApp] = &[
     code::APP,
     chat::APP,
     chat::POPOVER,
+    admin::APP,
+    admin::CONFIRM,
+    admin::EDIT,
 ];
 
 /// The apps as gallery stories.
@@ -63,6 +67,7 @@ pub(crate) const STORIES: &[Story] = &[
     tracker::STORY,
     code::STORY,
     chat::STORY,
+    admin::STORY,
 ];
 
 /// What the apps hold between frames.
@@ -74,6 +79,7 @@ pub(crate) struct State {
     pub(crate) tracker: tracker::State,
     pub(crate) code: code::State,
     pub(crate) chat: chat::State,
+    pub(crate) admin: admin::State,
 }
 
 /// The size of an app's window in the gallery and in the checks, in
