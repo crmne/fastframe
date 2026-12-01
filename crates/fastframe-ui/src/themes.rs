@@ -158,7 +158,7 @@ impl Theme {
         all
     }
 
-    /// fastframe, the fastframe look's own: warm paper in light and
+    /// fastframe, the fastframe look's own: stone greys in light and
     /// graphite in dark, ink as the primary, and the logo's orange only on
     /// the focus ring, the caret and selected text, where someone is
     /// working.

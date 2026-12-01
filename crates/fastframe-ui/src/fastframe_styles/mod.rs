@@ -2,7 +2,7 @@
 //! ZapFast, Spotifast, TonePush and Solco share.
 //!
 //! Set it once with `fastframe_ui::set_look(ctx, Look::fastframe())`. It
-//! is drawn in the [`Theme::fastframe`] theme (warm paper in light,
+//! is drawn in the [`Theme::fastframe`] theme (stone greys in light,
 //! graphite in dark, ink as the primary and the logo's orange only on
 //! focus, the caret and selected text; any other theme with
 //! [`Look::with_theme`]), with
@@ -454,7 +454,7 @@ mod tests {
         let look = Look::fastframe();
         assert_eq!(look.theme.name, "fastframe");
         let light = look.tokens(false);
-        assert_eq!(light.background, crate::color::from_rgb(0xfcfbf9));
+        assert_eq!(light.background, crate::color::from_rgb(0xfbfbfb));
         assert_eq!(light.primary, Theme::neutral().light.primary);
         assert_eq!(light.ring, crate::color::from_rgb(0xcf3e28));
         assert_eq!(look.tokens(true).ring, crate::color::from_rgb(0xf4683a));

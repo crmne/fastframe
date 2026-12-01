@@ -157,7 +157,7 @@ lists each look's reference values and where they come from.
 A `Theme` is an app's colours in a light and a dark appearance (`Colors`,
 every colour by gpui-kit's names). Each look's own:
 
-- `Theme::fastframe()`: warm paper and graphite, ink as the primary, and
+- `Theme::fastframe()`: stone greys (Tailwind's stone) in light and dark, ink as the primary, and
   the logo's orange only on the focus ring, the caret and selected text.
 - `Theme::neutral()`: shadcn/ui's neutral theme, ink as the primary.
 - `Theme::signal()`: its look's warm greys, ink as the primary.
