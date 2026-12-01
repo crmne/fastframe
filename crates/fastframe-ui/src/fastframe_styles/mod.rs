@@ -123,7 +123,7 @@ fn shape(dark: bool) -> Shape {
         controls: ControlSizes {
             heights: HEIGHTS,
             paddings: [8.0, 12.0, 16.0, 20.0],
-            text_sizes: [12.0, 13.0, 14.0, 15.0],
+            text_sizes: [12.0, 14.0, 14.0, 15.0],
             icon_sizes: [14.0, 16.0, 16.0, 18.0],
             gaps: [4.0, 6.0, 8.0, 8.0],
         },
