@@ -1131,7 +1131,15 @@ pub(crate) fn list_item_with(
             });
     });
     let response = inner.response;
-    let rect = response.rect.shrink2(vec2(metrics.inset, 0.0));
+    // On whole pixels, so a row filling a pane of any width (a dock's
+    // panel, split at a fraction) fills it crisply.
+    let rect = {
+        use egui::emath::GuiRounding as _;
+        response
+            .rect
+            .shrink2(vec2(metrics.inset, 0.0))
+            .round_to_pixels(ui.pixels_per_point())
+    };
     let radius = metrics.radius.resolve(theme, rect.height());
     let fill = row_background(theme, look, response.contains_pointer());
     ui.painter().set(
@@ -1524,6 +1532,48 @@ pub(crate) mod glyphs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A selected row in a pane of a fractional width (a dock's panel,
+    /// split at 0.72) fills its background on whole pixels.
+    #[test]
+    fn a_rows_background_lands_on_whole_pixels_in_any_width() {
+        for ppp in [1.0, 2.0] {
+            let ctx = egui::Context::default();
+            ctx.set_pixels_per_point(ppp);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let theme = theme(ui.ctx());
+                let rect =
+                    egui::Rect::from_min_size(egui::pos2(10.3, 20.0), egui::vec2(110.6, 200.0));
+                let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                let look = ListItemLook {
+                    selected: true,
+                    outlined: false,
+                    disabled: false,
+                    draggable: false,
+                };
+                list_item(&mut child, &theme, look, |ui, _| {
+                    ui.label("Route");
+                });
+            });
+            output.textures_delta.clear();
+            let mut fills = Vec::new();
+            let mut stack: Vec<Shape> = output.shapes.into_iter().map(|c| c.shape).collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    Shape::Vec(shapes) => stack.extend(shapes),
+                    Shape::Rect(rect) if rect.fill.a() > 0 => fills.push(rect.rect),
+                    _ => {}
+                }
+            }
+            assert!(!fills.is_empty(), "the selected row is filled");
+            for rect in fills {
+                for value in [rect.left(), rect.right(), rect.top(), rect.bottom()] {
+                    let pixels = value * ppp;
+                    assert!((pixels - pixels.round()).abs() < 0.01, "{rect:?} at {ppp}x");
+                }
+            }
+        }
+    }
 
     #[test]
     fn up_and_down_wrap_at_the_ends() {
