@@ -462,6 +462,7 @@ pub struct Table<'a> {
     size: Size,
     stripe: bool,
     bordered: bool,
+    attached_top: bool,
     fixed_border: bool,
     multi_select: bool,
     selectable: bool,
@@ -483,6 +484,7 @@ impl<'a> Table<'a> {
             size: Size::Medium,
             stripe: false,
             bordered: true,
+            attached_top: false,
             fixed_border: true,
             multi_select: false,
             selectable: true,
@@ -513,6 +515,15 @@ impl<'a> Table<'a> {
     /// Draws a rounded border round the table (`true`).
     pub fn bordered(mut self, bordered: bool) -> Self {
         self.bordered = bordered;
+        self
+    }
+
+    /// Says something is attached along the table's top edge (`false`),
+    /// such as an [`attached`](crate::Toolbar::attached) toolbar: the
+    /// table's top corners are square, so the two read as one box, and
+    /// its top border is the line between them.
+    pub fn attached_top(mut self, attached: bool) -> Self {
+        self.attached_top = attached;
         self
     }
 
@@ -693,8 +704,8 @@ impl<'a> Table<'a> {
         } else {
             0.0
         };
-        ui.painter()
-            .rect_filled(outer, CornerRadius::from(radius), theme.table);
+        let corners = corners(radius, self.attached_top);
+        ui.painter().rect_filled(outer, corners, theme.table);
         let inner = outer.shrink(border);
 
         let mut child = ui.new_child(
@@ -1110,7 +1121,7 @@ impl<'a> Table<'a> {
         };
         let response = ui.interact(outer, id, sense);
         if response.has_focus() {
-            paint_focus(ui, &theme, outer, radius);
+            paint_focus(ui, &theme, outer, corners);
             ui.memory_mut(|memory| {
                 memory.set_focus_lock_filter(
                     id,
@@ -1126,7 +1137,7 @@ impl<'a> Table<'a> {
         if self.bordered {
             ui.painter().rect_stroke(
                 outer,
-                CornerRadius::from(radius),
+                corners,
                 Stroke::new(1.0, theme.border),
                 StrokeKind::Inside,
             );
@@ -1477,10 +1488,25 @@ fn cell_layout(align: Align) -> Layout {
 }
 
 /// The table's focus ring.
-fn paint_focus(ui: &Ui, theme: &Tokens, rect: Rect, radius: f32) {
+fn paint_focus(ui: &Ui, theme: &Tokens, rect: Rect, corners: CornerRadius) {
     let keyboard = ui.input(|input| !input.pointer.any_down());
     if keyboard {
-        crate::paint::focus_ring(ui.painter(), rect, radius, theme);
+        crate::paint::focus_ring_corners(ui.painter(), rect, corners, theme);
+    }
+}
+
+/// A table's corners: `radius` round, or square along its top when
+/// something is attached there.
+fn corners(radius: f32, attached_top: bool) -> CornerRadius {
+    let corners = CornerRadius::from(radius);
+    if attached_top {
+        CornerRadius {
+            nw: 0,
+            ne: 0,
+            ..corners
+        }
+    } else {
+        corners
     }
 }
 
@@ -1871,6 +1897,72 @@ mod tests {
             column_widths(&columns, &dragged, 1000.0),
             vec![56.0, 300.0, 80.0]
         );
+    }
+
+    /// The rectangles a table drew in `look` with its border's stroke.
+    fn table_borders(
+        look: crate::Look,
+        attached: bool,
+    ) -> (Vec<egui::epaint::RectShape>, std::sync::Arc<Tokens>) {
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, look);
+        let columns = [Column::new("name", "Name")];
+        let mut state = TableState::default();
+        let mut shapes = Vec::new();
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let _ = Table::new(&columns).attached_top(attached).show_cells(
+                    ui,
+                    &mut state,
+                    3,
+                    |ui, cell| {
+                        cell.label(ui, "Row");
+                    },
+                );
+            });
+            output.textures_delta.clear();
+            shapes = output.shapes;
+        }
+        let theme = crate::theme(&ctx);
+        let borders = shapes
+            .into_iter()
+            .filter_map(|clipped| match clipped.shape {
+                egui::Shape::Rect(rect) if rect.stroke.color == theme.border => Some(rect),
+                _ => None,
+            })
+            .collect();
+        (borders, theme)
+    }
+
+    /// A table with a toolbar attached to its top keeps its bottom
+    /// corners round and squares its top ones, in every look, so the two
+    /// read as one box (the Tracker's filters on its issues).
+    #[test]
+    fn a_table_with_something_on_top_squares_its_top_corners() {
+        for look in [
+            crate::Look::shadcn(),
+            crate::Look::fastframe(),
+            crate::Look::signal(),
+            crate::Look::studio(),
+        ] {
+            let name = look.name.clone();
+            let (borders, theme) = table_borders(look.clone(), false);
+            let radius = CornerRadius::from(theme.shape.metrics.table.radius.resolve(&theme, 0.0));
+            assert!(radius.sw > 0, "{name}: a table here has round corners");
+            assert_eq!(borders.len(), 1, "{name}: one border");
+            assert_eq!(borders[0].corner_radius, radius, "{name}: round all round");
+            let (borders, _) = table_borders(look, true);
+            assert_eq!(borders.len(), 1, "{name}: one border");
+            assert_eq!(
+                borders[0].corner_radius,
+                CornerRadius {
+                    nw: 0,
+                    ne: 0,
+                    ..radius
+                },
+                "{name}: square on top, round below"
+            );
+        }
     }
 
     #[test]

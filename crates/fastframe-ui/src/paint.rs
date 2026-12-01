@@ -96,6 +96,35 @@ pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tok
     );
 }
 
+/// [`focus_ring`] round a control whose corners differ, such as a table
+/// with a toolbar on its top: each rounded corner a point wider, each
+/// square one square.
+pub(crate) fn focus_ring_corners(
+    painter: &Painter,
+    rect: Rect,
+    corners: CornerRadius,
+    theme: &Tokens,
+) {
+    let grow = |radius: u8| {
+        if radius == 0 {
+            0
+        } else {
+            radius.saturating_add(1)
+        }
+    };
+    painter.rect_stroke(
+        rect.expand(1.0),
+        CornerRadius {
+            nw: grow(corners.nw),
+            ne: grow(corners.ne),
+            sw: grow(corners.sw),
+            se: grow(corners.se),
+        },
+        Stroke::new(2.0, with_opacity(theme.ring, 0.6)),
+        StrokeKind::Outside,
+    );
+}
+
 /// How far inside a raised face its lit top line runs, from the face's
 /// top edge to the line's middle: clear of the edge's anti-aliased row
 /// (and of a one-point outline), on the face itself.

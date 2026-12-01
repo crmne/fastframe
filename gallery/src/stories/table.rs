@@ -2,7 +2,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Size, SortKey, StableOrder, Table,
-    TableCell, TableDelegate, TableState, Toggle, sort_rows,
+    TableCell, TableDelegate, TableState, Toggle, Toolbar, sort_rows,
 };
 
 use super::{Story, section};
@@ -10,7 +10,7 @@ use super::{Story, section};
 pub(crate) const STORY: Story = Story {
     name: "Table",
     slug: "table",
-    description: "A data table: sticky header, sortable, resizable and fixed columns, row selection, a footer and cell editing over virtualised rows.",
+    description: "A data table: sticky header, sortable, resizable and fixed columns, row selection, a footer, cell editing over virtualised rows and a toolbar attached on top.",
     show,
 };
 
@@ -91,6 +91,8 @@ pub(crate) struct State {
     draft: String,
     focus_draft: bool,
     small: TableState,
+    filter: String,
+    filtered: TableState,
     loading: bool,
     loading_table: TableState,
     refreshes: u32,
@@ -117,6 +119,8 @@ impl Default for State {
             draft: String::new(),
             focus_draft: false,
             small: TableState::default(),
+            filter: String::new(),
+            filtered: TableState::default(),
             loading: true,
             loading_table: TableState::default(),
             refreshes: 0,
@@ -324,6 +328,51 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         0 => cell.label(ui, name),
                         1 => cell.label(ui, moons.to_string()),
                         _ => cell.label(ui, rings),
+                    };
+                });
+        });
+        // docs:end
+    });
+
+    section(ui, "With a toolbar on top", |ui| {
+        // docs:begin toolbar
+        ui.vertical(|ui| {
+            ui.set_width(420.0);
+            // Nothing between them: the toolbar is the table's top.
+            ui.spacing_mut().item_spacing.y = 0.0;
+            Toolbar::new().attached().show(ui, |bar| {
+                bar.add(
+                    fastframe_ui::Input::search(&mut state.filter)
+                        .placeholder("Filter planets")
+                        .small()
+                        .width(180.0),
+                );
+                bar.right(|bar| bar.button(Button::primary("Add planet")));
+            });
+            let columns = [
+                Column::new("planet", "Planet").width(200.0).fill(),
+                Column::new("moons", "Moons").width(100.0).text_right(),
+            ];
+            let query = state.filter.to_lowercase();
+            let planets: Vec<(&str, u32)> = [
+                ("Mercury", 0),
+                ("Venus", 0),
+                ("Earth", 1),
+                ("Mars", 2),
+                ("Jupiter", 95),
+                ("Saturn", 146),
+            ]
+            .into_iter()
+            .filter(|(name, _)| name.to_lowercase().contains(&query))
+            .collect();
+            Table::new(&columns)
+                .id_salt("filtered planets")
+                .attached_top(true)
+                .show_cells(ui, &mut state.filtered, planets.len(), |ui, cell| {
+                    let (name, moons) = planets[cell.row];
+                    match cell.column {
+                        0 => cell.label(ui, name),
+                        _ => cell.label(ui, moons.to_string()),
                     };
                 });
         });

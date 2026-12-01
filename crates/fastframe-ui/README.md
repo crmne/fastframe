@@ -82,6 +82,30 @@ it as disabled. `MenuItem::focusable(true)` lets a disabled row take the
 focus anyway, so a screen reader lands on it and says why it is
 unavailable.
 
+A table's filters and actions can sit on the table itself, as in a data
+table: show `Toolbar::new().attached()` right above
+`Table::new(&columns).attached_top(true)`, with no item spacing between
+them. The toolbar takes the table's colour and top corners and borders
+its top and sides; the table squares its top corners and its top border
+divides the two, so they read as one box.
+
+```rust
+use fastframe_ui::{Column, Input, Table, TableState, Toolbar};
+
+fn issues(ui: &mut egui::Ui, state: &mut TableState, search: &mut String) {
+    let columns = [Column::new("title", "Title").fill()];
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        Toolbar::new().attached().show(ui, |bar| {
+            bar.add(Input::search(search).placeholder("Filter issues").small());
+        });
+        Table::new(&columns)
+            .attached_top(true)
+            .show_cells(ui, state, 0, |_, _| {});
+    });
+}
+```
+
 `fastframe_ui::paint` holds the painters the components draw with, for an
 app painting its own surfaces the same way in its own colours: Apple's
 Messages balloon (`messages_balloon`, filled with `fill_outline`), a

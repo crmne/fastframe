@@ -17,7 +17,8 @@ use crate::{Button, Separator, Size, theme};
 /// Across a pane its first item starts, and its last ends, the look's
 /// [`bar_inset`](crate::Metrics::bar_inset) from the pane's sides; a
 /// [`bordered`](Toolbar::bordered) one pads by its size's
-/// [`padding`](crate::metrics::BarMetrics::padding).
+/// [`padding`](crate::metrics::BarMetrics::padding), and an
+/// [`attached`](Toolbar::attached) one by the gap between its items.
 ///
 /// Buttons added with [`ToolbarUi::button`] take the toolbar's size and
 /// gpui-kit's toolbar treatment (ghost, compact). With focus on one of
@@ -44,8 +45,19 @@ pub struct Toolbar {
     id_salt: Option<egui::IdSalt>,
     size: Size,
     disabled: bool,
-    bordered: bool,
+    frame: Frame,
     label: Option<String>,
+}
+
+/// How a toolbar meets what is round it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Frame {
+    /// Across a pane, in the theme's toolbar tone.
+    Pane,
+    /// On its own, a rounded border all round.
+    Bordered,
+    /// The top of the table below it.
+    Attached,
 }
 
 impl Default for Toolbar {
@@ -100,7 +112,7 @@ impl Toolbar {
             id_salt: None,
             size: Size::Small,
             disabled: false,
-            bordered: false,
+            frame: Frame::Pane,
             label: None,
         }
     }
@@ -131,7 +143,35 @@ impl Toolbar {
     /// A one-point border in the theme's border colour with the look's
     /// radius, as gpui-kit's stories draw a toolbar.
     pub fn bordered(mut self) -> Self {
-        self.bordered = true;
+        self.frame = Frame::Bordered;
+        self
+    }
+
+    /// Draws the toolbar as the top of the table shown right under it,
+    /// as a data table's filters and actions sit on it: filled in the
+    /// table's colour, a border round its top and sides with the table's
+    /// corners at the top, and none along its bottom, where the table's
+    /// own border divides them. Its items sit the gap between them in
+    /// from its edges. Give the table
+    /// [`attached_top`](crate::Table::attached_top) so its top corners
+    /// are square.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, state: &mut fastframe_ui::TableState, search: &mut String) {
+    /// use fastframe_ui::{Column, Input, Table, Toolbar};
+    ///
+    /// let columns = [Column::new("name", "Name")];
+    /// ui.spacing_mut().item_spacing.y = 0.0;
+    /// Toolbar::new().attached().show(ui, |bar| {
+    ///     bar.add(Input::search(search).placeholder("Filter").small());
+    /// });
+    /// Table::new(&columns)
+    ///     .attached_top(true)
+    ///     .show_cells(ui, state, 0, |_, _| {});
+    /// # }
+    /// ```
+    pub fn attached(mut self) -> Self {
+        self.frame = Frame::Attached;
         self
     }
 
@@ -154,7 +194,11 @@ impl Toolbar {
             .map_or_else(|| ui.next_auto_id(), |salt| ui.make_persistent_id(salt))
             .with("fastframe-toolbar");
         let content_height = SlotBar::remembered_height(ui, id, metrics.item_height);
-        let height = (content_height + 2.0 * metrics.padding).max(metrics.min_height);
+        let height = if self.frame == Frame::Attached {
+            content_height + 2.0 * metrics.gap
+        } else {
+            (content_height + 2.0 * metrics.padding).max(metrics.min_height)
+        };
         // Taller than its items and their padding: they sit centred.
         let padding_y = (height - content_height) / 2.0;
         let (rect, response) =
@@ -163,24 +207,29 @@ impl Toolbar {
         let enabled = ui.is_enabled() && !self.disabled;
         let label = self.label.unwrap_or_default();
         response.widget_info(|| WidgetInfo::labeled(Role::Toolbar, enabled, &label));
-        if !self.bordered && theme.toolbar.a() > 0 {
-            // A pane header in its own tone, where the theme gives one.
-            ui.painter().rect_filled(rect, 0.0, theme.toolbar);
-        }
-        if self.bordered {
-            ui.painter().rect_stroke(
-                rect,
-                CornerRadius::from(theme.shape.radius),
-                Stroke::new(1.0, theme.border),
-                StrokeKind::Inside,
-            );
+        match self.frame {
+            Frame::Pane if theme.toolbar.a() > 0 => {
+                // A pane header in its own tone, where the theme gives one.
+                ui.painter().rect_filled(rect, 0.0, theme.toolbar);
+            }
+            Frame::Pane => {}
+            Frame::Bordered => {
+                ui.painter().rect_stroke(
+                    rect,
+                    CornerRadius::from(theme.shape.radius),
+                    Stroke::new(1.0, theme.border),
+                    StrokeKind::Inside,
+                );
+            }
+            Frame::Attached => paint_attached(ui, &theme, rect),
         }
         // Across a pane, its first and last items sit the look's bar
-        // inset in; framed, it pads as a control group does.
-        let across = if self.bordered {
-            metrics.padding
-        } else {
-            theme.shape.metrics.bar_inset
+        // inset in; framed, it pads as a control group does; on a table,
+        // as far from its edges as from each other.
+        let across = match self.frame {
+            Frame::Pane => theme.shape.metrics.bar_inset,
+            Frame::Bordered => metrics.padding,
+            Frame::Attached => metrics.gap,
         };
         let content = rect.shrink2(Vec2::new(across, padding_y));
         // Clipped to the bar, not its content: a raised button's shadow and
@@ -209,6 +258,34 @@ impl Toolbar {
         }
         InnerResponse::new(inner, response)
     }
+}
+
+/// The corners of a toolbar attached to the top of a table: the
+/// table's, at the top only.
+fn attached_corners(theme: &crate::Tokens, height: f32) -> CornerRadius {
+    let radius = theme.shape.metrics.table.radius.resolve(theme, height);
+    let radius = radius.round().clamp(0.0, 255.0) as u8;
+    CornerRadius {
+        nw: radius,
+        ne: radius,
+        sw: 0,
+        se: 0,
+    }
+}
+
+/// Fills `rect` in the table's colour and borders its top and sides: the
+/// table under it draws the line between them, so it is not drawn twice.
+fn paint_attached(ui: &Ui, theme: &crate::Tokens, rect: Rect) {
+    let corners = attached_corners(theme, rect.height());
+    ui.painter().rect_filled(rect, corners, theme.table);
+    // The border of a box reaching past the bottom, cut off there.
+    let open = rect.with_max_y(rect.bottom() + 1.0 + f32::from(corners.nw));
+    ui.painter().with_clip_rect(rect).rect_stroke(
+        open,
+        corners,
+        Stroke::new(1.0, theme.border),
+        StrokeKind::Inside,
+    );
 }
 
 /// Moves focus along `focusable` with Left and Right, while one of them
@@ -382,6 +459,72 @@ mod tests {
             output.textures_delta.clear();
         }
         assert_eq!(edges, (20.0, 20.0));
+    }
+
+    /// An attached toolbar is the top of the table under it: filled in
+    /// the table's colour with the table's corners on top and square
+    /// ones below, bordered on its top and sides but not its bottom (the
+    /// table's top border divides them), its items the gap between them
+    /// in from its edges.
+    #[test]
+    fn an_attached_toolbar_is_the_top_of_a_table() {
+        for look in [
+            crate::Look::shadcn(),
+            crate::Look::fastframe(),
+            crate::Look::signal(),
+            crate::Look::studio(),
+        ] {
+            let name = look.name.clone();
+            let ctx = egui::Context::default();
+            crate::set_look(&ctx, look);
+            let theme = crate::theme(&ctx);
+            let mut seen = None;
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let shown = Toolbar::new().attached().show(ui, |bar| {
+                        let first = bar.button(Button::new("Filter")).rect;
+                        let last = bar.right(|bar| bar.button(Button::new("New"))).rect;
+                        (first, last)
+                    });
+                    seen = Some((shown.response.rect, shown.inner));
+                });
+                output.textures_delta.clear();
+                let (bar, _) = seen.expect("drawn");
+                let rects: Vec<(egui::epaint::RectShape, Rect)> = output
+                    .shapes
+                    .into_iter()
+                    .filter_map(|clipped| match clipped.shape {
+                        egui::Shape::Rect(rect) if rect.rect.intersects(bar) => {
+                            Some((rect, clipped.clip_rect))
+                        }
+                        _ => None,
+                    })
+                    .collect();
+                let top = attached_corners(&theme, bar.height());
+                assert!(top.nw > 0, "{name}: tables here are round");
+                assert_eq!((top.sw, top.se), (0, 0), "{name}: square below");
+                assert!(
+                    rects.iter().any(|(rect, _)| rect.fill == theme.table
+                        && rect.rect == bar
+                        && rect.corner_radius == top),
+                    "{name}: no fill in the table's colour, round on top"
+                );
+                let (border, clip) = rects
+                    .iter()
+                    .find(|(rect, _)| rect.stroke.color == theme.border)
+                    .expect("a border");
+                assert_eq!(border.corner_radius, top, "{name}: border corners");
+                // Its bottom edge lies past the bar, where it is cut off.
+                assert!(border.rect.bottom() > bar.bottom(), "{name}: {border:?}");
+                assert!(clip.bottom() <= bar.bottom(), "{name}: clipped to {clip:?}");
+            }
+            let (bar, (first, last)) = seen.expect("drawn");
+            let gap = metrics(&theme.shape, Size::Small).gap;
+            assert_eq!(first.left() - bar.left(), gap, "{name}: left");
+            assert_eq!(bar.right() - last.right(), gap, "{name}: right");
+            assert_eq!(first.top() - bar.top(), gap, "{name}: top");
+            assert_eq!(bar.bottom() - first.bottom(), gap, "{name}: bottom");
+        }
     }
 
     #[test]
