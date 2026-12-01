@@ -86,6 +86,10 @@ pub(crate) fn ease_enter(x: f32) -> f32 {
 /// to its first control, and on closing gives focus back to the control
 /// that had it.
 ///
+/// The body starts the look's group gap under the header, so a
+/// confirmation's sentences read on from it; a body that starts with a
+/// [`Form`](crate::Form) starts a section gap under it instead.
+///
 /// The footer lays its buttons out from the right edge, as all four apps
 /// do: add the confirming one first, then Cancel, and they read Cancel,
 /// then the action.
@@ -409,13 +413,20 @@ impl<'a> Dialog<'a> {
                     } else {
                         0.0
                     };
-                    // The header stands a section apart from the body
-                    // (shadcn's `gap-4`, as the look's section gap), more
-                    // than a form's rows are, past the item spacing
-                    // already under it. An empty body, an alert's, takes
-                    // no gap, so its buttons stay where they were.
+                    // The header stands apart from the body by shadcn's
+                    // `gap-4`, the look's group gap, past the item spacing
+                    // already under it: text under it reads on from the
+                    // description. A form that starts the body stands a
+                    // section apart, more than its rows are from each
+                    // other, so its first label does not read as part of
+                    // the header. An empty body, an alert's, takes no gap,
+                    // so its buttons stay where they were.
+                    let form_first_id = id.with("form-first");
+                    let form_first = ctx
+                        .data(|data| data.get_temp::<bool>(form_first_id))
+                        .unwrap_or(false);
                     let header_gap = if has_header {
-                        (space.xlarge - space.small).max(0.0)
+                        (body_gap(space, form_first) - space.small).max(0.0)
                     } else {
                         0.0
                     };
@@ -438,7 +449,35 @@ impl<'a> Dialog<'a> {
                         .auto_shrink([false, true])
                         .show(&mut body_ui, |ui| {
                             ui.set_width(inner_width);
-                            add_body(ui)
+                            let top = ui.cursor().min.y;
+                            let outer = ctx.data_mut(|data| {
+                                let outer = data.get_temp::<OpenBody>(Id::NULL.with(OPEN_BODY));
+                                data.insert_temp(
+                                    Id::NULL.with(OPEN_BODY),
+                                    OpenBody {
+                                        top,
+                                        form_first: false,
+                                    },
+                                );
+                                outer
+                            });
+                            let inner = add_body(ui);
+                            let body = ctx.data_mut(|data| {
+                                let key = Id::NULL.with(OPEN_BODY);
+                                let body = data.get_temp::<OpenBody>(key);
+                                if let Some(outer) = outer {
+                                    data.insert_temp(key, outer);
+                                } else {
+                                    data.remove::<OpenBody>(key);
+                                }
+                                body
+                            });
+                            let now = body.is_some_and(|body| body.form_first);
+                            if now != form_first {
+                                ctx.data_mut(|data| data.insert_temp(form_first_id, now));
+                                ctx.request_discard("a dialog's body changed what it starts with");
+                            }
+                            inner
                         })
                         .inner;
                     let body_height = body_ui.min_rect().height();
@@ -499,6 +538,44 @@ impl<'a> Dialog<'a> {
         });
         ctx.accesskit_node_builder(response.id, |node| node.set_modal());
         (scope.inner, response)
+    }
+}
+
+/// The key of the [`OpenBody`] of the dialog whose body is being drawn.
+const OPEN_BODY: &str = "fastframe-dialog-open-body";
+
+/// The body a dialog is drawing, so a [`Form`](crate::Form) in it can say
+/// it starts it.
+#[derive(Clone, Copy, Debug)]
+struct OpenBody {
+    /// Where the body's content starts.
+    top: f32,
+    /// Whether a form starts there.
+    form_first: bool,
+}
+
+/// Tells the dialog whose body is being drawn, if any, that a form starts
+/// at `top`; it sets its header a section apart when that is the body's
+/// start.
+pub(crate) fn note_form(ctx: &Context, top: f32) {
+    ctx.data_mut(|data| {
+        let key = Id::NULL.with(OPEN_BODY);
+        if let Some(mut body) = data.get_temp::<OpenBody>(key)
+            && (top - body.top).abs() < 0.5
+        {
+            body.form_first = true;
+            data.insert_temp(key, body);
+        }
+    });
+}
+
+/// The gap from a dialog's header to its body: shadcn's `gap-4`, the
+/// look's group gap, before text; the look's section gap before a form.
+pub(crate) fn body_gap(space: crate::Spacing, form_first: bool) -> f32 {
+    if form_first {
+        space.xlarge
+    } else {
+        space.large
     }
 }
 

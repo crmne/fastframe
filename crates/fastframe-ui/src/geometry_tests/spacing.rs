@@ -143,9 +143,10 @@ fn an_empty_dialog_body_takes_no_header_gap() {
             });
             continue;
         };
-        // A body brings itself and the header's section gap; no body
-        // brings neither, so an alert's buttons stay under its text.
-        let expected = 20.0 + spacing.xlarge - spacing.small;
+        // A body brings itself and the header's gap (the group gap, as
+        // it is no form); no body brings neither, so an alert's buttons
+        // stay under its text.
+        let expected = 20.0 + spacing.large - spacing.small;
         failures.check(super::near(body - empty, expected), || {
             format!(
                 "Alert in {look_name}: a 20-point body moved the buttons {}, not {expected}",
@@ -154,4 +155,64 @@ fn an_empty_dialog_body_takes_no_header_gap() {
         });
     }
     failures.finish("empty dialog body");
+}
+
+/// How far below a dialog's description `first` starts, drawn with
+/// `add_body`.
+fn description_to(
+    look: &crate::Look,
+    first: &str,
+    add_body: impl Fn(&mut egui::Ui),
+) -> Option<f32> {
+    let (_, frame) = super::draw(look, 1.0, |ui| {
+        let mut open = true;
+        crate::Dialog::new("text body")
+            .title("Delete order?")
+            .description("It cannot be undone.")
+            .show(&ui.ctx().clone(), &mut open, &add_body);
+    });
+    let description = frame.text_rect(frame.text("It cannot be undone.")?);
+    Some(frame.text_rect(frame.text(first)?).top() - description.bottom())
+}
+
+#[test]
+fn text_under_a_dialogs_header_stands_a_group_apart() {
+    use crate::{Field, Form, Input, Label};
+    let mut failures = Failures::default();
+    for (look_name, look) in LOOKS {
+        let look = look();
+        let spacing = look.light.spacing;
+        // A confirmation's sentences read on from the description:
+        // shadcn's `gap-4` under the header, the look's group gap.
+        let text = description_to(&look, "The order is removed.", |ui| {
+            ui.add(Label::new("The order is removed."));
+        });
+        failures.check(
+            text.is_some_and(|gap| super::near(gap, spacing.large)),
+            || {
+                format!(
+                    "Dialog in {look_name}: {text:?} from the description to its text, not {}",
+                    spacing.large
+                )
+            },
+        );
+        // Text before a form keeps the group gap: the form is not what
+        // starts the body.
+        let mixed = description_to(&look, "Check the email first.", |ui| {
+            ui.add(Label::new("Check the email first."));
+            let mut text = String::new();
+            Form::vertical().show(ui, |form| {
+                form.field(Field::new().label("Email"), |ui| {
+                    ui.add(Input::new(&mut text));
+                });
+            });
+        });
+        failures.check(mixed.is_some_and(|gap| super::near(gap, spacing.large)), || {
+            format!(
+                "Dialog in {look_name}: {mixed:?} from the description to text before a form, not {}",
+                spacing.large
+            )
+        });
+    }
+    failures.finish("dialog text body gap");
 }

@@ -196,6 +196,7 @@ impl Form {
     /// Shows the form, adding its fields with `add`.
     pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut FormUi<'_>) -> R) -> R {
         let origin = ui.cursor().min;
+        crate::dialog::note_form(ui.ctx(), origin.y);
         let width = ui.available_width();
         let mut form = FormUi {
             ui,
