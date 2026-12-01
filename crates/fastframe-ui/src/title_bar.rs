@@ -245,10 +245,14 @@ impl<'a> TitleBar<'a> {
                 rect.bottom(),
             ),
         );
-        let slots = SlotBar::new(ui, id, content, measures.gap).text_style(
-            theme.shape.text_styles.body.font_id(ui.ctx()),
-            theme.foreground,
-        );
+        // Clipped to the bar, not its content: a badge on the last item, a
+        // raised button's shadow and a focus ring show in the bar's inset.
+        let slots = SlotBar::new(ui, id, content, measures.gap)
+            .clip_to(rect)
+            .text_style(
+                theme.shape.text_styles.body.font_id(ui.ctx()),
+                theme.foreground,
+            );
         let mut bar = TitleBarUi { ui, slots, rect };
         if let Some(title) = self.title {
             let font = crate::TextStyle {
@@ -337,6 +341,29 @@ mod tests {
             gap >= large - 0.5,
             "{gap} between the title and the breadcrumb"
         );
+    }
+
+    #[test]
+    fn its_items_draw_into_the_bars_inset() {
+        let (mut bar, mut clip) = (egui::Rect::NOTHING, egui::Rect::NOTHING);
+        let ctx = egui::Context::default();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                bar = TitleBar::new()
+                    .show(ui, |bar| {
+                        bar.right(|ui| {
+                            ui.label("Account");
+                            clip = ui.clip_rect();
+                        });
+                    })
+                    .response
+                    .rect;
+            });
+            output.textures_delta.clear();
+        }
+        // A count badge on the last item's corner reaches past it.
+        assert_eq!(clip.right(), bar.right(), "clipped at {clip:?} in {bar:?}");
+        assert_eq!(clip.top(), bar.top());
     }
 
     #[test]
