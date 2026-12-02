@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use egui::{
-    Align2, Area, Color32, Context, CornerRadius, Galley, Id, Order, Pos2, Rect, Role, Sense,
-    Shadow, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Area, Color32, Context, CornerRadius, Galley, Id, Order, Rect, Role, Sense, Shadow,
+    Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::alert::icons;
@@ -958,12 +958,13 @@ fn show_stack(
                 }
             }
         });
+    // Read the pointer before taking memory's lock: asking the context for
+    // it again inside that lock waits on the lock itself (Solco).
     let hovered = ctx
         .pointer_hover_pos()
-        .is_some_and(|pointer| hover_rect.contains(pointer))
-        && ctx.memory(|memory| {
-            memory
-                .layer_id_at(ctx.pointer_hover_pos().unwrap_or(Pos2::ZERO))
+        .filter(|pointer| hover_rect.contains(*pointer))
+        .is_some_and(|pointer| {
+            ctx.memory(|memory| memory.layer_id_at(pointer))
                 .is_some_and(|layer| layer == area.response.layer_id)
         });
     Shown {
@@ -1297,6 +1298,35 @@ mod tests {
         );
         output.textures_delta.clear();
         response
+    }
+
+    #[test]
+    fn a_stack_under_the_pointer_does_not_lock_the_context() {
+        // The pointer sweeps the window, so it lands on the stack wherever
+        // it is placed. Reading it inside memory's lock used to wait on
+        // that lock for good (Solco).
+        let ctx = Context::default();
+        Notifications::push(&ctx, Notification::error("Sync failed"));
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800.0, 600.0));
+        let mut time = 0.0;
+        for y in (0..600).step_by(40) {
+            for x in (0..800).step_by(40) {
+                time += 0.01;
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        time: Some(time),
+                        screen_rect: Some(screen),
+                        events: vec![egui::Event::PointerMoved(egui::pos2(x as f32, y as f32))],
+                        ..Default::default()
+                    },
+                    |ui| {
+                        Notifications::show(ui.ctx());
+                    },
+                );
+                output.textures_delta.clear();
+            }
+        }
+        assert_eq!(Notifications::ids(&ctx).len(), 1);
     }
 
     #[test]
