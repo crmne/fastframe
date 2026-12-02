@@ -368,16 +368,21 @@ impl Notifications {
         id
     }
 
-    /// Closes `id`, animating it out.
+    /// Closes `id`, animating it out. Nothing happens, and no frame is
+    /// asked for, when it is not shown or already leaving, so calling it
+    /// every frame costs nothing.
     pub fn dismiss(ctx: &Context, id: NotificationId) {
-        Self::update(ctx, |store| store.queue.dismiss(id));
-        ctx.request_repaint();
+        if Self::update(ctx, |store| store.queue.dismiss(id)) {
+            ctx.request_repaint();
+        }
     }
 
-    /// Closes every notification.
+    /// Closes every notification. Like [`dismiss`](Self::dismiss), it
+    /// asks for a frame only when one was shown.
     pub fn clear(ctx: &Context) {
-        Self::update(ctx, |store| store.queue.dismiss_all());
-        ctx.request_repaint();
+        if Self::update(ctx, |store| store.queue.dismiss_all()) {
+            ctx.request_repaint();
+        }
     }
 
     /// Sets where and how wide the stacks are. Call it once at start-up,
@@ -593,13 +598,17 @@ impl Queue {
     }
 
     /// Starts every notification leaving.
-    pub(crate) fn dismiss_all(&mut self) {
+    /// Whether any was shown.
+    pub(crate) fn dismiss_all(&mut self) -> bool {
+        let mut any = false;
         for entry in &mut self.entries {
             if entry.status != Status::Ending {
                 entry.status = Status::Ending;
                 entry.elapsed = 0.0;
+                any = true;
             }
         }
+        any
     }
 
     /// Moves time on by `dt` seconds: entrances finish, timers run down
@@ -1298,6 +1307,29 @@ mod tests {
         );
         output.textures_delta.clear();
         response
+    }
+
+    #[test]
+    fn dismissing_what_is_not_shown_asks_for_no_frame() {
+        let ctx = Context::default();
+        // egui asks for a few frames of its own at start; let it settle.
+        let mut time = 0.0;
+        while time < 10.0 {
+            frame(&ctx, time);
+            time += 1.0;
+            if !ctx.has_requested_repaint() {
+                break;
+            }
+        }
+        assert!(!ctx.has_requested_repaint());
+        Notifications::dismiss(&ctx, NotificationId::new("gone"));
+        Notifications::clear(&ctx);
+        assert!(!ctx.has_requested_repaint());
+        let id = Notifications::push(&ctx, Notification::error("Sync failed"));
+        frame(&ctx, 2.0);
+        frame(&ctx, 3.0);
+        Notifications::dismiss(&ctx, id);
+        assert!(ctx.has_requested_repaint());
     }
 
     #[test]
