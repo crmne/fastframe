@@ -365,14 +365,14 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 focus_draft: &mut state.focus_draft,
                 committed: false,
             };
-            let response = Table::new(&shown)
+            let response = Table::new(&mut state.table, &shown)
                 .id_salt("library")
                 .stripe(true)
                 .multi_select(true)
                 .stale_sort(state.order.is_stale())
                 .max_height(360.0)
                 .accessibility_label("Library")
-                .show(ui, &mut state.table, &mut library);
+                .show(ui, &mut library);
             if library.committed {
                 state.table.editing = None;
             }
@@ -412,13 +412,13 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         Column::new("title", "Title").width(180.0).fill(),
                         Column::new("artist", "Artist").width(140.0).hide_below(360.0),
                     ];
-                    let response = Table::new(&columns)
+                    let response = Table::new(&mut state.queue_table, &columns)
                         .id_salt("queue")
                         .multi_select(true)
                         .reorder_columns(true)
                         .drag_rows(true)
                         .drop_between_rows(true)
-                        .show(ui, &mut state.queue_table, &mut Queue { songs: &mut state.queue });
+                        .show(ui, &mut Queue { songs: &mut state.queue });
                     if let Some(index) = response.dropped
                         && let Some(rows) = egui::DragAndDrop::take_payload::<TableRows>(ui.ctx())
                         && rows.table == response.response.id
@@ -467,12 +467,12 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 ("Jupiter", 95, "Yes"),
                 ("Saturn", 146, "Yes"),
             ];
-            Table::new(&columns)
+            Table::new(&mut state.small, &columns)
                 .id_salt("planets")
                 .size(Size::Small)
                 .bordered(false)
                 .stripe(true)
-                .show_cells(ui, &mut state.small, planets.len(), |ui, cell| {
+                .show_cells(ui, planets.len(), |ui, cell| {
                     let (name, moons, rings) = planets[cell.row];
                     match cell.column {
                         0 => cell.label(ui, name),
@@ -515,10 +515,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             .into_iter()
             .filter(|(name, _)| name.to_lowercase().contains(&query))
             .collect();
-            Table::new(&columns)
+            Table::new(&mut state.filtered, &columns)
                 .id_salt("filtered planets")
                 .attached_top(true)
-                .show_cells(ui, &mut state.filtered, planets.len(), |ui, cell| {
+                .show_cells(ui, planets.len(), |ui, cell| {
                     let (name, moons) = planets[cell.row];
                     match cell.column {
                         0 => cell.label(ui, name),
@@ -538,10 +538,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 Column::new("name", "Name").width(200.0),
                 Column::new("size", "Size").width(100.0).text_right(),
             ];
-            Table::new(&columns)
+            Table::new(&mut state.loading_table, &columns)
                 .id_salt("loading")
                 .loading(state.loading)
-                .show_cells(ui, &mut state.loading_table, 3, |ui, cell| {
+                .show_cells(ui, 3, |ui, cell| {
                     cell.label(ui, format!("Row {} col {}", cell.row + 1, cell.column + 1));
                 });
         });

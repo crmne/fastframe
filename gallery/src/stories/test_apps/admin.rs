@@ -256,12 +256,12 @@ fn orders(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
         let table = ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             filters(ui, state, probe);
-            Table::new(&columns)
+            Table::new(&mut state.orders, &columns)
                 .id_salt("orders")
                 .attached_top(true)
                 .size(Size::Small)
                 .max_height(ui.available_height())
-                .show_cells(ui, &mut state.orders, shown.len(), |ui, cell| {
+                .show_cells(ui, shown.len(), |ui, cell| {
                     let (number, customer, total, status) = *shown[cell.row];
                     match cell.column {
                         0 => {
@@ -378,13 +378,13 @@ fn order(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
             Column::new("total", "").width(80.0).text_right(),
         ];
         // Line items read as a list: no header row over them.
-        let items = Table::new(&columns)
+        let items = Table::new(&mut state.items, &columns)
             .id_salt("items")
             .size(Size::Small)
             .header_height(0.0)
             .row_selectable(false)
             .max_height(ui.available_height())
-            .show_cells(ui, &mut state.items, ITEMS.len(), |ui, cell| {
+            .show_cells(ui, ITEMS.len(), |ui, cell| {
                 let (product, quantity, total) = ITEMS[cell.row];
                 let text = match cell.column {
                     0 => product,

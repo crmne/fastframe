@@ -109,7 +109,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .companies
                 .selected
                 .and_then(|index| groups.get(index.section)?.1.get(index.row).map(|row| row.0));
-            ui.label(match (response.confirmed, chosen) {
+            ui.label(match (response.activated, chosen) {
                 (Some(_), Some(name)) => format!("Opened {name}"),
                 (None, Some(name)) => format!("Selected {name}"),
                 _ => "Nothing selected".to_owned(),

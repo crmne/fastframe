@@ -96,7 +96,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     ];
                 }
             }
-            if let Some(id) = response.confirmed {
+            if let Some(id) = response.activated {
                 state.opened = Some(id);
             }
             ui.label(match (&state.opened, &state.files.selected) {

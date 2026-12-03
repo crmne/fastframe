@@ -192,9 +192,9 @@ fn table_rows_are_their_sizes_height() {
                 let columns = [Column::new("name", "Name").width(160.0)];
                 let mut state = TableState::default();
                 state.selection.select(0);
-                Table::new(&columns)
+                Table::new(&mut state, &columns)
                     .size(size)
-                    .show_cells(ui, &mut state, 2, |ui, cell| {
+                    .show_cells(ui, 2, |ui, cell| {
                         cell.label(ui, ["Apple", "Banana"][cell.row]);
                     });
             });

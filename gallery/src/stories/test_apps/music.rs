@@ -225,13 +225,13 @@ fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
                     probe.bar("songs toolbar", [&view, &search, &shuffle]);
                 });
             });
-            Table::new(&columns)
+            Table::new(&mut state.table, &columns)
                 .id_salt("songs")
                 .attached_top(true)
                 .size(Size::Small)
                 .stripe(true)
                 .max_height(ui.available_height())
-                .show_cells(ui, &mut state.table, shown.len(), |ui, cell| {
+                .show_cells(ui, shown.len(), |ui, cell| {
                     let (title, artist, album, time, plays, lossless) = *shown[cell.row];
                     match cell.column {
                         0 => {

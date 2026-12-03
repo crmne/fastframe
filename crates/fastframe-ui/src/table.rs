@@ -418,7 +418,7 @@ pub struct TableResponse {
     /// The cell an edit started on (row and column).
     pub edit_started: Option<(usize, usize)>,
     /// Whether Escape cancelled an edit.
-    pub edit_cancelled: bool,
+    pub cancelled: bool,
     /// Whether the table scrolled near its end while more rows are to
     /// come: load the next page.
     pub load_more: bool,
@@ -496,7 +496,7 @@ pub(crate) fn row_fill(
 ///     Column::new("name", "Name").width(160.0).sortable(),
 ///     Column::new("count", "Count").text_right().sortable(),
 /// ];
-/// Table::new(&columns).stripe(true).show_cells(ui, state, rows.len(), |ui, cell| {
+/// Table::new(state, &columns).stripe(true).show_cells(ui, rows.len(), |ui, cell| {
 ///     let (name, count) = rows[cell.row];
 ///     match cell.column {
 ///         0 => cell.label(ui, name),
@@ -505,8 +505,11 @@ pub(crate) fn row_fill(
 /// });
 /// # }
 /// ```
-#[must_use = "show it with `.show(ui, state, delegate)`"]
+#[must_use = "show it with `.show(ui, delegate)`"]
 pub struct Table<'a> {
+    // Always `Some` until `show` takes it, so `show` can hold the state
+    // while it calls the table's own helpers.
+    state: Option<&'a mut TableState>,
     columns: &'a [Column],
     size: Size,
     stripe: bool,
@@ -529,9 +532,11 @@ pub struct Table<'a> {
 }
 
 impl<'a> Table<'a> {
-    /// A table of `columns`.
-    pub fn new(columns: &'a [Column]) -> Self {
+    /// A table of `columns`, keeping its selection, sort, widths and
+    /// edits in `state`.
+    pub fn new(state: &'a mut TableState, columns: &'a [Column]) -> Self {
         Self {
+            state: Some(state),
             columns,
             size: Size::Medium,
             stripe: false,
@@ -686,7 +691,6 @@ impl<'a> Table<'a> {
     pub fn show_cells(
         self,
         ui: &mut Ui,
-        state: &mut TableState,
         rows: usize,
         cell: impl FnMut(&mut Ui, &TableCell<'_>),
     ) -> TableResponse {
@@ -702,7 +706,7 @@ impl<'a> Table<'a> {
                 (self.cell)(ui, cell);
             }
         }
-        self.show(ui, state, &mut Cells { rows, cell })
+        self.show(ui, &mut Cells { rows, cell })
     }
 
     /// Shows the rows `delegate` gives.
@@ -710,12 +714,8 @@ impl<'a> Table<'a> {
         clippy::too_many_lines,
         reason = "one pass over the table's parts, in drawing order"
     )]
-    pub fn show(
-        self,
-        ui: &mut Ui,
-        state: &mut TableState,
-        delegate: &mut impl TableDelegate,
-    ) -> TableResponse {
+    pub fn show(mut self, ui: &mut Ui, delegate: &mut impl TableDelegate) -> TableResponse {
+        let state = self.state.take().expect("a table is shown once");
         let theme = theme(ui.ctx());
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
@@ -1290,7 +1290,7 @@ impl<'a> Table<'a> {
         if state.editing.is_some() {
             if ui.input_mut(|input| consume_plain_key(input, Key::Escape)) {
                 state.editing = None;
-                events.edit_cancelled = true;
+                events.cancelled = true;
             }
             return;
         }
@@ -1469,7 +1469,7 @@ struct Events {
     header_secondary_clicked: Option<usize>,
     selection_changed: bool,
     edit_started: Option<(usize, usize)>,
-    edit_cancelled: bool,
+    cancelled: bool,
     load_more: bool,
     dropped: Option<usize>,
 }
@@ -1486,7 +1486,7 @@ impl Events {
             header_secondary_clicked: self.header_secondary_clicked,
             selection_changed: self.selection_changed,
             edit_started: self.edit_started,
-            edit_cancelled: self.edit_cancelled,
+            cancelled: self.cancelled,
             load_more: self.load_more,
             dropped: self.dropped,
         }
@@ -1509,14 +1509,11 @@ mod tests {
         let mut shapes = Vec::new();
         for _ in 0..2 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let _ = Table::new(&columns).attached_top(attached).show_cells(
-                    ui,
-                    &mut state,
-                    3,
-                    |ui, cell| {
+                let _ = Table::new(&mut state, &columns)
+                    .attached_top(attached)
+                    .show_cells(ui, 3, |ui, cell| {
                         cell.label(ui, "Row");
-                    },
-                );
+                    });
             });
             output.textures_delta.clear();
             shapes = output.shapes;
@@ -1590,9 +1587,8 @@ mod tests {
                     ..Default::default()
                 },
                 |ui| {
-                    let _ = Table::new(&columns).stripe(true).show_cells(
+                    let _ = Table::new(&mut state, &columns).stripe(true).show_cells(
                         ui,
-                        &mut state,
                         6,
                         |ui, cell| {
                             cell.label(ui, "Row");
@@ -1679,9 +1675,9 @@ mod tests {
         let mut cells = Vec::new();
         crate::test_ui(|ui| {
             cells.clear();
-            Table::new(&columns)
+            Table::new(&mut state, &columns)
                 .max_height(32.0 * 4.0 + 2.0)
-                .show_cells(ui, &mut state, 1000, |ui, cell| {
+                .show_cells(ui, 1000, |ui, cell| {
                     cells.push((cell.row, cell.column));
                     cell.label(ui, "x");
                 });
@@ -1708,7 +1704,7 @@ mod tests {
             drawn.clear();
             let narrow = Rect::from_min_size(pos2(0.0, 0.0), vec2(250.0, 400.0));
             ui.scope_builder(UiBuilder::new().max_rect(narrow), |ui| {
-                Table::new(&columns).show_cells(ui, &mut state, 3, |ui, cell| {
+                Table::new(&mut state, &columns).show_cells(ui, 3, |ui, cell| {
                     drawn.insert(cell.column);
                     cell.label(ui, "x");
                 });
@@ -1737,7 +1733,7 @@ mod tests {
                 ..Default::default()
             };
             crate::input::test_frame(&ctx, input, |ui| {
-                let shown = Table::new(&columns).show_cells(ui, state, 5, |ui, cell| {
+                let shown = Table::new(state, &columns).show_cells(ui, 5, |ui, cell| {
                     cell.label(ui, "x");
                 });
                 // Once: asking again would drop the filter that keeps

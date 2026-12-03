@@ -136,7 +136,7 @@ pub struct TreeResponse {
     /// The item clicked this frame.
     pub clicked: Option<String>,
     /// The leaf chosen with Enter or a double click.
-    pub confirmed: Option<String>,
+    pub activated: Option<String>,
     /// The item right-clicked this frame, to open a context menu on.
     pub secondary_clicked: Option<String>,
     /// Whether the selection moved this frame.
@@ -229,7 +229,7 @@ pub(crate) enum TreeAction {
 /// What `key` does with row `selected` of `rows` selected. Up and Down
 /// wrap at the ends, as gpui-kit's; Right opens a closed folder or steps
 /// into an open one, Left closes an open folder or steps out to the
-/// parent; Enter toggles a folder or confirms a leaf.
+/// parent; Enter toggles a folder or activates a leaf.
 pub(crate) fn key_action(rows: &[Row<'_>], selected: Option<usize>, key: TreeKey) -> TreeAction {
     let len = rows.len();
     if len == 0 {
@@ -284,7 +284,7 @@ pub(crate) fn key_action(rows: &[Row<'_>], selected: Option<usize>, key: TreeKey
 ///     TreeItem::new("Cargo.toml", "Cargo.toml"),
 /// ];
 /// let response = Tree::new(state, &items).show(ui);
-/// if let Some(id) = response.confirmed {
+/// if let Some(id) = response.activated {
 ///     println!("Open {id}");
 /// }
 /// # }
@@ -656,7 +656,7 @@ impl<'a> Tree<'a> {
         TreeResponse {
             response,
             clicked: events.clicked,
-            confirmed: events.confirmed,
+            activated: events.activated,
             secondary_clicked: events.secondary_clicked,
             selection_changed: events.selection_changed,
             expanded: events.expanded,
@@ -670,7 +670,7 @@ impl<'a> Tree<'a> {
 #[derive(Default)]
 struct Events {
     clicked: Option<String>,
-    confirmed: Option<String>,
+    activated: Option<String>,
     secondary_clicked: Option<String>,
     selection_changed: bool,
     expanded: Option<String>,
@@ -733,7 +733,7 @@ fn apply(
         }
         TreeAction::Confirm(index) => {
             if let Some(item) = rows[index].item.filter(|item| !item.disabled) {
-                events.confirmed = Some(item.id.clone());
+                events.activated = Some(item.id.clone());
             }
         }
         TreeAction::Nothing => {}
@@ -878,7 +878,7 @@ mod tests {
         for modifiers in [egui::Modifiers::SHIFT, egui::Modifiers::ALT] {
             for key in [Key::ArrowUp, Key::Home, Key::Enter, Key::Space] {
                 let out = run(vec![press(key, modifiers)], &mut state);
-                assert_eq!(out.confirmed, None, "{key:?} {modifiers:?}");
+                assert_eq!(out.activated, None, "{key:?} {modifiers:?}");
                 assert_eq!(
                     state.selected.as_deref(),
                     Some("b"),
@@ -887,7 +887,7 @@ mod tests {
             }
         }
         let out = run(vec![press(Key::Enter, egui::Modifiers::NONE)], &mut state);
-        assert_eq!(out.confirmed.as_deref(), Some("b"));
+        assert_eq!(out.activated.as_deref(), Some("b"));
         run(vec![press(Key::ArrowUp, egui::Modifiers::NONE)], &mut state);
         assert_eq!(state.selected.as_deref(), Some("a"));
     }

@@ -241,11 +241,11 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         let table = ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             filters(ui, state, probe);
-            Table::new(&columns)
+            Table::new(&mut state.table, &columns)
                 .id_salt("issues")
                 .attached_top(true)
                 .max_height(ui.available_height() - 48.0)
-                .show_cells(ui, &mut state.table, shown.len(), |ui, cell| {
+                .show_cells(ui, shown.len(), |ui, cell| {
                     let (number, title, status, label, assignee, updated) = *shown[cell.row];
                     ui.spacing_mut().item_spacing.x = spacing.small;
                     match cell.column {

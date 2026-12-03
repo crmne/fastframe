@@ -169,9 +169,9 @@ impl Toolbar {
     /// Toolbar::new().attached().show(ui, |bar| {
     ///     bar.add(Input::search(search).placeholder("Filter").small());
     /// });
-    /// Table::new(&columns)
+    /// Table::new(state, &columns)
     ///     .attached_top(true)
-    ///     .show_cells(ui, state, 0, |_, _| {});
+    ///     .show_cells(ui, 0, |_, _| {});
     /// # }
     /// ```
     pub fn attached(mut self) -> Self {

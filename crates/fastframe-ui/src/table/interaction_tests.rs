@@ -82,9 +82,9 @@ fn dragging_a_header_moves_its_column() {
     let mut window = Window::new();
     let (header, _) = window.heights();
     let show = |ui: &mut Ui, state: &mut TableState| {
-        Table::new(&columns)
+        Table::new(state, &columns)
             .reorder_columns(true)
-            .show_cells(ui, state, 3, |ui, cell| {
+            .show_cells(ui, 3, |ui, cell| {
                 cell.label(ui, "x");
             })
     };
@@ -104,7 +104,7 @@ fn dragging_a_header_moves_its_column() {
     // The cells follow the new order.
     let mut drawn = Vec::new();
     window.frame(Vec::new(), |ui| {
-        Table::new(&columns).show_cells(ui, &mut state, 1, |ui, cell| {
+        Table::new(&mut state, &columns).show_cells(ui, 1, |ui, cell| {
             drawn.push((ui.max_rect().left(), cell.key.to_owned()));
         });
     });
@@ -120,8 +120,8 @@ fn a_header_without_reordering_does_not_move() {
     let mut window = Window::new();
     let (header, _) = window.heights();
     let rect = window.frame(Vec::new(), |ui| {
-        Table::new(&columns)
-            .show_cells(ui, &mut state, 3, |_, _| {})
+        Table::new(&mut state, &columns)
+            .show_cells(ui, 3, |_, _| {})
             .response
             .rect
     });
@@ -131,7 +131,7 @@ fn a_header_without_reordering_does_not_move() {
         pos2(rect.left() + 50.0, y),
         &[pos2(rect.left() + 260.0, y)],
         |ui| {
-            Table::new(&columns).show_cells(ui, &mut state, 3, |_, _| {});
+            Table::new(&mut state, &columns).show_cells(ui, 3, |_, _| {});
         },
     );
     assert!(state.order.is_empty());
@@ -153,7 +153,7 @@ fn a_narrow_table_leaves_out_the_columns_hidden_below_its_width() {
                 ..RawInput::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                Table::new(&columns).show_cells(ui, &mut state, 3, |ui, cell| {
+                Table::new(&mut state, &columns).show_cells(ui, 3, |ui, cell| {
                     drawn.insert(cell.column);
                     cell.label(ui, "x");
                 });
@@ -188,10 +188,10 @@ fn a_row_drag_carries_the_selection_or_the_row_under_the_pointer() {
         }
     }
     let show = |ui: &mut Ui, state: &mut TableState| {
-        Table::new(&columns)
+        Table::new(state, &columns)
             .multi_select(true)
             .drag_rows(true)
-            .show(ui, state, &mut Rows)
+            .show(ui, &mut Rows)
             .response
     };
     let response = window.frame(Vec::new(), |ui| show(ui, &mut state));
@@ -247,9 +247,9 @@ fn a_drop_between_rows_reports_the_gap() {
     let (header, row) = window.heights();
     let show = |ui: &mut Ui, state: &mut TableState| {
         DragAndDrop::set_payload(ui.ctx(), "a song");
-        Table::new(&columns)
+        Table::new(state, &columns)
             .drop_between_rows(true)
-            .show_cells(ui, state, 8, |ui, cell| {
+            .show_cells(ui, 8, |ui, cell| {
                 cell.label(ui, "x");
             })
     };
@@ -273,7 +273,7 @@ fn a_table_without_drops_ignores_them() {
     let mut window = Window::new();
     let show = |ui: &mut Ui, state: &mut TableState| {
         DragAndDrop::set_payload(ui.ctx(), "a song");
-        Table::new(&columns).show_cells(ui, state, 8, |_, _| {})
+        Table::new(state, &columns).show_cells(ui, 8, |_, _| {})
     };
     let rect = window.frame(Vec::new(), |ui| show(ui, &mut state).response.rect);
     let at = rect.center();
@@ -338,7 +338,7 @@ fn a_delegate_can_draw_a_header_cell() {
     for _ in 0..2 {
         hooks.headers.clear();
         let mut output = ctx.run_ui(RawInput::default(), |ui| {
-            Table::new(&columns).show(ui, &mut state, &mut hooks);
+            Table::new(&mut state, &columns).show(ui, &mut hooks);
         });
         output.textures_delta.clear();
         shapes = output.shapes;
@@ -358,9 +358,9 @@ fn the_delegate_hears_of_the_rows_about_to_show() {
     let (header, row) = window.heights();
     let mut hooks = Hooks::default();
     window.frame(Vec::new(), |ui| {
-        Table::new(&columns)
+        Table::new(&mut state, &columns)
             .max_height(header + 4.0 * row + 2.0)
-            .show(ui, &mut state, &mut hooks);
+            .show(ui, &mut hooks);
     });
     // Once, before any cell.
     assert_eq!(hooks.prefetched_after, vec![0]);
@@ -372,9 +372,9 @@ fn the_delegate_hears_of_the_rows_about_to_show() {
     // Not while loading.
     let mut hooks = Hooks::default();
     window.frame(Vec::new(), |ui| {
-        Table::new(&columns)
+        Table::new(&mut state, &columns)
             .loading(true)
-            .show(ui, &mut state, &mut hooks);
+            .show(ui, &mut hooks);
     });
     assert!(hooks.prefetched.is_empty());
 }

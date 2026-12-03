@@ -77,7 +77,7 @@ pub struct ListResponse {
     /// The row clicked this frame.
     pub clicked: Option<ListIndex>,
     /// The row chosen with Enter or a double click.
-    pub confirmed: Option<ListIndex>,
+    pub activated: Option<ListIndex>,
     /// The row right-clicked this frame, to open a context menu on.
     pub secondary_clicked: Option<ListIndex>,
     /// Whether the selection moved this frame.
@@ -180,7 +180,7 @@ type RowFn<'a, T> = Box<dyn Fn(ListIndex) -> T + 'a>;
 /// pass the new counts on the next frame.
 ///
 /// One Tab stop: Up and Down move the selection (wrapping at the ends),
-/// Home, End, Page Up and Page Down jump, Enter confirms, Escape cancels,
+/// Home, End, Page Up and Page Down jump, Enter activates, Escape cancels,
 /// and typing jumps to the next row whose [`label`](List::label) starts
 /// with the letters typed.
 ///
@@ -194,7 +194,7 @@ type RowFn<'a, T> = Box<dyn Fn(ListIndex) -> T + 'a>;
 ///     .show(ui, |ui, row| {
 ///         ui.label(fruits[row.index.row]);
 ///     });
-/// if let Some(index) = response.confirmed {
+/// if let Some(index) = response.activated {
 ///     println!("Chose {}", fruits[index.row]);
 /// }
 /// # }
@@ -324,7 +324,7 @@ impl<'a> List<'a> {
         self
     }
 
-    /// Which rows are disabled: drawn muted, never selected or confirmed.
+    /// Which rows are disabled: drawn muted, never selected or activated.
     pub fn disabled(mut self, disabled: impl Fn(ListIndex) -> bool + 'a) -> Self {
         self.disabled = Some(Box::new(disabled));
         self
@@ -363,7 +363,7 @@ impl<'a> List<'a> {
         let total = entries.items();
         let mut out = Events {
             clicked: None,
-            confirmed: None,
+            activated: None,
             secondary_clicked: None,
             selection_changed: false,
             query_changed: false,
@@ -448,7 +448,7 @@ impl<'a> List<'a> {
                     .as_ref()
                     .is_some_and(|disabled| disabled(selected))
             {
-                out.confirmed = Some(selected);
+                out.activated = Some(selected);
             }
             if ui.input_mut(|input| consume_plain_key(input, Key::Escape)) {
                 out.cancelled = true;
@@ -599,7 +599,7 @@ impl<'a> List<'a> {
                         ui.memory_mut(|memory| memory.request_focus(id));
                     }
                     if response.double_clicked() {
-                        out.confirmed = Some(index);
+                        out.activated = Some(index);
                     }
                     if response.secondary_clicked() {
                         out.secondary_clicked = Some(index);
@@ -664,7 +664,7 @@ impl<'a> List<'a> {
         ListResponse {
             response,
             clicked: out.clicked,
-            confirmed: out.confirmed,
+            activated: out.activated,
             secondary_clicked: out.secondary_clicked,
             selection_changed: out.selection_changed,
             query_changed: out.query_changed,
@@ -848,7 +848,7 @@ impl Reorder {
 /// What a list gathers while it is drawn, before it has its response.
 struct Events {
     clicked: Option<ListIndex>,
-    confirmed: Option<ListIndex>,
+    activated: Option<ListIndex>,
     secondary_clicked: Option<ListIndex>,
     selection_changed: bool,
     query_changed: bool,
@@ -1793,7 +1793,7 @@ mod tests {
             (Key::ArrowDown, Modifiers::ALT | Modifiers::SHIFT),
         ] {
             let out = frame(vec![press(key, modifiers)], &mut state);
-            assert_eq!(out.confirmed, None, "{key:?} {modifiers:?}");
+            assert_eq!(out.activated, None, "{key:?} {modifiers:?}");
             assert!(!out.cancelled, "{key:?} {modifiers:?}");
             assert_eq!(out.moved, None, "{key:?} {modifiers:?}");
             assert_eq!(state.selected, Some(ListIndex::new(0, 0)));
@@ -1802,7 +1802,7 @@ mod tests {
         frame(vec![press(Key::ArrowDown, Modifiers::NONE)], &mut state);
         assert_eq!(state.selected, Some(ListIndex::new(0, 1)));
         let out = frame(vec![press(Key::Enter, Modifiers::NONE)], &mut state);
-        assert_eq!(out.confirmed, Some(ListIndex::new(0, 1)));
+        assert_eq!(out.activated, Some(ListIndex::new(0, 1)));
         let out = frame(vec![press(Key::ArrowUp, Modifiers::ALT)], &mut state);
         assert_eq!(out.moved.map(|moved| moved.to), Some(ListIndex::new(0, 0)));
         let out = frame(vec![press(Key::Escape, Modifiers::NONE)], &mut state);

@@ -76,10 +76,10 @@ impl Bench {
         let (columns, rows, state) = (&self.columns, self.rows, &mut self.state);
         let start = Instant::now();
         let mut output = self.ctx.run_ui(input, |ui| {
-            let shown = Table::new(columns)
+            let shown = Table::new(state, columns)
                 .stripe(true)
                 .max_height(600.0)
-                .show_cells(ui, state, rows, |ui, cell| {
+                .show_cells(ui, rows, |ui, cell| {
                     if cell.column == 0 {
                         cell.label(ui, format!("Track {}", cell.row));
                     } else {

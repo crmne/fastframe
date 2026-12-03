@@ -139,7 +139,7 @@ tooltip. It paints nothing else. Every component's style gets the same
 
 A table's filters and actions can sit on the table itself, as in a data
 table: show `Toolbar::new().attached()` right above
-`Table::new(&columns).attached_top(true)`, with no item spacing between
+`Table::new(state, &columns).attached_top(true)`, with no item spacing between
 them. The toolbar takes the table's colour and top corners and borders
 its top and sides; the table squares its top corners and its top border
 divides the two, so they read as one box.
@@ -154,9 +154,9 @@ fn issues(ui: &mut egui::Ui, state: &mut TableState, search: &mut String) {
         Toolbar::new().attached().show(ui, |bar| {
             bar.add(Input::search(search).placeholder("Filter issues").small());
         });
-        Table::new(&columns)
+        Table::new(state, &columns)
             .attached_top(true)
-            .show_cells(ui, state, 0, |_, _| {});
+            .show_cells(ui, 0, |_, _| {});
     });
 }
 ```
@@ -193,12 +193,12 @@ fn queue(ui: &mut egui::Ui, state: &mut TableState, songs: &mut Vec<(u64, String
         Column::new("title", "Title").fill(),
         Column::new("artist", "Artist").hide_below(480.0),
     ];
-    let response = Table::new(&columns)
+    let response = Table::new(state, &columns)
         .multi_select(true)
         .reorder_columns(true)
         .drag_rows(true)
         .drop_between_rows(true)
-        .show_cells(ui, state, songs.len(), |ui, cell| {
+        .show_cells(ui, songs.len(), |ui, cell| {
             cell.label(ui, &songs[cell.row].1);
         });
     if let Some(gap) = response.dropped

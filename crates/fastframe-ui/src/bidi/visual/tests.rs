@@ -1136,7 +1136,7 @@ fn components_draw_their_labels_in_reading_order() {
             // Wide enough that the label is not cut short.
             let columns = [crate::Column::new("name", "Name").width(400.0)];
             let mut state = crate::TableState::default();
-            crate::Table::new(&columns).show_cells(ui, &mut state, 1, |ui, cell| {
+            crate::Table::new(&mut state, &columns).show_cells(ui, 1, |ui, cell| {
                 cell.label(ui, TEXT);
             });
         }),
