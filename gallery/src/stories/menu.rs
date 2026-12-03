@@ -1,7 +1,7 @@
 use eframe::egui;
 use egui::{Key, KeyboardShortcut, Modifiers};
 use fastframe_ui::{
-    Button, Menu, MenuItem, MenuItemConfiguration, MenuStyle, Size, Tokens, UiExt, theme,
+    Button, Menu, MenuItem, MenuItemConfiguration, MenuStyle, Size, Submenu, Tokens, UiExt, theme,
 };
 
 use super::empty::glyph;
@@ -91,7 +91,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 );
                 menu.add(MenuItem::new("Delete file").destructive());
                 menu.separator();
-                menu.submenu("Links", |menu| {
+                menu.submenu(Submenu::new("Links").width(220.0), |menu| {
                     menu.link(
                         "GPUI Component",
                         "https://github.com/longbridge/gpui-component",

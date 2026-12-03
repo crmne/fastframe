@@ -405,6 +405,13 @@ impl Menu {
         self
     }
 
+    /// Exactly this wide, in points: [`Menu::min_width`] and
+    /// [`Menu::max_width`] at once. Its submenus take it too, unless a
+    /// [`Submenu`] sets its own.
+    pub fn width(self, width: f32) -> Self {
+        self.min_width(width).max_width(width)
+    }
+
     /// At most this tall, in points, scrolling beyond it. A menu always
     /// scrolls rather than run past the window.
     pub fn max_height(mut self, height: f32) -> Self {
@@ -886,12 +893,84 @@ impl From<String> for MenuItem<'_> {
     }
 }
 
+/// A row that opens a submenu, for [`MenuUi::submenu`]: the row, and how
+/// wide the submenu draws when it should not take its menu's widths.
+///
+/// ```
+/// # fn ui(menu: &mut fastframe_ui::MenuUi<'_>) {
+/// use fastframe_ui::{MenuItem, Submenu};
+///
+/// menu.submenu(Submenu::new("Add to playlist").width(240.0), |menu| {
+///     menu.item("Road trip");
+/// });
+/// menu.submenu(Submenu::new(MenuItem::new("Share")).max_width(300.0), |menu| {
+///     menu.item("Email");
+/// });
+/// # }
+/// ```
+#[must_use = "add it with `menu.submenu(submenu, |menu| ...)`"]
+pub struct Submenu<'a> {
+    item: MenuItem<'a>,
+    min_width: Option<f32>,
+    max_width: Option<f32>,
+}
+
+impl<'a> Submenu<'a> {
+    /// A submenu opened from `item`, as wide as its menu allows.
+    pub fn new(item: impl Into<MenuItem<'a>>) -> Self {
+        Self {
+            item: item.into(),
+            min_width: None,
+            max_width: None,
+        }
+    }
+
+    /// At least this wide, in points, instead of its menu's
+    /// [`min_width`](Menu::min_width).
+    pub fn min_width(mut self, width: f32) -> Self {
+        self.min_width = Some(width);
+        self
+    }
+
+    /// At most this wide, in points, instead of its menu's
+    /// [`max_width`](Menu::max_width): longer labels end in an ellipsis.
+    pub fn max_width(mut self, width: f32) -> Self {
+        self.max_width = Some(width);
+        self
+    }
+
+    /// Exactly this wide, in points.
+    pub fn width(self, width: f32) -> Self {
+        self.min_width(width).max_width(width)
+    }
+}
+
+impl<'a> From<MenuItem<'a>> for Submenu<'a> {
+    fn from(item: MenuItem<'a>) -> Self {
+        Self::new(item)
+    }
+}
+
+impl From<&str> for Submenu<'_> {
+    fn from(label: &str) -> Self {
+        Self::new(label)
+    }
+}
+
+impl From<String> for Submenu<'_> {
+    fn from(label: String) -> Self {
+        Self::new(label)
+    }
+}
+
 /// Adds rows to an open [`Menu`].
 pub struct MenuUi<'a> {
     ui: &'a mut Ui,
     build: &'a mut Build,
     depth: usize,
     level: Id,
+    /// The widest this level draws, in points.
+    max_width: f32,
     slot: bool,
     separator: bool,
     labels: Vec<String>,
@@ -940,14 +1019,13 @@ impl MenuUi<'_> {
         self.flush_separator();
         let text = text.into();
         let theme = theme(self.ui.ctx());
-        let config = &self.build.config;
         let menu = theme.shape.metrics.menu;
         let indent = if self.slot {
             menu.icon + menu.icon_gap
         } else {
             0.0
         };
-        let max = (config.max_width - 2.0 * menu.padding - 2.0 * menu.inset - indent).max(0.0);
+        let max = (self.max_width - 2.0 * menu.padding - 2.0 * menu.inset - indent).max(0.0);
         let galley = elided(
             self.ui.painter(),
             &text,
@@ -985,13 +1063,18 @@ impl MenuUi<'_> {
 
     /// A row that opens a submenu: on hover, on a click, or with the right
     /// arrow, Enter or Space. Returns the row's response, for a tooltip or
-    /// its place, and what `add` returned while the submenu is open.
+    /// its place, and what `add` returned while the submenu is open. Give
+    /// it a [`Submenu`] for a width of its own.
     pub fn submenu<'i, R>(
         &mut self,
-        item: impl Into<MenuItem<'i>>,
+        submenu: impl Into<Submenu<'i>>,
         add: impl FnOnce(&mut MenuUi<'_>) -> R,
     ) -> InnerResponse<Option<R>> {
-        let mut item = item.into();
+        let Submenu {
+            mut item,
+            min_width,
+            max_width,
+        } = submenu.into();
         item.trailing = Trailing::Chevron;
         let response = self.row(item);
         let id = response.id;
@@ -1020,11 +1103,18 @@ impl MenuUi<'_> {
             .unwrap_or_else(|| response.rect.expand(theme(&ctx).shape.metrics.menu.padding));
         let row = response.rect;
         let screen = ctx.content_rect();
+        let config = &self.build.config;
+        let widths = clamp_widths(
+            min_width.unwrap_or(config.min_width),
+            max_width.unwrap_or(config.max_width),
+            screen,
+        );
         let inner = level(
             self.build,
             &ctx,
             depth + 1,
             id.with("submenu"),
+            widths,
             |size| {
                 let edge = theme(&ctx).shape.metrics.menu.padding;
                 place_submenu(parent, row, size, screen, edge)
@@ -1250,7 +1340,7 @@ impl MenuUi<'_> {
         }
         let indent = if slot { menu.icon + menu.icon_gap } else { 0.0 };
         let fixed = 2.0 * menu.inset + indent + trailing;
-        let max_label = (config.max_width - 2.0 * menu.padding - fixed).max(0.0);
+        let max_label = (self.max_width - 2.0 * menu.padding - fixed).max(0.0);
         let label = elided(
             &painter,
             &item.label,
@@ -1649,11 +1739,8 @@ fn run<R>(
     let placement = config.placement;
     let mut config = config.clone();
     config.size = config.size.or_else(|| environment::control_size(ctx));
-    // No wider than the window, so it never runs past an edge: its labels
-    // end in an ellipsis sooner instead.
-    let widest = (screen.width() - 2.0 * crate::popover::WINDOW_MARGIN).max(0.0);
-    config.max_width = config.max_width.min(widest);
-    config.min_width = config.min_width.min(config.max_width);
+    let widths = clamp_widths(config.min_width, config.max_width, screen);
+    (config.min_width, config.max_width) = widths;
     let style = environment::style::<MenuStyleKey>(ctx, config.style, &menu_styles::Standard);
     let mut build = Build {
         state,
@@ -1669,6 +1756,7 @@ fn run<R>(
         ctx,
         0,
         root,
+        widths,
         |size| match anchor {
             Anchor::Rect(rect) => {
                 let gap = theme(ctx).shape.metrics.popover_offset;
@@ -1706,13 +1794,23 @@ fn run<R>(
     inner
 }
 
-/// Shows one level of a menu, the root or a submenu, at the position
-/// `pos` gives for its size.
+/// A menu's least and greatest width, kept no wider than `screen` less
+/// its margins, so it never runs past an edge: its labels end in an
+/// ellipsis sooner instead.
+fn clamp_widths(min: f32, max: f32, screen: Rect) -> (f32, f32) {
+    let widest = (screen.width() - 2.0 * crate::popover::WINDOW_MARGIN).max(0.0);
+    let max = max.min(widest);
+    (min.min(max), max)
+}
+
+/// Shows one level of a menu, the root or a submenu, `widths` (least and
+/// greatest) wide, at the position `place` gives for its size.
 fn level<R>(
     build: &mut Build,
     ctx: &egui::Context,
     depth: usize,
     id: Id,
+    (min_width, max_width): (f32, f32),
     place: impl Fn(Vec2) -> Pos2,
     add: impl FnOnce(&mut MenuUi<'_>) -> R,
 ) -> Option<R> {
@@ -1731,8 +1829,6 @@ fn level<R>(
         id,
         ..Level::default()
     });
-    let min_width = build.config.min_width;
-    let max_width = build.config.max_width;
     let max_height = build
         .config
         .max_height
@@ -1771,6 +1867,7 @@ fn level<R>(
                                 build: &mut *build,
                                 depth,
                                 level: id,
+                                max_width,
                                 slot,
                                 separator: false,
                                 labels: Vec::new(),
@@ -3285,6 +3382,74 @@ mod tests {
             email.left() >= row.right() - 8.0,
             "{email:?} beside {row:?}"
         );
+    }
+
+    /// The width of a menu `.width(260)` holding a short row, a row too
+    /// long for it, a Share submenu of its own 320 points and a Copy
+    /// submenu that takes the menu's, each frame once both submenus have
+    /// been open: (menu, Share, Copy), measured from their rows.
+    fn sized_menu_widths() -> Vec<(f32, f32, f32)> {
+        const TOO_LONG: &str = "A row far too long to fit in a menu this narrow, so it ends early";
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("sized menu");
+        let padding = 2.0 * crate::Metrics::default().menu.padding;
+        let frame = |events: Vec<Event>, open: bool| {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1000.0, 600.0))),
+                ..Default::default()
+            };
+            let mut widths = (0.0, 0.0, 0.0);
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Message"));
+                if open {
+                    Menu::open_from_keyboard_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new()
+                    .id(id)
+                    .width(260.0)
+                    .show_context(&button, |menu| {
+                        menu.item("Cut");
+                        widths.0 = menu.item(TOO_LONG).rect.width() + padding;
+                        menu.submenu(Submenu::new("Share").width(320.0), |menu| {
+                            widths.1 = menu.item("Email").rect.width() + padding;
+                        });
+                        menu.submenu("Copy", |menu| {
+                            widths.2 = menu.item("Link").rect.width() + padding;
+                        });
+                    });
+            });
+            output.textures_delta.clear();
+            widths
+        };
+        frame(Vec::new(), false);
+        frame(Vec::new(), true);
+        frame(Vec::new(), false);
+        // Down to Share, open it, back out, down to Copy and open it: the
+        // submenus' widths stay in their closures' last frames.
+        for key in [Key::ArrowDown, Key::ArrowDown, Key::ArrowRight] {
+            frame(vec![key_event(key, true)], false);
+        }
+        frame(Vec::new(), false);
+        frame(Vec::new(), false);
+        let share_open = frame(Vec::new(), false);
+        for key in [Key::ArrowLeft, Key::ArrowDown, Key::ArrowRight] {
+            frame(vec![key_event(key, true)], false);
+        }
+        frame(Vec::new(), false);
+        frame(Vec::new(), false);
+        let copy_open = frame(Vec::new(), false);
+        vec![share_open, copy_open]
+    }
+
+    #[test]
+    fn a_menu_and_each_submenu_take_the_width_their_builders_give() {
+        let frames = sized_menu_widths();
+        let (menu, share, _) = frames[0];
+        let (_, _, copy) = frames[1];
+        assert!((menu - 260.0).abs() < 0.5, "{frames:?}");
+        assert!((share - 320.0).abs() < 0.5, "{frames:?}");
+        assert!((copy - 260.0).abs() < 0.5, "{frames:?}");
     }
 
     /// TonePush's device card: a chevron at the card's right end opens a

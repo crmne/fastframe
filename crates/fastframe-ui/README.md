@@ -69,6 +69,11 @@ its focused row and open submenus, and does nothing while it is closed, so
 an app can call it every frame to keep a menu beside something that moves.
 `Menu::rect(ctx, id)`, read after the menu is shown, is where its panel
 drew this frame, for placing a picker or anything else beside it.
+A menu is as wide as its widest row, from 128 to 500 points:
+`Menu::width(w)` (or `min_width` and `max_width`) sets its width from the
+builder, its submenus take the same, and
+`menu.submenu(Submenu::new("Share").width(240.0), ...)` gives one submenu
+a width of its own.
 `Menu::show_beside(&trigger, rect, ...)` hangs a menu from a larger
 rectangle than its trigger, such as below a whole card from the chevron
 at its end.

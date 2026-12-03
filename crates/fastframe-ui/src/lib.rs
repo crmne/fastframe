@@ -176,7 +176,7 @@ pub use stepper::{Stepper, StepperItem};
 pub use dropdown_button::{DropdownButton, DropdownButtonResponse};
 pub use hover_card::HoverCard;
 pub use menu::{
-    Menu, MenuItem, MenuItemConfiguration, MenuItemState, MenuStyle, MenuUi, menu_styles,
+    Menu, MenuItem, MenuItemConfiguration, MenuItemState, MenuStyle, MenuUi, Submenu, menu_styles,
 };
 pub use popover::{Popover, PopoverPlacement};
 // Wave 2, overlays:
