@@ -437,6 +437,7 @@ impl std::error::Error for OutputError {}
 
 /// Why an output or an input could not be opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OpenError {
     /// There is no device that way: no output for an output, no input for an
     /// input.
@@ -464,6 +465,7 @@ impl std::error::Error for OpenError {}
 
 /// Why the output or input opened its stream again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Reason {
     /// The stream failed or its device went away.
     Failed,

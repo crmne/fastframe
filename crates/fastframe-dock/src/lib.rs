@@ -86,6 +86,7 @@ impl Taskbar {
 
 /// Why the unbundled macOS application icon could not be installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IconError {
     /// AppKit requires the application's main thread.
     NotMainThread,

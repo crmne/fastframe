@@ -381,6 +381,7 @@ pub struct MacConfig {
 /// Where an update stands, for the app's interface. The updater itself does
 /// not use it; both apps kept this same state, so it lives here.
 #[derive(Debug, Default)]
+#[non_exhaustive]
 pub enum DownloadState {
     /// Nothing downloaded.
     #[default]

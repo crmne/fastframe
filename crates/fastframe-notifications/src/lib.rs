@@ -39,6 +39,7 @@ mod worker;
 
 /// An actionable delivery error. Notification text is never included.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// Invalid app identity, key, action or sound name.
     InvalidInput,
@@ -296,6 +297,7 @@ fn valid_key(key: &str) -> bool {
 
 /// Events for one notification, delivered on the background worker.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Event {
     /// Accepted by the OS, which may suppress presentation because of Focus or preferences.
     Shown,

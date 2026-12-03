@@ -15,6 +15,7 @@ pub const MAX_FONT_BYTES: usize = 32 * 1024 * 1024;
 
 /// Why a local font could not be used. The app chooses how to present it.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum FontError {
     /// Reading the file failed.
     Io(std::io::Error),

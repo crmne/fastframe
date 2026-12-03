@@ -29,6 +29,7 @@
 //!             ack.done();
 //!         }
 //!         Event::Resumed => { /* reconnect what the sleep broke */ }
+//!         _ => {}
 //!     }
 //! }
 //! # let _ = animate;
@@ -107,6 +108,7 @@ impl Default for Conditions {
 
 /// Something the system is about to do, or has just done.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Event {
     /// The system is about to sleep. Save, flush the saves (a
     /// `fastframe_file::Writer` within the time below), then [`Ack::done`].

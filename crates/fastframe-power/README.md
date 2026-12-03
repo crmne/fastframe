@@ -45,6 +45,7 @@ for event in power.events() {
             ack.done();
         }
         Event::Resumed => reconnect(),
+        _ => {}
     }
 }
 

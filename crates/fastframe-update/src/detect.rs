@@ -11,6 +11,7 @@ use crate::host::Host;
 /// How the app was installed, which decides the download and how it is
 /// applied. The variant names are part of `handoff.json`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum Kind {
     /// An executable unpacked from the `.tar.gz` (Linux) or `.zip`
     /// (Windows) download, next to a `<slug>-portable.txt` marker.
@@ -56,6 +57,7 @@ impl Installation {
 
 /// A system package manager that owns the executable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PackageManager {
     /// Debian and Ubuntu packages (`dpkg-query -S`).
     Apt,

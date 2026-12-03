@@ -41,6 +41,7 @@
 //!     State::Off => {}
 //!     State::On(Start::Window) | State::NeedsApproval(Start::Window) => {}
 //!     State::On(Start::Hidden) | State::NeedsApproval(Start::Hidden) => {}
+//!     _ => {}
 //! }
 //! let now = autostart.set(Some(Start::Hidden))?;
 //! # let _ = now;
@@ -82,6 +83,7 @@ pub enum Start {
 
 /// What the platform has registered for the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum State {
     /// This installation cannot start at login: an executable outside an
     /// `.app` bundle or macOS 12 and earlier, no home folder, or another

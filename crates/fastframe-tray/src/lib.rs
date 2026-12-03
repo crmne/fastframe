@@ -37,7 +37,7 @@
 //!             Event::Toggle => { /* show or hide the window */ }
 //!             Event::Show => { /* show the window */ }
 //!             Event::Menu("quit") => { /* quit */ }
-//!             Event::Menu(_) => {}
+//!             _ => {}
 //!         }
 //!     }
 //! }
@@ -179,6 +179,7 @@ impl MenuItem {
 
 /// What the person did with the tray item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Event {
     /// A left click on Linux or FreeBSD: show the window if it is hidden,
     /// hide it otherwise.

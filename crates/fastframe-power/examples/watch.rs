@@ -33,7 +33,7 @@ fn main() {
             println!("{event:?}");
             match event {
                 Event::Suspending(ack) | Event::EndingSession(ack) => ack.done(),
-                Event::Resumed => {}
+                _ => {}
             }
         }
     }

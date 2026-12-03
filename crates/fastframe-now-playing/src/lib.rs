@@ -234,6 +234,7 @@ fn playback_rate(rate: f64) -> f64 {
 
 /// What the desktop asked for.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum Command {
     /// Play.
     Play,

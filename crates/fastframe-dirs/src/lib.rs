@@ -36,6 +36,7 @@
 //!     Mode::Installed => {}
 //!     Mode::Portable { folder, copied_from } => { /* folder, and what it copied */ }
 //!     Mode::Fallback { folder, error } => { /* why `folder` is not used */ }
+//!     _ => {}
 //! }
 //! ```
 //!
@@ -226,6 +227,7 @@ pub struct Discovery {
 
 /// Which folders a copy uses.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Mode {
     /// The per-user folders.
     Installed,

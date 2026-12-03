@@ -42,7 +42,7 @@ for event in tray.events() {
         Event::Show => { /* show */ }
         Event::Menu("play-pause") => { /* ... */ }
         Event::Menu("quit") => { /* quit */ }
-        Event::Menu(_) => {}
+        _ => {}
     }
 }
 
