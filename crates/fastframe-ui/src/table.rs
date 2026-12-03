@@ -468,8 +468,8 @@ pub(crate) fn row_fill(
 /// A data table, as gpui-kit's `DataTable`: a sticky header with sortable,
 /// resizable columns, columns fixed at the left, striped rows, row
 /// selection (Shift and Ctrl or Cmd for several), a footer and cell
-/// editing, laid out by egui_table, which builds only the rows and columns
-/// in view. Off until asked for: columns the person drags into a new order
+/// editing, building only the rows and columns in view (the rows laid out
+/// by egui_table). Off until asked for: columns the person drags into a new order
 /// ([`reorder_columns`](Self::reorder_columns)), rows dragged out
 /// ([`drag_rows`](Self::drag_rows)) or dropped between
 /// ([`drop_between_rows`](Self::drop_between_rows)), and columns that
@@ -850,16 +850,20 @@ impl<'a> Table<'a> {
         ui.data_mut(|data| {
             data.get_persisted_mut_or_default::<egui_table::TableState>(table_id);
         });
-        let mut table_columns: Vec<egui_table::Column> =
-            widths.iter().map(|&width| fixed_column(width)).collect();
-        if spare > 0.0 || table_columns.is_empty() {
-            table_columns.push(fixed_column(spare));
+        // egui_table gets two columns, the fixed ones as one and the rest
+        // (with the spare room) as the other, and the table lays its own
+        // columns out inside them: egui_table gives every column of every
+        // row a Ui of its own, and the cells need one each anyway.
+        let mut table_columns = Vec::with_capacity(2);
+        if fixed_count > 0 {
+            table_columns.push(fixed_column(fixed_width));
         }
+        table_columns.push(fixed_column(total_width - fixed_width + spare));
         let mut table = egui_table::Table::new()
             .id_salt("table")
             .num_rows(drawn_rows as u64)
             .columns(table_columns)
-            .num_sticky_cols(fixed_count)
+            .num_sticky_cols(usize::from(fixed_count > 0))
             .headers([egui_table::HeaderRow::new(header_height)]);
         if let Some(row) = cursor_row {
             table = table.scroll_to_row(row as u64, None);
@@ -880,6 +884,7 @@ impl<'a> Table<'a> {
             shown: &shown,
             fixed_count,
             lefts: &lefts,
+            widths: &widths,
             view: inner,
             rows_clip,
             rows_top,
@@ -1615,6 +1620,32 @@ mod tests {
         assert!(cells.len() <= 2 * 4, "{cells:?}");
         assert!(cells.contains(&(0, 0)) && cells.contains(&(0, 1)));
         assert!(!cells.iter().any(|(row, _)| *row > 4));
+    }
+
+    /// Columns scrolled out of a narrow table are not laid out: the table
+    /// culls them itself, as egui_table only sees its two groups.
+    #[test]
+    fn a_table_lays_out_only_columns_in_view() {
+        let columns: Vec<Column> = (0..8)
+            .map(|index| {
+                let column = Column::new(format!("c{index}"), "C").width(100.0);
+                if index == 0 { column.fixed() } else { column }
+            })
+            .collect();
+        let mut state = TableState::default();
+        let mut drawn = BTreeSet::new();
+        crate::test_ui(|ui| {
+            drawn.clear();
+            let narrow = Rect::from_min_size(pos2(0.0, 0.0), vec2(250.0, 400.0));
+            ui.scope_builder(UiBuilder::new().max_rect(narrow), |ui| {
+                Table::new(&columns).show_cells(ui, &mut state, 3, |ui, cell| {
+                    drawn.insert(cell.column);
+                    cell.label(ui, "x");
+                });
+            });
+        });
+        // The fixed column, the first scrolling one and the one cut off.
+        assert_eq!(drawn.into_iter().collect::<Vec<_>>(), vec![0, 1, 2]);
     }
 
     #[test]

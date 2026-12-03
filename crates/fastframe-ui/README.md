@@ -126,8 +126,8 @@ fn issues(ui: &mut egui::Ui, state: &mut TableState, search: &mut String) {
 }
 ```
 
-`Table` lays out its rows and columns with
-[egui_table](https://crates.io/crates/egui_table): it builds only the rows
+`Table` lays out its rows with
+[egui_table](https://crates.io/crates/egui_table) and builds only the rows
 and columns in view, so a frame of 100,000 rows costs about what one of
 500 does, and it asks for no frames while nothing happens. Beyond
 sorting, selection, editing and paging, each of these is one builder call

@@ -1,7 +1,8 @@
 //! What the table draws inside egui_table: the rows, the cells and the
-//! header cells. egui_table lays them out (the sticky header, the fixed
-//! columns, only the rows and columns in view); this paints them as the
-//! table always has and gathers what the person did.
+//! header cells. egui_table lays out the rows in view, the sticky header
+//! and two columns, the fixed ones as one and the rest as the other; this
+//! lays the table's columns out inside those (only the ones in view),
+//! paints them as the table always has and gathers what the person did.
 
 use std::ops::Range;
 use std::sync::Arc;
@@ -43,6 +44,8 @@ pub(super) struct Body<'b, 'c, D> {
     /// Where each shown column starts when nothing is scrolled, from the
     /// view's left edge.
     pub(super) lefts: &'b [f32],
+    /// How wide each shown column is.
+    pub(super) widths: &'b [f32],
     /// The view across the whole table, header to footer.
     pub(super) view: Rect,
     /// Where rows show: below the header, above the footer.
@@ -87,9 +90,10 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
     }
 
     fn header_cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::HeaderCellInfo) {
-        let position = cell.col_range.start;
-        if position < self.shown.len() {
-            self.header(ui, position);
+        let group = ui.max_rect();
+        for position in self.columns_in(cell.col_range.start, group, ui.clip_rect()) {
+            let rect = self.column_rect(position, group);
+            self.header(ui, position, rect);
         }
     }
 
@@ -179,12 +183,62 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
     }
 
     fn cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::CellInfo) {
-        let position = cell.col_nr;
-        let Some(&column) = self.shown.get(position) else {
-            return;
+        let group = ui.max_rect();
+        let clip = ui.clip_rect();
+        for position in self.columns_in(cell.col_nr, group, clip) {
+            let rect = self.column_rect(position, group);
+            self.body_cell(ui, cell.row_nr, position, rect, clip);
+        }
+    }
+
+    fn default_row_height(&self) -> f32 {
+        self.row_height
+    }
+}
+
+impl<D: TableDelegate> Body<'_, '_, D> {
+    /// The shown columns in egui_table's column `group` (the fixed ones,
+    /// then the rest) that reach into `clip`, its Ui spanning `rect`.
+    /// Notes how far the table is scrolled sideways on the way.
+    fn columns_in(&mut self, group: usize, rect: Rect, clip: Rect) -> Range<usize> {
+        let (start, end) = if self.fixed_count > 0 && group == 0 {
+            (0, self.fixed_count)
+        } else {
+            (self.fixed_count, self.shown.len())
         };
-        let rect = ui.max_rect();
-        self.note_scroll(position, rect);
+        if start >= end {
+            return 0..0;
+        }
+        if start == self.fixed_count {
+            // egui_table does not say how far it scrolled: the scrolling
+            // columns tell, by how far they moved from where they start.
+            self.scroll.x = self.view.left() + self.lefts[start] - rect.left();
+        }
+        let origin = rect.left() - self.lefts[start];
+        let first = (start..end)
+            .find(|&at| origin + self.lefts[at] + self.widths[at] > clip.left())
+            .unwrap_or(end);
+        let last = (first..end)
+            .find(|&at| origin + self.lefts[at] >= clip.right())
+            .unwrap_or(end);
+        first..last
+    }
+
+    /// Where the column shown at `position` is, in its group's Ui spanning
+    /// `group`.
+    fn column_rect(&self, position: usize, group: Rect) -> Rect {
+        let start = if position < self.fixed_count {
+            0
+        } else {
+            self.fixed_count
+        };
+        let left = group.left() + self.lefts[position] - self.lefts[start];
+        Rect::from_x_y_ranges(left..=left + self.widths[position], group.y_range())
+    }
+
+    /// Draws the cell of row `row_nr` in the column shown at `position`.
+    fn body_cell(&mut self, ui: &mut Ui, row_nr: u64, position: usize, rect: Rect, clip: Rect) {
+        let column = self.shown[position];
         if self.table.loading {
             let bar = Rect::from_min_size(
                 pos2(
@@ -205,7 +259,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             );
             return;
         }
-        let Ok(row) = usize::try_from(cell.row_nr) else {
+        let Ok(row) = usize::try_from(row_nr) else {
             return;
         };
         if position < self.fixed_count {
@@ -221,21 +275,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
                 Stroke::new(1.0, self.theme.table_row_border),
             );
         }
-        self.cell(ui, rect, ui.clip_rect(), row, column);
-    }
-
-    fn default_row_height(&self) -> f32 {
-        self.row_height
-    }
-}
-
-impl<D: TableDelegate> Body<'_, '_, D> {
-    /// Notes how far the table is scrolled sideways from where the column
-    /// shown at `position` was drawn.
-    fn note_scroll(&mut self, position: usize, rect: Rect) {
-        if position >= self.fixed_count {
-            self.scroll.x = self.view.left() + self.lefts[position] - rect.left();
-        }
+        self.cell(ui, rect, clip, row, column);
     }
 
     /// Lays out one body cell.
@@ -282,11 +322,9 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         clippy::too_many_lines,
         reason = "one header cell's parts, in drawing order"
     )]
-    fn header(&mut self, ui: &mut Ui, position: usize) {
+    fn header(&mut self, ui: &mut Ui, position: usize, rect: Rect) {
         let column = self.shown[position];
-        let rect = ui.max_rect();
         let clip = ui.clip_rect();
-        self.note_scroll(position, rect);
         let theme = self.theme;
         let spec = &self.table.columns[column];
         let visible = rect.intersect(clip);
