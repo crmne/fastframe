@@ -236,19 +236,12 @@ impl MenuItemConfiguration<'_> {
                 let size = crate::kbd::keycap_size(
                     hint.size(),
                     theme.shape.type_scale.caption.size,
-                    style.border(),
+                    style,
                 );
                 let cap =
                     Rect::from_min_size(pos2(right - size.x, rect.center().y - size.y / 2.0), size)
                         .round_to_pixels(ui.pixels_per_point());
-                crate::kbd::paint_keycap(
-                    painter,
-                    &theme,
-                    cap,
-                    hint.clone(),
-                    secondary,
-                    style.outline,
-                );
+                crate::kbd::paint_keycap(painter, &theme, cap, hint.clone(), secondary, style);
                 right -= size.x + HINT_GAP;
             } else {
                 let pos = pos2(right - hint.size().x, rect.center().y - hint.size().y / 2.0);
@@ -1631,7 +1624,7 @@ pub(crate) fn row_look(
 /// on a `keycap` in that style.
 fn hint_width(hint: &Galley, font_size: f32, keycap: Option<crate::KeycapStyle>) -> f32 {
     match keycap {
-        Some(style) => crate::kbd::keycap_size(hint.size(), font_size, style.border()).x,
+        Some(style) => crate::kbd::keycap_size(hint.size(), font_size, style).x,
         None => hint.size().x,
     }
 }
@@ -3868,7 +3861,7 @@ mod tests {
         let (filled, _) = keyed_row(true);
         let style = crate::KeycapStyle {
             outline: true,
-            weight: None,
+            ..crate::KeycapStyle::default()
         };
         let (outlined, shapes) = keyed_row_in(true, style);
         // The border adds a point on either side.

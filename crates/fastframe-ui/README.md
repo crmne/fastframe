@@ -98,7 +98,10 @@ drew this frame, for placing a picker or anything else beside it.
 acts on, in the headline style, and a quieter aside at the row's end;
 `menu.label(...)` stays the muted heading of a group of rows. A row's
 shortcut is plain grey text; `MenuItem::keycap()` draws it on a keycap,
-as `Kbd` does, in the look's `shape.keycap` style.
+as `Kbd` does, in the look's `shape.keycap` style. That `KeycapStyle`
+outlines the caps or fills them, sets their text's weight, and can name
+their fill, border colour, corner radius and padding, so a look's keycaps
+do not depend on its tokens lining up.
 A menu is as wide as its widest row, from 128 to 500 points:
 `Menu::width(w)` (or `min_width` and `max_width`) sets its width from the
 builder, its submenus take the same, and

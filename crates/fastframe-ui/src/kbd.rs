@@ -3,8 +3,8 @@
 use std::borrow::Cow;
 
 use egui::{
-    CornerRadius, Key, KeyboardShortcut, Modifiers, Response, Role, Sense, Stroke, StrokeKind, Ui,
-    Vec2, WidgetInfo, os::OperatingSystem,
+    Color32, CornerRadius, Key, KeyboardShortcut, Modifiers, Response, Role, Sense, Stroke,
+    StrokeKind, Ui, Vec2, WidgetInfo, os::OperatingSystem,
 };
 
 use crate::{Weight, tokens};
@@ -13,7 +13,9 @@ use crate::{Weight, tokens};
 /// shown with [`MenuItem::keycap`](crate::MenuItem::keycap). A look sets it
 /// once in [`Shape::keycap`](crate::Shape::keycap); the default is a
 /// borderless cap filled with the muted colour, in the caption style's
-/// weight.
+/// weight. Its colours, corners and padding come from the look's tokens
+/// unless the style names its own, so a look's keycaps do not depend on
+/// its tokens lining up.
 ///
 /// ```
 /// use fastframe_ui::{KeycapStyle, Look, Weight};
@@ -23,17 +25,32 @@ use crate::{Weight, tokens};
 ///     shape.keycap = KeycapStyle {
 ///         outline: true,
 ///         weight: Some(Weight::Medium),
+///         ..KeycapStyle::default()
 ///     };
 /// });
 /// # let _ = look;
 /// ```
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct KeycapStyle {
     /// Bordered on the background, as [`Kbd::outline`] draws one, rather
     /// than filled with the muted colour.
     pub outline: bool,
     /// The weight of the keycap's text. `None` takes the caption style's.
     pub weight: Option<Weight>,
+    /// The cap's fill. `None` takes the muted colour, or the background
+    /// when [`outline`](Self::outline)d.
+    pub fill: Option<Color32>,
+    /// The colour of a one-point border round the cap, which a cap that
+    /// is not [`outline`](Self::outline)d then has too. `None` takes the
+    /// border colour when outlined, and no border otherwise.
+    pub border: Option<Color32>,
+    /// The radius of its corners, in points. `None` takes half the look's
+    /// [`radius`](crate::Shape::radius).
+    pub radius: Option<f32>,
+    /// The space between the text and the cap's edge on each side, in
+    /// points: across, then up and down. `None` takes 4 by 2. The cap is
+    /// never narrower than 20 points.
+    pub padding: Option<Vec2>,
 }
 
 impl KeycapStyle {
@@ -47,9 +64,27 @@ impl KeycapStyle {
         caption.font_id(ctx)
     }
 
-    /// The width of the border round a keycap: one point when outlined.
+    /// The width of the border round a keycap: one point when outlined
+    /// or given a border colour.
     pub(crate) fn border(self) -> f32 {
-        if self.outline { 1.0 } else { 0.0 }
+        if self.outline || self.border.is_some() {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    /// The cap's fill and its border under `theme`.
+    fn colors(self, theme: &crate::Tokens) -> (Color32, Stroke) {
+        let (fill, stroke) = if self.outline {
+            (theme.background, Stroke::new(1.0, theme.border))
+        } else {
+            (theme.muted, Stroke::NONE)
+        };
+        (
+            self.fill.unwrap_or(fill),
+            self.border.map_or(stroke, |color| Stroke::new(1.0, color)),
+        )
     }
 }
 
@@ -187,36 +222,34 @@ fn key_name(key: Key, mac: bool) -> String {
     }
 }
 
-/// The size of a keycap around text of `text` size in `font_size` points:
-/// caption text (12 points in gpui-kit's) with a line height of 1, 2 and 4
-/// points of padding, and at least 20 points wide, plus `border` on every
-/// side.
-pub(crate) fn keycap_size(text: Vec2, font_size: f32, border: f32) -> Vec2 {
+/// The size of a keycap in `style` around text of `text` size in
+/// `font_size` points: caption text (12 points in gpui-kit's) with a line
+/// height of 1, the style's padding (2 and 4 points by default), and at
+/// least 20 points wide, plus its border on every side.
+pub(crate) fn keycap_size(text: Vec2, font_size: f32, style: KeycapStyle) -> Vec2 {
+    let border = style.border();
+    let padding = style.padding.unwrap_or(Vec2::new(4.0, 2.0));
     Vec2::new(
-        (text.x + 8.0).max(20.0).ceil() + 2.0 * border,
-        (font_size + 4.0).ceil() + 2.0 * border,
+        (text.x + 2.0 * padding.x).max(20.0).ceil() + 2.0 * border,
+        (font_size + 2.0 * padding.y).ceil() + 2.0 * border,
     )
 }
 
-/// Paints a keycap at `rect`, on whole pixels, with `galley` centred in it
-/// in `color`: filled with the muted colour, or `outline`d on the
-/// background.
+/// Paints a keycap in `style` at `rect`, on whole pixels, with `galley`
+/// centred in it in `color`: filled with the muted colour, or outlined on
+/// the background, unless the style names its own colours.
 pub(crate) fn paint_keycap(
     painter: &egui::Painter,
     theme: &crate::Tokens,
     rect: egui::Rect,
     galley: std::sync::Arc<egui::Galley>,
     color: egui::Color32,
-    outline: bool,
+    style: KeycapStyle,
 ) {
-    let (fill, stroke) = if outline {
-        (theme.background, Stroke::new(1.0, theme.border))
-    } else {
-        (theme.muted, Stroke::NONE)
-    };
+    let (fill, stroke) = style.colors(theme);
     painter.rect(
         rect,
-        CornerRadius::from(theme.shape.radius / 2.0),
+        CornerRadius::from(style.radius.unwrap_or(theme.shape.radius / 2.0)),
         fill,
         stroke,
         StrokeKind::Inside,
@@ -248,11 +281,10 @@ impl egui::Widget for Kbd<'_> {
         let galley = ui
             .painter()
             .layout_no_wrap(text, font, theme.muted_foreground);
-        let border = if self.plain { 0.0 } else { style.border() };
         let size = if self.plain {
             galley.size()
         } else {
-            keycap_size(galley.size(), font_size, border)
+            keycap_size(galley.size(), font_size, style)
         };
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
         // Centred in a taller row, or after text of any width, the box
@@ -267,14 +299,7 @@ impl egui::Widget for Kbd<'_> {
             let position = (rect.center() - galley.size() / 2.0).round();
             painter.galley_with_override_text_color(position, galley, theme.muted_foreground);
         } else {
-            paint_keycap(
-                painter,
-                &theme,
-                rect,
-                galley,
-                theme.muted_foreground,
-                style.outline,
-            );
+            paint_keycap(painter, &theme, rect, galley, theme.muted_foreground, style);
         }
         response
     }
@@ -434,7 +459,7 @@ mod tests {
     fn a_keycap_follows_the_looks_style() {
         let style = KeycapStyle {
             outline: true,
-            weight: None,
+            ..KeycapStyle::default()
         };
         let (caps, theme) = painted_caps(look_with(style), |ui| {
             ui.add(Kbd::new("/"));
@@ -445,6 +470,40 @@ mod tests {
         assert_eq!(cap.rect.size(), Vec2::new(22.0, 18.0));
         assert_eq!(cap.stroke, Stroke::new(1.0, theme.border));
         assert_eq!(cap.fill, theme.background);
+    }
+
+    /// A look's own colours, corners and padding win over the ones its
+    /// tokens give, and a border colour borders a filled cap too.
+    #[test]
+    fn a_keycap_takes_the_looks_own_colours_corners_and_padding() {
+        let fill = egui::Color32::from_rgb(1, 2, 3);
+        let edge = egui::Color32::from_rgb(4, 5, 6);
+        let style = KeycapStyle {
+            fill: Some(fill),
+            border: Some(edge),
+            radius: Some(3.0),
+            padding: Some(Vec2::new(6.0, 3.0)),
+            ..KeycapStyle::default()
+        };
+        let (caps, _) = painted_caps(look_with(style), |ui| {
+            ui.add(Kbd::new("/"));
+            ui.add(Kbd::new("Ctrl K"));
+        });
+        assert_eq!(caps.len(), 2, "{caps:?}");
+        for cap in &caps {
+            assert_eq!(cap.fill, fill);
+            assert_eq!(cap.stroke, Stroke::new(1.0, edge));
+            assert_eq!(cap.corner_radius, CornerRadius::same(3));
+        }
+        // 12-point caption text with 3 points above and below, and a
+        // point of border on each side.
+        assert!(caps.iter().all(|cap| cap.rect.height() == 20.0));
+        let (plain, _) = painted_caps(crate::Look::shadcn(), |ui| {
+            ui.add(Kbd::new("Ctrl K"));
+        });
+        let wide = caps.iter().map(|cap| cap.rect.width()).fold(0.0, f32::max);
+        // Two more points of padding a side, and the border.
+        assert_eq!(wide, plain[0].rect.width() + 2.0 * 2.0 + 2.0);
     }
 
     #[test]
@@ -463,7 +522,7 @@ mod tests {
     fn a_plain_keycap_stays_plain_in_an_outlined_look() {
         let style = KeycapStyle {
             outline: true,
-            weight: None,
+            ..KeycapStyle::default()
         };
         let (caps, _) = painted_caps(look_with(style), |ui| {
             ui.add(Kbd::new("/").plain());
@@ -489,8 +548,8 @@ mod tests {
             caption.font_id(&ctx)
         );
         let medium = KeycapStyle {
-            outline: false,
             weight: Some(Weight::Medium),
+            ..KeycapStyle::default()
         };
         assert_eq!(
             medium.font_id(&theme, &ctx),

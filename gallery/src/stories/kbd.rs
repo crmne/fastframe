@@ -56,10 +56,24 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 keycap: KeycapStyle {
                     outline: true,
                     weight: Some(Weight::Medium),
+                    ..KeycapStyle::default()
                 },
                 ..Shape::default()
             };
             // docs:end
+            // docs:begin colors
+            // Caps in colours of the look's own choosing, whatever its
+            // tokens say: a raised cap with a darker edge, square-ish
+            // corners and more room round the text.
+            let raised = KeycapStyle {
+                fill: Some(egui::Color32::from_rgb(0x2a, 0x2c, 0x31)),
+                border: Some(egui::Color32::from_rgb(0x12, 0x13, 0x16)),
+                radius: Some(3.0),
+                padding: Some(egui::vec2(6.0, 2.0)),
+                ..KeycapStyle::default()
+            };
+            // docs:end
+            let _ = raised;
             let current = tokens(ui.ctx()).shape.keycap;
             ui.horizontal(|ui| {
                 ui.label(if current.outline {
