@@ -119,6 +119,28 @@ impl Theme {
         }
     }
 
+    /// A theme drawn in `colors` in both appearances, for an app whose
+    /// palette is a setting of its own rather than the system's light or
+    /// dark, as a theme file with one appearance is.
+    ///
+    /// ```
+    /// use fastframe_ui::Theme;
+    ///
+    /// // The app's dark palette, whichever appearance the system is in.
+    /// let colors = Theme::neutral().dark;
+    /// let theme = Theme::uniform("Midnight", colors.clone());
+    /// assert_eq!(theme.colors(false), &colors);
+    /// assert_eq!(theme.colors(true), &colors);
+    /// ```
+    #[must_use]
+    pub fn uniform(name: impl Into<String>, colors: Colors) -> Self {
+        Self {
+            name: name.into(),
+            light: colors.clone(),
+            dark: colors,
+        }
+    }
+
     /// The colours for a dark (`true`) or light appearance.
     #[must_use]
     pub fn colors(&self, dark: bool) -> &Colors {
@@ -569,6 +591,18 @@ mod tests {
     /// The built-in themes kept as their looks' colours were, which may
     /// stay under a floor as the presets do.
     const OLD_THEMES: [&str; 2] = ["Signal orange", "Studio cyan"];
+
+    /// ZapFast and Spotifast pick their palette themselves: a theme of one
+    /// palette draws it whichever appearance the system is in.
+    #[test]
+    fn a_uniform_theme_draws_its_one_palette_in_both_appearances() {
+        let colors = Theme::blue().dark;
+        let theme = Theme::uniform("Mine", colors.clone());
+        assert_eq!(theme, Theme::new("Mine", colors.clone(), colors.clone()));
+        let look = crate::Look::fastframe().with_theme(theme);
+        assert_eq!(look.tokens(false).colors, look.tokens(true).colors);
+        assert_eq!(look.tokens(false).primary, colors.primary);
+    }
 
     /// Every theme a switcher lists: the built-in ones, then the presets.
     fn all() -> Vec<Theme> {

@@ -526,6 +526,8 @@ look's own keeps its focus ring at 3:1 against the page.
   The palette's `overlay`, its raised surface, fills popovers, menus and
   dialogs, and its `shadow` dims the page under a dialog. Links take the
   accent's hover under the pointer, and switches white thumbs.
+- `Theme::uniform(name, colors)`: one palette in both appearances, for an
+  app whose palette is a setting of its own rather than the system's.
 
 Every colour is a public field, so an app can adjust a theme after loading
 it. The page's own colours (`background`, `foreground`, `border`,
