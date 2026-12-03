@@ -133,6 +133,44 @@ fn key_name(key: Key, mac: bool) -> String {
     }
 }
 
+/// The size of a keycap around text of `text` size in `font_size` points:
+/// caption text (12 points in gpui-kit's) with a line height of 1, 2 and 4
+/// points of padding, and at least 20 points wide, plus `border` on every
+/// side.
+pub(crate) fn keycap_size(text: Vec2, font_size: f32, border: f32) -> Vec2 {
+    Vec2::new(
+        (text.x + 8.0).max(20.0).ceil() + 2.0 * border,
+        (font_size + 4.0).ceil() + 2.0 * border,
+    )
+}
+
+/// Paints a keycap at `rect`, on whole pixels, with `galley` centred in it
+/// in `color`: filled with the muted colour, or `outline`d on the
+/// background.
+pub(crate) fn paint_keycap(
+    painter: &egui::Painter,
+    theme: &crate::Tokens,
+    rect: egui::Rect,
+    galley: std::sync::Arc<egui::Galley>,
+    color: egui::Color32,
+    outline: bool,
+) {
+    let (fill, stroke) = if outline {
+        (theme.background, Stroke::new(1.0, theme.border))
+    } else {
+        (theme.muted, Stroke::NONE)
+    };
+    painter.rect(
+        rect,
+        CornerRadius::from(theme.shape.radius / 2.0),
+        fill,
+        stroke,
+        StrokeKind::Inside,
+    );
+    let position = (rect.center() - galley.size() / 2.0).round();
+    painter.galley_with_override_text_color(position, galley, color);
+}
+
 impl egui::Widget for Kbd {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
@@ -143,7 +181,7 @@ impl egui::Widget for Kbd {
             }
         };
         let font = theme.shape.text_styles.caption.font_id(ui.ctx());
-        let line = font.size + 4.0;
+        let font_size = font.size;
         let galley = ui
             .painter()
             .layout_no_wrap(text.clone(), font, theme.muted_foreground);
@@ -155,12 +193,7 @@ impl egui::Widget for Kbd {
         let size = if self.plain {
             galley.size()
         } else {
-            // Caption text (12 points in gpui-kit's) with a line height
-            // of 1, 2 and 4 points of padding, and at least 20 points wide.
-            Vec2::new(
-                (galley.size().x + 8.0).max(20.0).ceil() + 2.0 * border,
-                line.ceil() + 2.0 * border,
-            )
+            keycap_size(galley.size(), font_size, border)
         };
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
         // Centred in a taller row, or after text of any width, the box
@@ -171,22 +204,19 @@ impl egui::Widget for Kbd {
             return response;
         }
         let painter = ui.painter();
-        if !self.plain {
-            let (fill, stroke) = if self.outline {
-                (theme.background, Stroke::new(1.0, theme.border))
-            } else {
-                (theme.muted, Stroke::NONE)
-            };
-            painter.rect(
+        if self.plain {
+            let position = (rect.center() - galley.size() / 2.0).round();
+            painter.galley_with_override_text_color(position, galley, theme.muted_foreground);
+        } else {
+            paint_keycap(
+                painter,
+                &theme,
                 rect,
-                CornerRadius::from(theme.shape.radius / 2.0),
-                fill,
-                stroke,
-                StrokeKind::Inside,
+                galley,
+                theme.muted_foreground,
+                self.outline,
             );
         }
-        let position = (rect.center() - galley.size() / 2.0).round();
-        painter.galley_with_override_text_color(position, galley, theme.muted_foreground);
         response
     }
 }

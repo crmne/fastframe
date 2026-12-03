@@ -71,7 +71,9 @@ an app can call it every frame to keep a menu beside something that moves.
 drew this frame, for placing a picker or anything else beside it.
 `menu.header("HX Stomp", Some("connected"))` opens a menu with what it
 acts on, in the headline style, and a quieter aside at the row's end;
-`menu.label(...)` stays the muted heading of a group of rows.
+`menu.label(...)` stays the muted heading of a group of rows. A row's
+shortcut is plain grey text; `MenuItem::keycap()` draws it on a keycap,
+as `Kbd` does.
 A menu is as wide as its widest row, from 128 to 500 points:
 `Menu::width(w)` (or `min_width` and `max_width`) sets its width from the
 builder, its submenus take the same, and

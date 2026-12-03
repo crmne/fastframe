@@ -134,6 +134,8 @@ struct RowContent<'a> {
     hint: Option<Arc<Galley>>,
     trailing: Trailing,
     right_check: bool,
+    /// Whether the hint draws on a keycap.
+    keycap: bool,
 }
 
 /// Everything a [`MenuStyle`] needs to draw one row.
@@ -226,9 +228,20 @@ impl MenuItemConfiguration<'_> {
             Trailing::Nothing => {}
         }
         if let Some(hint) = &content.hint {
-            let pos = pos2(right - hint.size().x, rect.center().y - hint.size().y / 2.0);
-            right -= hint.size().x + HINT_GAP;
-            painter.galley_with_override_text_color(pos.round(), hint.clone(), secondary);
+            if content.keycap {
+                let theme = theme(ui.ctx());
+                let size =
+                    crate::kbd::keycap_size(hint.size(), theme.shape.text_styles.caption.size, 0.0);
+                let cap =
+                    Rect::from_min_size(pos2(right - size.x, rect.center().y - size.y / 2.0), size)
+                        .round_to_pixels(ui.pixels_per_point());
+                crate::kbd::paint_keycap(painter, &theme, cap, hint.clone(), secondary, false);
+                right -= size.x + HINT_GAP;
+            } else {
+                let pos = pos2(right - hint.size().x, rect.center().y - hint.size().y / 2.0);
+                right -= hint.size().x + HINT_GAP;
+                painter.galley_with_override_text_color(pos.round(), hint.clone(), secondary);
+            }
         }
         if content.right_check {
             icons::check(painter, glyph_rect(right), color);
@@ -778,6 +791,7 @@ pub struct MenuItem<'a> {
     keep_open: bool,
     accessible_name: Option<String>,
     trailing: Trailing,
+    keycap: bool,
 }
 
 /// A shortcut beside a row's label.
@@ -809,6 +823,7 @@ impl<'a> MenuItem<'a> {
             keep_open: false,
             accessible_name: None,
             trailing: Trailing::Nothing,
+            keycap: false,
         }
     }
 
@@ -828,6 +843,13 @@ impl<'a> MenuItem<'a> {
     /// A shortcut or other hint after the label, as is.
     pub fn shortcut_text(mut self, text: impl Into<String>) -> Self {
         self.hint = Some(Hint::Text(text.into()));
+        self
+    }
+
+    /// Draws its [shortcut](MenuItem::shortcut) on a keycap, as [`Kbd`]
+    /// draws one, instead of as plain grey text (TonePush).
+    pub fn keycap(mut self) -> Self {
+        self.keycap = true;
         self
     }
 
@@ -1447,7 +1469,7 @@ impl MenuUi<'_> {
         let right_check = item.checked == Some(true) && config.checks_right;
         let mut trailing = 0.0;
         if let Some(hint) = &hint {
-            trailing += HINT_GAP + hint.size().x;
+            trailing += HINT_GAP + hint_width(hint, hint_font.size, item.keycap);
         }
         let menu = theme.shape.metrics.menu;
         if right_check {
@@ -1535,6 +1557,7 @@ impl MenuUi<'_> {
                     hint,
                     trailing: item.trailing,
                     right_check,
+                    keycap: item.keycap,
                 }),
             };
             self.build.style.paint(self.ui, &configuration);
@@ -1566,6 +1589,16 @@ pub(crate) fn row_look(
         theme.foreground
     };
     (background, foreground)
+}
+
+/// How wide a row's shortcut `hint` in `font_size` text draws: as is, or
+/// on a keycap.
+fn hint_width(hint: &Galley, font_size: f32, keycap: bool) -> f32 {
+    if keycap {
+        crate::kbd::keycap_size(hint.size(), font_size, 0.0).x
+    } else {
+        hint.size().x
+    }
 }
 
 /// The font of a menu's rows and headings: the look's body style, in its
@@ -3681,6 +3714,73 @@ mod tests {
             .find(|(label, _, _)| label == "Save")
             .map(|(_, _, id)| *id)
             .expect("Save")
+    }
+
+    /// The row holding "Paste here" with Ctrl+V after it, plain or on a
+    /// keycap, and every rectangle the menu painted, a few frames after
+    /// it opens.
+    fn keyed_row(keycap: bool) -> (Rect, Vec<Rect>) {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("keyed menu");
+        let mut result = (Rect::NOTHING, Vec::new());
+        for open in [false, true, false, false] {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut row = Rect::NOTHING;
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Edit"));
+                if open {
+                    Menu::open_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new()
+                    .id(id)
+                    .min_width(20.0)
+                    .show_context(&button, |menu| {
+                        let item = MenuItem::new("Paste here").shortcut_text("Ctrl+V");
+                        let item = if keycap { item.keycap() } else { item };
+                        row = menu.add(item).rect;
+                    });
+            });
+            output.textures_delta.clear();
+            let mut rects = Vec::new();
+            let mut stack: Vec<Shape> = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    Shape::Vec(shapes) => stack.extend(shapes),
+                    Shape::Rect(rect) => rects.push(rect.rect),
+                    _ => {}
+                }
+            }
+            result = (row, rects);
+        }
+        result
+    }
+
+    /// TonePush's menus show their shortcuts as keycaps.
+    #[test]
+    fn a_row_can_show_its_shortcut_on_a_keycap() {
+        let (plain, _) = keyed_row(false);
+        let (keyed, rects) = keyed_row(true);
+        // The keycap's padding widens the row; nothing else changes.
+        let grown = keyed.width() - plain.width();
+        assert!((7.0..=9.0).contains(&grown), "{plain:?} {keyed:?}");
+        assert_eq!(keyed.height(), plain.height());
+        let inset = crate::Metrics::default().menu.inset;
+        let cap = rects
+            .iter()
+            .find(|rect| (rect.height() - 16.0).abs() < 0.5 && keyed.contains_rect(**rect))
+            .unwrap_or_else(|| panic!("no keycap in {keyed:?}: {rects:?}"));
+        assert!(
+            (cap.right() - (keyed.right() - inset)).abs() < 1.0,
+            "{cap:?}"
+        );
+        assert!((cap.center().y - keyed.center().y).abs() < 1.0, "{cap:?}");
     }
 
     /// Every text the frame painted, with where it went.

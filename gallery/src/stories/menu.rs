@@ -71,7 +71,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     .shortcut(KeyboardShortcut::new(
                         Modifiers::COMMAND | Modifiers::SHIFT,
                         Key::F,
-                    ));
+                    ))
+                    .keycap();
                 if menu.add(search).clicked() {
                     state.message = "You clicked Search".to_owned();
                 }
