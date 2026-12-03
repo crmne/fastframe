@@ -10,7 +10,7 @@ called for each one so the app reads them promptly, with or without a window.
 ## Usage
 
 ```rust
-use fastframe_tray::{Config, Event, IconColour, MenuItem, Tray};
+use fastframe_tray::{Config, EntryUpdate, Event, IconColour, MenuIcon, MenuItem, Tray};
 
 let tray = Tray::spawn(
     Config {
@@ -47,14 +47,22 @@ for event in tray.events() {
 }
 
 // Labels can change, entries can be greyed out or come and go, keeping
-// their place, and the icon and tooltip can change:
+// their place, and an entry's icon, the item's icon and the tooltip can
+// change:
 tray.set_label("play-pause", if playing { "Pause" } else { "Play" });
 tray.set_enabled("play-pause", connected);
 tray.set_visible("lock", password_set);
+tray.set_menu_icon("play-pause", MenuIcon::from_rgba(util::play_rgba(), 16, 16));
 tray.set_icon(if online { util::tray_rgba } else { util::tray_dimmed_rgba }, None);
 tray.set_tooltip("Spotifast\nPlaying: Song, by Band"); // Linux: title, then detail
 // A white or black rendition, so the item matches the panel:
 tray.set_icon_colour(IconColour::White);
+// Or change several entries in one update, applied in order:
+tray.update_entries(&[
+    EntryUpdate::Label("play-pause", "Pause".into()),
+    EntryUpdate::Visible("lock", false),
+    EntryUpdate::Icon("play-pause", None),
+]);
 
 // When a window is made (the macOS item is created by the first call):
 tray.attach();
@@ -66,8 +74,24 @@ tray.create_item();
 fastframe_tray::idle(std::time::Duration::from_millis(150));
 ```
 
-Labels, greying, visibility, the icon and the tooltip change while the app
-runs, on every platform, without making the item again.
+Labels, greying, visibility, entry icons, the item's icon and the tooltip
+change while the app runs, on every platform, without making the item again.
+
+## Entry icons
+
+An action can show an icon beside its label: `MenuItem::action("play",
+"Play").icon(icon)` at construction, or `set_menu_icon` later, with `None`
+to remove it. The icon is straight RGBA at its own size. On Linux and
+FreeBSD it reaches the panel as PNG data; Windows and macOS draw it in the
+native menu. Separators never carry an icon.
+
+## Batched updates
+
+`update_entries` applies a list of label, visibility and icon changes in one
+host update, in the order given: one D-Bus menu change on Linux, one pass on
+the tray thread on Windows, and one pass on macOS. Unknown ids are ignored,
+and an empty list does nothing. Use it when several entries change in the
+same frame.
 
 ## White and black icons
 

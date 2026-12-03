@@ -13,13 +13,15 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     WM_APP, WM_QUIT,
 };
 
-use crate::{Config, Look, Router};
+use crate::{Config, EntryUpdate, Look, MenuIcon, Router};
 
 /// A change to the item, carried to the tray thread.
 enum Change {
+    Entries(Vec<EntryUpdate>),
     Label(String, String),
     Visible(String, bool),
     Enabled(String, bool),
+    Icon(String, Option<MenuIcon>),
     Look(Look),
     Tooltip(String),
 }
@@ -48,12 +50,21 @@ impl Host {
         self.change(Change::Label(id.to_owned(), label));
     }
 
+    /// One message through the channel and one pass in the tray thread.
+    pub(crate) fn update_entries(&mut self, updates: &[EntryUpdate]) {
+        self.change(Change::Entries(updates.to_vec()));
+    }
+
     pub(crate) fn set_visible(&mut self, id: &str, visible: bool) {
         self.change(Change::Visible(id.to_owned(), visible));
     }
 
     pub(crate) fn set_enabled(&mut self, id: &str, enabled: bool) {
         self.change(Change::Enabled(id.to_owned(), enabled));
+    }
+
+    pub(crate) fn set_menu_icon(&mut self, id: &str, icon: Option<MenuIcon>) {
+        self.change(Change::Icon(id.to_owned(), icon));
     }
 
     pub(crate) fn set_look(&mut self, look: Look) {
@@ -116,9 +127,11 @@ fn serve(
         // waiting, and the one tray-icon posts as its menu closes catches up.
         for change in pending.try_iter() {
             match change {
+                Change::Entries(updates) => item.update_entries(&updates),
                 Change::Label(id, label) => item.set_label(&id, &label),
                 Change::Visible(id, visible) => item.set_visible(&id, visible),
                 Change::Enabled(id, enabled) => item.set_enabled(&id, enabled),
+                Change::Icon(id, icon) => item.set_menu_icon(&id, icon),
                 Change::Look(look) => item.set_look(look),
                 Change::Tooltip(text) => item.set_tooltip(&text),
             }

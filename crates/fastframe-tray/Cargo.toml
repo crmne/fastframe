@@ -18,6 +18,8 @@ log.workspace = true
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 # StatusNotifierItem over D-Bus, on its own thread. Already in both apps.
 ksni.workspace = true
+# Entry icons reach a StatusNotifier host as PNG data.
+png = "0.18"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 # The notification-area and menu-bar item, and its menu (muda). The version

@@ -6,12 +6,13 @@
 //! interface reads them promptly, even while no window exists.
 //!
 //! ```no_run
-//! use fastframe_tray::{Config, Event, IconColour, MenuItem, Tray};
+//! use fastframe_tray::{Config, EntryUpdate, Event, IconColour, MenuIcon, MenuItem, Tray};
 //!
 //! fn icon(size: usize) -> Vec<u8> {
 //!     vec![255; size * size * 4] // The app draws its RGBA icon here.
 //! }
 //!
+//! let play_icon = MenuIcon::from_rgba(icon(16), 16, 16);
 //! let config = Config {
 //!     id: "zapfast",
 //!     title: "ZapFast".into(),
@@ -20,6 +21,8 @@
 //!     themed_icon: true,
 //!     menu: vec![
 //!         MenuItem::action("show", "Show or hide ZapFast"),
+//!         MenuItem::Separator,
+//!         MenuItem::action("play", "Play").icon(play_icon.expect("16 by 16 pixels")),
 //!         MenuItem::Separator,
 //!         MenuItem::action("quit", "Quit"),
 //!     ],
@@ -41,16 +44,23 @@
 //!         }
 //!     }
 //! }
-//! // Entries can change their label, be greyed out, or come and go in their
-//! // place, and the item can change its icon and tooltip:
+//! // Entries can change their label, icon, enabled state, or come and go in
+//! // their place, and the item can change its icon and tooltip:
 //! if let Some(tray) = &mut tray {
 //!     tray.set_label("show", "Show ZapFast");
+//!     tray.set_menu_icon("play", MenuIcon::from_rgba(icon(16), 16, 16));
 //!     tray.set_enabled("show", true);
 //!     tray.set_visible("show", true);
 //!     tray.set_icon(icon, None);
 //!     tray.set_tooltip("ZapFast\nConnected");
 //!     // A white or black rendition, to match the panel:
 //!     tray.set_icon_colour(IconColour::White);
+//!     // Or change several entries in one update, applied in order:
+//!     tray.update_entries(&[
+//!         EntryUpdate::Label("show", "Show ZapFast".into()),
+//!         EntryUpdate::Visible("play", false),
+//!         EntryUpdate::Icon("play", None),
+//!     ]);
 //! }
 //! // When a window has been made (macOS creates the item then):
 //! if let Some(tray) = &mut tray {
@@ -125,6 +135,61 @@ pub struct Config {
     pub menu: Vec<MenuItem>,
 }
 
+/// An entry's icon: straight (not premultiplied) RGBA pixels, row by row
+/// from the top.
+///
+/// Equality compares the pixels by content, so two icons built from the same
+/// bytes are equal even though each owns its own copy.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MenuIcon {
+    rgba: Arc<[u8]>,
+    width: u32,
+    height: u32,
+}
+
+impl MenuIcon {
+    /// An icon of `width` by `height` pixels, from `width * height * 4` RGBA
+    /// bytes.
+    ///
+    /// Returns `None` when either side is zero or `rgba` is not exactly
+    /// `width * height * 4` bytes.
+    #[must_use]
+    pub fn from_rgba(rgba: Vec<u8>, width: u32, height: u32) -> Option<Self> {
+        if width == 0 || height == 0 {
+            return None;
+        }
+        let pixels = usize::try_from(width)
+            .ok()?
+            .checked_mul(usize::try_from(height).ok()?)?;
+        if rgba.len() != pixels.checked_mul(4)? {
+            return None;
+        }
+        Some(Self {
+            rgba: rgba.into(),
+            width,
+            height,
+        })
+    }
+
+    /// The icon's width in pixels.
+    #[must_use]
+    pub fn width(&self) -> u32 {
+        self.width
+    }
+
+    /// The icon's height in pixels.
+    #[must_use]
+    pub fn height(&self) -> u32 {
+        self.height
+    }
+
+    /// The icon's RGBA pixels, four bytes each, row by row from the top.
+    #[must_use]
+    pub fn rgba(&self) -> &[u8] {
+        &self.rgba
+    }
+}
+
 /// One entry of the tray menu.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MenuItem {
@@ -139,19 +204,23 @@ pub enum MenuItem {
         /// Whether it can be chosen; a disabled entry is greyed out, as for a
         /// status line. Change it with [`Tray::set_enabled`].
         enabled: bool,
+        /// The icon shown beside the label, if any. Change it with
+        /// [`Tray::set_menu_icon`].
+        icon: Option<MenuIcon>,
     },
     /// A line between groups of entries.
     Separator,
 }
 
 impl MenuItem {
-    /// A clickable entry, shown and enabled.
+    /// A clickable entry, shown and enabled, without an icon.
     pub fn action(id: &'static str, label: impl Into<String>) -> Self {
         Self::Action {
             id,
             label: label.into(),
             visible: true,
             enabled: true,
+            icon: None,
         }
     }
 
@@ -173,6 +242,29 @@ impl MenuItem {
         }
         self
     }
+
+    /// The same entry with `icon` shown beside its label. A separator has no
+    /// icon and is unchanged.
+    #[must_use]
+    pub fn icon(mut self, icon: MenuIcon) -> Self {
+        if let Self::Action { icon: current, .. } = &mut self {
+            *current = Some(icon);
+        }
+        self
+    }
+}
+
+/// One change to a menu entry, for [`Tray::update_entries`]. The variants
+/// name the same changes as [`Tray::set_label`], [`Tray::set_visible`] and
+/// [`Tray::set_menu_icon`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EntryUpdate {
+    /// Changes what the entry says.
+    Label(&'static str, String),
+    /// Shows or hides the entry, keeping its place in the menu.
+    Visible(&'static str, bool),
+    /// Shows an icon beside the entry's label, or removes it with `None`.
+    Icon(&'static str, Option<MenuIcon>),
 }
 
 /// What the person did with the tray item.
@@ -371,6 +463,32 @@ impl Tray {
         self.events.try_iter().collect()
     }
 
+    /// Applies several entry changes in one update, in the order given, so
+    /// the panel or native menu is touched once rather than once per
+    /// property. Unknown ids are ignored, and an empty batch does nothing.
+    ///
+    /// A batch applies in order: a label set twice ends with the last one,
+    /// and hiding an entry before showing it leaves it shown. Callers that
+    /// rearrange entries do the hiding before the showing.
+    pub fn update_entries(&mut self, updates: &[EntryUpdate]) {
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "freebsd",
+            windows,
+            target_os = "macos"
+        ))]
+        if !updates.is_empty() {
+            self.host.update_entries(updates);
+        }
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "freebsd",
+            windows,
+            target_os = "macos"
+        )))]
+        let _ = updates;
+    }
+
     /// Changes what the entry `id` says (Play or Pause, say). Unknown ids
     /// are ignored.
     pub fn set_label(&mut self, id: &str, label: impl Into<String>) {
@@ -427,6 +545,26 @@ impl Tray {
             target_os = "macos"
         )))]
         let _ = (id, enabled);
+    }
+
+    /// Shows `icon` beside the entry `id`'s label, or removes it with
+    /// `None`. Unknown ids are ignored. The icon keeps its own size, which
+    /// the menu scales as it draws it.
+    pub fn set_menu_icon(&mut self, id: &str, icon: Option<MenuIcon>) {
+        #[cfg(any(
+            target_os = "linux",
+            target_os = "freebsd",
+            windows,
+            target_os = "macos"
+        ))]
+        self.host.set_menu_icon(id, icon);
+        #[cfg(not(any(
+            target_os = "linux",
+            target_os = "freebsd",
+            windows,
+            target_os = "macos"
+        )))]
+        let _ = (id, icon);
     }
 
     /// Changes the icon (dimmed while offline, say), with its macOS template
@@ -723,8 +861,32 @@ fn native_left_click(on_macos: bool) -> Option<Event> {
     if on_macos { None } else { Some(Event::Show) }
 }
 
-/// Changes the label of `id` in `menu`; whether it was there.
+/// Applies `updates` to `menu` in order, ignoring unknown ids.
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos", test))]
+fn apply_entry_updates(menu: &mut [MenuItem], updates: &[EntryUpdate]) {
+    for update in updates {
+        match update {
+            EntryUpdate::Label(id, label) => {
+                set_label(menu, id, label.clone());
+            }
+            EntryUpdate::Visible(id, visible) => {
+                set_visible(menu, id, *visible);
+            }
+            EntryUpdate::Icon(id, icon) => {
+                set_menu_icon(menu, id, icon.clone());
+            }
+        }
+    }
+}
+
+/// Changes the label of `id` in `menu`; whether it was there.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "macos",
+    windows,
+    test
+))]
 fn set_label(menu: &mut [MenuItem], id: &str, new: String) -> bool {
     for item in menu {
         if let MenuItem::Action {
@@ -750,6 +912,31 @@ fn set_enabled(menu: &mut [MenuItem], id: &str, can_choose: bool) -> bool {
         {
             *enabled = can_choose;
             return true;
+        }
+    }
+    false
+}
+
+/// Shows `icon` beside `id` in `menu`, or removes it; whether it changed.
+#[cfg(any(
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "macos",
+    windows,
+    test
+))]
+fn set_menu_icon(menu: &mut [MenuItem], id: &str, icon: Option<MenuIcon>) -> bool {
+    for item in menu {
+        if let MenuItem::Action {
+            id: known,
+            icon: current,
+            ..
+        } = item
+            && *known == id
+        {
+            let changed = *current != icon;
+            *current = icon;
+            return changed;
         }
     }
     false
@@ -894,6 +1081,7 @@ mod tests {
                 label: "Lock".into(),
                 visible: false,
                 enabled: true,
+                icon: None,
             }
         );
         assert_eq!(MenuItem::Separator.visible(false), MenuItem::Separator);
@@ -926,6 +1114,128 @@ mod tests {
         assert_eq!(menu[1], MenuItem::action("lock", "Lock"));
         assert!(set_visible(&mut menu, "lock", false));
         assert_eq!(menu[1], MenuItem::action("lock", "Lock").visible(false));
+    }
+
+    #[test]
+    fn an_icon_is_checked_and_kept_by_the_entry() {
+        let rgba = vec![1, 2, 3, 4, 5, 6, 7, 8];
+        let icon = MenuIcon::from_rgba(rgba.clone(), 2, 1).expect("2 by 1");
+        assert_eq!((icon.width(), icon.height()), (2, 1));
+        assert_eq!(icon.rgba(), rgba);
+        assert_eq!(
+            icon,
+            MenuIcon::from_rgba(rgba.clone(), 2, 1).expect("the same pixels")
+        );
+        assert_ne!(
+            icon,
+            MenuIcon::from_rgba(vec![1, 2, 3, 4, 5, 6, 7, 9], 2, 1).expect("one pixel differs")
+        );
+        assert_eq!(MenuIcon::from_rgba(Vec::new(), 0, 0), None);
+        assert_eq!(MenuIcon::from_rgba(Vec::new(), 1, 1), None);
+        assert_eq!(MenuIcon::from_rgba(vec![0; 3], 1, 1), None);
+        assert_eq!(MenuIcon::from_rgba(vec![0; 9], 1, 1), None);
+
+        let entry = MenuItem::action("play", "Play").icon(icon.clone());
+        assert_eq!(
+            entry,
+            MenuItem::Action {
+                id: "play",
+                label: "Play".into(),
+                visible: true,
+                enabled: true,
+                icon: Some(icon.clone()),
+            }
+        );
+        assert_eq!(MenuItem::Separator.icon(icon), MenuItem::Separator);
+    }
+
+    #[test]
+    fn entry_icons_change_by_id_and_report_a_change() {
+        let icon = MenuIcon::from_rgba(vec![10, 20, 30, 255], 1, 1).expect("1 by 1");
+        let mut menu = vec![
+            MenuItem::action("play", "Play"),
+            MenuItem::action("quit", "Quit"),
+        ];
+        assert_eq!(menu[0], MenuItem::action("play", "Play"), "no icon yet");
+        assert!(set_menu_icon(&mut menu, "play", Some(icon.clone())));
+        assert_eq!(menu[0], MenuItem::action("play", "Play").icon(icon.clone()));
+        assert!(
+            !set_menu_icon(&mut menu, "play", Some(icon.clone())),
+            "already shown"
+        );
+        assert!(
+            !set_menu_icon(&mut menu, "missing", Some(icon)),
+            "unknown id"
+        );
+        assert_eq!(menu[1], MenuItem::action("quit", "Quit"));
+        assert!(set_menu_icon(&mut menu, "play", None));
+        assert_eq!(menu[0], MenuItem::action("play", "Play"), "removed");
+        assert!(!set_menu_icon(&mut menu, "play", None), "already gone");
+    }
+
+    #[test]
+    fn a_batch_applies_labels_visibility_and_icons() {
+        let icon = MenuIcon::from_rgba(vec![9, 8, 7, 255], 1, 1).expect("1 by 1");
+        let mut menu = vec![
+            MenuItem::action("play", "Play"),
+            MenuItem::action("lock", "Lock"),
+            MenuItem::action("quit", "Quit"),
+        ];
+        apply_entry_updates(
+            &mut menu,
+            &[
+                EntryUpdate::Label("play", "Pause".into()),
+                EntryUpdate::Visible("lock", false),
+                EntryUpdate::Icon("play", Some(icon.clone())),
+            ],
+        );
+        assert_eq!(menu[0], MenuItem::action("play", "Pause").icon(icon));
+        assert_eq!(menu[1], MenuItem::action("lock", "Lock").visible(false));
+        assert_eq!(menu[2], MenuItem::action("quit", "Quit"));
+    }
+
+    #[test]
+    fn a_batch_applies_in_the_order_given() {
+        let icon = MenuIcon::from_rgba(vec![1, 2, 3, 4], 1, 1).expect("1 by 1");
+        let mut menu = vec![MenuItem::action("play", "Play")];
+        apply_entry_updates(
+            &mut menu,
+            &[
+                EntryUpdate::Label("play", "First".into()),
+                EntryUpdate::Visible("play", false),
+                EntryUpdate::Icon("play", Some(icon)),
+                EntryUpdate::Label("play", "Second".into()),
+                EntryUpdate::Visible("play", true),
+                EntryUpdate::Icon("play", None),
+            ],
+        );
+        assert_eq!(menu[0], MenuItem::action("play", "Second"));
+    }
+
+    #[test]
+    fn a_batch_ignores_unknown_ids() {
+        let icon = MenuIcon::from_rgba(vec![1, 2, 3, 4], 1, 1).expect("1 by 1");
+        let mut menu = vec![MenuItem::action("play", "Play")];
+        apply_entry_updates(
+            &mut menu,
+            &[
+                EntryUpdate::Label("missing", "Nope".into()),
+                EntryUpdate::Visible("missing", false),
+                EntryUpdate::Icon("missing", Some(icon)),
+            ],
+        );
+        assert_eq!(menu, [MenuItem::action("play", "Play")]);
+    }
+
+    #[test]
+    fn an_empty_batch_changes_nothing() {
+        let mut menu = vec![
+            MenuItem::action("play", "Play"),
+            MenuItem::action("lock", "Lock").visible(false),
+        ];
+        let before = menu.clone();
+        apply_entry_updates(&mut menu, &[]);
+        assert_eq!(menu, before);
     }
 
     /// muda menus hold only what they show, so a shown entry goes back in
