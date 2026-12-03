@@ -43,7 +43,6 @@ let waker = fastframe_shell::Waker::default();
 let app = App::new(&waker, ...);   // threads and the tray hold `waker`
 fastframe_shell::Shell::new(app, &waker)
     .start_hidden(cli.start_hidden)
-    .idle(fastframe_tray::idle)
     .run(|lease| {
         eframe::run_native("ZapFast", native_options(), Box::new(move |cc| {
             let mut app = lease.take(&cc.egui_ctx); // attaches the waker
@@ -66,16 +65,28 @@ window's options, such as which kind of window it is.
   can refuse (no tray, so no way back). Anything that waits for a first frame
   must be released there: ZapFast's backend waited for one, so a hidden start
   at login connected nothing until the window was shown (ZapFast 5da9d38).
-- Headless ticks run every 150 ms (`HEADLESS_TICK`) for `Headless::Wait`, or
-  after the app's own `Headless::WaitFor(duration)` when nothing is due
-  sooner, and at once when the `Waker` wakes. Without `.idle` the shell
-  sleeps on the waker in between. On Windows that sleep also answers the
+- After a tick that answers `Headless::Wait`, the shell sleeps until the
+  soonest repaint the tick asked egui for (`ctx.request_repaint_after`), as
+  a window would, but never less than 150 ms (`HEADLESS_TICK`), so a tick
+  that asks for a repaint at once every time ticks as often as before. With
+  nothing asked for it sleeps 30 s at most (`HEADLESS_SLEEP`), which bounds
+  work an app still notices only by reading the clock in a tick.
+  `Headless::WaitFor(duration)` replaces that bound with the app's own,
+  shorter or longer (`Duration::MAX` for none). The `Waker` ends the sleep
+  at once, and `Waker::wake_after` ends it when due. A hidden app with
+  nothing to do wakes twice a minute instead of 400 times.
+- The sleep serves the main thread's own events on every platform, so no
+  `idle` function is passed any more (`Shell::idle` is deprecated and does
+  nothing). On macOS it runs AppKit's loop, so the menu-bar item, the Dock
+  and the app menus answer; a wake from any thread stops the loop, and so
+  does a menu item chosen anywhere in the app, so an app menu whose clicks
+  are queued for the next frame is read at once. On Windows it answers the
   main thread's window messages: winit keeps a visible event-target window
   there between windows, and Windows calls a thread that leaves it
   unanswered for five seconds hung ("not responding", `Process.Responding`
-  false) for as long as the app sits in the tray. On macOS pass `fastframe_tray::idle`,
-  which runs AppKit's loop so the menu-bar item keeps answering; it runs in
-  ticks, so there a wake is seen at the next one.
+  false) for as long as the app sits in the tray. On Linux the tray and
+  every other source have threads of their own, and the shell sleeps on the
+  waker.
 - Each headless tick is one egui pass on the headless context, so what a
   tick asks of it (repaints, viewport commands, textures) is let go when the
   tick ends. Without passes, egui kept every repaint request for as long as

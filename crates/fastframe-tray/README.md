@@ -62,8 +62,8 @@ tray.attach();
 // now without bringing the app forward:
 tray.create_item();
 
-// While no window exists (runs AppKit's loop on macOS, sleeps elsewhere):
-fastframe_tray::idle(std::time::Duration::from_millis(150));
+// While no window exists, fastframe-shell's headless sleep runs AppKit's
+// loop on macOS, so the item keeps answering.
 ```
 
 Labels, greying, visibility, the icon and the tooltip change while the app
@@ -117,14 +117,13 @@ out and put back after the shown entries before it.
   installed again when the first window attaches after a hidden start, once
   winit's application delegate exists. A click on the Dock icon is
   `Event::Show`, even for a minimized
-  window (AppKit calls that visible). While headless, `idle` runs
-  `-[NSApplication run]` in slices, which catches Objective-C exceptions
-  raised while handling an event; a hand-written event loop let them unwind
-  into Rust and abort the process (ZapFast #199).
-- On Windows, while headless, `idle` answers the main thread's window
-  messages as it waits, so Windows does not call the app hung (winit keeps a
-  window on that thread between windows).
-- Anywhere else, `spawn` returns `None` and `idle` sleeps.
+  window (AppKit calls that visible). While headless, fastframe-shell's
+  sleep runs AppKit's loop, so the item, its menu and the Dock answer.
+- Anywhere else, `spawn` returns `None`.
+- `idle` is deprecated: fastframe-shell's headless sleep does what it did
+  (AppKit's loop on macOS, the thread's window messages on Windows) and,
+  unlike it, ends at once when the app is woken, so an app on the shell no
+  longer passes it to `Shell::idle`.
 
 ## The Dock alone (macOS)
 
@@ -138,8 +137,8 @@ dock.attach(); // when a window has been made
 for event in dock.events() {
     if event == fastframe_tray::Event::Show { /* open or raise the window */ }
 }
-// While no window exists:
-fastframe_tray::idle(std::time::Duration::from_millis(150));
+// While no window exists, fastframe-shell's headless sleep keeps AppKit
+// answering the Dock.
 ```
 
 A Dock click is `Event::Show`, as with a tray. `attach` installs the reopen

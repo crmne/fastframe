@@ -122,7 +122,6 @@ fn main() -> eframe::Result {
         generation: 0,
     };
     Shell::new(app, &waker)
-        .idle(fastframe_tray::idle)
         .start_hidden(std::env::args().any(|arg| arg == "--hidden"))
         .run(|lease| {
             let size = lease.peek(|app| {

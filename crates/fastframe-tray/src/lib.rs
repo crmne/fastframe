@@ -56,9 +56,8 @@
 //! if let Some(tray) = &mut tray {
 //!     tray.attach();
 //! }
-//! // While no window exists, wait with `fastframe_tray::idle` so macOS keeps
-//! // serving the item.
-//! fastframe_tray::idle(std::time::Duration::from_millis(150));
+//! // While no window exists, fastframe-shell's headless sleep runs AppKit's
+//! // loop on macOS, so the item keeps answering.
 //! ```
 //!
 //! Per platform:
@@ -75,8 +74,8 @@
 //! - **macOS**: status items live on the main thread and only while AppKit's
 //!   event loop runs, so the item is made by the first [`Tray::attach`] (or,
 //!   for an app with no window yet, [`Tray::create_item`]), and
-//!   [`idle`] runs AppKit's loop while no window exists. A Dock click asks to
-//!   [`Event::Show`]. Either click on the menu-bar item opens its menu.
+//!   fastframe-shell's headless sleep runs AppKit's loop while no window
+//!   exists. A Dock click asks to [`Event::Show`]. Either click on the menu-bar item opens its menu.
 //!
 //! The menu handler of tray-icon (muda) is process-wide, and muda keeps the
 //! first one installed, ignoring the rest. An app that builds its own muda
@@ -515,7 +514,7 @@ impl Tray {
     /// Makes the item now, without bringing the app forward, for an app that
     /// starts with no window (in the background at login). On macOS the item
     /// is otherwise made by the first [`attach`](Self::attach), which also
-    /// activates the app; keep AppKit running with [`idle`] meanwhile.
+    /// activates the app; fastframe-shell keeps AppKit running meanwhile.
     /// Elsewhere the item exists from [`spawn`](Self::spawn), and this does
     /// nothing.
     pub fn create_item(&mut self) {
@@ -555,9 +554,8 @@ impl Tray {
 /// for event in dock.events() {
 ///     if event == Event::Show { /* open or raise the window */ }
 /// }
-/// // While no window exists, wait with `fastframe_tray::idle`, so AppKit
-/// // keeps answering the Dock.
-/// fastframe_tray::idle(std::time::Duration::from_millis(150));
+/// // While no window exists, fastframe-shell's headless sleep runs AppKit's
+/// // loop, so the Dock keeps answering.
 /// ```
 pub struct Dock {
     events: Receiver<Event>,
@@ -616,6 +614,12 @@ impl Dock {
 /// window messages, so Windows never calls the app hung while it sits in
 /// the tray (winit keeps a window on this thread between windows). On Linux
 /// the tray has its own thread and this sleeps.
+///
+/// Nothing cuts it short, so an app idling with it in slices notices a
+/// wake only at the end of one. fastframe-shell's headless sleep now does
+/// the same as this and ends at once at a wake: apps on the shell no longer
+/// pass this to `Shell::idle`.
+#[deprecated(note = "fastframe-shell's headless sleep serves AppKit and Windows messages itself")]
 pub fn idle(duration: Duration) {
     #[cfg(target_os = "macos")]
     macos::pump(duration);
