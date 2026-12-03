@@ -62,3 +62,21 @@ The contact sheets are painted headless by a small software rasteriser,
 so they need no window or GPU. `FASTFRAME_SHEETS=dir` writes them
 elsewhere, `FASTFRAME_SHEETS_PPP=2` paints at 2x and
 `FASTFRAME_SHEETS_APP=mail` paints one app.
+
+### Frame costs
+
+```sh
+# Every test app (each look, light and dark) and every story, at rest,
+# hovering and scrolling: UI pass and tessellation time, passes,
+# allocations, shapes, new text layouts, child Uis and idle repaints.
+cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 frame_bench
+
+# Where each test app's per-frame allocations come from.
+cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 allocation_sites
+```
+
+`FASTFRAME_BENCH_ONLY=mail` runs only the targets whose name contains
+`mail`, `FASTFRAME_BENCH_STORIES=0` leaves the stories out,
+`FASTFRAME_BENCH_FRAMES` sets the frames measured (300) and
+`FASTFRAME_BENCH_TSV=file` also writes every row to a file, to compare
+two runs. `src/frame_bench.rs` describes every column.

@@ -170,7 +170,7 @@ impl Gallery {
 /// The looks the gallery offers, as `?look=` names them: shadcn's, then
 /// fastframe-ui's own candidates with the styles of the crates beside
 /// fastframe-ui.
-const LOOKS: [&str; 4] = ["shadcn", "fastframe", "Signal", "Studio"];
+pub(crate) const LOOKS: [&str; 4] = ["shadcn", "fastframe", "Signal", "Studio"];
 
 /// The look `name` from [`LOOKS`] (shadcn's for any other name), with the
 /// styles of the crates beside fastframe-ui, in `theme` or its own.

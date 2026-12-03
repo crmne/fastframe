@@ -14,6 +14,8 @@
 //! one test app alone in a window of its own.
 
 mod app;
+#[cfg(test)]
+mod frame_bench;
 mod stories;
 
 /// The command line: an optional story or `app <name>`, and the look,

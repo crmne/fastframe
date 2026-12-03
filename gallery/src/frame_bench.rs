@@ -1,0 +1,759 @@
+//! The frame bench: what a frame of every test app and every story costs,
+//! headless, so fastframe-ui stays fast.
+//!
+//! ```sh
+//! cargo test --locked --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 frame_bench
+//! ```
+//!
+//! Each test app runs in every look, light and dark, and each story in
+//! every look, light, in three scenarios: at rest (no input), hovering (the
+//! pointer sweeping the window) and scrolling (the wheel over the middle of
+//! the window, down then up). Every scenario starts in a fresh context,
+//! settles, warms up, then measures a number of frames. For each it
+//! reports:
+//!
+//! - `ui`: [`egui::Context::run_ui`], the UI pass (every pass of a frame
+//!   that asked for a discard), mean and 95th percentile, in µs;
+//! - `tess`: [`egui::Context::tessellate`] of the frame's shapes, mean µs;
+//! - `pass`: passes a frame (more than one when something asked for a
+//!   discard);
+//! - `alloc` and `KB`: heap allocations (and reallocations) a frame, and
+//!   the bytes they asked for, in the UI pass and in tessellation, from a
+//!   counting allocator on this thread;
+//! - `shapes`, `text` and `vtx`: shapes a frame (a [`egui::Shape::Vec`]
+//!   counts its members), text shapes among them, and the vertices they
+//!   tessellate to;
+//! - `lay`: text shapes a frame whose galley was laid out anew (a galley
+//!   cache miss: egui hands out the same galley while it hits);
+//! - `uis`: containers in the frame's accessibility tree, one per child
+//!   [`egui::Ui`], counted on one extra frame after the measurement;
+//! - `idle`: at rest, how many measured frames asked for another (should be
+//!   0), and the first cause.
+//!
+//! Knobs, as environment variables: `FASTFRAME_BENCH_FRAMES` (frames
+//! measured a scenario, 300), `FASTFRAME_BENCH_ONLY` (run only targets whose
+//! name contains this), `FASTFRAME_BENCH_STORIES=0` (test apps only),
+//! `FASTFRAME_BENCH_PPP` (pixels per point, 1), and `FASTFRAME_BENCH_TSV`
+//! (also write every row to this file, to compare two runs).
+//!
+//! `unsafe` is allowed here because a counting [`GlobalAlloc`] is an
+//! `unsafe impl`; every call forwards to [`System`] unchanged, and only
+//! thread-local counters are added, so the allocator's contract is
+//! [`System`]'s own. It is compiled only into the gallery's tests.
+#![allow(unsafe_code)]
+
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::backtrace::Backtrace;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::collections::HashSet;
+use std::fmt::Write as _;
+use std::time::{Duration, Instant};
+
+use eframe::egui;
+use egui::epaint::{ClippedShape, Primitive, Shape};
+
+use crate::stories::test_apps::{self, Probe};
+use crate::stories::{self, State};
+
+/// Counts this thread's allocations, so other test threads do not show,
+/// and, while [`trace`] runs, records where each was made.
+struct Counting;
+
+thread_local! {
+    static ALLOCS: Cell<u64> = const { Cell::new(0) };
+    static BYTES: Cell<u64> = const { Cell::new(0) };
+    /// Whether to record each allocation's backtrace.
+    static TRACING: Cell<bool> = const { Cell::new(false) };
+    /// Set while a backtrace is captured, whose own allocations are not
+    /// recorded.
+    static CAPTURING: Cell<bool> = const { Cell::new(false) };
+    static TRACES: RefCell<Vec<(Backtrace, usize)>> = const { RefCell::new(Vec::new()) };
+}
+
+fn count(bytes: usize) {
+    // `try_with`: the allocator runs while thread locals are torn down.
+    let _ = ALLOCS.try_with(|count| count.set(count.get() + 1));
+    let _ = BYTES.try_with(|total| total.set(total.get() + bytes as u64));
+    if TRACING.try_with(Cell::get).unwrap_or(false)
+        && !CAPTURING
+            .try_with(|capturing| capturing.replace(true))
+            .unwrap_or(true)
+    {
+        let backtrace = Backtrace::force_capture();
+        let _ = TRACES.try_with(|traces| traces.borrow_mut().push((backtrace, bytes)));
+        let _ = CAPTURING.try_with(|capturing| capturing.set(false));
+    }
+}
+
+// SAFETY: every call goes to the system allocator unchanged; the counters
+// are const thread locals, and a backtrace is captured only outside a
+// capture, so counting never recurses.
+unsafe impl GlobalAlloc for Counting {
+    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+        count(layout.size());
+        // SAFETY: the caller's layout, passed on.
+        unsafe { System.alloc(layout) }
+    }
+
+    unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+        count(layout.size());
+        // SAFETY: the caller's layout, passed on.
+        unsafe { System.alloc_zeroed(layout) }
+    }
+
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        // SAFETY: the caller's pointer and layout, passed on.
+        unsafe { System.dealloc(ptr, layout) }
+    }
+
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        count(new_size);
+        // SAFETY: the caller's pointer, layout and size, passed on.
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
+}
+
+#[global_allocator]
+static ALLOCATOR: Counting = Counting;
+
+/// This thread's allocations and bytes so far.
+fn allocated() -> (u64, u64) {
+    (ALLOCS.with(Cell::get), BYTES.with(Cell::get))
+}
+
+/// Runs `run` recording every allocation it makes on this thread: each
+/// one's backtrace and size.
+fn trace(run: impl FnOnce()) -> Vec<(Backtrace, usize)> {
+    TRACING.with(|tracing| tracing.set(true));
+    run();
+    TRACING.with(|tracing| tracing.set(false));
+    TRACES.with(|traces| std::mem::take(&mut *traces.borrow_mut()))
+}
+
+/// A frame's length, so animations and fades run their course.
+const FRAME: f64 = 1.0 / 60.0;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Scenario {
+    Rest,
+    Hover,
+    Scroll,
+}
+
+impl Scenario {
+    const ALL: [Self; 3] = [Self::Rest, Self::Hover, Self::Scroll];
+
+    fn name(self) -> &'static str {
+        match self {
+            Self::Rest => "rest",
+            Self::Hover => "hover",
+            Self::Scroll => "scroll",
+        }
+    }
+
+    /// Frame `frame`'s events in a window `size` large.
+    fn events(self, frame: usize, size: egui::Vec2) -> Vec<egui::Event> {
+        match self {
+            Self::Rest => Vec::new(),
+            // A Lissajous sweep over the whole window, about 30 points a
+            // frame, so the pointer crosses every widget's edges.
+            Self::Hover => {
+                let t = frame as f32;
+                let x = size.x * (0.5 + 0.47 * (t * 0.071).sin());
+                let y = size.y * (0.5 + 0.47 * (t * 0.043).sin());
+                vec![egui::Event::PointerMoved(egui::pos2(x, y))]
+            }
+            // The wheel down for a second, then up, over the left, the
+            // middle and the right of the window in turn, so a sidebar, a
+            // list and a detail pane each scroll.
+            Self::Scroll => {
+                let down = (frame / 60).is_multiple_of(2);
+                let across = [0.2, 0.5, 0.8][(frame / 120) % 3];
+                vec![
+                    egui::Event::PointerMoved(egui::pos2(size.x * across, size.y * 0.55)),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, if down { -30.0 } else { 30.0 }),
+                        phase: egui::TouchPhase::Move,
+                        source: egui::MouseWheelSource::Wheel,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]
+            }
+        }
+    }
+}
+
+/// Something to draw: a test app in its window, or a story in the
+/// gallery's scroll area.
+#[derive(Clone, Copy)]
+enum Target {
+    App(&'static test_apps::TestApp),
+    Story(&'static stories::Story),
+}
+
+impl Target {
+    fn name(self) -> String {
+        match self {
+            Self::App(app) => format!("app {}", app.slug.trim_start_matches("test-")),
+            Self::Story(story) => format!("story {}", story.slug),
+        }
+    }
+
+    fn size(self) -> egui::Vec2 {
+        match self {
+            Self::App(_) => test_apps::WINDOW,
+            Self::Story(_) => egui::vec2(1000.0, 900.0),
+        }
+    }
+
+    fn draw(self, ui: &mut egui::Ui, state: &mut State) {
+        match self {
+            Self::App(app) => {
+                let theme = fastframe_ui::theme(ui.ctx());
+                let window = ui.max_rect();
+                ui.painter().rect_filled(window, 0.0, theme.background);
+                let mut child = ui.new_child(
+                    egui::UiBuilder::new()
+                        .id_salt(app.slug)
+                        .max_rect(window)
+                        .layout(egui::Layout::top_down(egui::Align::Min)),
+                );
+                child.set_clip_rect(window);
+                (app.draw)(&mut child, &mut state.test_apps, &mut Probe::default());
+            }
+            Self::Story(story) => {
+                egui::ScrollArea::vertical().show(ui, |ui| (story.show)(ui, state));
+            }
+        }
+    }
+}
+
+/// What one frame cost and drew.
+#[derive(Default, Clone, Copy)]
+struct Sample {
+    ui: Duration,
+    tess: Duration,
+    passes: usize,
+    ui_allocs: u64,
+    ui_bytes: u64,
+    tess_allocs: u64,
+    shapes: usize,
+    texts: usize,
+    laid_out: usize,
+    vertices: usize,
+    repaint: bool,
+}
+
+/// A headless window drawing one target.
+struct Bench {
+    ctx: egui::Context,
+    state: State,
+    target: Target,
+    time: f64,
+    ppp: f32,
+    /// The galleys the last frame painted, by address, to tell a cache
+    /// hit (the same galley) from a new layout.
+    galleys: HashSet<usize>,
+}
+
+impl Bench {
+    fn new(target: Target, look: &str, dark: bool, ppp: f32) -> Self {
+        let ctx = egui::Context::default();
+        ctx.set_fonts(
+            fastframe_fonts::FontSetup::default()
+                .primary(fastframe_fonts::Primary::Inter)
+                .system_fallbacks(false)
+                .definitions(),
+        );
+        ctx.set_pixels_per_point(ppp);
+        fastframe_ui::set_look(&ctx, crate::app::look_named(look, None));
+        fastframe_ui::apply(&ctx, fastframe_ui::look(&ctx).tokens(dark));
+        Self {
+            ctx,
+            state: State::default(),
+            target,
+            time: 0.0,
+            ppp,
+            galleys: HashSet::new(),
+        }
+    }
+
+    fn frame(&mut self, events: Vec<egui::Event>) -> Sample {
+        self.time += FRAME;
+        let size = self.target.size();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            time: Some(self.time),
+            events,
+            ..egui::RawInput::default()
+        };
+        let (target, state) = (self.target, &mut self.state);
+        let before = allocated();
+        let start = Instant::now();
+        let mut output = self.ctx.run_ui(input, |ui| target.draw(ui, state));
+        let ui = start.elapsed();
+        let after_ui = allocated();
+
+        let shapes = std::mem::take(&mut output.shapes);
+        let (count, texts, galleys) = walk(&shapes);
+        let laid_out = galleys.difference(&self.galleys).count();
+        self.galleys = galleys;
+
+        let before_tess = allocated();
+        let start = Instant::now();
+        let primitives = self.ctx.tessellate(shapes, self.ppp);
+        let tess = start.elapsed();
+        let after_tess = allocated();
+        let vertices = primitives
+            .iter()
+            .map(|primitive| match &primitive.primitive {
+                Primitive::Mesh(mesh) => mesh.vertices.len(),
+                Primitive::Callback(_) | Primitive::Clear(_) => 0,
+            })
+            .sum();
+        drop(primitives);
+        output.textures_delta.clear();
+        let repaint = output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .is_some_and(|viewport| viewport.repaint_delay != Duration::MAX);
+        Sample {
+            ui,
+            tess,
+            passes: output.platform_output.num_completed_passes,
+            ui_allocs: after_ui.0 - before.0,
+            ui_bytes: after_ui.1 - before.1,
+            tess_allocs: after_tess.0 - before_tess.0,
+            shapes: count,
+            texts,
+            laid_out,
+            vertices,
+            repaint,
+        }
+    }
+
+    /// Frames with no input until nothing asks for another, or ten
+    /// seconds pass.
+    fn settle(&mut self) {
+        for _ in 0..600 {
+            if !self.frame(Vec::new()).repaint {
+                return;
+            }
+        }
+    }
+
+    /// One frame with the accessibility tree on: how many containers
+    /// (child `Ui`s) it holds.
+    fn containers(&mut self) -> usize {
+        self.ctx.enable_accesskit();
+        self.time += FRAME;
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                self.target.size(),
+            )),
+            time: Some(self.time),
+            ..egui::RawInput::default()
+        };
+        let (target, state) = (self.target, &mut self.state);
+        let output = self.ctx.run_ui(input, |ui| target.draw(ui, state));
+        self.ctx.disable_accesskit();
+        output.platform_output.accesskit_update.map_or(0, |update| {
+            update
+                .nodes
+                .iter()
+                .filter(|(_, node)| node.role() == egui::accesskit::Role::GenericContainer)
+                .count()
+        })
+    }
+}
+
+/// How many shapes `shapes` holds (a `Vec` counts its members), how many
+/// of them are text, and the addresses of their galleys.
+fn walk(shapes: &[ClippedShape]) -> (usize, usize, HashSet<usize>) {
+    fn visit(shape: &Shape, count: &mut usize, texts: &mut usize, galleys: &mut HashSet<usize>) {
+        match shape {
+            Shape::Vec(shapes) => {
+                for shape in shapes {
+                    visit(shape, count, texts, galleys);
+                }
+            }
+            Shape::Text(text) => {
+                *count += 1;
+                *texts += 1;
+                galleys.insert(std::sync::Arc::as_ptr(&text.galley) as usize);
+            }
+            _ => *count += 1,
+        }
+    }
+    let (mut count, mut texts, mut galleys) = (0, 0, HashSet::new());
+    for clipped in shapes {
+        visit(&clipped.shape, &mut count, &mut texts, &mut galleys);
+    }
+    (count, texts, galleys)
+}
+
+/// One scenario's measurement, summarised.
+struct Row {
+    target: String,
+    look: &'static str,
+    dark: bool,
+    scenario: Scenario,
+    ui_mean: f64,
+    ui_p95: f64,
+    tess_mean: f64,
+    passes: f64,
+    ui_allocs: f64,
+    ui_kb: f64,
+    tess_allocs: f64,
+    shapes: f64,
+    texts: f64,
+    laid_out: f64,
+    vertices: f64,
+    containers: usize,
+    idle: usize,
+    cause: String,
+}
+
+fn mean(samples: &[Sample], value: impl Fn(&Sample) -> f64) -> f64 {
+    samples.iter().map(value).sum::<f64>() / samples.len() as f64
+}
+
+fn measure(
+    target: Target,
+    look: &'static str,
+    dark: bool,
+    scenario: Scenario,
+    frames: usize,
+    ppp: f32,
+) -> Row {
+    let mut bench = Bench::new(target, look, dark, ppp);
+    let size = target.size();
+    // The pointer over the window first, as a person's would be.
+    bench.frame(vec![egui::Event::PointerMoved((size / 2.0).to_pos2())]);
+    bench.settle();
+    for frame in 0..60 {
+        bench.frame(scenario.events(frame, size));
+    }
+    if scenario == Scenario::Rest {
+        bench.settle();
+    }
+    let mut cause = String::new();
+    let samples: Vec<Sample> = (0..frames)
+        .map(|frame| {
+            let sample = bench.frame(scenario.events(60 + frame, size));
+            if sample.repaint && cause.is_empty() && scenario == Scenario::Rest {
+                cause = bench
+                    .ctx
+                    .repaint_causes()
+                    .first()
+                    .map(|cause| format!("{}:{} {}", cause.file, cause.line, cause.reason))
+                    .unwrap_or_default();
+            }
+            sample
+        })
+        .collect();
+    let mut ui: Vec<f64> = samples
+        .iter()
+        .map(|sample| sample.ui.as_secs_f64() * 1e6)
+        .collect();
+    ui.sort_by(f64::total_cmp);
+    let containers = if scenario == Scenario::Rest {
+        bench.containers()
+    } else {
+        0
+    };
+    Row {
+        target: target.name(),
+        look,
+        dark,
+        scenario,
+        ui_mean: ui.iter().sum::<f64>() / ui.len() as f64,
+        ui_p95: ui[ui.len() * 95 / 100],
+        tess_mean: mean(&samples, |sample| sample.tess.as_secs_f64() * 1e6),
+        passes: mean(&samples, |sample| sample.passes as f64),
+        ui_allocs: mean(&samples, |sample| sample.ui_allocs as f64),
+        ui_kb: mean(&samples, |sample| sample.ui_bytes as f64 / 1024.0),
+        tess_allocs: mean(&samples, |sample| sample.tess_allocs as f64),
+        shapes: mean(&samples, |sample| sample.shapes as f64),
+        texts: mean(&samples, |sample| sample.texts as f64),
+        laid_out: mean(&samples, |sample| sample.laid_out as f64),
+        vertices: mean(&samples, |sample| sample.vertices as f64),
+        containers,
+        idle: if scenario == Scenario::Rest {
+            samples.iter().filter(|sample| sample.repaint).count()
+        } else {
+            0
+        },
+        cause,
+    }
+}
+
+const HEADER: [&str; 18] = [
+    "target", "look", "mode", "scenario", "ui", "ui95", "tess", "pass", "alloc", "KB", "tessal",
+    "shapes", "text", "lay", "vtx", "uis", "idle", "cause",
+];
+
+impl Row {
+    fn cells(&self) -> [String; 18] {
+        [
+            self.target.clone(),
+            self.look.to_lowercase(),
+            (if self.dark { "dark" } else { "light" }).to_owned(),
+            self.scenario.name().to_owned(),
+            format!("{:.1}", self.ui_mean),
+            format!("{:.1}", self.ui_p95),
+            format!("{:.1}", self.tess_mean),
+            format!("{:.2}", self.passes),
+            format!("{:.0}", self.ui_allocs),
+            format!("{:.1}", self.ui_kb),
+            format!("{:.0}", self.tess_allocs),
+            format!("{:.0}", self.shapes),
+            format!("{:.0}", self.texts),
+            format!("{:.1}", self.laid_out),
+            format!("{:.0}", self.vertices),
+            self.containers.to_string(),
+            self.idle.to_string(),
+            self.cause.clone(),
+        ]
+    }
+}
+
+#[test]
+#[ignore = "a measurement to read, not a check; run it in release, alone"]
+#[allow(clippy::print_stdout, reason = "the measurement is its printed table")]
+fn frame_bench() {
+    let env = |name: &str| std::env::var(name).ok();
+    let frames = env("FASTFRAME_BENCH_FRAMES")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(300);
+    let ppp = env("FASTFRAME_BENCH_PPP")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(1.0);
+    let only = env("FASTFRAME_BENCH_ONLY");
+    let with_stories = env("FASTFRAME_BENCH_STORIES").is_none_or(|value| value != "0");
+
+    let mut targets: Vec<(Target, &[bool])> = test_apps::APPS
+        .iter()
+        .map(|app| (Target::App(app), &[false, true][..]))
+        .collect();
+    if with_stories {
+        targets.extend(
+            stories::ALL
+                .iter()
+                .map(|story| (Target::Story(story), &[false][..])),
+        );
+    }
+    targets.retain(|(target, _)| {
+        only.as_deref()
+            .is_none_or(|only| target.name().contains(only))
+    });
+
+    let widths = [20, 9, 5, 6, 8, 8, 7, 5, 6, 7, 6, 6, 5, 5, 7, 5, 4, 0];
+    let line = |cells: &[String]| {
+        let mut out = String::new();
+        for (cell, width) in cells.iter().zip(widths) {
+            let _ = write!(out, "{cell:>width$} ");
+        }
+        out.trim_end().to_owned()
+    };
+    println!("{}", line(&HEADER.map(str::to_owned)));
+    let mut rows = Vec::new();
+    for (target, modes) in targets {
+        for look in crate::app::LOOKS {
+            for &dark in modes {
+                for scenario in Scenario::ALL {
+                    let row = measure(target, look, dark, scenario, frames, ppp);
+                    println!("{}", line(&row.cells()));
+                    rows.push(row);
+                }
+            }
+        }
+    }
+
+    // Each scenario's total over every app, by look: one number a look.
+    println!();
+    println!("test apps, mean UI pass + tessellation (µs) by look and scenario");
+    for look in crate::app::LOOKS {
+        let mut out = format!("{:>10}", look.to_lowercase());
+        for scenario in Scenario::ALL {
+            let picked: Vec<&Row> = rows
+                .iter()
+                .filter(|row| {
+                    row.target.starts_with("app ") && row.look == look && row.scenario == scenario
+                })
+                .collect();
+            if picked.is_empty() {
+                continue;
+            }
+            let cost = picked
+                .iter()
+                .map(|row| row.ui_mean + row.tess_mean)
+                .sum::<f64>()
+                / picked.len() as f64;
+            let _ = write!(out, "  {} {cost:>7.1}", scenario.name());
+        }
+        println!("{out}");
+    }
+
+    if let Some(path) = env("FASTFRAME_BENCH_TSV") {
+        let mut tsv = HEADER.join("\t");
+        tsv.push('\n');
+        for row in &rows {
+            tsv.push_str(&row.cells().join("\t"));
+            tsv.push('\n');
+        }
+        std::fs::write(path, tsv).expect("the TSV writes");
+    }
+}
+
+/// A frame's symbol, less its hash.
+fn symbol(line: &str) -> Option<&str> {
+    let (number, name) = line.trim_start().split_once(": ")?;
+    number.parse::<usize>().ok()?;
+    let name = name.trim();
+    Some(match name.rfind("::h") {
+        Some(at) if name[at + 3..].chars().all(|c| c.is_ascii_hexdigit()) => &name[..at],
+        _ => name,
+    })
+}
+
+/// Whether a frame belongs to the standard library, the allocator or this
+/// bench: not where an allocation was asked for.
+fn plumbing(symbol: &str) -> bool {
+    let symbol = symbol.trim_start_matches('<');
+    [
+        "std::",
+        "alloc::",
+        "core::",
+        "hashbrown::",
+        "__rust",
+        "__rdl",
+        "rust_begin",
+        "fastframe_gallery::frame_bench",
+        "smallvec::",
+        "nohash_hasher",
+        "ahash::",
+    ]
+    .iter()
+    .any(|prefix| symbol.starts_with(prefix))
+}
+
+/// Where each allocation came from: the first frame that is not plumbing,
+/// and the innermost fastframe frame that led there.
+fn sites(traces: &[(Backtrace, usize)]) -> HashMap<(String, String), (usize, usize)> {
+    let mut sites: HashMap<(String, String), (usize, usize)> = HashMap::new();
+    for (backtrace, bytes) in traces {
+        let text = backtrace.to_string();
+        let symbols: Vec<&str> = text.lines().filter_map(symbol).collect();
+        let first = symbols
+            .iter()
+            .find(|symbol| !plumbing(symbol))
+            .copied()
+            .unwrap_or("?");
+        let ours = symbols
+            .iter()
+            .find(|symbol| {
+                let symbol = symbol.trim_start_matches('<');
+                (symbol.starts_with("fastframe_") && !symbol.starts_with("fastframe_gallery"))
+                    || symbol.contains(" as fastframe_ui")
+            })
+            .or_else(|| {
+                symbols
+                    .iter()
+                    .find(|symbol| symbol.contains("fastframe_gallery") && !plumbing(symbol))
+            })
+            .copied()
+            .unwrap_or("-");
+        let entry = sites
+            .entry((first.to_owned(), ours.to_owned()))
+            .or_default();
+        entry.0 += 1;
+        entry.1 += bytes;
+    }
+    sites
+}
+
+/// Where a frame's allocations come from, for each test app at rest and
+/// hovering, in one look:
+/// `cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 allocation_sites`.
+/// `FASTFRAME_BENCH_ONLY` and `FASTFRAME_BENCH_LOOK` (shadcn) pick what
+/// runs, `FASTFRAME_BENCH_TOP` how many sites each lists (25).
+#[test]
+#[ignore = "a measurement to read, not a check; run it in release, alone"]
+#[allow(clippy::print_stdout, reason = "the measurement is its printed table")]
+fn allocation_sites() {
+    let env = |name: &str| std::env::var(name).ok();
+    let only = env("FASTFRAME_BENCH_ONLY");
+    let look = env("FASTFRAME_BENCH_LOOK")
+        .and_then(|name| {
+            crate::app::LOOKS
+                .iter()
+                .find(|look| look.eq_ignore_ascii_case(&name))
+                .copied()
+        })
+        .unwrap_or("shadcn");
+    let top = env("FASTFRAME_BENCH_TOP")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(25);
+    let with_stories = env("FASTFRAME_BENCH_STORIES").is_some_and(|value| value == "1");
+    let mut targets: Vec<Target> = test_apps::APPS.iter().map(Target::App).collect();
+    if with_stories {
+        targets.extend(stories::ALL.iter().map(Target::Story));
+    }
+    targets.retain(|target| {
+        only.as_deref()
+            .is_none_or(|only| target.name().contains(only))
+    });
+    let mut overall: HashMap<String, (usize, usize)> = HashMap::new();
+    for target in targets {
+        for scenario in [Scenario::Rest, Scenario::Hover] {
+            let mut bench = Bench::new(target, look, false, 1.0);
+            let size = target.size();
+            bench.frame(vec![egui::Event::PointerMoved((size / 2.0).to_pos2())]);
+            bench.settle();
+            for frame in 0..60 {
+                bench.frame(scenario.events(frame, size));
+            }
+            bench.time += FRAME;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                time: Some(bench.time),
+                events: scenario.events(60, size),
+                ..egui::RawInput::default()
+            };
+            let (ctx, state) = (bench.ctx.clone(), &mut bench.state);
+            let mut output = None;
+            let traces = trace(|| output = Some(ctx.run_ui(input, |ui| target.draw(ui, state))));
+            drop(output);
+            let mut sites: Vec<_> = sites(&traces).into_iter().collect();
+            sites.sort_by_key(|site| std::cmp::Reverse(site.1.0));
+            println!(
+                "\n{} ({look}, {}): {} allocations, {:.1} KB in the UI pass",
+                target.name(),
+                scenario.name(),
+                traces.len(),
+                traces.iter().map(|(_, bytes)| *bytes).sum::<usize>() as f64 / 1024.0
+            );
+            for ((first, ours), (count, bytes)) in sites.iter().take(top) {
+                println!(
+                    "{count:>6} {:>8.1} KB  {first}  <=  {ours}",
+                    *bytes as f64 / 1024.0
+                );
+            }
+            for ((_, ours), (count, bytes)) in &sites {
+                let entry = overall.entry(ours.clone()).or_default();
+                entry.0 += count;
+                entry.1 += bytes;
+            }
+        }
+    }
+    let mut overall: Vec<_> = overall.into_iter().collect();
+    overall.sort_by_key(|site| std::cmp::Reverse(site.1.0));
+    println!("\nevery target, by the innermost fastframe frame:");
+    for (ours, (count, bytes)) in overall.iter().take(top * 2) {
+        println!("{count:>7} {:>9.1} KB  {ours}", *bytes as f64 / 1024.0);
+    }
+}
