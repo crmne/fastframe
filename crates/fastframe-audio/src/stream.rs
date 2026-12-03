@@ -10,7 +10,7 @@ use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 use crate::naming::Naming;
 use crate::plan::{self, Choice, Direction};
-use crate::{Buffer, Capture, Clock, Device, DeviceId, DeviceInfo, OpenError, OutputError, Render};
+use crate::{Buffer, Capture, Clock, Device, DeviceId, DeviceInfo, OpenError, Render, StreamError};
 
 /// Calls `$build::<T, $engine>(args)` with `T` the Rust type of the sample
 /// format: every format cpal has.
@@ -163,7 +163,7 @@ pub(crate) struct Shared {
     /// A stream error means the stream has to be opened again.
     pub(crate) failed: AtomicBool,
     /// Errors not yet taken by the app.
-    pub(crate) errors: Mutex<Vec<OutputError>>,
+    pub(crate) errors: Mutex<Vec<StreamError>>,
     /// Counts pauses and resumes, so the callback knows the device's
     /// timeline started again (see [`plan::Timeline`]).
     pub(crate) epoch: std::sync::atomic::AtomicU64,
@@ -199,7 +199,7 @@ impl Shared {
     pub(crate) fn report(&self, error: cpal::Error) {
         let reopen = plan::needs_reopen(error.kind());
         let kind = error.kind();
-        let error = OutputError::from_cpal(&error);
+        let error = StreamError::from_cpal(&error);
         let direction = self.direction.label();
         if kind == cpal::ErrorKind::DeviceChanged && self.follows_moves.load(Ordering::Acquire) {
             log::info!("audio {direction}: the default moved; reopening at its channels");
