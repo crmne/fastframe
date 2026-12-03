@@ -3,6 +3,9 @@
 //! it is tested on every platform without a window.
 
 use std::collections::BTreeMap;
+use std::ops::RangeInclusive;
+
+use egui::Align;
 
 use super::Column;
 
@@ -131,6 +134,45 @@ pub(super) fn insertion_index(y: f32, top: f32, row_height: f32, rows: usize) ->
     (((y - top) / row_height).round().max(0.0) as usize).min(rows)
 }
 
+/// The rows of a table as they scroll: how many, how tall each, and how
+/// tall the room they show in.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct RowsView {
+    pub(super) rows: usize,
+    pub(super) row_height: f32,
+    pub(super) height: f32,
+}
+
+impl RowsView {
+    /// How far to scroll the rows, from `current`, to show `asked` (cut
+    /// to the rows there are) aligned `align`: at the top for
+    /// `Align::Min`, the middle for `Align::Center`, the bottom for
+    /// `Align::Max`, and for `None` as little as it takes, the top first
+    /// when they do not all fit. Never past either end.
+    pub(super) fn scroll_to(
+        self,
+        asked: RangeInclusive<usize>,
+        align: Option<Align>,
+        current: f32,
+    ) -> f32 {
+        let last_row = self.rows.saturating_sub(1);
+        let first = (*asked.start()).min(last_row);
+        let last = (*asked.end()).clamp(first, last_row);
+        let top = first as f32 * self.row_height;
+        let bottom = (last + 1) as f32 * self.row_height;
+        let target = match align {
+            Some(Align::Min) => top,
+            Some(Align::Center) => (top + bottom - self.height) / 2.0,
+            Some(Align::Max) => bottom - self.height,
+            None if top < current || bottom - top > self.height => top,
+            None if bottom > current + self.height => bottom - self.height,
+            None => current,
+        };
+        let max = (self.rows as f32 * self.row_height - self.height).max(0.0);
+        target.clamp(0.0, max)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,5 +297,48 @@ mod tests {
         assert_eq!(insertion_index(100.0, 40.0, 30.0, 10), 2);
         assert_eq!(insertion_index(10_000.0, 0.0, 30.0, 10), 10);
         assert_eq!(insertion_index(10.0, 0.0, 30.0, 0), 0);
+    }
+
+    /// 100 rows 20 points tall in a 200-point view: ten show at a time.
+    fn view() -> RowsView {
+        RowsView {
+            rows: 100,
+            row_height: 20.0,
+            height: 200.0,
+        }
+    }
+
+    #[test]
+    fn scrolling_to_a_row_aligns_it_as_asked() {
+        let view = view();
+        assert_eq!(view.scroll_to(30..=30, Some(Align::Min), 0.0), 600.0);
+        assert_eq!(view.scroll_to(30..=30, Some(Align::Max), 0.0), 420.0);
+        assert_eq!(view.scroll_to(30..=30, Some(Align::Center), 0.0), 510.0);
+        // Two rows above it at the top.
+        assert_eq!(view.scroll_to(28..=30, Some(Align::Min), 0.0), 560.0);
+    }
+
+    #[test]
+    fn scrolling_to_a_row_without_an_alignment_scrolls_as_little_as_it_takes() {
+        let view = view();
+        // In view already: nothing moves.
+        assert_eq!(view.scroll_to(5..=5, None, 40.0), 40.0);
+        // Below the view: it comes up to the bottom edge.
+        assert_eq!(view.scroll_to(20..=20, None, 0.0), 220.0);
+        // Above it: down to the top edge.
+        assert_eq!(view.scroll_to(3..=3, None, 200.0), 60.0);
+        // Taller than the view: its top.
+        assert_eq!(view.scroll_to(10..=30, None, 0.0), 200.0);
+    }
+
+    #[test]
+    fn scrolling_to_a_row_stops_at_the_ends() {
+        let view = view();
+        assert_eq!(view.scroll_to(0..=0, Some(Align::Max), 300.0), 0.0);
+        assert_eq!(view.scroll_to(99..=99, Some(Align::Min), 0.0), 1800.0);
+        // Rows past the end are the last.
+        assert_eq!(view.scroll_to(500..=600, Some(Align::Min), 0.0), 1800.0);
+        let short = RowsView { rows: 3, ..view };
+        assert_eq!(short.scroll_to(2..=2, Some(Align::Min), 0.0), 0.0);
     }
 }

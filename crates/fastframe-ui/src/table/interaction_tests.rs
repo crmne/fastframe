@@ -171,8 +171,8 @@ fn a_row_drag_carries_the_selection_or_the_row_under_the_pointer() {
     let columns = three_columns();
     let mut state = TableState::default();
     let key_of = |row: usize| row as u64 * 10;
-    state.selection.pick(3, Pick::Only, None, key_of);
-    state.selection.pick(1, Pick::Toggle, Some(3), key_of);
+    state.selection.pick_from(3, Pick::Only, None, key_of);
+    state.selection.pick_from(1, Pick::Toggle, Some(3), key_of);
     let mut window = Window::new();
     let (header, row) = window.heights();
     struct Rows;

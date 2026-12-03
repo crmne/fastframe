@@ -1,0 +1,632 @@
+//! What the apps' libraries ask of a table: scrollbars at rest, scrolling
+//! to a row, a selection the app keeps, and painting under the header's
+//! content, under the header and across whole rows. Headless.
+
+use std::sync::{Arc, Mutex};
+
+use egui::epaint::ClippedShape;
+use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, Shape, pos2};
+
+use super::*;
+
+const MARK: Color32 = Color32::from_rgb(255, 0, 255);
+
+/// A headless window that runs frames of a table.
+struct Window {
+    ctx: egui::Context,
+    time: f64,
+    /// The keys held in the next frame.
+    modifiers: Modifiers,
+}
+
+impl Window {
+    fn new() -> Self {
+        Self {
+            ctx: egui::Context::default(),
+            time: 0.0,
+            modifiers: Modifiers::NONE,
+        }
+    }
+
+    /// One frame with `events`: what `add` returned, and the shapes.
+    fn frame<R>(
+        &mut self,
+        events: Vec<Event>,
+        mut add: impl FnMut(&mut Ui) -> R,
+    ) -> (R, Vec<ClippedShape>) {
+        self.time += 1.0 / 60.0;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            time: Some(self.time),
+            events: [vec![Event::ModifiersChanged(self.modifiers)], events].concat(),
+            ..RawInput::default()
+        };
+        let mut out = None;
+        let mut output = self.ctx.run_ui(input, |ui| out = Some(add(ui)));
+        output.textures_delta.clear();
+        (out.expect("the frame ran"), output.shapes)
+    }
+
+    fn heights(&self) -> (f32, f32) {
+        let table = crate::tokens(&self.ctx).shape.metrics.table;
+        (
+            table.header_heights[Size::Medium],
+            table.row_heights[Size::Medium],
+        )
+    }
+}
+
+fn click(pos: Pos2, modifiers: Modifiers) -> Vec<Event> {
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers,
+    };
+    vec![Event::PointerMoved(pos), button(true), button(false)]
+}
+
+fn columns() -> [Column<'static>; 2] {
+    [
+        Column::new("name", "Name").width(160.0).fill(),
+        Column::new("amp", "Amp").width(120.0).sortable(),
+    ]
+}
+
+/// A library of `rows` rows, some selected by the app, and what the table
+/// asked of it.
+#[derive(Default)]
+struct Library {
+    rows: usize,
+    selected: Vec<usize>,
+    /// Cells drawn: their row, whether selected, and their rect.
+    cells: Vec<(usize, bool, Rect)>,
+    prefetched: Vec<Range<usize>>,
+    captions: Vec<(usize, Rect, Rect)>,
+}
+
+impl TableDelegate for Library {
+    fn row_count(&self) -> usize {
+        self.rows
+    }
+
+    fn row_key(&self, row: usize) -> u64 {
+        row as u64 + 100
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        self.cells.push((cell.row, cell.selected, ui.max_rect()));
+        cell.label(ui, "Tone");
+    }
+
+    fn is_selected(&self, row: usize) -> bool {
+        self.selected.contains(&row)
+    }
+
+    fn prefetch(&mut self, rows: Range<usize>) {
+        self.prefetched.push(rows);
+    }
+
+    fn row_overlay(&mut self, painter: &egui::Painter, row: usize, rect: Rect) {
+        if row == 2 {
+            self.captions.push((row, rect, painter.clip_rect()));
+            painter.text(
+                rect.left_center(),
+                egui::Align2::LEFT_CENTER,
+                "SETLISTS 2",
+                egui::FontId::proportional(11.0),
+                MARK,
+            );
+        }
+    }
+}
+
+/// What a style was asked to paint.
+#[derive(Default)]
+struct Seen {
+    rows: Vec<(usize, RowState)>,
+    bars: Vec<(bool, Rect, Rect)>,
+    texts: Vec<String>,
+}
+
+/// A style that notes what it paints, washes every header cell and gives
+/// the header a line of its own.
+#[derive(Clone, Default)]
+struct Noting(Arc<Mutex<Seen>>);
+
+impl TableStyle for Noting {
+    fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+        if !row.fixed {
+            self.0
+                .lock()
+                .expect("not poisoned")
+                .rows
+                .push((row.row, row.state));
+        }
+        table_styles::Standard.paint_row(row);
+    }
+
+    fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+        self.0
+            .lock()
+            .expect("not poisoned")
+            .texts
+            .push(header.text.to_owned());
+        header.painter().rect_filled(header.rect, 0.0, MARK);
+        header.paint_title(None);
+    }
+
+    fn paint_header_divider(&self, painter: &egui::Painter, _theme: &Tokens, rect: Rect) {
+        painter.hline(rect.x_range(), rect.bottom() - 0.5, Stroke::new(1.0, MARK));
+    }
+
+    fn paint_scrollbar(&self, bar: &TableScrollbar<'_>) {
+        self.0
+            .lock()
+            .expect("not poisoned")
+            .bars
+            .push((bar.vertical, bar.track, bar.thumb));
+        table_styles::Standard.paint_scrollbar(bar);
+    }
+}
+
+/// By default the bars hide at rest; shown at rest, the vertical one
+/// shows with no scrolling, and the columns leave it its room.
+#[test]
+fn scrollbars_can_show_at_rest_beside_the_columns() {
+    let columns = columns();
+    let style = Noting::default();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let right_edge = |mode: ScrollbarMode, window: &mut Window, state: &mut TableState| {
+        let mut library = Library {
+            rows: 40,
+            ..Library::default()
+        };
+        // Long enough for a bar to fade in.
+        let mut table = Rect::NOTHING;
+        for _ in 0..40 {
+            library.cells.clear();
+            style.0.lock().expect("not poisoned").bars.clear();
+            (table, _) = window.frame(Vec::new(), |ui| {
+                Table::new(state, &columns)
+                    .style(&style)
+                    .scrollbar_mode(mode)
+                    .max_height(header + 6.0 * row)
+                    .show(ui, &mut library)
+                    .response
+                    .rect
+            });
+        }
+        let right = library
+            .cells
+            .iter()
+            .map(|(_, _, rect)| rect.right())
+            .fold(f32::MIN, f32::max);
+        (table, right)
+    };
+    let (table, at_rest_hidden) = right_edge(ScrollbarMode::Scrolling, &mut window, &mut state);
+    assert!(style.0.lock().expect("not poisoned").bars.is_empty());
+
+    let (_, beside_bar) = right_edge(ScrollbarMode::Always, &mut window, &mut state);
+    let bars = std::mem::take(&mut style.0.lock().expect("not poisoned").bars);
+    assert_eq!(bars.len(), 1, "only the rows overflow: {bars:?}");
+    let (vertical, track, thumb) = bars[0];
+    assert!(vertical);
+    assert_eq!(track.right(), table.right() - 1.0);
+    assert_eq!(track.width(), TRACK_WIDTH);
+    assert!(track.contains_rect(thumb));
+    assert_eq!(at_rest_hidden - beside_bar, TRACK_WIDTH);
+
+    // No room kept when the rows fit.
+    let mut library = Library {
+        rows: 2,
+        ..Library::default()
+    };
+    window.frame(Vec::new(), |ui| {
+        Table::new(&mut state, &columns)
+            .style(&style)
+            .scrollbar_mode(ScrollbarMode::Always)
+            .show(ui, &mut library);
+    });
+    assert!(style.0.lock().expect("not poisoned").bars.is_empty());
+    let right = library
+        .cells
+        .iter()
+        .map(|(_, _, rect)| rect.right())
+        .fold(f32::MIN, f32::max);
+    assert_eq!(right, at_rest_hidden);
+}
+
+#[test]
+fn the_gap_for_a_scrollbar_is_kept_only_at_rest_and_when_rows_overflow() {
+    assert_eq!(
+        scrollbar_gap(ScrollbarMode::Always, 500.0, 300.0),
+        TRACK_WIDTH
+    );
+    assert_eq!(scrollbar_gap(ScrollbarMode::Always, 300.0, 300.0), 0.0);
+    for mode in [
+        ScrollbarMode::Scrolling,
+        ScrollbarMode::Hover,
+        ScrollbarMode::Hidden,
+    ] {
+        assert_eq!(scrollbar_gap(mode, 500.0, 300.0), 0.0, "{mode:?}");
+    }
+}
+
+/// A row asked for scrolls into view, aligned as asked, two frames on
+/// (as egui scrolls to a rect, and as the table reveals the row the keys
+/// move to), and stays when no longer asked for.
+#[test]
+fn a_table_scrolls_to_the_row_asked_for() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let first_shown = |asked: Option<(RangeInclusive<usize>, Option<Align>)>,
+                       window: &mut Window,
+                       state: &mut TableState| {
+        let mut library = Library {
+            rows: 200,
+            ..Library::default()
+        };
+        let (rows_top, _) = window.frame(Vec::new(), |ui| {
+            let mut table = Table::new(state, &columns).max_height(header + 10.0 * row + 2.0);
+            if let Some((rows, align)) = asked.clone() {
+                table = table.scroll_to_rows(rows, align);
+            }
+            table.show(ui, &mut library).response.rect.top() + 1.0 + header
+        });
+        if asked.is_some() {
+            for _ in 0..2 {
+                library.cells.clear();
+                window.frame(Vec::new(), |ui| {
+                    Table::new(state, &columns)
+                        .max_height(header + 10.0 * row + 2.0)
+                        .show(ui, &mut library);
+                });
+            }
+        }
+        // The first row whose top is in view.
+        library
+            .cells
+            .iter()
+            .filter(|(_, _, rect)| rect.top() + 0.5 >= rows_top)
+            .map(|(row, ..)| *row)
+            .min()
+            .expect("rows were drawn")
+    };
+    first_shown(None, &mut window, &mut state);
+    assert_eq!(first_shown(None, &mut window, &mut state), 0);
+    // Two rows above it at the top.
+    assert_eq!(
+        first_shown(Some((48..=50, Some(Align::Min))), &mut window, &mut state),
+        48
+    );
+    assert_eq!(first_shown(None, &mut window, &mut state), 48);
+    // In view already: nothing moves.
+    assert_eq!(
+        first_shown(Some((52..=52, None)), &mut window, &mut state),
+        48
+    );
+    // At the bottom: nine rows above it show whole.
+    assert_eq!(
+        first_shown(Some((120..=120, Some(Align::Max))), &mut window, &mut state),
+        111
+    );
+    // The single-row call is the same.
+    let mut library = Library {
+        rows: 200,
+        ..Library::default()
+    };
+    window.frame(Vec::new(), |ui| {
+        Table::new(&mut state, &columns)
+            .max_height(header + 10.0 * row + 2.0)
+            .scroll_to_row(10, Some(Align::Min))
+            .show(ui, &mut library);
+    });
+    let mut top = 0.0;
+    for _ in 0..2 {
+        library.cells.clear();
+        (top, _) = window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .max_height(header + 10.0 * row + 2.0)
+                .show(ui, &mut library)
+                .response
+                .rect
+                .top()
+        });
+    }
+    let tenth = library
+        .cells
+        .iter()
+        .find(|(shown, ..)| *shown == 10)
+        .expect("row 10 shows");
+    // Its cell starts its padding below the header.
+    let padding = crate::tokens(&window.ctx).shape.metrics.table.cell_paddings[Size::Medium];
+    assert_eq!(tenth.2.top(), top + 1.0 + header + padding.y);
+}
+
+/// The app keeps the selection: the table shows the rows it names, and
+/// reports clicks without changing its own selection or taking focus.
+#[test]
+fn an_app_can_keep_the_selection() {
+    let columns = columns();
+    let style = Noting::default();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let show = |ui: &mut Ui, state: &mut TableState, library: &mut Library| {
+        Table::new(state, &columns)
+            .style(&style)
+            .multi_select(true)
+            .app_selection(true)
+            .show(ui, library)
+    };
+    let mut library = Library {
+        rows: 6,
+        selected: vec![1, 3],
+        ..Library::default()
+    };
+    let (rect, _) = window.frame(Vec::new(), |ui| {
+        show(ui, &mut state, &mut library).response.rect
+    });
+    let row_at = |at: usize| {
+        pos2(
+            rect.left() + 40.0,
+            rect.top() + 1.0 + header + (at as f32 + 0.5) * row,
+        )
+    };
+
+    style.0.lock().expect("not poisoned").rows.clear();
+    library.cells.clear();
+    window.modifiers = Modifiers::SHIFT;
+    let (shown, _) = window.frame(click(row_at(4), Modifiers::SHIFT), |ui| {
+        show(ui, &mut state, &mut library)
+    });
+    assert_eq!(shown.clicked, Some(4));
+    assert_eq!(shown.picked, Some((4, Pick::Range)));
+    assert!(!shown.selection_changed);
+    assert!(state.selection.is_empty());
+    assert!(!shown.response.has_focus());
+    let selected: Vec<usize> = style
+        .0
+        .lock()
+        .expect("not poisoned")
+        .rows
+        .iter()
+        .filter(|(_, state)| state.selected)
+        .map(|(row, _)| *row)
+        .collect();
+    assert_eq!(selected, vec![1, 3]);
+    assert!(
+        library
+            .cells
+            .iter()
+            .all(|(row, selected, _)| *selected == (*row == 1 || *row == 3))
+    );
+
+    // Ctrl or Cmd toggles; the app applies it to a selection of its own.
+    window.modifiers = Modifiers::COMMAND;
+    let (shown, _) = window.frame(click(row_at(2), Modifiers::COMMAND), |ui| {
+        show(ui, &mut state, &mut library)
+    });
+    assert_eq!(shown.picked, Some((2, Pick::Toggle)));
+    let mut own = Selection::default();
+    own.set([101, 103]);
+    let (row, pick) = shown.picked.expect("picked");
+    own.pick(row, pick, 6, |row| row as u64 + 100);
+    assert_eq!(own.keys().collect::<Vec<_>>(), vec![101, 102, 103]);
+
+    // A table that keeps its own selects and takes focus as before.
+    window.modifiers = Modifiers::NONE;
+    let (shown, _) = window.frame(click(row_at(2), Modifiers::NONE), |ui| {
+        Table::new(&mut state, &columns).show(ui, &mut library)
+    });
+    assert_eq!(shown.picked, Some((2, Pick::Only)));
+    assert!(state.selection.contains(102));
+}
+
+/// With the app keeping the selection, the keys that move it are the
+/// app's: the table leaves them alone even with focus.
+#[test]
+fn a_table_whose_app_keeps_the_selection_leaves_the_keys_alone() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut library = Library {
+        rows: 6,
+        ..Library::default()
+    };
+    let press = |key| Event::Key {
+        key,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    for events in [
+        Vec::new(),
+        Vec::new(),
+        vec![press(Key::ArrowDown)],
+        vec![press(Key::Enter)],
+    ] {
+        let (shown, _) = window.frame(events, |ui| {
+            let shown = Table::new(&mut state, &columns)
+                .app_selection(true)
+                .show(ui, &mut library);
+            if !shown.response.has_focus() {
+                ui.memory_mut(|memory| memory.request_focus(shown.response.id));
+            }
+            shown
+        });
+        assert!(!shown.selection_changed);
+        assert_eq!(shown.activated, None);
+    }
+    assert!(state.selection.is_empty());
+    // The app still hears the arrow.
+    let (down, _) = window.frame(vec![press(Key::ArrowDown)], |ui| {
+        Table::new(&mut state, &columns)
+            .app_selection(true)
+            .show(ui, &mut library);
+        ui.input(|input| input.key_pressed(Key::ArrowDown))
+    });
+    assert!(down);
+}
+
+#[test]
+fn a_selection_can_be_set_and_toggled() {
+    let mut selection = Selection::default();
+    selection.set([7, 3, 5]);
+    assert_eq!(selection.keys().collect::<Vec<_>>(), vec![3, 5, 7]);
+    assert_eq!(selection.cursor(), Some(7));
+    selection.toggle(5);
+    assert_eq!(selection.keys().collect::<Vec<_>>(), vec![3, 7]);
+    assert_eq!(selection.cursor(), Some(5));
+    selection.toggle(9);
+    assert_eq!(selection.keys().collect::<Vec<_>>(), vec![3, 7, 9]);
+    // A range runs from the row toggled last.
+    let key_of = |row: usize| row as u64;
+    selection.pick(11, Pick::Range, 20, key_of);
+    assert_eq!(selection.keys().collect::<Vec<_>>(), vec![9, 10, 11]);
+    selection.set([]);
+    assert!(selection.is_empty());
+    assert_eq!(selection.cursor(), None);
+}
+
+/// The index of the first shape filled with `color`, and of the first
+/// text reading `text`.
+fn first_fill(shapes: &[ClippedShape], color: Color32) -> Option<usize> {
+    shapes
+        .iter()
+        .position(|clipped| matches!(&clipped.shape, Shape::Rect(rect) if rect.fill == color))
+}
+
+fn first_text(shapes: &[ClippedShape], text: &str) -> Option<usize> {
+    shapes.iter().position(
+        |clipped| matches!(&clipped.shape, Shape::Text(shown) if shown.galley.text() == text),
+    )
+}
+
+/// A delegate's header content shows over what the style paints in the
+/// cell, and the style hears the column's title as given.
+#[test]
+fn the_style_paints_under_the_delegates_header() {
+    struct Custom;
+    impl TableDelegate for Custom {
+        fn row_count(&self) -> usize {
+            2
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            cell.label(ui, "x");
+        }
+        fn header(&mut self, ui: &mut Ui, _column: usize, key: &str) -> bool {
+            ui.label(format!("custom {key}"));
+            true
+        }
+    }
+    let columns = columns();
+    let style = Noting::default();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut shapes = Vec::new();
+    for _ in 0..2 {
+        style.0.lock().expect("not poisoned").texts.clear();
+        (_, shapes) = window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .style(&style)
+                .show(ui, &mut Custom);
+        });
+    }
+    let wash = first_fill(&shapes, MARK).expect("the style washed the header");
+    let content = first_text(&shapes, "custom name").expect("the delegate drew");
+    assert!(wash < content, "{wash} < {content}");
+    assert_eq!(
+        style.0.lock().expect("not poisoned").texts,
+        vec!["Name", "Amp"]
+    );
+}
+
+/// The style draws the header's line, across the whole header, past the
+/// last column.
+#[test]
+fn a_style_draws_the_headers_line_across_the_table() {
+    let columns = [Column::new("name", "Name").width(120.0)];
+    let style = Noting::default();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut library = Library {
+        rows: 3,
+        ..Library::default()
+    };
+    let mut shapes = Vec::new();
+    let mut rect = Rect::NOTHING;
+    for _ in 0..2 {
+        (rect, shapes) = window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .style(&style)
+                .show(ui, &mut library)
+                .response
+                .rect
+        });
+    }
+    let lines: Vec<[Pos2; 2]> = shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            Shape::LineSegment { points, stroke } if stroke.color == MARK => Some(*points),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert_eq!(lines[0][0].x, rect.left() + 1.0);
+    assert_eq!(lines[0][1].x, rect.right() - 1.0);
+}
+
+/// A delegate paints across a whole row after its cells, clipped to the
+/// rows rather than a cell.
+#[test]
+fn a_delegate_paints_across_a_whole_row() {
+    let columns = [
+        Column::new("number", "#").width(40.0).fixed(),
+        Column::new("name", "Name").width(160.0).fill(),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let mut library = Library {
+        rows: 5,
+        ..Library::default()
+    };
+    let mut shapes = Vec::new();
+    let mut rect = Rect::NOTHING;
+    for _ in 0..2 {
+        library.captions.clear();
+        (rect, shapes) = window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .show(ui, &mut library)
+                .response
+                .rect
+        });
+    }
+    assert_eq!(library.captions.len(), 1);
+    let (_, row_rect, clip) = library.captions[0];
+    let rows_top = rect.top() + 1.0 + header;
+    assert_eq!(row_rect.x_range(), rect.shrink(1.0).x_range());
+    assert_eq!(row_rect.top(), rows_top + 2.0 * row);
+    assert_eq!(row_rect.height(), row);
+    assert_eq!(clip.x_range(), rect.shrink(1.0).x_range());
+    assert_eq!(clip.top(), rows_top);
+    let caption = first_text(&shapes, "SETLISTS 2").expect("the caption shows");
+    let last_cell = shapes
+        .iter()
+        .rposition(
+            |clipped| matches!(&clipped.shape, Shape::Text(text) if text.galley.text() == "Tone"),
+        )
+        .expect("cells drew");
+    assert!(caption > last_cell);
+    assert_eq!(
+        shapes[caption].clip_rect.x_range(),
+        rect.shrink(1.0).x_range()
+    );
+}

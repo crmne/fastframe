@@ -9,13 +9,13 @@ use super::ColumnSort;
 use crate::{ControlState, Tokens};
 
 /// Draws a [`Table`](crate::Table)'s rows and header cells, and the marks
-/// it puts over them: the line beside the fixed columns, the resize
-/// handles, where a dragged column or row would land, and the cell being
-/// edited.
+/// it puts over them: the line under the header, the line beside the
+/// fixed columns, the resize handles, where a dragged column or row would
+/// land, the cell being edited and the scrollbars.
 ///
 /// The table lays everything out, follows the pointer and the keyboard,
-/// and paints its frame, its header and footer backgrounds and its
-/// scrollbars; the cells are the [`TableDelegate`](crate::TableDelegate)'s.
+/// and paints its frame and its header and footer backgrounds; the cells
+/// are the [`TableDelegate`](crate::TableDelegate)'s.
 /// The style paints the rest. Only [`paint_row`](Self::paint_row) and
 /// [`paint_header`](Self::paint_header) have no default; the others draw
 /// as the built-in [`table_styles::Standard`] does, and a style can
@@ -68,8 +68,30 @@ pub trait TableStyle: Send + Sync + std::any::Any {
     /// indicator, any hover or pressed look, and its title
     /// ([`TableHeaderConfiguration::paint_title`]), unless the delegate
     /// drew the cell's content ([`TableHeaderConfiguration::title`] is
-    /// `None`).
+    /// `None`), which then shows over what this paints.
     fn paint_header(&self, header: &TableHeaderConfiguration<'_>);
+
+    /// Paints the line along the bottom of the header, across `rect`: the
+    /// whole header, from the table's left edge to its right past the
+    /// last column, then again over each fixed column's header cell,
+    /// which covers it. A one-point line in the row line's colour by
+    /// default, as between rows; a style can give the header its own.
+    fn paint_header_divider(&self, painter: &Painter, theme: &Tokens, rect: Rect) {
+        painter.hline(
+            rect.x_range(),
+            rect.bottom() - 0.5,
+            Stroke::new(1.0, theme.table.row_border),
+        );
+    }
+
+    /// Paints a scrollbar while it shows
+    /// ([`Table::scrollbar_mode`](crate::Table::scrollbar_mode)): the
+    /// look's track and round thumb, as a [`Scrollable`](crate::Scrollable)'s,
+    /// by default. A style can paint it as the app's egui scroll style
+    /// does, read from `bar.painter().ctx()`.
+    fn paint_scrollbar(&self, bar: &TableScrollbar<'_>) {
+        crate::scrollable::paint_bar(bar.painter, bar.theme, &bar.look);
+    }
 
     /// Paints over the cell being edited, after its content: `rect` is the
     /// whole cell, and `painter` is clipped to it. Nothing by default.
@@ -271,6 +293,10 @@ pub struct TableHeaderConfiguration<'a> {
     pub column: usize,
     /// The column's key.
     pub key: &'a str,
+    /// The column's title as given, for a style that lays it out its own
+    /// way (spaced capitals, another weight) rather than
+    /// [`paint_title`](Self::paint_title).
+    pub text: &'a str,
     /// How the column aligns its cells and its title.
     pub align: Align,
     /// A click on it sorts the rows.
@@ -342,6 +368,7 @@ pub(super) struct HeaderParts<'a> {
     pub(super) rect: Rect,
     pub(super) column: usize,
     pub(super) key: &'a str,
+    pub(super) text: &'a str,
     pub(super) align: Align,
     pub(super) sortable: bool,
     pub(super) sort: ColumnSort,
@@ -361,6 +388,7 @@ impl<'a> TableHeaderConfiguration<'a> {
             rect: parts.rect,
             column: parts.column,
             key: parts.key,
+            text: parts.text,
             align: parts.align,
             sortable: parts.sortable,
             sort: parts.sort,
@@ -372,6 +400,70 @@ impl<'a> TableHeaderConfiguration<'a> {
             galley,
             painter,
         }
+    }
+}
+
+/// One of a table's scrollbars, for [`TableStyle::paint_scrollbar`].
+pub struct TableScrollbar<'a> {
+    /// The room along the table's edge the bar takes: 16 points across,
+    /// down the right edge below the header and above the footer, or
+    /// along the bottom right of the fixed columns.
+    pub track: Rect,
+    /// The thumb as the look draws it: 6 points across, 8 under the
+    /// pointer, inset from the track's outer edge.
+    pub thumb: Rect,
+    /// It runs down the right edge, rather than along the bottom.
+    pub vertical: bool,
+    /// Hovered while the pointer is on the thumb, pressed while the thumb
+    /// is dragged.
+    pub state: ControlState,
+    /// How far it has faded in, from 0 to 1: scale its colours' alpha by
+    /// it.
+    pub opacity: f32,
+    /// The look's colours and shape.
+    pub theme: &'a Tokens,
+    look: crate::scrollable::BarLook,
+    painter: &'a Painter,
+}
+
+impl std::fmt::Debug for TableScrollbar<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TableScrollbar")
+            .field("track", &self.track)
+            .field("thumb", &self.thumb)
+            .field("vertical", &self.vertical)
+            .field("opacity", &self.opacity)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> TableScrollbar<'a> {
+    pub(crate) fn new(
+        painter: &'a Painter,
+        theme: &'a Tokens,
+        look: crate::scrollable::BarLook,
+    ) -> Self {
+        Self {
+            track: look.track,
+            thumb: look.thumb,
+            vertical: look.vertical,
+            state: ControlState {
+                hovered: look.hovered,
+                pressed: look.pressed,
+                enabled: true,
+                ..ControlState::default()
+            },
+            opacity: look.opacity,
+            theme,
+            look,
+            painter,
+        }
+    }
+
+    /// The painter, clipped to the table inside its border.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
     }
 }
 

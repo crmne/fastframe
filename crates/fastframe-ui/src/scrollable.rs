@@ -595,7 +595,41 @@ fn paint_bars<R>(
         content: output.content_size,
         offset: output.state.clamped_offset(),
     };
-    paint_bars_at(ui, bars, axes, mode, Insets::default())
+    paint_bars_at(ui, bars, axes, mode, Insets::default(), &paint_bar)
+}
+
+/// Where one scrollbar is drawn this frame and what the pointer is doing
+/// to it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct BarLook {
+    /// The room along the edge the bar takes.
+    pub(crate) track: Rect,
+    /// The thumb, as wide as it is now (wider under the pointer).
+    pub(crate) thumb: Rect,
+    /// How wide the thumb is across the bar.
+    pub(crate) thickness: f32,
+    pub(crate) vertical: bool,
+    /// The pointer is on the thumb.
+    pub(crate) hovered: bool,
+    /// The thumb is being dragged.
+    pub(crate) pressed: bool,
+    /// How far it has faded in, from 0 to 1.
+    pub(crate) opacity: f32,
+}
+
+/// Paints a scrollbar as gpui-kit does: the theme's track, and a round
+/// thumb in its thumb colour, brighter under the pointer.
+pub(crate) fn paint_bar(painter: &egui::Painter, theme: &Tokens, bar: &BarLook) {
+    let track_color = crate::color::with_opacity(theme.scrollbar.track, bar.opacity);
+    if track_color.a() > 0 {
+        painter.rect_filled(bar.track, CornerRadius::ZERO, track_color);
+    }
+    let radius = theme.shape.radius.min(bar.thickness / 2.0);
+    painter.rect_filled(
+        bar.thumb,
+        CornerRadius::from(radius),
+        crate::color::with_opacity(thumb_color(theme, bar.hovered || bar.pressed), bar.opacity),
+    );
 }
 
 /// Where a scroll area's bars go: the area's id, its rect, the size of
@@ -609,14 +643,15 @@ pub(crate) struct Bars {
 }
 
 /// [`paint_bars`] for a scroll area drawn by something else, such as the
-/// table's egui_table. Returns the offset a drag or a track click asks
-/// for.
+/// table's egui_table, each bar painted by `paint`. Returns the offset a
+/// drag or a track click asks for.
 pub(crate) fn paint_bars_at(
     ui: &mut Ui,
     bars: Bars,
     axes: Vec2b,
     mode: ScrollbarMode,
     insets: Insets,
+    paint: &dyn Fn(&egui::Painter, &Tokens, &BarLook),
 ) -> Option<Vec2> {
     let theme = tokens(ui.ctx());
     let Bars {
@@ -773,11 +808,6 @@ pub(crate) fn paint_bars_at(
         if opacity <= 0.0 {
             continue;
         }
-        let painter = ui.painter_at(inner);
-        let track_color = crate::color::with_opacity(theme.scrollbar.track, opacity);
-        if track_color.a() > 0 {
-            painter.rect_filled(bar, CornerRadius::ZERO, track_color);
-        }
         let fill = if vertical {
             Rect::from_min_max(
                 pos2(bar.right() - THUMB_INSET - width, start),
@@ -789,12 +819,16 @@ pub(crate) fn paint_bars_at(
                 pos2(start + thumb.length, bar.bottom() - THUMB_INSET),
             )
         };
-        let radius = theme.shape.radius.min(width / 2.0);
-        painter.rect_filled(
-            fill,
-            CornerRadius::from(radius),
-            crate::color::with_opacity(thumb_color(&theme, active || dragging), opacity),
-        );
+        let look = BarLook {
+            track: bar,
+            thumb: fill,
+            thickness: width,
+            vertical,
+            hovered: active,
+            pressed: dragging,
+            opacity,
+        };
+        paint(&ui.painter_at(inner), &theme, &look);
     }
     ui.data_mut(|data| data.insert_temp(memory_id, memory));
     wanted

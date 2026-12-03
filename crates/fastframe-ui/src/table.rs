@@ -4,7 +4,7 @@
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
-use std::ops::Range;
+use std::ops::{Range, RangeInclusive};
 
 use egui::{
     Align, Color32, CornerRadius, Key, Layout, Modifiers, Rect, Response, Role, Sense, Stroke,
@@ -14,7 +14,7 @@ use egui::{
 use crate::color::with_opacity;
 use crate::keys::{consume_exact_key, consume_plain_key};
 use crate::list::glyphs;
-use crate::scrollable::{Bars, Insets, paint_bars_at};
+use crate::scrollable::{BarLook, Bars, Insets, TRACK_WIDTH, paint_bars_at};
 use crate::{ScrollbarMode, Size, Tokens, tokens};
 use egui::DragAndDrop;
 
@@ -22,6 +22,8 @@ mod body;
 #[cfg(test)]
 mod interaction_tests;
 mod layout;
+#[cfg(test)]
+mod library_tests;
 mod presets;
 mod sort;
 mod style;
@@ -31,8 +33,8 @@ mod style_tests;
 pub use presets::{ColumnPreset, ColumnPresets, PresetNameProblem};
 pub use sort::{SortKey, StableOrder, sort_rows};
 pub use style::{
-    RowState, TableHeaderConfiguration, TableRowConfiguration, TableStyle, TableStyleKey,
-    table_styles,
+    RowState, TableHeaderConfiguration, TableRowConfiguration, TableScrollbar, TableStyle,
+    TableStyleKey, table_styles,
 };
 
 /// Which way a column orders the rows.
@@ -209,6 +211,24 @@ pub trait TableDelegate {
         false
     }
 
+    /// Whether row `row` is selected, for a table whose app keeps the
+    /// selection ([`Table::app_selection`]); a table that keeps its own
+    /// never asks. No row is, by default.
+    fn is_selected(&self, row: usize) -> bool {
+        let _ = row;
+        false
+    }
+
+    /// Paints over row `row` once all its cells are drawn: `rect` is the
+    /// whole row across the table, as scrolled, and `painter` is clipped
+    /// to where the rows show, not to a cell. For what reads across the
+    /// row rather than in a column, such as a group's caption
+    /// ("SETLISTS 2") or a disc's heading over empty cells. Nothing by
+    /// default.
+    fn row_overlay(&mut self, painter: &egui::Painter, row: usize, rect: Rect) {
+        let _ = (painter, row, rect);
+    }
+
     /// Whether the table has a footer row.
     fn has_footer(&self) -> bool {
         false
@@ -287,9 +307,9 @@ pub struct Selection {
     cursor: Option<u64>,
 }
 
-/// How a click changes a [`Selection`].
+/// How a click or a key picks a row: what it does to a [`Selection`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Pick {
+pub enum Pick {
     /// Only this row.
     Only,
     /// Add or remove this row (Ctrl or Cmd).
@@ -337,6 +357,26 @@ impl Selection {
         self.cursor = Some(key);
     }
 
+    /// Selects exactly the rows with `keys`. The anchor and the cursor
+    /// move to the first of them, or go when there are none.
+    pub fn set(&mut self, keys: impl IntoIterator<Item = u64>) {
+        let mut keys = keys.into_iter().peekable();
+        let first = keys.peek().copied();
+        self.keys = keys.collect();
+        self.anchor = first;
+        self.cursor = first;
+    }
+
+    /// Adds the row with `key`, or removes it when it is selected, as a
+    /// Ctrl or Cmd click does; a Shift-click extends from it next.
+    pub fn toggle(&mut self, key: u64) {
+        if !self.keys.remove(&key) {
+            self.keys.insert(key);
+        }
+        self.anchor = Some(key);
+        self.cursor = Some(key);
+    }
+
     /// Selects nothing.
     pub fn clear(&mut self) {
         self.keys.clear();
@@ -344,9 +384,20 @@ impl Selection {
         self.cursor = None;
     }
 
+    /// Applies a pick of row `row` of `rows` as the table does to its
+    /// own selection, `key_of` giving each row's key: for an app that
+    /// keeps a selection of its own ([`Table::app_selection`]) from
+    /// [`TableResponse::picked`].
+    pub fn pick(&mut self, row: usize, pick: Pick, rows: usize, key_of: impl Fn(usize) -> u64) {
+        let anchor_row = self
+            .anchor
+            .and_then(|anchor| (0..rows).find(|&row| key_of(row) == anchor));
+        self.pick_from(row, pick, anchor_row, key_of);
+    }
+
     /// Applies a pick of row `row` (key `key_of(row)`), the anchor being
     /// at row `anchor_row` if it is still shown.
-    pub(crate) fn pick(
+    pub(crate) fn pick_from(
         &mut self,
         row: usize,
         pick: Pick,
@@ -356,13 +407,7 @@ impl Selection {
         let key = key_of(row);
         match pick {
             Pick::Only => self.select(key),
-            Pick::Toggle => {
-                if !self.keys.remove(&key) {
-                    self.keys.insert(key);
-                }
-                self.anchor = Some(key);
-                self.cursor = Some(key);
-            }
+            Pick::Toggle => self.toggle(key),
             Pick::Range => {
                 let from = anchor_row.unwrap_or(row);
                 self.keys.clear();
@@ -434,6 +479,11 @@ pub struct TableResponse {
     pub sort_again: bool,
     /// The row clicked this frame.
     pub clicked: Option<usize>,
+    /// The row a click picked this frame, and how (Shift or Ctrl or Cmd
+    /// held, in a [multi-select](Table::multi_select) table): what an app
+    /// that keeps the selection ([`Table::app_selection`]) applies, with
+    /// [`Selection::pick`] or its own.
+    pub picked: Option<(usize, Pick)>,
     /// The row chosen with Enter or a double click.
     pub activated: Option<usize>,
     /// The row right-clicked this frame, to open a context menu on.
@@ -505,8 +555,8 @@ const CURRENT_OPACITY: f32 = 0.08;
 /// leave a narrow table ([`Column::hide_below`]).
 ///
 /// The table owns the sort, selection, widths and column order (in a
-/// [`TableState`]);
-/// the rows come from a [`TableDelegate`] or a closure. When
+/// [`TableState`]), or leaves the selection to the app
+/// ([`app_selection`](Self::app_selection)); the rows come from a [`TableDelegate`] or a closure. When
 /// [`TableResponse::sort_changed`] says the sort changed, put your rows in
 /// the new order; [`sort_rows`] and [`SortKey`] help, and [`StableOrder`]
 /// keeps the order shown steady while the data refreshes.
@@ -559,6 +609,9 @@ pub struct Table<'a> {
     drag_rows: bool,
     drop_rows: bool,
     style: Option<&'a (dyn TableStyle + 'static)>,
+    app_selection: bool,
+    scrollbars: ScrollbarMode,
+    scroll_to: Option<(RangeInclusive<usize>, Option<Align>)>,
 }
 
 impl std::fmt::Debug for Table<'_> {
@@ -596,6 +649,9 @@ impl<'a> Table<'a> {
             drag_rows: false,
             drop_rows: false,
             style: None,
+            app_selection: false,
+            scrollbars: ScrollbarMode::Scrolling,
+            scroll_to: None,
         }
     }
 
@@ -649,6 +705,48 @@ impl<'a> Table<'a> {
     /// Whether rows can be selected (`true`).
     pub fn row_selectable(mut self, selectable: bool) -> Self {
         self.selectable = selectable;
+        self
+    }
+
+    /// Lets the app keep the selection (`false`): the rows
+    /// [`TableDelegate::is_selected`] names show selected, and the table
+    /// only reports what the person does ([`TableResponse::clicked`],
+    /// [`picked`](TableResponse::picked),
+    /// [`secondary_clicked`](TableResponse::secondary_clicked),
+    /// [`activated`](TableResponse::activated) on a double click). It
+    /// leaves [`TableState::selection`] alone, takes no focus on a click
+    /// and handles none of the keys that move or use the selection
+    /// (the arrows, Enter, Escape, Ctrl or Cmd+A), which are the app's.
+    pub fn app_selection(mut self, app: bool) -> Self {
+        self.app_selection = app;
+        self
+    }
+
+    /// When the scrollbars show (`ScrollbarMode::Scrolling`: while it
+    /// scrolls). With `ScrollbarMode::Always` they show at rest, and the
+    /// columns leave room for the one down the right edge while the rows
+    /// overflow. The table's style paints them
+    /// ([`TableStyle::paint_scrollbar`]).
+    pub fn scrollbar_mode(mut self, mode: ScrollbarMode) -> Self {
+        self.scrollbars = mode;
+        self
+    }
+
+    /// Scrolls row `row` (in the order shown) into view this frame:
+    /// `None` scrolls as little as it takes, `Some(Align::Min)` puts it at
+    /// the top, `Some(Align::Center)` in the middle and `Some(Align::Max)`
+    /// at the bottom. Ask once, on the frame it should scroll, as with
+    /// egui_table's `scroll_to_row`; the rows move as egui scrolls to a
+    /// rect, and the table does not scroll sideways.
+    pub fn scroll_to_row(self, row: usize, align: Option<Align>) -> Self {
+        self.scroll_to_rows(row..=row, align)
+    }
+
+    /// Scrolls the rows `rows` into view this frame, aligned as
+    /// [`scroll_to_row`](Self::scroll_to_row) aligns one: `row - 2..=row`
+    /// with `Some(Align::Min)` shows a row with two above it at the top.
+    pub fn scroll_to_rows(mut self, rows: RangeInclusive<usize>, align: Option<Align>) -> Self {
+        self.scroll_to = Some((rows, align));
         self
     }
 
@@ -794,19 +892,38 @@ impl<'a> Table<'a> {
             theme.shape.controls.text_sizes[self.size].min(theme.shape.font_size() + 2.0),
         );
         let mut events = Events::default();
+        let border = if self.bordered { 1.0 } else { 0.0 };
+        let content_height = header_height + drawn_rows as f32 * row_height + footer_height;
+        let empty_height = if rows == 0 && !self.loading {
+            120.0
+        } else {
+            0.0
+        };
+        let height = (content_height + empty_height + 2.0 * border).min(
+            self.max_height
+                .max(header_height + footer_height + 2.0 * border),
+        );
 
         // Columns: the ones shown at this width, fixed ones first, at the
         // widths the user left them, and the filling ones sharing what
-        // the table has left.
-        let border = if self.bordered { 1.0 } else { 0.0 };
+        // the table has left, less the room of a scrollbar shown at rest.
         let width = ui.available_width();
+        let bar_gap = scrollbar_gap(
+            self.scrollbars,
+            content_height + empty_height + 2.0 * border,
+            height,
+        );
         let shown = layout::shown_columns(self.columns, &state.order, width);
         let fixed_count = shown
             .iter()
             .take_while(|&&index| self.columns[index].fixed)
             .count();
-        let widths =
-            layout::column_widths(self.columns, &shown, &state.widths, width - 2.0 * border);
+        let widths = layout::column_widths(
+            self.columns,
+            &shown,
+            &state.widths,
+            width - 2.0 * border - bar_gap,
+        );
         let lefts: Vec<f32> = widths
             .iter()
             .scan(0.0, |left, width| {
@@ -824,16 +941,6 @@ impl<'a> Table<'a> {
             self.keys(ui, state, delegate, rows, id, &mut events);
         }
 
-        let content_height = header_height + drawn_rows as f32 * row_height + footer_height;
-        let empty_height = if rows == 0 && !self.loading {
-            120.0
-        } else {
-            0.0
-        };
-        let height = (content_height + empty_height + 2.0 * border).min(
-            self.max_height
-                .max(header_height + footer_height + 2.0 * border),
-        );
         let (outer, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let radius = if self.bordered {
             theme.shape.metrics.table.radius.resolve(&theme, height)
@@ -860,11 +967,7 @@ impl<'a> Table<'a> {
         let header = Rect::from_min_size(inner.min, vec2(inner.width(), header_height));
         let painter = ui.painter_at(header.intersect(clip));
         crate::paint::fill_layers(&painter, header, theme.table.background, theme.table.head);
-        painter.hline(
-            header.x_range(),
-            header.bottom() - 0.5,
-            Stroke::new(1.0, theme.table.row_border),
-        );
+        style.paint_header_divider(&painter, &theme, header);
 
         // Only a key that moved the cursor looks for its row.
         let reveal = std::mem::take(&mut state.reveal);
@@ -904,6 +1007,30 @@ impl<'a> Table<'a> {
             // Taken by egui_table's scroll area, the next to end.
             body_ui.scroll_with_delta_animation(-delta, egui::style::ScrollAnimation::none());
         }
+        // How far the rows were scrolled last frame, for the rows the app
+        // asks to scroll to.
+        let offset_id = id.with("scroll_offset");
+        if let Some((asked, align)) = self.scroll_to.clone()
+            && drawn_rows > 0
+        {
+            let current = ui
+                .data(|data| data.get_temp::<Vec2>(offset_id))
+                .unwrap_or_default()
+                .y;
+            let view = layout::RowsView {
+                rows: drawn_rows,
+                row_height,
+                height: body_bottom - rows_top,
+            };
+            let delta = view.scroll_to(asked, align, current) - current;
+            if delta != 0.0 {
+                // Taken by egui_table's scroll area, as the pending scroll.
+                body_ui.scroll_with_delta_animation(
+                    vec2(0.0, -delta),
+                    egui::style::ScrollAnimation::none(),
+                );
+            }
+        }
         // A state of its own from the first frame, so egui_table skips the
         // invisible pass it sizes new columns in: the widths are set here.
         let table_id = egui_table::TableState::id(&body_ui, egui::IdSalt::new("table"));
@@ -925,7 +1052,9 @@ impl<'a> Table<'a> {
             .columns(table_columns)
             .num_sticky_cols(usize::from(fixed_count > 0))
             .headers([egui_table::HeaderRow::new(header_height)]);
-        if let Some(row) = cursor_row {
+        if let Some(row) = cursor_row
+            && self.scroll_to.is_none()
+        {
             table = table.scroll_to_row(row as u64, None);
         }
         let mut body = body::Body {
@@ -982,6 +1111,7 @@ impl<'a> Table<'a> {
         )
         .max(Vec2::ZERO);
         let scroll = scroll.clamp(Vec2::ZERO, max_scroll);
+        ui.data_mut(|data| *data.get_temp_mut_or_default::<Vec2>(offset_id) = scroll);
 
         if footer_height > 0.0 {
             let footer = Footer {
@@ -1015,6 +1145,16 @@ impl<'a> Table<'a> {
             let fixed =
                 Rect::from_min_max(inner.min, pos2(inner.left() + fixed_width, inner.bottom()));
             style.paint_fixed_divider(&ui.painter_at(clip), &theme, fixed);
+        }
+
+        // What the delegate paints across whole rows, over their cells.
+        if !self.loading && !visible.is_empty() {
+            let painter = ui.painter_at(rows_clip);
+            for row in visible.clone() {
+                let top = rows_top + row as f32 * row_height - scroll.y;
+                let rect = Rect::from_x_y_ranges(inner.x_range(), top..=top + row_height);
+                delegate.row_overlay(&painter, row, rect);
+            }
         }
 
         // A header dragged sideways: where it would land, and the new
@@ -1100,7 +1240,11 @@ impl<'a> Table<'a> {
             bottom: footer_height,
             left: fixed_width,
         };
-        if let Some(target) = paint_bars_at(ui, bars, Vec2b::TRUE, ScrollbarMode::Scrolling, insets)
+        let paint_bar = |painter: &egui::Painter, theme: &Tokens, bar: &BarLook| {
+            style.paint_scrollbar(&TableScrollbar::new(painter, theme, *bar));
+        };
+        if let Some(target) =
+            paint_bars_at(ui, bars, Vec2b::TRUE, self.scrollbars, insets, &paint_bar)
         {
             scroll_by += target - scroll;
         }
@@ -1109,31 +1253,36 @@ impl<'a> Table<'a> {
             ui.ctx().request_repaint();
         }
 
-        // Apply what the rows and headers reported.
+        // Apply what the rows and headers reported; the app applies its
+        // own selection.
+        let owns_selection = self.selectable && !self.app_selection;
         for (row, pick, double, secondary) in row_clicks {
             let key_of = |row: usize| delegate.row_key(row);
             if secondary {
                 events.secondary_clicked = Some(row);
-                if self.selectable && !state.selection.contains(key_of(row)) {
+                if owns_selection && !state.selection.contains(key_of(row)) {
                     state.selection.select(key_of(row));
                     events.selection_changed = true;
                 }
                 continue;
             }
             events.clicked = Some(row);
-            if self.selectable {
+            events.picked = Some((row, pick));
+            if owns_selection {
                 let anchor_row = state
                     .selection
                     .anchor
                     .and_then(|anchor| (0..rows).find(|&row| key_of(row) == anchor));
                 let before = state.selection.clone();
-                state.selection.pick(row, pick, anchor_row, key_of);
+                state.selection.pick_from(row, pick, anchor_row, key_of);
                 events.selection_changed |= before != state.selection;
             }
             if double && events.edit_started.is_none() {
                 events.activated = Some(row);
             }
-            ui.memory_mut(|memory| memory.request_focus(id));
+            if !self.app_selection {
+                ui.memory_mut(|memory| memory.request_focus(id));
+            }
         }
         if let Some(column) = header_click {
             let key = self.columns[column].key.to_string();
@@ -1286,7 +1435,16 @@ impl<'a> Table<'a> {
         let ghost_id = id.with("row_drag");
         if let Some(row) = started {
             let key = delegate.row_key(row);
-            let keys = if state.selection.contains(key) {
+            let keys = if self.app_selection {
+                if delegate.is_selected(row) {
+                    (0..rows)
+                        .filter(|&row| delegate.is_selected(row))
+                        .map(|row| delegate.row_key(row))
+                        .collect()
+                } else {
+                    vec![key]
+                }
+            } else if state.selection.contains(key) {
                 (0..rows)
                     .map(|row| delegate.row_key(row))
                     .filter(|key| state.selection.contains(*key))
@@ -1356,6 +1514,9 @@ impl<'a> Table<'a> {
             }
             return;
         }
+        if self.app_selection {
+            return;
+        }
         let page = ui
             .data(|data| data.get_temp::<usize>(id.with("page")))
             .unwrap_or(10);
@@ -1397,7 +1558,7 @@ impl<'a> Table<'a> {
                     Pick::Only
                 };
                 let anchor_row = position(state.selection.anchor);
-                state.selection.pick(next, pick, anchor_row, key_of);
+                state.selection.pick_from(next, pick, anchor_row, key_of);
                 events.selection_changed |= before != state.selection;
                 state.reveal = true;
             }
@@ -1420,6 +1581,17 @@ impl<'a> Table<'a> {
             state.selection.cursor = cursor.or_else(|| (rows > 0).then(|| key_of(0)));
             events.selection_changed = true;
         }
+    }
+}
+
+/// The room the columns leave at the right for the scrollbar: its track's
+/// width while it shows at rest (`mode`) and the content, `content` tall
+/// with the border, overflows the table's `height`.
+fn scrollbar_gap(mode: ScrollbarMode, content: f32, height: f32) -> f32 {
+    if mode == ScrollbarMode::Always && content > height + 0.5 {
+        TRACK_WIDTH
+    } else {
+        0.0
     }
 }
 
@@ -1526,6 +1698,7 @@ struct Events {
     sort_changed: bool,
     sort_again: bool,
     clicked: Option<usize>,
+    picked: Option<(usize, Pick)>,
     activated: Option<usize>,
     secondary_clicked: Option<usize>,
     header_secondary_clicked: Option<usize>,
@@ -1543,6 +1716,7 @@ impl Events {
             sort_changed: self.sort_changed,
             sort_again: self.sort_again,
             clicked: self.clicked,
+            picked: self.picked,
             activated: self.activated,
             secondary_clicked: self.secondary_clicked,
             header_secondary_clicked: self.header_secondary_clicked,
@@ -1754,17 +1928,17 @@ mod tests {
     fn clicks_select_one_toggle_or_a_range() {
         let key_of = |row: usize| row as u64 * 10;
         let mut selection = Selection::default();
-        selection.pick(2, Pick::Only, None, key_of);
+        selection.pick_from(2, Pick::Only, None, key_of);
         assert_eq!(selection.keys().collect::<Vec<_>>(), vec![20]);
-        selection.pick(4, Pick::Toggle, Some(2), key_of);
+        selection.pick_from(4, Pick::Toggle, Some(2), key_of);
         assert_eq!(selection.keys().collect::<Vec<_>>(), vec![20, 40]);
-        selection.pick(4, Pick::Toggle, Some(4), key_of);
+        selection.pick_from(4, Pick::Toggle, Some(4), key_of);
         assert_eq!(selection.keys().collect::<Vec<_>>(), vec![20]);
         // A range runs from the anchor, the row toggled last.
-        selection.pick(1, Pick::Range, Some(4), key_of);
+        selection.pick_from(1, Pick::Range, Some(4), key_of);
         assert_eq!(selection.keys().collect::<Vec<_>>(), vec![10, 20, 30, 40]);
         assert_eq!(selection.cursor(), Some(10));
-        selection.pick(6, Pick::Range, Some(4), key_of);
+        selection.pick_from(6, Pick::Range, Some(4), key_of);
         assert_eq!(selection.keys().collect::<Vec<_>>(), vec![40, 50, 60]);
     }
 

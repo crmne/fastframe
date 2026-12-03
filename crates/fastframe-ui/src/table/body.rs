@@ -8,8 +8,8 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use egui::{
-    Align, CornerRadius, CursorIcon, FontId, Id, Rect, Role, Sense, Stroke, Style, Ui, UiBuilder,
-    Vec2, WidgetInfo, pos2,
+    Align, CornerRadius, CursorIcon, FontId, Id, Rect, Role, Sense, Style, Ui, UiBuilder, Vec2,
+    WidgetInfo, pos2,
 };
 
 use super::style::{HeaderParts, TableHeaderConfiguration, TableRowConfiguration};
@@ -18,6 +18,30 @@ use super::{
 };
 use crate::list::glyphs;
 use crate::{ControlState, Skeleton, Tokens};
+
+/// How many shapes `layer` holds so far this frame.
+fn shape_count(ui: &Ui, layer: egui::LayerId) -> usize {
+    ui.ctx()
+        .graphics(|graphics| graphics.get(layer).map_or(0, |list| list.next_idx().0))
+}
+
+/// Moves the shapes `layer` got from `later` on in front of the ones it
+/// got from `start` to `later`, so they paint under them.
+fn paint_first(ui: &Ui, layer: egui::LayerId, start: usize, later: usize) {
+    ui.ctx().graphics_mut(|graphics| {
+        let list = graphics.entry(layer);
+        let end = list.next_idx().0;
+        if start >= later || later >= end {
+            return;
+        }
+        let mut shapes: Vec<egui::epaint::ClippedShape> =
+            list.all_entries().skip(start).cloned().collect();
+        shapes.rotate_left(later - start);
+        for (at, shape) in (start..).zip(shapes) {
+            list.mutate_shape(egui::layers::ShapeIdx(at), |slot| *slot = shape);
+        }
+    });
+}
 
 /// A click on a row: the row, how it picks, and whether it was a double
 /// or a secondary click.
@@ -117,12 +141,18 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         // The whole row, fixed and scrolling parts alike, not just the
         // part egui_table draws in this pass.
         let hovered = self.enabled && ui.ctx().rect_contains_pointer(ui.layer_id(), shown_rect);
+        let app = self.table.app_selection;
         self.row_state = RowState {
-            selected: self.state.selection.contains(self.key),
+            selected: if app {
+                self.delegate.is_selected(row)
+            } else {
+                self.state.selection.contains(self.key)
+            },
             hovered,
             striped: self.table.stripe && row % 2 == 1,
             current: self.delegate.is_current(row),
-            cursor: self.focused
+            cursor: !app
+                && self.focused
                 && self.table.multi_select
                 && self.state.selection.cursor() == Some(self.key),
         };
@@ -340,11 +370,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         if position < self.fixed_count {
             let painter = ui.painter_at(clip);
             crate::paint::fill_layers(&painter, rect, theme.table.background, theme.table.head);
-            painter.hline(
-                rect.x_range(),
-                rect.bottom() - 0.5,
-                Stroke::new(1.0, theme.table.row_border),
-            );
+            self.style.paint_header_divider(&painter, theme, rect);
         }
         let enabled = self.enabled;
         let id = self.id;
@@ -407,11 +433,15 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 text_right = again.left() - 4.0;
             }
         }
-        let title = if self.custom_header(ui, rect, clip, text_right, column) {
+        let layer = ui.layer_id();
+        let content_start = shape_count(ui, layer);
+        let custom = self.custom_header(ui, rect, clip, text_right, column);
+        let title = if custom {
             None
         } else {
             Some(self.title(ui, &painter, rect, text_right, column))
         };
+        let style_start = shape_count(ui, layer);
         self.style.paint_header(&TableHeaderConfiguration::new(
             &painter,
             theme,
@@ -419,6 +449,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 rect,
                 column,
                 key: &spec.key,
+                text: &spec.title,
                 align: spec.align,
                 sortable: spec.sortable,
                 sort,
@@ -428,6 +459,10 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 title,
             },
         ));
+        if custom {
+            // The style paints under what the delegate drew.
+            paint_first(ui, layer, content_start, style_start);
+        }
         if response.clicked() && spec.sortable {
             self.header_click = Some(column);
         }

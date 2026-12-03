@@ -2,8 +2,9 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Icon, Menu, MenuItem, ResponseExt,
-    Size, SortKey, StableOrder, Table, TableCell, TableDelegate, TableHeaderConfiguration,
-    TableRowConfiguration, TableRows, TableState, TableStyle, Toggle, Toolbar, sort_rows, tokens,
+    ScrollbarMode, Selection, Size, SortKey, StableOrder, Table, TableCell, TableDelegate,
+    TableHeaderConfiguration, TableRowConfiguration, TableRows, TableScrollbar, TableState,
+    TableStyle, Toggle, Toolbar, sort_rows, tokens,
 };
 
 use super::{Story, section};
@@ -101,8 +102,12 @@ pub(crate) struct State {
     queue_table: TableState,
     playlist: Vec<u64>,
     tones_table: TableState,
+    /// The tones selected, kept by the story rather than the table.
+    tones_selected: Selection,
     playing: Option<u64>,
     amp_shown: bool,
+    /// Scroll the tone playing into view this frame.
+    reveal_playing: bool,
 }
 
 /// One song of the queue: its key, title, artist and whether it is loved.
@@ -228,8 +233,10 @@ impl Default for State {
             queue_table: TableState::default(),
             playlist: Vec::new(),
             tones_table: TableState::default(),
-            playing: Some(2),
+            tones_selected: Selection::default(),
+            playing: Some(9),
             amp_shown: true,
+            reveal_playing: false,
         }
     }
 }
@@ -460,8 +467,9 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin style
         /// TonePush's library, as a table style: a chevron after a sorted
         /// column's title and a rounded wash behind a header under the pointer,
-        /// the tone playing filled and outlined in amber, and a translucent wash
-        /// under the pointer.
+        /// a firmer line under the header, the tone playing filled and
+        /// outlined in amber, a translucent wash under the pointer, and
+        /// scrollbars as wide as the app's egui scroll style draws them.
         struct Amp;
 
         /// The amber TonePush keeps for the tone playing.
@@ -518,28 +526,91 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     );
                 }
             }
+
+            fn paint_header_divider(
+                &self,
+                painter: &egui::Painter,
+                theme: &fastframe_ui::Tokens,
+                rect: egui::Rect,
+            ) {
+                painter.hline(
+                    rect.x_range(),
+                    rect.bottom() - 0.5,
+                    egui::Stroke::new(1.0, theme.border),
+                );
+            }
+
+            fn paint_scrollbar(&self, bar: &TableScrollbar<'_>) {
+                // As wide as egui's own floating bars: thin at rest, wide
+                // under the pointer, near the table's edge.
+                let scroll = bar.painter().ctx().global_style().spacing.scroll;
+                let wide = bar.state.hovered || bar.state.pressed;
+                let width = if wide {
+                    scroll.bar_width
+                } else {
+                    scroll.floating_width.max(4.0)
+                };
+                let thumb = if bar.vertical {
+                    let right = bar.track.right() - 2.0;
+                    egui::Rect::from_x_y_ranges(right - width..=right, bar.thumb.y_range())
+                } else {
+                    let bottom = bar.track.bottom() - 2.0;
+                    egui::Rect::from_x_y_ranges(bar.thumb.x_range(), bottom - width..=bottom)
+                };
+                let color = if wide {
+                    bar.theme.scrollbar.thumb_hover
+                } else {
+                    bar.theme.scrollbar.thumb
+                };
+                bar.painter()
+                    .rect_filled(thumb, width / 2.0, color.gamma_multiply(bar.opacity));
+            }
         }
 
-        /// The tones in the order shown, one of them playing.
+        /// A row of the library: a group's caption and how many tones it
+        /// has, or a tone.
+        #[derive(Clone, Copy)]
+        enum Row {
+            Group(&'static str, usize),
+            Tone(usize),
+        }
+
+        impl Row {
+            /// The key of this row, at `row` in the order shown.
+            fn key(self, row: usize) -> u64 {
+                match self {
+                    Self::Group(..) => u64::MAX - row as u64,
+                    Self::Tone(tone) => tone as u64,
+                }
+            }
+        }
+
+        /// The tones in groups, in the order shown, one of them playing
+        /// and the ones the story selected.
         struct Tones<'a> {
             playing: Option<u64>,
+            selected: &'a Selection,
             names: &'a [(&'static str, &'static str)],
-            order: &'a [usize],
+            rows: &'a [Row],
         }
 
         impl TableDelegate for Tones<'_> {
             fn row_count(&self) -> usize {
-                self.order.len()
+                self.rows.len()
             }
 
             fn row_key(&self, row: usize) -> u64 {
-                self.order[row] as u64
+                self.rows[row].key(row)
             }
 
             fn cell(&mut self, ui: &mut egui::Ui, cell: &TableCell<'_>) {
-                let (name, amp) = self.names[self.order[cell.row]];
+                // A caption's cells stay empty: it reads across the row.
+                let Row::Tone(tone) = self.rows[cell.row] else {
+                    return;
+                };
+                let (name, amp) = self.names[tone];
                 match cell.key {
-                    "number" => cell.label(ui, (self.order[cell.row] + 1).to_string()),
+                    "number" => cell.label(ui, (tone + 1).to_string()),
                     "name" => cell.label(ui, name),
                     _ => cell.label(ui, amp),
                 };
@@ -548,10 +619,35 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             fn is_current(&self, row: usize) -> bool {
                 self.playing == Some(self.row_key(row))
             }
+
+            fn is_selected(&self, row: usize) -> bool {
+                self.selected.contains(self.row_key(row))
+            }
+
+            fn row_overlay(&mut self, painter: &egui::Painter, row: usize, rect: egui::Rect) {
+                if let Row::Group(name, count) = self.rows[row] {
+                    painter.text(
+                        egui::pos2(rect.left() + 12.0, rect.center().y),
+                        egui::Align2::LEFT_CENTER,
+                        format!("{} {count}", name.to_uppercase()),
+                        egui::FontId::proportional(11.0),
+                        tokens(painter.ctx()).muted_foreground,
+                    );
+                }
+            }
         }
         ui.vertical(|ui| {
             ui.set_width(420.0);
-            ui.label("Double-click a tone to play it. Right-click a header to choose the columns.");
+            ui.label(
+                "Double-click a tone to play it. Shift and Ctrl or Cmd select several, \
+                 kept by the app. Right-click a header to choose the columns.",
+            );
+            if ui
+                .add(Button::new("Show the tone playing").small())
+                .clicked()
+            {
+                state.reveal_playing = true;
+            }
             let mut columns = vec![
                 Column::new("number", "#")
                     .width(36.0)
@@ -568,26 +664,65 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 ("Plexi Crunch", "1959 Super Lead"),
                 ("Brown Sound", "5150"),
                 ("Fuzz Wall", "Big Muff"),
+                ("Glass Pad", "AC30"),
+                ("Low Growl", "SVT"),
+                ("Surf Drip", "Showman"),
+                ("Dime Stack", "Recto"),
+                ("Velvet Lead", "Dumble"),
+                ("Spring Air", "Princeton"),
+                ("Tight Rhythm", "JCM800"),
             ];
-            let mut order: Vec<usize> = (0..names.len()).collect();
-            if let Some(sort) = &state.tones_table.sort {
-                sort_rows(&mut order, sort.sort, |row| {
-                    let (name, amp) = names[row];
-                    SortKey::text(if sort.column == "amp" { amp } else { name })
-                });
+            // Two groups, each sorted under its caption.
+            let mut rows = Vec::new();
+            for (group, tones) in [("Setlists", 0..2), ("Library", 2..names.len())] {
+                let mut order: Vec<usize> = tones.collect();
+                if let Some(sort) = &state.tones_table.sort {
+                    sort_rows(&mut order, sort.sort, |tone| {
+                        let (name, amp) = names[tone];
+                        SortKey::text(if sort.column == "amp" { amp } else { name })
+                    });
+                }
+                rows.push(Row::Group(group, order.len()));
+                rows.extend(order.into_iter().map(Row::Tone));
             }
             let mut tones = Tones {
                 playing: state.playing,
+                selected: &state.tones_selected,
                 names: &names,
-                order: &order,
+                rows: &rows,
             };
             // The look would set it for every table: `.replace(table_styles::Standard, Amp)`.
-            let shown = Table::new(&mut state.tones_table, &columns)
+            // The story keeps the selection, and the bars show at rest.
+            let mut table = Table::new(&mut state.tones_table, &columns)
                 .id_salt("tones")
                 .style(&Amp)
-                .show(ui, &mut tones);
-            if let Some(row) = shown.activated {
-                state.playing = Some(order[row] as u64);
+                .max_height(300.0)
+                .multi_select(true)
+                .app_selection(true)
+                .scrollbar_mode(ScrollbarMode::Always);
+            // The tone playing with two rows above it, at the top.
+            if std::mem::take(&mut state.reveal_playing)
+                && let Some(row) = (0..rows.len()).find(|&row| tones.is_current(row))
+            {
+                table = table.scroll_to_rows(row.saturating_sub(2)..=row, Some(egui::Align::Min));
+            }
+            let shown = table.show(ui, &mut tones);
+            if let Some((row, pick)) = shown.picked {
+                let selected = &mut state.tones_selected;
+                selected.pick(row, pick, rows.len(), |row| rows[row].key(row));
+                // A caption is not a tone: a range across one leaves it out.
+                let tones_only: Vec<u64> = selected
+                    .keys()
+                    .filter(|&key| key < names.len() as u64)
+                    .collect();
+                if tones_only.len() < selected.len() {
+                    selected.set(tones_only);
+                }
+            }
+            if let Some(row) = shown.activated
+                && let Row::Tone(tone) = rows[row]
+            {
+                state.playing = Some(tone as u64);
             }
             // The column chooser: a menu at the pointer, on a right-click
             // on any header.

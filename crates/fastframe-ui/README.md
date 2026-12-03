@@ -262,6 +262,22 @@ or state field, off until asked for:
   show, to load their pages or artwork first.
 - `TableCell::gap(ui, gap)` sets the gap between a cell's items (a title
   and its tag) without copying the whole style for every cell.
+- `Table::scrollbar_mode(ScrollbarMode::Always)`: the scrollbars show at
+  rest (they show while scrolling by default), and the columns leave the
+  vertical one its room while the rows overflow.
+- `Table::scroll_to_row(row, align)` and `scroll_to_rows(rows, align)`:
+  scroll rows into view on the frame they are asked for, as egui_table's
+  do: `None` as little as it takes, `Some(Align::Min)` at the top, so
+  `row - 2..=row` shows a row with two above it. Never sideways.
+- `Table::app_selection(true)`: the app keeps the selection. The rows
+  `TableDelegate::is_selected` names show selected; clicks are only
+  reported (`TableResponse::picked` says how: only that row, a toggle, or
+  a range), the table leaves `TableState::selection` alone, takes no focus
+  and handles none of the selection keys. `Selection::pick`, `set` and
+  `toggle` apply them to a `Selection` the app keeps, if it likes.
+- `TableDelegate::row_overlay` paints across a whole row after its
+  cells, clipped to the rows rather than a cell: a group's caption
+  ("SETLISTS 2") over a row whose cells are empty.
 
 ```rust
 use egui::DragAndDrop;
@@ -289,6 +305,54 @@ fn queue(ui: &mut egui::Ui, state: &mut TableState, songs: &mut Vec<(u64, String
 }
 ```
 
+```rust
+use fastframe_ui::{
+    Column, ScrollbarMode, Selection, Table, TableCell, TableDelegate, TableState,
+};
+
+/// A library whose selection the app keeps.
+struct Tones<'a> {
+    names: &'a [&'a str],
+    selected: &'a Selection,
+}
+
+impl TableDelegate for Tones<'_> {
+    fn row_count(&self) -> usize {
+        self.names.len()
+    }
+
+    fn cell(&mut self, ui: &mut egui::Ui, cell: &TableCell<'_>) {
+        cell.label(ui, self.names[cell.row]);
+    }
+
+    fn is_selected(&self, row: usize) -> bool {
+        self.selected.contains(row as u64)
+    }
+}
+
+fn library(
+    ui: &mut egui::Ui,
+    state: &mut TableState,
+    selected: &mut Selection,
+    names: &[&str],
+    reveal: Option<usize>,
+) {
+    let columns = [Column::new("name", "Name").fill()];
+    let mut table = Table::new(state, &columns)
+        .multi_select(true)
+        .app_selection(true)
+        .scrollbar_mode(ScrollbarMode::Always);
+    if let Some(row) = reveal {
+        // Two rows above it, at the top.
+        table = table.scroll_to_rows(row.saturating_sub(2)..=row, Some(egui::Align::Min));
+    }
+    let shown = table.show(ui, &mut Tones { names, selected });
+    if let Some((row, pick)) = shown.picked {
+        selected.pick(row, pick, names.len(), |row| row as u64);
+    }
+}
+```
+
 `TableDelegate::is_current(row)` names the current row (the song playing,
 the track loaded), which the table marks whether or not it is selected.
 How a table draws is a `TableStyle`, like every component's: it paints
@@ -296,9 +360,12 @@ each row (a `TableRowConfiguration` with a `RowState` of selected,
 hovered, striped, current and the keyboard's cursor) and each header cell
 (a `TableHeaderConfiguration` with the column's sort, the pointer's
 `ControlState` and where its title is laid out, so an indicator can sit
-after the title), and can restyle or drop the marks the table puts over
-them: the line beside the fixed columns, the resize handles, where a
-dragged column or row would land, and the cell being edited. The built-in
+after the title; a delegate's own header content shows over it), and can
+restyle or drop the marks the table puts over them: the line under the
+header (across the whole table), the line beside the fixed columns, the
+resize handles, where a dragged column or row would land, the cell being
+edited and the scrollbars (`TableScrollbar`, which a style can draw as
+the app's egui scroll style does). The built-in
 `table_styles::Standard` is gpui-kit's, with the current row in a wash of
 the primary colour; set another for one table with `.style(&MyStyle)`, for
 everything inside a closure with `ui.table_style(MyStyle, |ui| ...)`, or
