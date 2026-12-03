@@ -73,6 +73,11 @@ cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-thread
 
 # Where each test app's per-frame allocations come from.
 cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::allocation_sites
+
+# What every story and test app that animates on its own (a spinner, a
+# shimmer) costs while idle: frames a second, how many drew something new,
+# and CPU ms a second, each frame drawn when the last asked for it.
+cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::frame_rate
 ```
 
 `FASTFRAME_BENCH_ONLY=mail` runs only the targets whose name contains

@@ -293,6 +293,12 @@ impl Bench {
 
     fn frame(&mut self, events: Vec<egui::Event>) -> Sample {
         self.time += FRAME;
+        self.run(events, false).0
+    }
+
+    /// A frame at [`Self::time`], with how long after it egui is asked to
+    /// repaint and, when `fingerprint`, a hash of what it drew.
+    fn run(&mut self, events: Vec<egui::Event>, fingerprint: bool) -> (Sample, Duration, u64) {
         let size = self.target.size();
         let input = egui::RawInput {
             screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
@@ -308,6 +314,14 @@ impl Bench {
         let after_ui = allocated();
 
         let shapes = std::mem::take(&mut output.shapes);
+        let drawn = if fingerprint {
+            use std::hash::{Hash as _, Hasher as _};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            format!("{shapes:?}").hash(&mut hasher);
+            hasher.finish()
+        } else {
+            0
+        };
         let Tally {
             shapes: count,
             texts,
@@ -343,11 +357,12 @@ impl Bench {
             .sum();
         drop(primitives);
         output.textures_delta.clear();
-        let repaint = output
+        let delay = output
             .viewport_output
             .get(&egui::ViewportId::ROOT)
-            .is_some_and(|viewport| viewport.repaint_delay != Duration::MAX);
-        Sample {
+            .map_or(Duration::MAX, |viewport| viewport.repaint_delay);
+        let repaint = delay != Duration::MAX;
+        let sample = Sample {
             ui,
             tess,
             passes: output.platform_output.num_completed_passes,
@@ -361,7 +376,8 @@ impl Bench {
             laid_out,
             vertices,
             repaint,
-        }
+        };
+        (sample, delay, drawn)
     }
 
     /// Frames with no input until nothing asks for another, or ten
@@ -707,6 +723,94 @@ fn frame_bench() {
         }
         std::fs::write(path, tsv).expect("the TSV writes");
     }
+}
+
+/// What each story and test app costs while it sits idle but animating (a
+/// spinner, a shimmer, typing dots): no input, each frame drawn when the
+/// last one asked for it, as eframe drives a window, and at most one a
+/// 60 Hz display refresh, over ten simulated seconds after a second to
+/// settle.
+///
+/// ```sh
+/// cargo test --locked --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::frame_rate
+/// ```
+///
+/// For every target and look that keeps asking for frames it prints the
+/// frames a second (`fps`), how many of them drew something different from
+/// the frame before (`changed`; the rest were drawn for nothing), and the
+/// UI pass plus tessellation time a second in ms (`cpu`; 10 ms a second is
+/// 1% of a core, before the GPU's share). `FASTFRAME_BENCH_ONLY` picks the
+/// targets, `FASTFRAME_BENCH_LOOK` one look (every look by default).
+#[test]
+#[ignore = "a measurement to read, not a check; run it in release, alone"]
+#[allow(clippy::print_stdout, reason = "the measurement is its printed table")]
+fn frame_rate() {
+    const SECONDS: f64 = 10.0;
+    let env = |name: &str| std::env::var(name).ok();
+    let only = env("FASTFRAME_BENCH_ONLY");
+    let picked = env("FASTFRAME_BENCH_LOOK");
+    let mut targets: Vec<Target> = stories::ALL.iter().map(Target::Story).collect();
+    targets.extend(test_apps::APPS.iter().map(Target::App));
+    targets.retain(|target| {
+        only.as_deref()
+            .is_none_or(|only| target.name().contains(only))
+    });
+    println!(
+        "{:>28} {:>10} {:>6} {:>8} {:>8}",
+        "target", "look", "fps", "changed", "cpu"
+    );
+    let (mut total_frames, mut total_cpu) = (0.0, 0.0);
+    for target in targets {
+        for look in crate::app::LOOKS {
+            if picked
+                .as_deref()
+                .is_some_and(|picked| !look.eq_ignore_ascii_case(picked))
+            {
+                continue;
+            }
+            let mut bench = Bench::new(target, look, false, 1.0);
+            for _ in 0..60 {
+                bench.frame(Vec::new());
+            }
+            let end = bench.time + SECONDS;
+            let (mut frames, mut changed, mut cpu) = (0_u32, 0_u32, Duration::ZERO);
+            let mut last = None;
+            loop {
+                let (sample, delay, drawn) = bench.run(Vec::new(), true);
+                frames += 1;
+                cpu += sample.ui + sample.tess;
+                if last.is_some_and(|last| last != drawn) {
+                    changed += 1;
+                }
+                last = Some(drawn);
+                if delay == Duration::MAX {
+                    break;
+                }
+                bench.time += delay.as_secs_f64().max(FRAME);
+                if bench.time >= end {
+                    break;
+                }
+            }
+            if frames <= 1 {
+                continue;
+            }
+            let fps = f64::from(frames) / SECONDS;
+            let cpu = cpu.as_secs_f64() * 1e3 / SECONDS;
+            total_frames += fps;
+            total_cpu += cpu;
+            println!(
+                "{:>28} {:>10} {:>6.1} {:>8.1} {:>8.2}",
+                target.name(),
+                look.to_lowercase(),
+                fps,
+                f64::from(changed) / SECONDS,
+                cpu
+            );
+        }
+    }
+    println!(
+        "\nanimating targets, summed: {total_frames:.1} frames a second, {total_cpu:.2} ms of CPU a second"
+    );
 }
 
 /// A frame's symbol, less its hash.
