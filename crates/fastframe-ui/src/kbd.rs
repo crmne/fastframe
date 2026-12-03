@@ -16,14 +16,14 @@ use crate::{Weight, theme};
 /// ```
 /// use fastframe_ui::{KeycapStyle, Look, Weight};
 ///
-/// let mut look = Look::shadcn();
-/// for shape in [&mut look.light, &mut look.dark] {
+/// let look = Look::shadcn().with_shape(|shape| {
 ///     // Bordered caps with medium text, in every menu and every `Kbd`.
 ///     shape.keycap = KeycapStyle {
 ///         outline: true,
 ///         weight: Some(Weight::Medium),
 ///     };
-/// }
+/// });
+/// # let _ = look;
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct KeycapStyle {
@@ -387,10 +387,7 @@ mod tests {
 
     /// The shadcn look with `style` for its keycaps, light and dark.
     fn look_with(style: KeycapStyle) -> crate::Look {
-        let mut look = crate::Look::shadcn();
-        look.light.keycap = style;
-        look.dark.keycap = style;
-        look
+        crate::Look::shadcn().with_shape(|shape| shape.keycap = style)
     }
 
     /// The boxes `add` paints in a frame drawn in `look`.

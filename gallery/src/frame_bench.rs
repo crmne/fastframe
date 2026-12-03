@@ -279,7 +279,7 @@ impl Bench {
         );
         ctx.set_pixels_per_point(ppp);
         fastframe_ui::set_look(&ctx, crate::app::look_named(look, None));
-        fastframe_ui::apply(&ctx, fastframe_ui::look(&ctx).tokens(dark));
+        ctx.set_theme(crate::app::appearance(dark));
         Self {
             ctx,
             state: State::default(),

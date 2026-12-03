@@ -55,8 +55,12 @@ fn input(frame: usize, scroll: bool) -> RawInput {
 /// shapes the last frame drew.
 fn measure(dark: bool, scroll: bool, mut screen: impl FnMut(&mut Ui)) -> (f64, f64, usize) {
     let ctx = Context::default();
-    fastframe_ui::set_look(&ctx, Look::fastframe());
-    fastframe_ui::apply(&ctx, fastframe_ui::look(&ctx).tokens(dark));
+    fastframe_ui::set_look(&ctx, Look::fastframe().egui_visuals(true));
+    ctx.set_theme(if dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    });
     let mut times = Vec::with_capacity(FRAMES);
     let mut shapes = 0;
     for frame in 0..WARM_UP + FRAMES {

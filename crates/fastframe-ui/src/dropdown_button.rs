@@ -312,8 +312,7 @@ mod tests {
         use crate::geometry_tests::LOOKS;
         for (look_name, look) in LOOKS {
             let ctx = egui::Context::default();
-            crate::set_look(&ctx, look());
-            crate::apply(&ctx, look().tokens(false));
+            crate::look::set_look_in(&ctx, look(), false);
             let mut lines = 0;
             for _ in 0..2 {
                 let mut caret = egui::Rect::NOTHING;
@@ -360,8 +359,7 @@ mod tests {
             for dark in [false, true] {
                 for (tint_name, tint) in tints {
                     let ctx = egui::Context::default();
-                    crate::set_look(&ctx, look());
-                    crate::apply(&ctx, look().tokens(dark));
+                    crate::look::set_look_in(&ctx, look(), dark);
                     ctx.global_style_mut(|style| style.animation_time = 0.0);
                     let halves = std::cell::Cell::new((egui::Rect::NOTHING, egui::Rect::NOTHING));
                     let open = std::cell::Cell::new(false);

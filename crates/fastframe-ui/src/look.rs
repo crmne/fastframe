@@ -1,7 +1,7 @@
 //! A look: everything that makes an app look like itself, in one value set
 //! once.
 //!
-//! A [`Look`] decides shape: a light and a dark [`Shape`] (corners,
+//! A [`Look`] decides shape: one [`Shape`] for both appearances (corners,
 //! density, the type scale, motion and depth) and the style every styled
 //! component draws with when neither it nor the area around it chooses
 //! one. Colour is a [`Theme`]'s: every look comes with its own and takes
@@ -27,7 +27,7 @@
 //! }
 //!
 //! fn setup(ctx: &egui::Context) {
-//!     let look = Look::new("Square", Shape::default(), Shape::default())
+//!     let look = Look::new("Square", Shape::default())
 //!         .with_theme(Theme::green())
 //!         // Every button that names no style...
 //!         .style::<ButtonStyleKey>(Arc::new(Square))
@@ -59,34 +59,29 @@ use egui::{Context, Id};
 use crate::environment::{self, Key, StyleKey};
 use crate::{Shape, Theme, Tokens};
 
-/// Everything that makes an app look like itself: its shape in light and
-/// dark, the [`Theme`] it is drawn in and its components' styles. Set it
-/// once with [`set_look`].
+/// Everything that makes an app look like itself: its [`Shape`], the
+/// [`Theme`] it is drawn in and its components' styles. Set it once with
+/// [`set_look`]; it follows the appearance by itself.
 #[derive(Clone)]
 pub struct Look {
-    /// The look's name, as a switcher shows it.
-    pub name: String,
-    /// The shape in a light appearance.
-    pub light: Shape,
-    /// The shape in a dark appearance.
-    pub dark: Shape,
-    /// The colours it is drawn in: the look's own unless
-    /// [`with_theme`](Self::with_theme) chose another.
-    pub theme: Theme,
+    name: String,
+    shape: Shape,
+    theme: Theme,
+    egui_visuals: bool,
     entries: Vec<Box<dyn Entry>>,
 }
 
 impl Look {
-    /// A look of these shapes, in the [`Theme::neutral`] theme until
+    /// A look of this shape, in the [`Theme::neutral`] theme until
     /// [`with_theme`](Self::with_theme) chooses another, with the built-in
     /// styles.
     #[must_use]
-    pub fn new(name: impl Into<String>, light: Shape, dark: Shape) -> Self {
+    pub fn new(name: impl Into<String>, shape: Shape) -> Self {
         Self {
             name: name.into(),
-            light,
-            dark,
+            shape,
             theme: Theme::neutral(),
+            egui_visuals: false,
             entries: Vec::new(),
         }
     }
@@ -96,7 +91,60 @@ impl Look {
     /// [`Theme::neutral`] theme. What an app gets with no look set.
     #[must_use]
     pub fn shadcn() -> Self {
-        Self::new("shadcn", Shape::default(), Shape::default())
+        Self::new("shadcn", Shape::default())
+    }
+
+    /// This look under another name, as a switcher shows it.
+    #[must_use]
+    pub fn named(mut self, name: impl Into<String>) -> Self {
+        self.name = name.into();
+        self
+    }
+
+    /// This look with its shape changed by `edit`.
+    ///
+    /// ```
+    /// let look = fastframe_ui::Look::fastframe().with_shape(|shape| shape.radius = 4.0);
+    /// assert_eq!(look.shape().radius, 4.0);
+    /// ```
+    #[must_use]
+    pub fn with_shape(mut self, edit: impl FnOnce(&mut Shape)) -> Self {
+        edit(&mut self.shape);
+        self
+    }
+
+    /// Whether [`set_look`] also gives egui's own widgets the theme's
+    /// colours, for both appearances ([`Tokens::visuals`]). Off by
+    /// default: egui's [`Style`](egui::Style) stays the app's.
+    #[must_use]
+    pub fn egui_visuals(mut self, egui_visuals: bool) -> Self {
+        self.egui_visuals = egui_visuals;
+        self
+    }
+
+    /// The look's name.
+    #[must_use]
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// The look's shape, in both appearances.
+    #[must_use]
+    pub fn shape(&self) -> &Shape {
+        &self.shape
+    }
+
+    /// The colours it is drawn in: the look's own unless
+    /// [`with_theme`](Self::with_theme) chose another.
+    #[must_use]
+    pub fn theme(&self) -> &Theme {
+        &self.theme
+    }
+
+    /// Whether it sets egui's visuals too ([`Look::egui_visuals`]).
+    #[must_use]
+    pub fn sets_egui_visuals(&self) -> bool {
+        self.egui_visuals
     }
 
     /// This look drawn in `theme`: its shapes and styles kept, its colours
@@ -108,7 +156,7 @@ impl Look {
     ///
     /// # let ctx = egui::Context::default();
     /// fastframe_ui::set_look(&ctx, Look::shadcn().with_theme(Theme::rose()));
-    /// assert_eq!(fastframe_ui::look(&ctx).theme.name, "Rose");
+    /// assert_eq!(fastframe_ui::look(&ctx).theme().name, "Rose");
     /// let dark = fastframe_ui::theme(&ctx).dark;
     /// assert_eq!(fastframe_ui::theme(&ctx).primary, Theme::rose().colors(dark).primary);
     /// ```
@@ -118,18 +166,12 @@ impl Look {
         self
     }
 
-    /// The shape for a dark (`true`) or light appearance.
-    #[must_use]
-    pub fn shape(&self, dark: bool) -> &Shape {
-        if dark { &self.dark } else { &self.light }
-    }
-
     /// What components draw with in a dark (`true`) or light appearance:
-    /// the theme's colours in the look's shape. Built when the look or
-    /// theme is set or the appearance changes, never per frame.
+    /// the theme's colours in the look's shape. [`set_look`] builds both
+    /// once; [`theme`](crate::theme) picks one by egui's appearance.
     #[must_use]
     pub fn tokens(&self, dark: bool) -> Tokens {
-        Tokens::new(self.theme.colors(dark).clone(), self.shape(dark).clone())
+        Tokens::new(self.theme.colors(dark).clone(), self.shape.clone())
     }
 
     /// Draws every component that reads `K` with `style` when neither it
@@ -230,31 +272,15 @@ fn look_id() -> Id {
     Id::unique("fastframe_ui::look")
 }
 
-/// Draws the whole interface in `look`: its styles for every component,
-/// and its theme in its shape for egui's current appearance
-/// ([`apply`](crate::apply)). Replaces the look set before.
+/// Draws fastframe-ui's components in `look`: its styles for every
+/// component, and its theme in its shape in both appearances, built once
+/// here. [`theme`](crate::theme) then follows egui's appearance by itself
+/// (the system's, or one the app sets with [`Context::set_theme`]), so a
+/// change of appearance needs nothing more. Replaces the look set before.
 ///
-/// To follow a change of appearance afterwards, apply the look's other
-/// tokens: `fastframe_ui::apply(ctx, fastframe_ui::look(ctx).tokens(dark))`.
-/// An app that styles egui itself sets its look with
-/// [`set_look_keeping_visuals`] instead.
-pub fn set_look(ctx: &Context, look: Look) {
-    let look = install(ctx, look, false);
-    let dark = ctx.global_style().visuals.dark_mode;
-    crate::apply(ctx, look.tokens(dark));
-}
-
-/// Draws fastframe-ui's components in `look`, leaving egui's own
-/// [`Style`](egui::Style), visuals and appearance as the app set them: the
-/// look's styles for every component, and its tokens for the appearance
-/// egui is in ([`set_tokens`](crate::set_tokens)). Replaces the look set
-/// before. For an app that builds egui's style itself (its own radii,
-/// shadows and text rendering) and draws fastframe-ui's components beside
-/// egui's.
-///
-/// [`set_theme`] afterwards leaves egui's visuals alone too. To follow a
-/// change of appearance, set the look's other tokens:
-/// `fastframe_ui::set_tokens(ctx, fastframe_ui::look(ctx).tokens(dark))`.
+/// egui's own [`Style`](egui::Style) stays the app's unless the look asks
+/// for [`Look::egui_visuals`], which gives egui's widgets the theme's
+/// colours in both appearances too.
 ///
 /// ```
 /// use fastframe_ui::{Look, Theme};
@@ -262,19 +288,27 @@ pub fn set_look(ctx: &Context, look: Look) {
 /// # let ctx = egui::Context::default();
 /// ctx.set_visuals(egui::Visuals::dark());
 /// let mine = ctx.global_style().visuals.clone();
-/// fastframe_ui::set_look_keeping_visuals(&ctx, Look::fastframe().with_theme(Theme::rose()));
+/// fastframe_ui::set_look(&ctx, Look::fastframe().with_theme(Theme::rose()));
 /// assert_eq!(ctx.global_style().visuals, mine);
 /// assert_eq!(fastframe_ui::theme(&ctx).primary, Theme::rose().colors(true).primary);
+/// // The appearance changes, and the tokens follow.
+/// ctx.set_theme(egui::Theme::Light);
+/// assert_eq!(fastframe_ui::theme(&ctx).primary, Theme::rose().colors(false).primary);
 /// ```
-pub fn set_look_keeping_visuals(ctx: &Context, look: Look) {
-    let look = install(ctx, look, true);
-    let dark = ctx.global_style().visuals.dark_mode;
-    crate::set_tokens(ctx, look.tokens(dark));
+pub fn set_look(ctx: &Context, look: Look) {
+    let look = install(ctx, look);
+    let light = look.tokens(false);
+    let dark = look.tokens(true);
+    if look.egui_visuals {
+        ctx.set_visuals_of(egui::Theme::Light, light.visuals());
+        ctx.set_visuals_of(egui::Theme::Dark, dark.visuals());
+    }
+    crate::theme::set_resolved(ctx, light, dark);
 }
 
 /// Swaps the previous look's component styles for `look`'s and remembers
-/// it, and whether it was set keeping egui's visuals.
-fn install(ctx: &Context, look: Look, keeping_visuals: bool) -> Arc<Look> {
+/// it.
+fn install(ctx: &Context, look: Look) -> Arc<Look> {
     let look = Arc::new(look);
     let previous = ctx.data_mut(|data| data.get_temp::<Arc<Look>>(look_id()));
     if let Some(previous) = previous {
@@ -285,21 +319,24 @@ fn install(ctx: &Context, look: Look, keeping_visuals: bool) -> Arc<Look> {
     for entry in &look.entries {
         entry.install(ctx);
     }
-    ctx.data_mut(|data| {
-        data.insert_temp(look_id(), Arc::clone(&look));
-        data.insert_temp(keeps_visuals_id(), keeping_visuals);
-    });
+    ctx.data_mut(|data| data.insert_temp(look_id(), Arc::clone(&look)));
     look
 }
 
-fn keeps_visuals_id() -> Id {
-    Id::unique("fastframe_ui::look::keeps_visuals")
+/// Sets `look`, with egui's visuals, in a dark (`true`) or light
+/// appearance: what a test drawing in one appearance needs.
+#[cfg(test)]
+pub(crate) fn set_look_in(ctx: &Context, look: Look, dark: bool) {
+    set_look(ctx, look.egui_visuals(true));
+    ctx.set_theme(if dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    });
 }
 
 /// Draws the current look in `theme`, keeping its shape and styles: the
-/// same as setting the look again [`with_theme`](Look::with_theme), with
-/// [`set_look`], or with [`set_look_keeping_visuals`] when that is how it
-/// was set.
+/// same as setting the look again [`with_theme`](Look::with_theme).
 ///
 /// ```
 /// use fastframe_ui::{Look, Theme};
@@ -307,18 +344,12 @@ fn keeps_visuals_id() -> Id {
 /// # let ctx = egui::Context::default();
 /// fastframe_ui::set_look(&ctx, Look::studio());
 /// fastframe_ui::set_theme(&ctx, Theme::cyan());
-/// assert_eq!(fastframe_ui::look(&ctx).name, "Studio");
+/// assert_eq!(fastframe_ui::look(&ctx).name(), "Studio");
 /// let dark = fastframe_ui::theme(&ctx).dark;
 /// assert_eq!(fastframe_ui::theme(&ctx).ring, Theme::cyan().colors(dark).ring);
 /// ```
 pub fn set_theme(ctx: &Context, theme: Theme) {
-    let look = Look::clone(&look(ctx)).with_theme(theme);
-    let keeping_visuals = ctx.data(|data| data.get_temp::<bool>(keeps_visuals_id()));
-    if keeping_visuals == Some(true) {
-        set_look_keeping_visuals(ctx, look);
-    } else {
-        set_look(ctx, look);
-    }
+    set_look(ctx, Look::clone(&look(ctx)).with_theme(theme));
 }
 
 /// The look set with [`set_look`], or shadcn's when none is.
@@ -403,14 +434,14 @@ mod tests {
     #[test]
     fn with_no_look_set_the_reader_gives_shadcns() {
         let ctx = Context::default();
-        assert_eq!(look(&ctx).name, "shadcn");
-        assert_eq!(look(&ctx).theme, Theme::neutral());
+        assert_eq!(look(&ctx).name(), "shadcn");
+        assert_eq!(*look(&ctx).theme(), Theme::neutral());
         assert_eq!(
             *crate::theme(&ctx),
             Tokens::for_dark(ctx.global_style().visuals.dark_mode)
         );
-        set_look(&ctx, Look::new("Mine", Shape::default(), Shape::default()));
-        assert_eq!(look(&ctx).name, "Mine");
+        set_look(&ctx, Look::new("Mine", Shape::default()));
+        assert_eq!(look(&ctx).name(), "Mine");
     }
 
     #[test]
@@ -422,15 +453,15 @@ mod tests {
                 for dark in [false, true] {
                     let tokens = themed.tokens(dark);
                     assert_eq!(tokens.colors, *theme.colors(dark));
-                    assert_eq!(tokens.shape, *own.shape(dark));
+                    assert_eq!(tokens.shape, *own.shape());
                 }
             }
             // Back to its own theme, it is itself again.
             let back = look()
                 .with_theme(Theme::blue())
-                .with_theme(own.theme.clone());
-            assert_eq!(back.tokens(false), own.tokens(false), "{}", own.name);
-            assert_eq!(back.tokens(true), own.tokens(true), "{}", own.name);
+                .with_theme(own.theme().clone());
+            assert_eq!(back.tokens(false), own.tokens(false), "{}", own.name());
+            assert_eq!(back.tokens(true), own.tokens(true), "{}", own.name());
         }
     }
 
@@ -442,8 +473,8 @@ mod tests {
             Look::shadcn().style::<environment::ButtonStyleKey>(Arc::new(Mine)),
         );
         set_theme(&ctx, Theme::violet());
-        assert_eq!(look(&ctx).name, "shadcn");
-        assert_eq!(look(&ctx).theme.name, "Violet");
+        assert_eq!(look(&ctx).name(), "shadcn");
+        assert_eq!(look(&ctx).theme().name, "Violet");
         assert_eq!(resolved(&ctx, None), TypeId::of::<Mine>());
         let dark = crate::theme(&ctx).dark;
         assert_eq!(
@@ -453,7 +484,7 @@ mod tests {
     }
 
     #[test]
-    fn a_look_set_keeping_visuals_leaves_eguis_style_alone() {
+    fn a_look_leaves_eguis_style_alone_unless_asked() {
         let ctx = Context::default();
         let mut mine = egui::Visuals::dark();
         mine.window_fill = egui::Color32::from_rgb(1, 2, 3);
@@ -461,7 +492,7 @@ mod tests {
         ctx.set_visuals_of(egui::Theme::Dark, mine.clone());
         ctx.set_theme(egui::Theme::Dark);
         let style = ctx.global_style();
-        set_look_keeping_visuals(
+        set_look(
             &ctx,
             Look::fastframe().style::<environment::ButtonStyleKey>(Arc::new(Mine)),
         );
@@ -473,25 +504,63 @@ mod tests {
         // A theme set later leaves egui's visuals alone too.
         set_theme(&ctx, Theme::violet());
         assert_eq!(ctx.global_style().visuals, mine);
-        assert_eq!(look(&ctx).theme.name, "Violet");
+        assert_eq!(look(&ctx).theme().name, "Violet");
         assert_eq!(resolved(&ctx, None), TypeId::of::<Mine>());
         assert_eq!(
             crate::theme(&ctx).primary,
             Theme::violet().colors(true).primary
         );
-        // set_look still styles egui, and so does a theme set after it.
-        set_look(&ctx, Look::fastframe());
-        assert_ne!(ctx.global_style().visuals.window_fill, mine.window_fill);
+        // A look that asks styles egui in both appearances, and so does a
+        // theme set after it.
+        set_look(&ctx, Look::fastframe().egui_visuals(true));
+        assert_eq!(
+            ctx.global_style().visuals,
+            Look::fastframe().tokens(true).visuals()
+        );
         ctx.set_visuals_of(egui::Theme::Dark, mine.clone());
         set_theme(&ctx, Theme::rose());
         assert_ne!(ctx.global_style().visuals.window_fill, mine.window_fill);
+        // Neither forces an appearance: the app's (or the system's) stays.
+        assert_eq!(ctx.theme(), egui::Theme::Dark);
+    }
+
+    #[test]
+    fn the_tokens_follow_the_appearance() {
+        let ctx = Context::default();
+        set_look(&ctx, Look::studio().egui_visuals(true));
+        for (appearance, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
+            ctx.set_theme(appearance);
+            assert_eq!(*crate::theme(&ctx), Look::studio().tokens(dark));
+            assert_eq!(
+                ctx.global_style().visuals,
+                Look::studio().tokens(dark).visuals()
+            );
+        }
+        // Without egui's visuals, the tokens follow whatever egui's are.
+        set_look(&ctx, Look::signal());
+        ctx.set_visuals(egui::Visuals::light());
+        assert_eq!(*crate::theme(&ctx), Look::signal().tokens(false));
+    }
+
+    #[test]
+    fn a_look_is_built_from_one_shape() {
+        let look = Look::new("Mine", Shape::default())
+            .named("Ours")
+            .with_theme(Theme::rose())
+            .with_shape(|shape| shape.radius = 3.0);
+        assert_eq!(look.name(), "Ours");
+        assert_eq!(look.theme().name, "Rose");
+        assert!(!look.sets_egui_visuals());
+        for dark in [false, true] {
+            assert_eq!(look.tokens(dark).shape.radius, 3.0);
+        }
     }
 
     #[test]
     fn each_look_has_its_theme() {
-        assert_eq!(Look::shadcn().theme, Theme::neutral());
-        assert_eq!(Look::fastframe().theme, Theme::fastframe());
-        assert_eq!(Look::studio().theme, Theme::studio());
-        assert_eq!(Look::signal().theme, Theme::signal());
+        assert_eq!(*Look::shadcn().theme(), Theme::neutral());
+        assert_eq!(*Look::fastframe().theme(), Theme::fastframe());
+        assert_eq!(*Look::studio().theme(), Theme::studio());
+        assert_eq!(*Look::signal().theme(), Theme::signal());
     }
 }

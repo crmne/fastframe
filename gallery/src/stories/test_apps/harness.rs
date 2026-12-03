@@ -51,7 +51,7 @@ pub(crate) fn draw(app: &TestApp, look: &str, dark: bool, ppp: f32, label: Optio
     );
     ctx.set_pixels_per_point(ppp);
     fastframe_ui::set_look(&ctx, crate::app::look_named(look, None));
-    fastframe_ui::apply(&ctx, fastframe_ui::look(&ctx).tokens(dark));
+    ctx.set_theme(crate::app::appearance(dark));
     ctx.global_style_mut(|style| style.animation_time = 0.0);
     let caption = if label.is_some() { CAPTION } else { 0.0 };
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, WINDOW + egui::vec2(0.0, caption));

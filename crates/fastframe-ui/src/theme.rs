@@ -644,7 +644,7 @@ impl Default for Shape {
 ///
 /// let tokens = Look::fastframe().with_theme(Theme::blue()).tokens(false);
 /// assert_eq!(tokens.primary, Theme::blue().light.primary);
-/// assert_eq!(tokens.shape.radius, Look::fastframe().light.radius);
+/// assert_eq!(tokens.shape.radius, Look::fastframe().shape().radius);
 /// ```
 #[derive(Clone, Debug, PartialEq)]
 pub struct Tokens {
@@ -915,14 +915,14 @@ impl Tokens {
     /// Neutral theme, what components draw with when nothing is set.
     #[must_use]
     pub fn light() -> Self {
-        (*defaults().1).clone()
+        Tokens::clone(&defaults().light)
     }
 
     /// The default tokens in a dark appearance: the shadcn look in the
     /// Neutral theme.
     #[must_use]
     pub fn dark() -> Self {
-        (*defaults().0).clone()
+        Tokens::clone(&defaults().dark)
     }
 
     /// The default tokens for a dark (`true`) or light appearance.
@@ -1089,59 +1089,59 @@ impl Default for Tokens {
     }
 }
 
-/// The tokens the components in `ctx` draw with: the current look in its
-/// theme, for the appearance last applied ([`set_look`](crate::set_look),
-/// [`set_theme`](crate::set_theme), [`apply`]), or the default tokens
-/// matching egui's current appearance. Cheap enough for every component
-/// to call every frame: it clones an [`Arc`].
+/// The tokens the components in `ctx` draw with: the current look
+/// ([`set_look`](crate::set_look)) in its theme, or the shadcn look in
+/// Neutral, for egui's current appearance. Cheap enough for every
+/// component to call every frame: it clones an [`Arc`].
 #[must_use]
 pub fn theme(ctx: &Context) -> Arc<Tokens> {
-    if let Some(tokens) = ctx.data(|data| data.get_temp::<Arc<Tokens>>(theme_id())) {
-        return tokens;
-    }
     let dark = ctx.global_style().visuals.dark_mode;
-    let (dark_tokens, light_tokens) = defaults();
-    Arc::clone(if dark { dark_tokens } else { light_tokens })
-}
-
-/// Sets the tokens the components in `ctx` draw with, from the next frame
-/// on (or this one, for components not yet drawn), leaving egui's own
-/// visuals alone. [`apply`] also sets those.
-pub fn set_tokens(ctx: &Context, tokens: Tokens) {
-    ctx.data_mut(|data| data.insert_temp(theme_id(), Arc::new(tokens)));
-}
-
-/// Draws the whole interface in `tokens`: sets them for the components
-/// ([`set_tokens`]), gives stock egui widgets matching colours
-/// ([`Tokens::visuals`]) and switches egui to their appearance, so the
-/// system appearance does not override it. To follow a change of
-/// appearance: `fastframe_ui::apply(ctx, fastframe_ui::look(ctx).tokens(dark))`.
-pub fn apply(ctx: &Context, theme: Tokens) {
-    let appearance = if theme.dark {
-        egui::Theme::Dark
+    let resolved = ctx
+        .data(|data| data.get_temp::<Arc<Resolved>>(theme_id()))
+        .unwrap_or_else(|| Arc::clone(defaults()));
+    Arc::clone(if dark {
+        &resolved.dark
     } else {
-        egui::Theme::Light
-    };
-    ctx.set_visuals_of(appearance, theme.visuals());
-    ctx.set_theme(appearance);
-    set_tokens(ctx, theme);
+        &resolved.light
+    })
+}
+
+/// A look's tokens in both appearances, built once when it is set.
+struct Resolved {
+    light: Arc<Tokens>,
+    dark: Arc<Tokens>,
+}
+
+/// Sets the tokens the components draw with in each appearance.
+pub(crate) fn set_resolved(ctx: &Context, light: Tokens, dark: Tokens) {
+    let resolved = Arc::new(Resolved {
+        light: Arc::new(light),
+        dark: Arc::new(dark),
+    });
+    ctx.data_mut(|data| data.insert_temp(theme_id(), resolved));
+}
+
+/// Draws the components in `tokens` in both appearances, for a test that
+/// needs colours no theme has.
+#[cfg(test)]
+pub(crate) fn set_tokens(ctx: &Context, tokens: Tokens) {
+    set_resolved(ctx, tokens.clone(), tokens);
 }
 
 fn theme_id() -> Id {
     Id::unique("fastframe_ui::theme")
 }
 
-/// The default dark and light tokens, the shadcn look in Neutral, built
-/// once.
-fn defaults() -> &'static (Arc<Tokens>, Arc<Tokens>) {
-    static DEFAULTS: OnceLock<(Arc<Tokens>, Arc<Tokens>)> = OnceLock::new();
+/// The default tokens, the shadcn look in Neutral, built once.
+fn defaults() -> &'static Arc<Resolved> {
+    static DEFAULTS: OnceLock<Arc<Resolved>> = OnceLock::new();
     DEFAULTS.get_or_init(|| {
         let neutral = crate::Theme::neutral();
         let shape = Shape::default();
-        (
-            Arc::new(Tokens::new(neutral.dark, shape.clone())),
-            Arc::new(Tokens::new(neutral.light, shape)),
-        )
+        Arc::new(Resolved {
+            light: Arc::new(Tokens::new(neutral.light, shape.clone())),
+            dark: Arc::new(Tokens::new(neutral.dark, shape)),
+        })
     })
 }
 

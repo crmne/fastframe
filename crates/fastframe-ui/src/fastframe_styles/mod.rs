@@ -279,7 +279,7 @@ impl Look {
     /// [`fastframe_styles`](crate::fastframe_styles).
     #[must_use]
     pub fn fastframe() -> Self {
-        Self::new("fastframe", shape(), shape())
+        Self::new("fastframe", shape())
             .with_theme(Theme::fastframe())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
@@ -432,7 +432,7 @@ mod tests {
     #[test]
     fn its_own_theme_is_main_branch_neutral_with_orange_focus() {
         let look = Look::fastframe();
-        assert_eq!(look.theme.name, "fastframe");
+        assert_eq!(look.theme().name, "fastframe");
         let light = look.tokens(false);
         assert_eq!(light.background, crate::color::from_rgb(0xfbfbfb));
         assert_eq!(light.primary, Theme::neutral().light.primary);
@@ -447,16 +447,16 @@ mod tests {
         assert!(look.tokens(true).dark);
         // shadcn's controls and body text, as every look's.
         assert_eq!(
-            look.light.controls.heights,
+            look.shape().controls.heights,
             Shape::default().controls.heights
         );
-        assert_eq!(look.dark.text_styles.body.size, 14.0);
-        assert!(look.light.text_styles.section.uppercase);
-        assert!(look.dark.elevation.casts_shadows());
-        assert_eq!(look.light.metrics.list_row.height, 32.0);
+        assert_eq!(look.shape().text_styles.body.size, 14.0);
+        assert!(look.shape().text_styles.section.uppercase);
+        assert!(look.shape().elevation.casts_shadows());
+        assert_eq!(look.shape().metrics.list_row.height, 32.0);
         // macOS's table rows scaled, shorter than its controls.
-        assert_eq!(look.light.metrics.table.row_heights[Size::Medium], 32.0);
-        assert_eq!(look.dark.metrics.calendar.cells[Size::Medium], 36.0);
+        assert_eq!(look.shape().metrics.table.row_heights[Size::Medium], 32.0);
+        assert_eq!(look.shape().metrics.calendar.cells[Size::Medium], 36.0);
     }
 
     #[test]

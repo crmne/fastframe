@@ -625,7 +625,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut shape = crate::Shape::default();
         shape.metrics.badge_height = 20.0;
-        crate::set_look(&ctx, crate::Look::new("Tall", shape.clone(), shape));
+        crate::set_look(&ctx, crate::Look::new("Tall", shape));
         let mut painted = None;
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             painted = Badge::new()

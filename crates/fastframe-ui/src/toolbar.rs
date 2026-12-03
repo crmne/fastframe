@@ -477,11 +477,10 @@ mod tests {
     #[test]
     fn its_items_sit_the_looks_bar_inset_in() {
         let ctx = egui::Context::default();
-        let mut look = crate::Look::shadcn();
-        for shape in [&mut look.light, &mut look.dark] {
+        let look = crate::Look::shadcn().with_shape(|shape| {
             shape.metrics.bar_inset = 20.0;
             shape.metrics.content_inset = 12.0;
-        }
+        });
         crate::set_look(&ctx, look);
         let mut edges = (0.0, 0.0);
         for _ in 0..3 {
@@ -513,7 +512,7 @@ mod tests {
             crate::Look::signal(),
             crate::Look::studio(),
         ] {
-            let name = look.name.clone();
+            let name = look.name().to_owned();
             let ctx = egui::Context::default();
             crate::set_look(&ctx, look);
             let theme = crate::theme(&ctx);
@@ -631,7 +630,7 @@ mod tests {
             crate::Look::signal(),
             crate::Look::studio(),
         ] {
-            let name = look.name.clone();
+            let name = look.name().to_owned();
             let ctx = egui::Context::default();
             crate::set_look(&ctx, look);
             for size in [Size::XSmall, Size::Small, Size::Medium] {

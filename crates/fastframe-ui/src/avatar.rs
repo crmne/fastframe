@@ -902,9 +902,7 @@ mod tests {
             crate::Look::studio(),
         ] {
             let ctx = egui::Context::default();
-            let tokens = look.tokens(false);
-            crate::set_look(&ctx, look);
-            crate::apply(&ctx, tokens);
+            crate::look::set_look_in(&ctx, look, false);
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
                     let side = avatar_size(size);
@@ -944,7 +942,7 @@ mod tests {
             let ctx = ui.ctx().clone();
             let mut tokens = (*crate::theme(&ctx)).clone();
             tokens.shape.text_styles.title.weight = crate::Weight::Regular;
-            crate::set_tokens(&ctx, tokens.clone());
+            crate::theme::set_tokens(&ctx, tokens.clone());
             let large = (40.0_f32 * 0.375)
                 .round()
                 .max(tokens.shape.text_styles.body.size);
@@ -952,7 +950,7 @@ mod tests {
             assert_eq!(font, FontId::proportional(large));
 
             tokens.shape.text_styles.title.weight = crate::Weight::SemiBold;
-            crate::set_tokens(&ctx, tokens);
+            crate::theme::set_tokens(&ctx, tokens);
             let font = initials_font(ui, Size::Large, None, 40.0);
             assert_eq!(font, FontId::new(large, semibold.clone()));
         });
@@ -962,7 +960,7 @@ mod tests {
     /// The shapes `add` painted in the light theme, flattened.
     fn painted(mut add: impl FnMut(&mut Ui)) -> Vec<egui::Shape> {
         let ctx = egui::Context::default();
-        crate::set_tokens(&ctx, Tokens::light());
+        crate::theme::set_tokens(&ctx, Tokens::light());
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| add(ui));
         output.textures_delta.clear();
         let mut shapes = Vec::new();

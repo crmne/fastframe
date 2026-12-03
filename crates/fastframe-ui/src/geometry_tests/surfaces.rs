@@ -60,7 +60,7 @@ fn surfaces() -> Vec<Surface> {
                     mark(ui);
                 });
             },
-            padding: |look| Padding::Exactly(look.light.metrics.popover.padding),
+            padding: |look| Padding::Exactly(look.shape().metrics.popover.padding),
             down: Down::Even,
         },
         Surface {
@@ -69,7 +69,7 @@ fn surfaces() -> Vec<Surface> {
                 let mut open = true;
                 Dialog::new("dialog").show(&ui.ctx().clone(), &mut open, mark);
             },
-            padding: |look| Padding::Exactly(look.light.metrics.dialog.padding),
+            padding: |look| Padding::Exactly(look.shape().metrics.dialog.padding),
             down: Down::TopOnly(
                 "a dialog is at least 96 points tall: short content leaves room below",
             ),
@@ -80,7 +80,7 @@ fn surfaces() -> Vec<Surface> {
                 let mut open = true;
                 Sheet::new("sheet").show(&ui.ctx().clone(), &mut open, mark);
             },
-            padding: |look| Padding::Exactly(look.light.metrics.sheet.padding),
+            padding: |look| Padding::Exactly(look.shape().metrics.sheet.padding),
             down: Down::Unchecked("a sheet runs the window's height, its header above the body"),
         },
         Surface {
@@ -212,7 +212,7 @@ fn notifications_and_alerts_pad_their_text_evenly() {
     let mut failures = Failures::default();
     for (look_name, look) in LOOKS {
         let look = look();
-        let padding = look.light.metrics.notification.padding;
+        let padding = look.shape().metrics.notification.padding;
         let mut pushed = false;
         let (_, frame) = draw(&look, 1.0, |ui| {
             if !pushed {

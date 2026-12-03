@@ -1020,7 +1020,7 @@ mod tests {
             (crate::Look::fastframe(), 44.0, 56.0..=60.0),
             (crate::Look::studio(), 32.0, 44.0..=52.0),
         ] {
-            let name = look.name.clone();
+            let name = look.name().to_owned();
             let (one, two) = row_heights(look);
             assert_eq!(one, single, "{name}: {one} and {two}");
             assert!(double.contains(&two), "{name}: {one} and {two}");

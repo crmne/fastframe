@@ -1951,7 +1951,7 @@ mod tests {
                 let filled = output.shapes.iter().any(|clipped| {
                     matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.fill == colors.background && rect.stroke.width == 0.0)
                 });
-                assert!(filled, "{}", look.name);
+                assert!(filled, "{}", look.name());
             }
         }
         let hovered = ControlState {

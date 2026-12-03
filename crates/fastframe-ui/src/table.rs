@@ -1542,7 +1542,7 @@ mod tests {
             crate::Look::signal(),
             crate::Look::studio(),
         ] {
-            let name = look.name.clone();
+            let name = look.name().to_owned();
             let (borders, theme) = table_borders(look.clone(), false);
             let radius = CornerRadius::from(theme.shape.metrics.table.radius.resolve(&theme, 0.0));
             assert!(radius.sw > 0, "{name}: a table here has round corners");

@@ -114,7 +114,7 @@ fn test_app(args: Args) -> eframe::Result {
             let dark = args
                 .dark
                 .unwrap_or_else(|| cc.egui_ctx.global_style().visuals.dark_mode);
-            fastframe_ui::apply(&cc.egui_ctx, fastframe_ui::look(&cc.egui_ctx).tokens(dark));
+            cc.egui_ctx.set_theme(app::appearance(dark));
             Ok(Box::new(standalone))
         }),
     )

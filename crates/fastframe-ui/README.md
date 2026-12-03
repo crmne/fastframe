@@ -238,19 +238,17 @@ fn setup(ctx: &egui::Context) {
 }
 ```
 
-With nothing set, components draw the shadcn look in the Neutral theme,
-following egui's appearance. To follow a change of appearance, apply the
-look's other tokens: `fastframe_ui::apply(ctx, fastframe_ui::look(ctx).tokens(dark))`.
-`apply` also gives egui's own widgets the theme's colours; `set_tokens`
-sets only the components' and keeps your own egui visuals. An app that
-builds egui's style itself sets its look with
-`fastframe_ui::set_look_keeping_visuals(ctx, look)`: the components get
-the look's styles and tokens, egui's `Style` and appearance stay the
-app's, and a later `set_theme` keeps them too.
+With nothing set, components draw the shadcn look in the Neutral theme.
+Either way they follow egui's appearance by themselves: `set_look` builds
+the look's tokens for light and dark once, and `fastframe_ui::theme(ctx)`
+picks the one egui is in (the system's, or one the app chose with
+`ctx.set_theme`). egui's own `Style` stays the app's; a look built with
+`.egui_visuals(true)` also gives egui's widgets the theme's colours in
+both appearances, and a later `set_theme` keeps that choice.
 
 ### Looks
 
-A `Look` is everything but colour, set once: a light and a dark `Shape`
+A `Look` is everything but colour, set once: one `Shape` for both appearances
 (corners, density, type scale, motion, shadows) and a style for every
 component. Components draw with their own style, else the one set around
 them, else the look's. A few choices sit in the shape for every component
@@ -277,7 +275,7 @@ a look that fills them.
   step under shadcn's controls (32 at the default size), 13-point text,
   flat groups split by hairlines, its chrome one shade off the content
   and its cyan on what is on, chosen or focused.
-- `Look::new(name, light, dark).style::<Key>(..).replace::<Key, BuiltIn>(..)`:
+- `Look::new(name, shape).with_shape(|s| ..).style::<Key>(..).replace::<Key, BuiltIn>(..)`:
   your own, giving a default style for a component or replacing one of its
   built-in styles wherever it is drawn.
 

@@ -17,7 +17,7 @@
 //! // Rounded list rows a few points in from the list's edges.
 //! shape.metrics.list_row.radius = Corner::Radius(1.0);
 //! shape.metrics.list_row.inset = 4.0;
-//! let look = fastframe_ui::Look::new("Rounded rows", shape.clone(), shape);
+//! let look = fastframe_ui::Look::new("Rounded rows", shape);
 //! ```
 
 use egui::{Vec2, vec2};
@@ -465,17 +465,17 @@ mod tests {
             (crate::Look::signal(), 12.0),
             (crate::Look::studio(), 6.0),
         ] {
-            for shape in [&look.light, &look.dark] {
+            for shape in [look.shape()] {
                 let metrics = shape.metrics;
                 for row in [metrics.sidebar_row, metrics.list_row, metrics.tree_row] {
                     assert_eq!(
                         row.inset + row.padding.x,
                         metrics.content_inset,
                         "{}",
-                        look.name
+                        look.name()
                     );
                 }
-                assert_eq!(metrics.sidebar_row.inset, fill, "{}", look.name);
+                assert_eq!(metrics.sidebar_row.inset, fill, "{}", look.name());
             }
         }
     }
@@ -486,7 +486,7 @@ mod tests {
     #[test]
     fn fastframe_and_signal_space_as_macos_does_at_shadcns_scale() {
         for look in [crate::Look::fastframe(), crate::Look::signal()] {
-            let metrics = look.light.metrics;
+            let metrics = look.shape().metrics;
             assert_eq!(
                 (metrics.bar_inset, metrics.content_inset, metrics.page_inset),
                 (16.0, 20.0, 24.0)
@@ -500,8 +500,8 @@ mod tests {
             );
             assert_eq!(metrics.toolbars[Size::Small].gap, 8.0);
             // shadcn's 14-point body text, on an 18-point line.
-            assert_eq!(look.light.text_styles.body.size, 14.0);
-            assert_eq!(look.light.text_styles.body.line_height, 18.0);
+            assert_eq!(look.shape().text_styles.body.size, 14.0);
+            assert_eq!(look.shape().text_styles.body.line_height, 18.0);
         }
     }
 

@@ -708,8 +708,8 @@ mod tests {
         for (look, dock, height, radius) in looks {
             for dark in [false, true] {
                 let style = dock.dock_style(&look.tokens(dark), Size::Medium);
-                assert_eq!(style.tab_bar.height, height, "{}", look.name);
-                assert_eq!(style.tab.active.corner_radius.nw, radius, "{}", look.name);
+                assert_eq!(style.tab_bar.height, height, "{}", look.name());
+                assert_eq!(style.tab.active.corner_radius.nw, radius, "{}", look.name());
             }
         }
         let fastframe = Look::fastframe().tokens(false);

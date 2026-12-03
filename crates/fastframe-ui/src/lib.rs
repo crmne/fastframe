@@ -263,7 +263,7 @@ pub use attachment::{
 pub use bubble::{
     Bubble, BubblePosition, BubbleReactionSide, BubbleResponse, BubbleTail, BubbleVariant,
 };
-pub use look::{Look, look, set_look, set_look_keeping_visuals, set_theme};
+pub use look::{Look, look, set_look, set_theme};
 pub use marker::{Marker, MarkerAlignment, MarkerChip, MarkerLoadingStyle, MarkerVariant};
 pub use message::{Message, MessageAlignment, MessageResponse, MessageStatus};
 pub use message_scroller::{MessageScroller, MessageScrollerResponse, MessageScrollerState};
@@ -282,7 +282,7 @@ pub use speech::{
 pub use text_view::{TextView, TextViewResponse};
 pub use theme::{
     BaseColors, ButtonFills, Colors, ControlSizes, Elevation, Fill, FocusRing, Hues, SegmentFill,
-    ShadowColors, ShadowShape, Shadows, Shape, Spacing, Tokens, apply, set_tokens, theme,
+    ShadowColors, ShadowShape, Shadows, Shape, Spacing, Tokens, theme,
 };
 pub use themes::{Theme, ThemeError};
 pub use tooltip::{Tooltip, TooltipPlacement};

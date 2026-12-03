@@ -79,7 +79,7 @@ impl Gallery {
 
     /// Draws the current look in the chosen appearance.
     fn apply(&self, ctx: &egui::Context) {
-        fastframe_ui::apply(ctx, fastframe_ui::look(ctx).tokens(self.dark));
+        ctx.set_theme(appearance(self.dark));
     }
 
     /// Sets the chosen look in the chosen theme on the context.
@@ -103,7 +103,7 @@ impl Gallery {
                     self.apply(&ctx);
                 }
                 let mut theme = self.theme;
-                let own = format!("Look's own ({})", fastframe_ui::look(&ctx).theme.name);
+                let own = format!("Look's own ({})", fastframe_ui::look(&ctx).theme().name);
                 let current = theme
                     .and_then(|index| self.themes.get(index))
                     .map_or(own.as_str(), |theme| theme.name.as_str());
@@ -175,6 +175,15 @@ impl Gallery {
 /// fastframe-ui.
 pub(crate) const LOOKS: [&str; 4] = ["shadcn", "fastframe", "Signal", "Studio"];
 
+/// egui's appearance for a dark (`true`) or light one.
+pub(crate) fn appearance(dark: bool) -> egui::Theme {
+    if dark {
+        egui::Theme::Dark
+    } else {
+        egui::Theme::Light
+    }
+}
+
 /// The look `name` from [`LOOKS`] (shadcn's for any other name), with the
 /// styles of the crates beside fastframe-ui, in `theme` or its own.
 pub(crate) fn look_named(name: &str, theme: Option<Theme>) -> Look {
@@ -184,6 +193,8 @@ pub(crate) fn look_named(name: &str, theme: Option<Theme>) -> Look {
         "studio" => crate::stories::studio_look(),
         _ => Look::shadcn(),
     };
+    // The gallery gives egui's own widgets the theme's colours too.
+    let look = look.egui_visuals(true);
     match theme {
         Some(theme) => look.with_theme(theme),
         None => look,

@@ -173,7 +173,7 @@ impl Look {
     /// [`signal_styles`](crate::signal_styles).
     #[must_use]
     pub fn signal() -> Self {
-        Self::new("Signal", shape(), shape())
+        Self::new("Signal", shape())
             .with_theme(Theme::signal())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
@@ -512,11 +512,11 @@ mod tests {
         let look = Look::signal();
         assert!(!look.tokens(false).dark);
         assert!(look.tokens(true).dark);
-        assert_eq!(look.light.controls.heights[Size::Medium], 36.0);
-        assert_eq!(look.light.text_styles.body.size, 14.0);
-        assert!(look.light.text_styles.section.uppercase);
-        assert!(look.dark.text_styles.title.tracking < 0.0);
-        assert!(look.dark.elevation.casts_shadows());
+        assert_eq!(look.shape().controls.heights[Size::Medium], 36.0);
+        assert_eq!(look.shape().text_styles.body.size, 14.0);
+        assert!(look.shape().text_styles.section.uppercase);
+        assert!(look.shape().text_styles.title.tracking < 0.0);
+        assert!(look.shape().elevation.casts_shadows());
     }
 
     #[test]

@@ -256,7 +256,7 @@ impl Look {
     /// See [`studio_styles`](crate::studio_styles).
     #[must_use]
     pub fn studio() -> Self {
-        Self::new("Studio", shape(), shape())
+        Self::new("Studio", shape())
             .with_theme(Theme::studio())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
@@ -473,7 +473,7 @@ mod tests {
     #[test]
     fn its_own_theme_lights_state_in_cyan() {
         let look = Look::studio();
-        assert_eq!(look.theme, Theme::studio());
+        assert_eq!(*look.theme(), Theme::studio());
         for dark in [false, true] {
             let tokens = look.tokens(dark);
             let cyan = Theme::studio();
@@ -491,23 +491,23 @@ mod tests {
         let look = Look::studio();
         assert!(!look.tokens(false).dark);
         assert!(look.tokens(true).dark);
-        assert_eq!(look.light.controls.heights[Size::Medium], 32.0);
+        assert_eq!(look.shape().controls.heights[Size::Medium], 32.0);
         assert!(
-            look.light.controls.heights[Size::Medium]
+            look.shape().controls.heights[Size::Medium]
                 < crate::ControlSizes::default().heights[Size::Medium],
             "a step under shadcn's controls"
         );
-        assert_eq!(look.dark.text_styles.body.size, 13.0);
-        assert_eq!(look.dark.text_styles.subheadline.size, 12.0);
+        assert_eq!(look.shape().text_styles.body.size, 13.0);
+        assert_eq!(look.shape().text_styles.subheadline.size, 12.0);
         // Mixed-case section titles.
-        assert!(!look.light.text_styles.section.uppercase);
+        assert!(!look.shape().text_styles.section.uppercase);
         // Rows a little taller than the small controls in them.
-        assert_eq!(look.light.metrics.list_row.height, 28.0);
-        assert_eq!(look.light.metrics.table.row_heights[Size::Medium], 28.0);
-        assert_eq!(look.light.metrics.toolbars[Size::Small].height, 36.0);
-        assert_eq!(look.light.metrics.settings.row_gap, 0.0);
-        assert!(look.dark.elevation.raised == ShadowShape::NONE);
-        assert!(look.dark.radius <= 4.0);
+        assert_eq!(look.shape().metrics.list_row.height, 28.0);
+        assert_eq!(look.shape().metrics.table.row_heights[Size::Medium], 28.0);
+        assert_eq!(look.shape().metrics.toolbars[Size::Small].height, 36.0);
+        assert_eq!(look.shape().metrics.settings.row_gap, 0.0);
+        assert!(look.shape().elevation.raised == ShadowShape::NONE);
+        assert!(look.shape().radius <= 4.0);
     }
 
     /// The window's chrome (title bar, sidebar, pane toolbars, status

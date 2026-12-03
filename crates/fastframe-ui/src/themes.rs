@@ -59,15 +59,15 @@ impl From<serde_json::Error> for ThemeError {
 /// # let ctx = egui::Context::default();
 /// // fastframe's look in its own theme...
 /// fastframe_ui::set_look(&ctx, Look::fastframe());
-/// assert_eq!(fastframe_ui::look(&ctx).theme.name, "fastframe");
+/// assert_eq!(fastframe_ui::look(&ctx).theme().name, "fastframe");
 ///
 /// // ...in Catppuccin, chosen with the look...
 /// fastframe_ui::set_look(&ctx, Look::fastframe().with_theme(Theme::named("Catppuccin").unwrap()));
 ///
 /// // ...or later, keeping the look.
 /// fastframe_ui::set_theme(&ctx, Theme::blue());
-/// assert_eq!(fastframe_ui::look(&ctx).name, "fastframe");
-/// assert_eq!(fastframe_ui::look(&ctx).theme.name, "Blue");
+/// assert_eq!(fastframe_ui::look(&ctx).name(), "fastframe");
+/// assert_eq!(fastframe_ui::look(&ctx).theme().name, "Blue");
 /// ```
 ///
 /// A theme is resolved into the [`Tokens`](crate::Tokens) components read

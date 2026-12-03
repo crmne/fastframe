@@ -8,7 +8,7 @@ fn every_looks_spacing_climbs_in_whole_points() {
     let mut failures = Failures::default();
     for (look_name, look) in LOOKS {
         let look = look();
-        for shape in [&look.light, &look.dark] {
+        for shape in [look.shape()] {
             let scale = shape.spacing.scale();
             failures.check(scale.windows(2).all(|pair| pair[0] < pair[1]), || {
                 format!("{look_name}'s spacing {scale:?} does not climb")
@@ -38,7 +38,7 @@ fn a_dialogs_items_are_a_step_of_the_scale_apart() {
     let mut failures = Failures::default();
     for (look_name, look) in LOOKS {
         let look = look();
-        let scale = look.light.spacing.scale();
+        let scale = look.shape().spacing.scale();
         let (_, frame) = super::draw(&look, 1.0, |ui| {
             let mut open = true;
             Dialog::new("spaced")
@@ -55,7 +55,7 @@ fn a_dialogs_items_are_a_step_of_the_scale_apart() {
             });
             continue;
         };
-        let height = look.light.controls.heights[crate::Size::Medium];
+        let height = look.shape().controls.heights[crate::Size::Medium];
         let gap = frame.text_rect(two).top() - frame.text_rect(one).top() - height;
         failures.check(scale.iter().any(|step| super::near(*step, gap)), || {
             format!("Dialog in {look_name}: {gap} between its items, not a step of {scale:?}")
@@ -70,7 +70,7 @@ fn a_dialogs_header_stands_a_section_apart_from_its_body() {
     let mut failures = Failures::default();
     for (look_name, look) in LOOKS {
         let look = look();
-        let spacing = look.light.spacing;
+        let spacing = look.shape().spacing;
         let (_, frame) = super::draw(&look, 1.0, |ui| {
             let mut open = true;
             let mut text = String::new();
@@ -102,7 +102,7 @@ fn a_dialogs_header_stands_a_section_apart_from_its_body() {
                 spacing.xlarge
             )
         });
-        let row_gap = look.light.metrics.form_row_gaps[crate::Size::Medium];
+        let row_gap = look.shape().metrics.form_row_gaps[crate::Size::Medium];
         failures.check(gap >= row_gap + spacing.xsmall, || {
             format!(
                 "Dialog in {look_name}: {gap} under the header, too close to a form row's {row_gap}"
@@ -132,7 +132,7 @@ fn an_empty_dialog_body_takes_no_header_gap() {
     let mut failures = Failures::default();
     for (look_name, look) in LOOKS {
         let look = look();
-        let spacing = look.light.spacing;
+        let spacing = look.shape().spacing;
         let empty = description_to_ok(&look, |_| {});
         let body = description_to_ok(&look, |ui| {
             ui.allocate_exact_size(egui::vec2(10.0, 20.0), egui::Sense::hover());
@@ -181,7 +181,7 @@ fn text_under_a_dialogs_header_stands_a_group_apart() {
     let mut failures = Failures::default();
     for (look_name, look) in LOOKS {
         let look = look();
-        let spacing = look.light.spacing;
+        let spacing = look.shape().spacing;
         // A confirmation's sentences read on from the description:
         // shadcn's `gap-4` under the header, the look's group gap.
         let text = description_to(&look, "The order is removed.", |ui| {

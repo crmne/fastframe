@@ -786,9 +786,7 @@ mod tests {
             ("fastframe", crate::Look::fastframe()),
         ] {
             for fill in [crate::SegmentFill::Raised, crate::SegmentFill::Accent] {
-                let mut look = look.clone();
-                look.light.segment_fill = fill;
-                look.dark.segment_fill = fill;
+                let look = look.clone().with_shape(|shape| shape.segment_fill = fill);
                 let ctx = egui::Context::default();
                 crate::set_look(&ctx, look);
                 let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {

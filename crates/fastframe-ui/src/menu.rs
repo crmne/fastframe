@@ -3761,9 +3761,7 @@ mod tests {
         style: crate::KeycapStyle,
     ) -> (Rect, Vec<egui::epaint::RectShape>) {
         let ctx = egui::Context::default();
-        let mut look = crate::Look::shadcn();
-        look.light.keycap = style;
-        look.dark.keycap = style;
+        let look = crate::Look::shadcn().with_shape(|shape| shape.keycap = style);
         crate::set_look(&ctx, look);
         let id = Id::NULL.with("keyed menu");
         let mut result = (Rect::NOTHING, Vec::new());

@@ -301,10 +301,7 @@ mod tests {
                     for size in [Size::Small, Size::Medium] {
                         let ctx = egui::Context::default();
                         ctx.set_pixels_per_point(ppp);
-                        let look = Look::fastframe();
-                        let tokens = look.tokens(dark);
-                        crate::set_look(&ctx, look);
-                        crate::apply(&ctx, tokens);
+                        crate::look::set_look_in(&ctx, Look::fastframe(), dark);
                         ctx.global_style_mut(|style| style.animation_time = 0.0);
                         let mut shapes = Vec::new();
                         for _ in 0..2 {

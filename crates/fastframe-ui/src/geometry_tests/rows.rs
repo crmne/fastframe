@@ -41,7 +41,7 @@ fn rows() -> Vec<Row> {
                     .rect
             },
             label: "Apple",
-            metrics: |look| look.light.metrics.list_row,
+            metrics: |look| look.shape().metrics.list_row,
             padded: true,
         },
         Row {
@@ -59,7 +59,7 @@ fn rows() -> Vec<Row> {
                     .rect
             },
             label: "Apple",
-            metrics: |look| look.light.metrics.tree_row,
+            metrics: |look| look.shape().metrics.tree_row,
             padded: true,
         },
         Row {
@@ -74,7 +74,7 @@ fn rows() -> Vec<Row> {
                     .rect
             },
             label: "Inbox",
-            metrics: |look| look.light.metrics.sidebar_row,
+            metrics: |look| look.shape().metrics.sidebar_row,
             padded: true,
         },
         Row {
@@ -91,7 +91,7 @@ fn rows() -> Vec<Row> {
                     .rect
             },
             label: "Calendar",
-            metrics: |look| look.light.metrics.command_row,
+            metrics: |look| look.shape().metrics.command_row,
             padded: true,
         },
     ]
@@ -185,8 +185,8 @@ fn table_rows_are_their_sizes_height() {
         let look = look();
         for size in super::SIZES {
             let (height, padding) = (
-                look.light.metrics.table.row_heights[size],
-                look.light.metrics.table.cell_paddings[size],
+                look.shape().metrics.table.row_heights[size],
+                look.shape().metrics.table.cell_paddings[size],
             );
             let (_, frame) = draw(&look, 1.0, |ui| {
                 let columns = [Column::new("name", "Name").width(160.0)];
