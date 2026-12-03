@@ -44,6 +44,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 menu = menu.checks_on_right();
             }
             menu.show(&trigger, |menu| {
+                menu.header("notes.md", Some("edited"));
+                menu.separator();
                 menu.link("About", "https://github.com/longbridge/gpui-component");
                 menu.separator();
                 if menu.item("Handle click").clicked() {

@@ -69,6 +69,9 @@ its focused row and open submenus, and does nothing while it is closed, so
 an app can call it every frame to keep a menu beside something that moves.
 `Menu::rect(ctx, id)`, read after the menu is shown, is where its panel
 drew this frame, for placing a picker or anything else beside it.
+`menu.header("HX Stomp", Some("connected"))` opens a menu with what it
+acts on, in the headline style, and a quieter aside at the row's end;
+`menu.label(...)` stays the muted heading of a group of rows.
 A menu is as wide as its widest row, from 128 to 500 points:
 `Menu::width(w)` (or `min_width` and `max_width`) sets its width from the
 builder, its submenus take the same, and

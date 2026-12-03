@@ -1053,6 +1053,71 @@ impl MenuUi<'_> {
         }
     }
 
+    /// A heading row that says what the menu acts on: `title` in the
+    /// look's headline style and, when given, a quieter `aside` at the
+    /// row's end, such as a tone's pedal or a pedal's state ("HX Stomp",
+    /// "connected"). It cannot be chosen; follow it with a
+    /// [separator](MenuUi::separator) to set it off from the rows. A long
+    /// title ends in an ellipsis before the aside.
+    pub fn header(&mut self, title: impl Into<String>, aside: Option<&str>) {
+        self.flush_separator();
+        let title = title.into();
+        let ctx = self.ui.ctx().clone();
+        let theme = theme(&ctx);
+        let menu = theme.shape.metrics.menu;
+        let indent = if self.slot {
+            menu.icon + menu.icon_gap
+        } else {
+            0.0
+        };
+        let painter = self.ui.painter().clone();
+        let aside = aside.map(|aside| {
+            painter.layout_no_wrap(
+                aside.to_owned(),
+                label_font(&theme, &ctx),
+                theme.muted_foreground,
+            )
+        });
+        let aside_width = aside
+            .as_ref()
+            .map_or(0.0, |aside| HINT_GAP + aside.size().x);
+        let fixed = 2.0 * menu.inset + indent + aside_width;
+        let galley = elided(
+            &painter,
+            &title,
+            theme.shape.text_styles.headline.font_id(&ctx),
+            theme.foreground,
+            (self.max_width - 2.0 * menu.padding - fixed).max(0.0),
+        );
+        let width = self.row_width(fixed + galley.size().x);
+        let (rect, response) = self
+            .ui
+            .allocate_exact_size(vec2(width, menu.label_height), Sense::hover());
+        let name = match &aside {
+            Some(aside) => format!("{title}, {}", aside.text()),
+            None => title,
+        };
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
+        if let Some(level) = self.build.levels.get_mut(self.depth) {
+            level.drawn = true;
+        }
+        if !self.ui.is_rect_visible(rect) {
+            return;
+        }
+        let pos = pos2(
+            rect.left() + menu.inset + indent,
+            crate::paint::text_top(&ctx, rect.center().y, &galley),
+        );
+        painter.galley_with_override_text_color(pos, galley, theme.foreground);
+        if let Some(aside) = aside {
+            let pos = pos2(
+                rect.right() - menu.inset - aside.size().x,
+                crate::paint::text_top(&ctx, rect.center().y, &aside),
+            );
+            painter.galley_with_override_text_color(pos.round(), aside, theme.muted_foreground);
+        }
+    }
+
     /// A line between groups of rows. As in macOS and GTK menus, one at
     /// the start or end of the menu or submenu is not drawn, and two or
     /// more in a row draw as one, so rows added only sometimes need no
@@ -3450,6 +3515,101 @@ mod tests {
         assert!((menu - 260.0).abs() < 0.5, "{frames:?}");
         assert!((share - 320.0).abs() < 0.5, "{frames:?}");
         assert!((copy - 260.0).abs() < 0.5, "{frames:?}");
+    }
+
+    /// Every text the frame painted, with where it went.
+    fn painted_texts(output: &egui::FullOutput) -> Vec<(String, Rect)> {
+        let mut stack: Vec<Shape> = output
+            .shapes
+            .iter()
+            .map(|clipped| clipped.shape.clone())
+            .collect();
+        let mut texts = Vec::new();
+        while let Some(shape) = stack.pop() {
+            match shape {
+                Shape::Vec(shapes) => stack.extend(shapes),
+                Shape::Text(text) => {
+                    texts.push((text.galley.text().to_owned(), text.visual_bounding_rect()))
+                }
+                _ => {}
+            }
+        }
+        texts
+    }
+
+    /// TonePush's device card menu and Solco's track menu: a header with
+    /// the title at the start and the aside at the end, over the rows.
+    #[test]
+    fn a_header_puts_its_title_first_and_its_aside_at_the_end() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let id = Id::NULL.with("header menu");
+        let frame = |open: bool| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut row = Rect::NOTHING;
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Pedal"));
+                if open {
+                    Menu::open_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new()
+                    .id(id)
+                    .width(240.0)
+                    .show_context(&button, |menu| {
+                        menu.header("Pod Go", Some("connected"));
+                        menu.separator();
+                        row = menu.item("Presets").rect;
+                    });
+            });
+            output.textures_delta.clear();
+            (row, output)
+        };
+        frame(false);
+        frame(true);
+        let (row, output) = frame(false);
+        let texts = painted_texts(&output);
+        let find = |text: &str| {
+            texts
+                .iter()
+                .find(|(painted, _)| painted == text)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{text} was not painted: {texts:?}"))
+        };
+        let inset = crate::Metrics::default().menu.inset;
+        let title = find("Pod Go");
+        let aside = find("connected");
+        let presets = find("Presets");
+        assert!(
+            (title.left() - presets.left()).abs() < 1.5,
+            "{title:?} {presets:?}"
+        );
+        assert!(title.bottom() < row.top(), "{title:?} above {row:?}");
+        assert!(
+            (aside.right() - (row.right() - inset)).abs() < 1.5,
+            "{aside:?} {row:?}"
+        );
+        // On one baseline: neither text reaches below it.
+        assert!(
+            (aside.bottom() - title.bottom()).abs() < 1.5,
+            "{aside:?} {title:?}"
+        );
+
+        // A screen reader reads both, as one label's text.
+        let nodes = output
+            .platform_output
+            .accesskit_update
+            .map(|update| update.nodes)
+            .unwrap_or_default();
+        assert!(
+            nodes
+                .iter()
+                .any(|(_, node)| node.role() == accesskit::Role::Label
+                    && node.value() == Some("Pod Go, connected")),
+            "no header label"
+        );
     }
 
     /// TonePush's device card: a chevron at the card's right end opens a
