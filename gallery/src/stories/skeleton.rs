@@ -59,6 +59,15 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:end
     });
 
+    section(ui, "Still", |ui| {
+        ui.set_max_width(360.0);
+        // docs:begin still
+        // No pulse, and no frames asked for: for a placeholder that sits
+        // a long time, such as a list waiting on a slow source.
+        ui.add(Skeleton::new().still().rounded(radius));
+        // docs:end
+    });
+
     section(ui, "Loading then loaded", |ui| {
         ui.set_max_width(360.0);
         // docs:begin loaded

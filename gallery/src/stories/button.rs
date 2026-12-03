@@ -1,9 +1,10 @@
 use eframe::egui;
 use fastframe_ui::{
-    Button, ButtonConfiguration, ButtonRole, ButtonStyle, ControlSizes, Rounded, Size, Tint, UiExt,
-    button_styles, theme,
+    Button, ButtonColors, ButtonConfiguration, ButtonRole, ButtonStyle, ControlSizes, Rounded,
+    Size, Tint, UiExt, button_styles, theme,
 };
 
+use super::empty::glyph;
 use super::{Story, section};
 
 pub(crate) const STORY: Story = Story {
@@ -176,6 +177,37 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ] {
             ui.add(Button::new(name).tint(tint).selected(true));
         }
+        // docs:end
+    });
+
+    section(ui, "One button's own size and colours", |ui| {
+        // docs:begin own
+        // A chevron for a button that opens something.
+        ui.add(Button::new("Export").chevron());
+        // Round icon buttons outside the look's four sizes.
+        for side in [32.0, 44.0, 56.0] {
+            ui.add(
+                Button::icon_only(glyph(ui.ctx(), "star"))
+                    .tooltip("Favourite")
+                    .height(side)
+                    .icon_size((side / 2.5).round())
+                    .rounded(Rounded::Full),
+            );
+        }
+        // Colours of its own, at rest and hovered, in any look.
+        let green = egui::Color32::from_rgb(30, 215, 96);
+        ui.add(
+            Button::icon_only(glyph(ui.ctx(), "plus"))
+                .tooltip("Add")
+                .height(44.0)
+                .rounded(Rounded::Full)
+                .colors(ButtonColors {
+                    fill: green,
+                    text: egui::Color32::BLACK,
+                    hover_fill: green.gamma_multiply(0.85),
+                    hover_text: egui::Color32::BLACK,
+                }),
+        );
         // docs:end
     });
 
