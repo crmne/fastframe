@@ -357,7 +357,7 @@ fn paint(ui: &egui::Ui, job: egui::text::LayoutJob, at: egui::Pos2) {
 ```
 
 `bidi::label_text` does the same for an `egui::Label` (an app's own content
-in a `Tooltip::show_ui`, say), `bidi::layout_field` is a single-line
+in a `Tooltip::show_with_body`, say), `bidi::layout_field` is a single-line
 `TextEdit` layouter, and
 `bidi::base_rtl`, `message_rtl` and `is_rtl` tell a text's direction.
 

@@ -55,7 +55,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             let levels = ["Home", "Library", "Music", "Albums", "2026", "Spring"];
             let trail = Breadcrumb::new()
                 .items(levels)
-                .clickable()
+                .clickable(true)
                 .max_items(3)
                 .show(ui);
             if let Some(level) = trail.clicked {

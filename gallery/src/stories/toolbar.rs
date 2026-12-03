@@ -52,7 +52,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Toolbar::new()
                 .size(size)
                 .disabled(disabled)
-                .bordered()
+                .bordered(true)
                 .label("Editor")
                 .show(ui, |bar| {
                     let plus = glyph(bar.ui().ctx(), "plus");
@@ -94,7 +94,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Toolbar::new()
                 .size(size)
                 .disabled(disabled)
-                .bordered()
+                .bordered(true)
                 .show(ui, |bar| {
                     bar.add(
                         egui::TextEdit::singleline(&mut state.query)
@@ -116,7 +116,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.vertical(|ui| {
             ui.set_max_width(640.0);
             // docs:begin centre
-            Toolbar::new().size(size).bordered().show(ui, |bar| {
+            Toolbar::new().size(size).bordered(true).show(ui, |bar| {
                 bar.button(Button::new("Back"));
                 bar.center(|bar| {
                     bar.button(Button::new("Day"));

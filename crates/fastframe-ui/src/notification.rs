@@ -171,7 +171,7 @@ impl Notification {
     }
 
     /// Its id: pushing another with the same id replaces it.
-    pub fn id(mut self, salt: impl egui::AsIdSalt) -> Self {
+    pub fn id_salt(mut self, salt: impl egui::AsIdSalt) -> Self {
         self.id = Some(NotificationId::new(salt));
         self
     }
@@ -199,8 +199,8 @@ impl Notification {
 
     /// Makes the whole toast a button: a click reports
     /// [`NotificationEventKind::Clicked`] and closes it.
-    pub fn clickable(mut self) -> Self {
-        self.clickable = true;
+    pub fn clickable(mut self, clickable: bool) -> Self {
+        self.clickable = clickable;
         self
     }
 
@@ -1378,7 +1378,7 @@ mod tests {
     fn dismiss_and_clear_close_notifications() {
         let ctx = Context::default();
         let a = Notifications::push(&ctx, Notification::error("a"));
-        let b = Notifications::push(&ctx, Notification::error("b").id("b"));
+        let b = Notifications::push(&ctx, Notification::error("b").id_salt("b"));
         assert_eq!(b, NotificationId::new("b"));
         frame(&ctx, 0.0);
         Notifications::dismiss(&ctx, a);

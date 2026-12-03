@@ -75,7 +75,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.vertical(|ui| {
             // docs:begin vertical
             Carousel::new(&mut state.vertical, 3)
-                .vertical()
+                .vertical(true)
                 .per_view(2.0)
                 .width(320.0)
                 .height(240.0)

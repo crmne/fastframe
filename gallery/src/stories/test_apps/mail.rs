@@ -226,7 +226,7 @@ fn message_list(ui: &mut egui::Ui, probe: &mut Probe, list: &mut ListState, sear
     List::new(list, shown.len())
         .id_salt("messages")
         .label(|index| shown[index.row].subject.to_owned())
-        .accessible_label("Messages")
+        .accessibility_label("Messages")
         .show(ui, |ui, row| {
             let message = shown[row.index.row];
             ui.spacing_mut().item_spacing = egui::vec2(spacing.small, 0.0);

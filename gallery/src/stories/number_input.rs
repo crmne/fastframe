@@ -60,7 +60,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 NumberInput::new(&mut state.tempo)
                     .range(20.0..=300.0)
                     .step(0.5)
-                    .suffix_text("BPM")
+                    .end_text("BPM")
                     .size(Size::Small),
             );
             // docs:end
@@ -75,7 +75,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 NumberInput::new(&mut state.price)
                     .range(0.0..=1000.0)
                     .step(0.01)
-                    .prefix_text("$"),
+                    .start_text("$"),
             );
             // docs:end
         });

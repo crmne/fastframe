@@ -333,7 +333,7 @@ pub struct Inspector {
 
 impl Inspector {
     /// An inspector, shown while `shown` is true.
-    pub fn new(id_salt: impl std::hash::Hash + std::fmt::Debug, shown: bool) -> Self {
+    pub fn new(id_salt: impl egui::AsIdSalt, shown: bool) -> Self {
         Self {
             salt: IdSalt::new(id_salt),
             shown,

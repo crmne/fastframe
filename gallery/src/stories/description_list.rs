@@ -69,7 +69,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 Size::Medium
             });
             if state.vertical {
-                list = list.vertical();
+                list = list.vertical(true);
             }
             ui.add(list);
             // docs:end
@@ -82,7 +82,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // docs:begin vertical
             ui.add(
                 DescriptionList::new()
-                    .vertical()
+                    .vertical(true)
                     .columns(2)
                     .item("Status", "Shipped", 1)
                     .item("Tracking", "1Z 999 AA1 01 2345 6784", 1)

@@ -205,10 +205,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     (Some("ruby"), "Ruby"),
                     (Some("elixir"), "Elixir"),
                 ])
-                .searchable()
+                .searchable(true)
                 .search_placeholder("Search...")
-                .highlight_matches()
-                .cleanable()
+                .highlight_matches(true)
+                .cleanable(true)
                 .width(200.0),
         );
         // docs:end
@@ -281,7 +281,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.add(
             Picker::new("empty", &mut state.empty)
                 .placeholder("No options yet")
-                .searchable()
+                .searchable(true)
                 .empty_text("Nothing to choose from.")
                 .width(200.0),
         );

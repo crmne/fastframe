@@ -65,7 +65,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // docs:begin vertical
             ui.add(
                 Stepper::new(&mut state.vertical)
-                    .vertical()
+                    .vertical(true)
                     .items((1..=4).map(|step| {
                         StepperItem::new(format!("Step {step}"))
                             .description(format!("Description for step {step}."))

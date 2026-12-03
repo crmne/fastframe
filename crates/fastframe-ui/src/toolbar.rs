@@ -28,7 +28,7 @@ use crate::{Button, Separator, Size, theme};
 /// # fn ui(ui: &mut egui::Ui) {
 /// use fastframe_ui::{Button, Toolbar};
 ///
-/// Toolbar::new().bordered().show(ui, |bar| {
+/// Toolbar::new().bordered(true).show(ui, |bar| {
 ///     bar.group("History", |bar| {
 ///         bar.button(Button::new("Undo"));
 ///         bar.button(Button::new("Redo"));
@@ -141,9 +141,13 @@ impl Toolbar {
     }
 
     /// A one-point border in the theme's border colour with the look's
-    /// radius, as gpui-kit's stories draw a toolbar.
-    pub fn bordered(mut self) -> Self {
-        self.frame = Frame::Bordered;
+    /// radius, as gpui-kit's stories draw a toolbar, when `bordered`.
+    pub fn bordered(mut self, bordered: bool) -> Self {
+        if bordered {
+            self.frame = Frame::Bordered;
+        } else if matches!(self.frame, Frame::Bordered) {
+            self.frame = Frame::Pane;
+        }
         self
     }
 
@@ -433,6 +437,23 @@ impl ToolbarUi<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bordered_false_keeps_or_restores_the_pane() {
+        assert!(matches!(
+            Toolbar::new().bordered(true).frame,
+            Frame::Bordered
+        ));
+        assert!(matches!(
+            Toolbar::new().bordered(true).bordered(false).frame,
+            Frame::Pane
+        ));
+        // Turning the border off leaves an attached toolbar attached.
+        assert!(matches!(
+            Toolbar::new().attached().bordered(false).frame,
+            Frame::Attached
+        ));
+    }
 
     #[test]
     fn sizes_follow_shadcns_controls() {

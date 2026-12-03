@@ -116,7 +116,8 @@ pub(crate) fn pick(status: Status, previous_ready: bool) -> Pick {
 ///         .fit(ObjectFit::Cover)
 ///         .rounded(8.0)
 ///         .fallback(Icon::Image)
-///         .sticky("now-playing")
+///         .sticky(true)
+///         .id_salt("now-playing")
 ///         .alt("Album cover"),
 /// );
 /// # }
@@ -130,7 +131,8 @@ pub struct Image<'a> {
     tint: Color32,
     skeleton: bool,
     fallback: Icon,
-    sticky: Option<Id>,
+    sticky: bool,
+    id_salt: Option<Id>,
     alt: Option<String>,
     texture_options: TextureOptions,
 }
@@ -146,7 +148,8 @@ impl<'a> Image<'a> {
             tint: Color32::WHITE,
             skeleton: true,
             fallback: Icon::Image,
-            sticky: None,
+            sticky: false,
+            id_salt: None,
             alt: None,
             texture_options: TextureOptions::LINEAR,
         }
@@ -190,11 +193,18 @@ impl<'a> Image<'a> {
         self
     }
 
-    /// Keeps the last image shown under `id_salt` in place while a new
-    /// source loads, instead of the placeholder. Give each place that shows
-    /// a changing image its own salt.
-    pub fn sticky(mut self, id_salt: impl egui::AsIdSalt) -> Self {
-        self.sticky = Some(Id::unique("fastframe-sticky-image").with(id_salt));
+    /// Keeps the last image shown in place while a new source loads,
+    /// instead of the placeholder, when `sticky`. Give each place that
+    /// shows a changing image its own [`Image::id_salt`]; without one it
+    /// remembers the image under the parent [`Ui`]'s id.
+    pub fn sticky(mut self, sticky: bool) -> Self {
+        self.sticky = sticky;
+        self
+    }
+
+    /// The salt a [`Image::sticky`] image remembers its last image under.
+    pub fn id_salt(mut self, id_salt: impl egui::AsIdSalt) -> Self {
+        self.id_salt = Some(Id::unique("fastframe-sticky-image").with(id_salt));
         self
     }
 
@@ -264,7 +274,11 @@ impl egui::Widget for Image<'_> {
             Err(()) => Status::Failed,
         };
         let current_uri = self.source.uri().map(str::to_owned);
-        let previous: Option<String> = self.sticky.and_then(|id| {
+        let sticky = self.sticky.then(|| {
+            self.id_salt
+                .unwrap_or_else(|| ui.scope_id().with("fastframe-sticky-image"))
+        });
+        let previous: Option<String> = sticky.and_then(|id| {
             ui.ctx()
                 .data(|data| data.get_temp::<String>(id))
                 .filter(|previous| Some(previous) != current_uri.as_ref())
@@ -283,7 +297,7 @@ impl egui::Widget for Image<'_> {
                 if let Ok(TexturePoll::Ready { texture }) = poll {
                     self.paint_texture(ui, texture, rect);
                 }
-                if let (Some(id), Some(uri)) = (self.sticky, current_uri) {
+                if let (Some(id), Some(uri)) = (sticky, current_uri) {
                     ui.ctx().data_mut(|data| data.insert_temp(id, uri));
                 }
             }

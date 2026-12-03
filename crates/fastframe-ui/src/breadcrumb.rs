@@ -142,11 +142,11 @@ impl Breadcrumb {
         self
     }
 
-    /// Makes every level but the last clickable.
-    pub fn clickable(mut self) -> Self {
+    /// Makes every level but the last clickable, or none when `false`.
+    pub fn clickable(mut self, clickable: bool) -> Self {
         let last = self.items.len().saturating_sub(1);
         for item in &mut self.items[..last] {
-            item.clickable = true;
+            item.clickable = clickable;
         }
         self
     }
@@ -423,7 +423,7 @@ mod tests {
     fn clickable_makes_every_level_but_the_last_a_link() {
         let trail = Breadcrumb::new()
             .items(["Home", "Docs", "Here"])
-            .clickable();
+            .clickable(true);
         let clickable: Vec<bool> = trail.items.iter().map(|item| item.clickable).collect();
         assert_eq!(clickable, vec![true, true, false]);
     }

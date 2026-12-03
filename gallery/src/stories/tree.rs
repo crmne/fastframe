@@ -83,7 +83,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         .indent_guides(state.guides)
                         .icons(state.icons)
                         .max_height(320.0)
-                        .accessible_label("Files")
+                        .accessibility_label("Files")
                         .show(ui)
                 })
                 .inner;

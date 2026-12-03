@@ -52,7 +52,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.add(
             ButtonGroup::new()
                 .style(&button_styles::Outline)
-                .vertical()
+                .vertical(true)
                 .disabled(disabled)
                 .buttons(["One", "Two", "A longer third"].map(Button::new)),
         );

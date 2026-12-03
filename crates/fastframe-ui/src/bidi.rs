@@ -90,7 +90,7 @@ pub fn layout_field(ui: &egui::Ui, text: &str, format: &TextFormat) -> Arc<Galle
 /// reordered when it holds right-to-left letters and this build reorders,
 /// and as it was otherwise, so egui's own label path is untouched for
 /// everything else. For an app's own labels inside a component, such as a
-/// [`Tooltip::show_ui`](crate::Tooltip::show_ui).
+/// [`Tooltip::show_with_body`](crate::Tooltip::show_with_body).
 pub fn label_text(
     ui: &egui::Ui,
     text: impl Into<egui::WidgetText>,

@@ -178,8 +178,8 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     }
 
     /// Shows a clear button at the end while something is chosen.
-    pub fn cleanable(mut self) -> Self {
-        self.cleanable = true;
+    pub fn cleanable(mut self, cleanable: bool) -> Self {
+        self.cleanable = cleanable;
         self
     }
 
@@ -190,8 +190,8 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     }
 
     /// Draws the typed text inside each option in the highlight colour.
-    pub fn highlight_matches(mut self) -> Self {
-        self.highlight_matches = true;
+    pub fn highlight_matches(mut self, highlight: bool) -> Self {
+        self.highlight_matches = highlight;
         self
     }
 

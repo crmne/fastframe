@@ -39,7 +39,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ui.set_width(360.0);
             // docs:begin with-input
             let value = state.link.clone();
-            ui.add(Input::new(&mut state.link).suffix(move |ui| {
+            ui.add(Input::new(&mut state.link).end(move |ui| {
                 ui.add(Clipboard::new(value).tooltip("Copy link"));
             }));
             // docs:end

@@ -123,9 +123,9 @@ impl Column {
         self
     }
 
-    /// Centres its cells.
-    pub fn text_center(mut self) -> Self {
-        self.align = Align::Center;
+    /// Centres its cells, when `center`.
+    pub fn text_center(mut self, center: bool) -> Self {
+        self.align = if center { Align::Center } else { Align::Min };
         self
     }
 
@@ -641,7 +641,7 @@ impl<'a> Table<'a> {
     }
 
     /// What a screen reader calls the table.
-    pub fn accessible_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
         self.accessible_label = label.into();
         self
     }
@@ -677,7 +677,7 @@ impl<'a> Table<'a> {
     }
 
     /// A salt for the table's id, when several share a parent.
-    pub fn id_salt(mut self, salt: impl Hash + std::fmt::Debug) -> Self {
+    pub fn id_salt(mut self, salt: impl egui::AsIdSalt) -> Self {
         self.salt = egui::IdSalt::new(salt);
         self
     }

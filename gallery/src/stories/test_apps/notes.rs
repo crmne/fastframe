@@ -432,7 +432,7 @@ fn note_list(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
             Input::search(search)
                 .placeholder("Search notes")
                 .small()
-                .suffix(move |ui| {
+                .end(move |ui| {
                     ui.add(Kbd::shortcut(shortcut));
                 }),
         );
@@ -472,7 +472,7 @@ fn note_list(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
     List::new(&mut state.list, shown.len())
         .id_salt("test-notes-list")
         .label(|index| shown[index.row].title.to_owned())
-        .accessible_label("Notes")
+        .accessibility_label("Notes")
         .show(ui, |ui, row| {
             let note = shown[row.index.row];
             ui.vertical(|ui| {
@@ -577,7 +577,7 @@ impl TabViewer for Panes<'_> {
             Pane::Outline => {
                 Tree::new(self.outline, self.headings)
                     .id_salt("test-notes-outline")
-                    .accessible_label("Outline")
+                    .accessibility_label("Outline")
                     .show(ui);
             }
             Pane::Backlinks => {

@@ -91,7 +91,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 menu.add(
                     MenuItem::new("Disabled item")
                         .disabled(true)
-                        .accessible_name("Disabled item, unavailable in this demo"),
+                        .accessibility_label("Disabled item, unavailable in this demo"),
                 );
                 menu.add(MenuItem::new("Delete file").destructive());
                 menu.separator();

@@ -34,7 +34,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         Notifications::push(
             &ctx,
             Notification::new()
-                .id("retry")
+                .id_salt("retry")
                 .title("Uh oh! Something went wrong.")
                 .message("There was a problem with your request.")
                 .action("Retry"),
@@ -123,7 +123,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // Pushing the same id again replaces it instead of stacking.
             Notifications::push(
                 ui.ctx(),
-                Notification::info("This is a unique notification.").id("unique"),
+                Notification::info("This is a unique notification.").id_salt("unique"),
             );
         }
         // docs:end
@@ -135,7 +135,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Notifications::push(
                 ui.ctx(),
                 Notification::new()
-                    .id("retry")
+                    .id_salt("retry")
                     .title("Uh oh! Something went wrong.")
                     .message("There was a problem with your request.")
                     .action("Retry"),
@@ -151,10 +151,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Notifications::push(
                 ui.ctx(),
                 Notification::info("Click the body to report a click; the cross closes it.")
-                    .id("lifecycle")
+                    .id_salt("lifecycle")
                     .title("Click vs close")
                     .autohide(false)
-                    .clickable(),
+                    .clickable(true),
             );
         }
         // docs:end

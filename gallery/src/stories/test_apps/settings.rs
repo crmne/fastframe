@@ -202,7 +202,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                                 },
                             );
                             form.field(Field::new().label("Handle"), |ui| {
-                                ui.add(Input::new(&mut state.handle).prefix_text("@"));
+                                ui.add(Input::new(&mut state.handle).start_text("@"));
                             });
                             form.footer(|ui| {
                                 let save = ui.add(Button::primary("Save"));

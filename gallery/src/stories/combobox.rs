@@ -82,7 +82,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Combobox::new("framework", &mut state.framework)
                 .placeholder("Select framework...")
                 .items(FRAMEWORKS.map(|name| (name.to_owned(), name)))
-                .highlight_matches(),
+                .highlight_matches(true),
         );
         // docs:end
     });
@@ -93,7 +93,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Combobox::multiple("frameworks", &mut state.frameworks)
                 .placeholder("Select frameworks...")
                 .items(FRAMEWORKS.map(|name| (name.to_owned(), name)))
-                .cleanable()
+                .cleanable(true)
                 .width(280.0),
         );
         // docs:end

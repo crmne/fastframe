@@ -51,9 +51,9 @@ fn slot_gap(size: Size) -> f32 {
 
 /// Draws the frame of a text field, like SwiftUI's `TextFieldStyle`.
 ///
-/// The field does everything else: it lays out its text, its prefix and
-/// suffix, follows the pointer and the keyboard, and tells screen readers
-/// what it is. The style is handed the field's rect and state in an
+/// The field does everything else: it lays out its text and what sits
+/// at its start and end, follows the pointer and the keyboard, and tells
+/// screen readers what it is. The style is handed the field's rect and state in an
 /// [`InputConfiguration`] and paints the box around them. [`Input`],
 /// [`crate::Textarea`], [`InputGroup`], [`crate::NumberInput`] and each
 /// cell of an [`crate::OtpInput`] draw their frames through it.
@@ -563,7 +563,7 @@ pub struct InputResponse {
 }
 
 /// A single-line text field: sizes, a placeholder, a
-/// prefix and a suffix, a clear button, a password with a show and hide
+/// start and an end, a clear button, a password with a show and hide
 /// toggle, and disabled, read-only, invalid and loading states. It edits a
 /// `String` through egui's `TextEdit`, so selection, the clipboard, undo and
 /// IME all work as in any egui field. An [`InputStyle`] draws its frame:
@@ -748,25 +748,25 @@ impl<'a> Input<'a> {
     }
 
     /// Adds something before the text, such as an icon or a menu.
-    pub fn prefix(mut self, add: impl FnOnce(&mut Ui) + 'a) -> Self {
+    pub fn start(mut self, add: impl FnOnce(&mut Ui) + 'a) -> Self {
         self.start.push(Slot::Ui(Box::new(add)));
         self
     }
 
     /// Adds something after the text, such as a button.
-    pub fn suffix(mut self, add: impl FnOnce(&mut Ui) + 'a) -> Self {
+    pub fn end(mut self, add: impl FnOnce(&mut Ui) + 'a) -> Self {
         self.end.push(Slot::Ui(Box::new(add)));
         self
     }
 
     /// Adds muted text before the text, such as `https://`.
-    pub fn prefix_text(mut self, text: impl Into<WidgetText>) -> Self {
+    pub fn start_text(mut self, text: impl Into<WidgetText>) -> Self {
         self.start.push(Slot::Text(text.into()));
         self
     }
 
     /// Adds muted text after the text, such as a unit.
-    pub fn suffix_text(mut self, text: impl Into<WidgetText>) -> Self {
+    pub fn end_text(mut self, text: impl Into<WidgetText>) -> Self {
         self.end.push(Slot::Text(text.into()));
         self
     }

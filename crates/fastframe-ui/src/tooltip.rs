@@ -125,7 +125,7 @@ impl Tooltip {
     /// # fn ui(ui: &mut egui::Ui, preview: egui::Response, message: &str) {
     /// use fastframe_ui::Tooltip;
     ///
-    /// Tooltip::new("Last message").width(360.0).show_ui(preview, |ui| {
+    /// Tooltip::new("Last message").width(360.0).show_with_body(preview, |ui| {
     ///     // Through the bidi hook, as the tooltip's own text is.
     ///     let wrap = egui::TextWrapMode::Wrap;
     ///     let message = fastframe_ui::bidi::label_text(ui, message, wrap);
@@ -133,7 +133,7 @@ impl Tooltip {
     /// });
     /// # }
     /// ```
-    pub fn show_ui(self, response: Response, add: impl FnOnce(&mut Ui)) -> Response {
+    pub fn show_with_body(self, response: Response, add: impl FnOnce(&mut Ui)) -> Response {
         self.show_content(response, Some(add))
     }
 
@@ -439,7 +439,7 @@ mod tests {
         let shown = tooltip_rect(|response| {
             Tooltip::new("Preview")
                 .delay(Duration::ZERO)
-                .show_ui(response, |ui| {
+                .show_with_body(response, |ui| {
                     ui.allocate_exact_size(vec2(150.0, 90.0), egui::Sense::hover());
                 });
         })
@@ -456,7 +456,7 @@ mod tests {
             let response = ui.button("Save");
             Tooltip::new("Preview")
                 .delay(Duration::ZERO)
-                .show_ui(response, |_| ran = true);
+                .show_with_body(response, |_| ran = true);
         });
         output.textures_delta.clear();
         assert!(!ran);

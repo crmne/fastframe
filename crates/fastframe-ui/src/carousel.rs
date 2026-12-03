@@ -218,9 +218,9 @@ impl<'a> Carousel<'a> {
         }
     }
 
-    /// Runs top to bottom, with Up and Down for the keys.
-    pub fn vertical(mut self) -> Self {
-        self.vertical = true;
+    /// Runs top to bottom, with Up and Down for the keys, when `vertical`.
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.vertical = vertical;
         self
     }
 

@@ -83,7 +83,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         .search_placeholder("Search companies...")
                         .max_height(300.0)
                         .label(|index| groups[index.section].1[index.row].0.to_owned())
-                        .accessible_label("Companies")
+                        .accessibility_label("Companies")
                         .show(ui, |ui, row| {
                             let (name, change) = groups[row.index.section].1[row.index.row];
                             ui.label(name);

@@ -907,7 +907,7 @@ impl<'a> MenuItem<'a> {
 
     /// What a screen reader calls it, instead of its label: say why a
     /// disabled row is unavailable here.
-    pub fn accessible_name(mut self, name: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, name: impl Into<String>) -> Self {
         self.accessible_name = Some(name.into());
         self
     }

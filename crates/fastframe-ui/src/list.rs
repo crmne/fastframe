@@ -331,7 +331,7 @@ impl<'a> List<'a> {
     }
 
     /// What a screen reader calls the list.
-    pub fn accessible_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
         self.accessible_label = label.into();
         self
     }

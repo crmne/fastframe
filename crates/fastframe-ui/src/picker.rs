@@ -449,8 +449,8 @@ type Resolved<'a> = crate::environment::Styled<'a, dyn PickerStyle>;
 ///         .item(Some("rust"), "Rust")
 ///         .item(Some("go"), "Go")
 ///         .entry(PickerOption::new(Some("cobol"), "COBOL").disabled(true))
-///         .searchable()
-///         .cleanable(),
+///         .searchable(true)
+///         .cleanable(true),
 /// );
 ///
 /// let mut period = "week";
@@ -611,8 +611,8 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
 
     /// Puts a search field at the top of a menu's list that filters the
     /// options as you type.
-    pub fn searchable(mut self) -> Self {
-        self.menu.searchable = true;
+    pub fn searchable(mut self, searchable: bool) -> Self {
+        self.menu.searchable = searchable;
         self
     }
 
@@ -624,8 +624,8 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
 
     /// Draws the part of each option that matches the search in the
     /// theme's highlight colour.
-    pub fn highlight_matches(mut self) -> Self {
-        self.menu.highlight_matches = true;
+    pub fn highlight_matches(mut self, highlight: bool) -> Self {
+        self.menu.highlight_matches = highlight;
         self
     }
 
@@ -685,8 +685,8 @@ impl<T: PartialEq + Clone + Default> Picker<'_, T> {
     /// Shows a clear button in place of a menu's chevron while an option is
     /// chosen, which sets the value back to its default (`None` for an
     /// `Option`).
-    pub fn cleanable(mut self) -> Self {
-        self.menu.clear_to = Some(T::default());
+    pub fn cleanable(mut self, cleanable: bool) -> Self {
+        self.menu.clear_to = cleanable.then(T::default);
         self
     }
 }

@@ -78,9 +78,9 @@ impl DescriptionList {
         }
     }
 
-    /// Labels above their values.
-    pub fn vertical(mut self) -> Self {
-        self.vertical = true;
+    /// Labels above their values, when `vertical`.
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.vertical = vertical;
         self
     }
 

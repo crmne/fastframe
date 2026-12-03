@@ -371,7 +371,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .multi_select(true)
                 .stale_sort(state.order.is_stale())
                 .max_height(360.0)
-                .accessible_label("Library")
+                .accessibility_label("Library")
                 .show(ui, &mut state.table, &mut library);
             if library.committed {
                 state.table.editing = None;
@@ -457,7 +457,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             let columns = [
                 Column::new("planet", "Planet").width(160.0),
                 Column::new("moons", "Moons").width(100.0).text_right(),
-                Column::new("ring", "Rings").width(100.0).text_center(),
+                Column::new("ring", "Rings").width(100.0).text_center(true),
             ];
             let planets = [
                 ("Mercury", 0, "No"),

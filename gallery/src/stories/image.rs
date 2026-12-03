@@ -81,7 +81,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 Image::new(uri.clone())
                     .size([120.0, 120.0])
                     .rounded(8.0)
-                    .sticky("cover"),
+                    .sticky(true)
+                    .id_salt("cover"),
             );
             ui.label("Sticky");
         });

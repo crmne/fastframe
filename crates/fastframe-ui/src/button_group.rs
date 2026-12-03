@@ -94,9 +94,10 @@ impl<'a> ButtonGroup<'a> {
         self
     }
 
-    /// Stacks the buttons top to bottom, as wide as the widest.
-    pub fn vertical(mut self) -> Self {
-        self.vertical = true;
+    /// Stacks the buttons top to bottom, as wide as the widest, when
+    /// `vertical`.
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.vertical = vertical;
         self
     }
 
@@ -319,7 +320,7 @@ mod tests {
             );
             let column = ui.add(
                 ButtonGroup::new()
-                    .vertical()
+                    .vertical(true)
                     .button(Button::new("A"))
                     .button(Button::new("A much longer label")),
             );

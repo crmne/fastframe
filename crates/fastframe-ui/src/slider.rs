@@ -120,16 +120,16 @@ impl<'a> Slider<'a> {
     }
 
     /// Runs the slider bottom to top, 120 points tall unless
-    /// [`Slider::length`] says otherwise.
-    pub fn vertical(mut self) -> Self {
-        self.vertical = true;
+    /// [`Slider::length`] says otherwise, when `vertical`.
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.vertical = vertical;
         self
     }
 
     /// Fills from the thumb to the maximum instead, to show what remains.
     /// Has no effect on a range.
-    pub fn reverse(mut self) -> Self {
-        self.reverse = true;
+    pub fn reverse(mut self, reverse: bool) -> Self {
+        self.reverse = reverse;
         self
     }
 
@@ -735,7 +735,9 @@ mod tests {
                 ui.set_max_width(200.0);
                 let mut value = 5.0;
                 horizontal = ui.add(Slider::new(&mut value, 0.0..=10.0)).rect;
-                vertical = ui.add(Slider::new(&mut value, 0.0..=10.0).vertical()).rect;
+                vertical = ui
+                    .add(Slider::new(&mut value, 0.0..=10.0).vertical(true))
+                    .rect;
             });
         });
         assert_eq!(horizontal.size(), vec2(200.0, 24.0));

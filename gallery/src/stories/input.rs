@@ -155,14 +155,14 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // docs:begin prefix-suffix
             ui.add(
                 Input::new(&mut state.prefixed)
-                    .prefix_text("https://")
+                    .start_text("https://")
                     .placeholder("example.com")
                     .cleanable(true),
             );
             ui.add(
                 Input::new(&mut state.both)
-                    .prefix_text("$")
-                    .suffix_text("USD")
+                    .start_text("$")
+                    .end_text("USD")
                     .placeholder("0.00"),
             );
             ui.add(Input::new(&mut state.checking).loading(true));
@@ -331,7 +331,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 ui.input_style(input_styles::Inline, |ui| {
                     ui.add(Input::new(name).placeholder("Name"));
                     ui.add(Textarea::new(notes).rows(2).placeholder("Notes"));
-                    ui.add(NumberInput::new(&mut state.area_number).suffix_text("BPM"));
+                    ui.add(NumberInput::new(&mut state.area_number).end_text("BPM"));
                     ui.add(OtpInput::new(&mut state.area_code, 4));
                 });
             });

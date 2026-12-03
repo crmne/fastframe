@@ -149,7 +149,7 @@ impl TabViewer for Panes<'_> {
             Pane::Files => {
                 Tree::new(self.tree, self.items)
                     .id_salt("test-code-files")
-                    .accessible_label("Files")
+                    .accessibility_label("Files")
                     .show(ui);
             }
             Pane::Editor => {
@@ -169,7 +169,7 @@ impl TabViewer for Panes<'_> {
                 let muted = theme(ui.ctx()).muted_foreground;
                 List::new(self.problems, PROBLEMS.len())
                     .id_salt("test-code-problems")
-                    .accessible_label("Problems")
+                    .accessibility_label("Problems")
                     .show(ui, |ui, row| {
                         let (kind, text) = PROBLEMS[row.index.row];
                         ui.spacing_mut().item_spacing.x = spacing.small;

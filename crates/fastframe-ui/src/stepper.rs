@@ -128,9 +128,10 @@ impl<'a> Stepper<'a> {
         self
     }
 
-    /// Stacks the steps top to bottom, labels beside their indicators.
-    pub fn vertical(mut self) -> Self {
-        self.vertical = true;
+    /// Stacks the steps top to bottom, labels beside their indicators,
+    /// when `vertical`.
+    pub fn vertical(mut self, vertical: bool) -> Self {
+        self.vertical = vertical;
         self
     }
 
@@ -607,7 +608,7 @@ mod tests {
             height = ui
                 .add(
                     Stepper::new(&mut step)
-                        .vertical()
+                        .vertical(true)
                         .item(StepperItem::new("One"))
                         .item(StepperItem::new("Two")),
                 )

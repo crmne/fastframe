@@ -102,7 +102,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ui.add(
                 Slider::new(&mut state.storage, 0.0..=10.0)
                     .step(1.0)
-                    .reverse(),
+                    .reverse(true),
             );
         });
         // docs:end
@@ -202,7 +202,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 ui.add(
                     Slider::new(value, 0.0..=1.0)
                         .step(0.01)
-                        .vertical()
+                        .vertical(true)
                         .bar_color(bar)
                         .label(name),
                 );

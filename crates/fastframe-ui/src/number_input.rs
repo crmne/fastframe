@@ -112,7 +112,7 @@ type GetSet<'a> = Box<dyn FnMut(Option<f64>) -> f64 + 'a>;
 /// use fastframe_ui::NumberInput;
 ///
 /// ui.add(NumberInput::new(quantity).range(0.0..=99.0));
-/// ui.add(NumberInput::new(tempo).range(20.0..=300.0).step(0.5).suffix_text("BPM"));
+/// ui.add(NumberInput::new(tempo).range(20.0..=300.0).step(0.5).end_text("BPM"));
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(number_input)`"]
@@ -251,13 +251,13 @@ impl<'a> NumberInput<'a> {
     }
 
     /// Muted text before the number, such as a currency sign.
-    pub fn prefix_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
+    pub fn start_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
         self.prefix = Some(text.into());
         self
     }
 
     /// Muted text after the number, such as a unit.
-    pub fn suffix_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
+    pub fn end_text(mut self, text: impl Into<egui::WidgetText>) -> Self {
         self.suffix = Some(text.into());
         self
     }
@@ -425,10 +425,10 @@ impl egui::Widget for NumberInput<'_> {
             .placeholder(self.placeholder.clone())
             .disabled(!enabled);
         if let Some(prefix) = self.prefix.take() {
-            input = input.prefix_text(prefix);
+            input = input.start_text(prefix);
         }
         if let Some(suffix) = self.suffix.take() {
-            input = input.suffix_text(suffix);
+            input = input.end_text(suffix);
         }
         if let Some(label) = self.label.clone() {
             input = input.accessibility_label(label);
