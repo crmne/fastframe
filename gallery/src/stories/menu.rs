@@ -1,7 +1,8 @@
 use eframe::egui;
 use egui::{Key, KeyboardShortcut, Modifiers};
 use fastframe_ui::{
-    Button, Menu, MenuItem, MenuItemConfiguration, MenuStyle, Size, Submenu, Tokens, UiExt, tokens,
+    Button, Menu, MenuItem, MenuItemColors, MenuItemConfiguration, MenuStyle, Size, Submenu,
+    Tokens, UiExt, tokens,
 };
 
 use super::empty::glyph;
@@ -264,7 +265,7 @@ impl MenuStyle for Square {
             ));
         }
         let color = self.foreground(&theme, item);
-        item.paint_content(ui, color, color.gamma_multiply(0.7));
+        item.paint_content(ui, MenuItemColors::new(color, color.gamma_multiply(0.7)));
     }
 
     fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> egui::Color32 {

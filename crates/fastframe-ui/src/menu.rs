@@ -49,9 +49,10 @@ use crate::{ControlState, Kbd, PopoverPlacement, Size, Tokens, environment, toke
 /// The style gives the frame around the rows and paints each row.
 ///
 /// ```
-/// use fastframe_ui::{MenuItemConfiguration, MenuStyle};
+/// use fastframe_ui::{MenuItemColors, MenuItemConfiguration, MenuStyle};
 ///
-/// /// Rows that highlight in the primary colour.
+/// /// Rows that highlight in the primary colour, their icons a shade
+/// /// quieter than their labels.
 /// struct Bold;
 ///
 /// impl MenuStyle for Bold {
@@ -61,7 +62,13 @@ use crate::{ControlState, Kbd, PopoverPlacement, Size, Tokens, environment, toke
 ///             item.paint_highlight(theme.primary.background);
 ///         }
 ///         let color = self.foreground(&theme, item);
-///         item.paint_content(ui, color, color);
+///         item.paint_content(
+///             ui,
+///             MenuItemColors {
+///                 icon: color.gamma_multiply(0.7),
+///                 ..MenuItemColors::new(color, theme.muted_foreground)
+///             },
+///         );
 ///     }
 ///
 ///     fn foreground(&self, theme: &fastframe_ui::Tokens, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
@@ -128,6 +135,43 @@ struct RowContent<'a> {
     keycap: bool,
 }
 
+/// The colours [`MenuItemConfiguration::paint_content`] draws a row's
+/// content in.
+///
+/// ```
+/// use egui::Color32;
+/// use fastframe_ui::MenuItemColors;
+///
+/// // Icons dimmer than the labels beside them.
+/// let colors = MenuItemColors {
+///     icon: Color32::GRAY,
+///     ..MenuItemColors::new(Color32::WHITE, Color32::DARK_GRAY)
+/// };
+/// assert_eq!(colors.label, Color32::WHITE);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MenuItemColors {
+    /// The label and the check marks.
+    pub label: Color32,
+    /// The row's icon.
+    pub icon: Color32,
+    /// The shortcut and the submenu or link arrow.
+    pub secondary: Color32,
+}
+
+impl MenuItemColors {
+    /// The label and its icon in `label`, the shortcut and arrows in
+    /// `secondary`.
+    #[must_use]
+    pub const fn new(label: Color32, secondary: Color32) -> Self {
+        Self {
+            label,
+            icon: label,
+            secondary,
+        }
+    }
+}
+
 /// Everything a [`MenuStyle`] needs to draw one row.
 pub struct MenuItemConfiguration<'a> {
     /// Where the row is.
@@ -185,13 +229,17 @@ impl MenuItemConfiguration<'_> {
     }
 
     /// Paints the row's icon or check mark, label, shortcut, check mark
-    /// and submenu or link arrow where they go: the label, icon and check
-    /// marks in `color`, the shortcut and arrows in `secondary`. A custom
-    /// row has none.
-    pub fn paint_content(&self, ui: &Ui, color: Color32, secondary: Color32) {
+    /// and submenu or link arrow where they go, in `colors`. A custom row
+    /// has none.
+    pub fn paint_content(&self, ui: &Ui, colors: MenuItemColors) {
         let Some(content) = &self.content else {
             return;
         };
+        let MenuItemColors {
+            label: color,
+            icon: icon_color,
+            secondary,
+        } = colors;
         let rect = self.rect;
         let painter = self.painter;
         let menu = tokens(ui.ctx()).shape.metrics.menu;
@@ -201,7 +249,7 @@ impl MenuItemConfiguration<'_> {
             let icon_rect =
                 Rect::from_min_size(pos2(x, rect.center().y - icon / 2.0), Vec2::splat(icon));
             if let Some(icon) = &content.icon {
-                icon.clone().tint(color).paint_at(ui, icon_rect);
+                icon.clone().tint(icon_color).paint_at(ui, icon_rect);
             } else if content.left_check {
                 icons::check(painter, icon_rect, color);
             }
@@ -257,7 +305,7 @@ impl MenuItemConfiguration<'_> {
 
 /// The menus gpui-kit draws.
 pub mod menu_styles {
-    use super::{ButtonRole, MenuItemConfiguration, MenuStyle, row_look};
+    use super::{ButtonRole, MenuItemColors, MenuItemConfiguration, MenuStyle, row_look};
     use crate::color::with_opacity;
     use crate::tokens;
 
@@ -283,7 +331,7 @@ pub mod menu_styles {
             } else {
                 with_opacity(theme.muted_foreground, 0.5)
             };
-            item.paint_content(ui, foreground, secondary);
+            item.paint_content(ui, MenuItemColors::new(foreground, secondary));
         }
     }
 }
@@ -2687,6 +2735,66 @@ mod tests {
                 .contains_rect(Rect::from_min_size(at, tall)),
             "{at:?}"
         );
+    }
+
+    /// ZapFast draws its menu icons dimmer than their labels: the icon
+    /// takes its own colour, the label and check mark theirs.
+    #[test]
+    fn a_rows_icon_takes_its_own_colour() {
+        let ctx = egui::Context::default();
+        let colors = MenuItemColors {
+            icon: Color32::from_rgb(1, 2, 3),
+            ..MenuItemColors::new(Color32::from_rgb(200, 100, 50), Color32::from_rgb(9, 9, 9))
+        };
+        let texture = egui::load::SizedTexture::new(egui::TextureId::Managed(0), vec2(16.0, 16.0));
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let painter = ui.painter().clone();
+            let label = ui.fonts_mut(|fonts| {
+                fonts.layout_no_wrap("Open".to_owned(), FontId::default(), Color32::WHITE)
+            });
+            let item = MenuItemConfiguration {
+                rect: Rect::from_min_size(pos2(10.0, 10.0), vec2(200.0, 28.0)),
+                role: ButtonRole::Normal,
+                state: ControlState::default(),
+                highlighted: false,
+                open: false,
+                size: Size::Medium,
+                corner_radius: 4.0,
+                custom: false,
+                painter: &painter,
+                behind: painter.add(Shape::Noop),
+                content: Some(RowContent {
+                    label,
+                    icon: Some(Image::from_texture(texture)),
+                    left_check: false,
+                    slot: true,
+                    hint: None,
+                    trailing: Trailing::Nothing,
+                    right_check: true,
+                    keycap: false,
+                }),
+            };
+            item.paint_content(ui, colors);
+        });
+        output.textures_delta.clear();
+        let mut stack: Vec<Shape> = output
+            .shapes
+            .into_iter()
+            .map(|clipped| clipped.shape)
+            .collect();
+        let (mut icon, mut label, mut check) = (Vec::new(), Vec::new(), Vec::new());
+        while let Some(shape) = stack.pop() {
+            match shape {
+                Shape::Vec(shapes) => stack.extend(shapes),
+                Shape::Rect(rect) if rect.brush.is_some() => icon.push(rect.fill),
+                Shape::Text(text) => label.push(text.override_text_color),
+                Shape::Path(path) => check.push(path.stroke.color),
+                _ => {}
+            }
+        }
+        assert_eq!(icon, [colors.icon]);
+        assert_eq!(label, [Some(colors.label)]);
+        assert_eq!(check, [egui::epaint::ColorMode::Solid(colors.label)]);
     }
 
     #[test]
