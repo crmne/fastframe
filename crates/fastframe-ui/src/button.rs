@@ -612,6 +612,8 @@ pub struct Button<'a> {
     glyph: Option<Glyph>,
     leading: Option<f32>,
     trailing: Option<f32>,
+    accessibility_label: Option<String>,
+    tooltip: Option<WidgetText>,
 }
 
 /// Which corners of a button are rounded, for a button inside a group.
@@ -699,7 +701,9 @@ impl<'a> Button<'a> {
     }
 
     /// A square button showing only an icon. Give it a
-    /// [`Response::on_hover_text`] so it has a name.
+    /// [`tooltip`](Self::tooltip) or an
+    /// [`accessibility_label`](Self::accessibility_label), so screen
+    /// readers have a name to announce.
     pub fn icon_only(icon: impl Into<Image<'a>>) -> Self {
         Self {
             icon: Some(icon.into()),
@@ -737,7 +741,38 @@ impl<'a> Button<'a> {
             glyph: None,
             leading: None,
             trailing: None,
+            accessibility_label: None,
+            tooltip: None,
         }
+    }
+
+    /// The name screen readers announce, for a button whose label does
+    /// not say what it does, or that has none
+    /// ([`icon_only`](Self::icon_only)).
+    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+        self.accessibility_label = Some(label.into());
+        self
+    }
+
+    /// Text shown in a [`Tooltip`](crate::Tooltip) while the pointer rests
+    /// on it. With no label or
+    /// [`accessibility_label`](Self::accessibility_label), it is also the
+    /// name screen readers announce, so an icon-only button has one.
+    pub fn tooltip(mut self, text: impl Into<WidgetText>) -> Self {
+        self.tooltip = Some(text.into());
+        self
+    }
+
+    /// The name screen readers announce: the label, else the
+    /// accessibility label, else the tooltip's text.
+    fn accessible_name(&self) -> String {
+        if let Some(label) = &self.label {
+            return label.text().to_owned();
+        }
+        self.accessibility_label
+            .clone()
+            .or_else(|| self.tooltip.as_ref().map(|text| text.text().to_owned()))
+            .unwrap_or_default()
     }
 
     /// What pressing it does.
@@ -1307,13 +1342,16 @@ impl egui::Widget for Button<'_> {
         };
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), sense);
 
-        let label_text = self.label.as_ref().map(|label| label.text().to_owned());
+        let name = self.accessible_name();
         response.widget_info(|| {
-            let mut info =
-                WidgetInfo::labeled(Role::Button, enabled, label_text.as_deref().unwrap_or(""));
+            let mut info = WidgetInfo::labeled(Role::Button, enabled, &name);
             info.selected = self.selected.then_some(true);
             info
         });
+        let response = match self.tooltip.clone() {
+            Some(text) => crate::Tooltip::new(text).show(response),
+            None => response,
+        };
 
         if !ui.is_rect_visible(rect) {
             return response;
@@ -1619,6 +1657,48 @@ mod tests {
             ids.push(ui.add(Button::new("Open").style(&style)).id);
         });
         assert_eq!(*SEEN.0.lock().unwrap(), ids);
+    }
+
+    /// The names screen readers hear for buttons built different ways.
+    fn spoken(add: impl Fn(&mut Ui) -> Response) -> Option<String> {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut id = egui::Id::NULL;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| id = add(ui).id);
+        output.textures_delta.clear();
+        let update = output
+            .platform_output
+            .accesskit_update
+            .expect("accesskit is on");
+        update
+            .nodes
+            .iter()
+            .find(|(node, _)| *node == id.accesskit_id())
+            .and_then(|(_, node)| node.label().map(str::to_owned))
+    }
+
+    #[test]
+    fn an_icon_only_button_is_named_by_its_tooltip_or_label() {
+        let icon = || egui::Image::new("bytes://search.svg");
+        assert_eq!(
+            spoken(|ui| ui.add(Button::icon_only(icon()).tooltip("Search"))),
+            Some("Search".to_owned())
+        );
+        assert_eq!(
+            spoken(|ui| {
+                ui.add(
+                    Button::icon_only(icon())
+                        .tooltip("Search (Ctrl+F)")
+                        .accessibility_label("Search"),
+                )
+            }),
+            Some("Search".to_owned())
+        );
+        // A visible label is what it says.
+        assert_eq!(
+            spoken(|ui| ui.add(Button::new("Save").tooltip("Save the draft"))),
+            Some("Save".to_owned())
+        );
     }
 
     #[test]

@@ -40,7 +40,10 @@ size; a `ButtonStyle` draws it. The built-in styles draw gpui-kit's
 buttons; write your own by implementing `ButtonStyle`, and set it for one
 button with `.style(&MyStyle)` or for everything inside a closure with
 `ui.button_style(MyStyle, |ui| ...)`. `ui.control_size(Size::Small, ...)`
-does the same for sizes. Status bars, toolbars, sidebars, popovers and
+does the same for sizes. `.tooltip("Search")` shows a tooltip and, on a
+button with no label (`Button::icon_only`), is the name screen readers
+announce; `.accessibility_label(...)` names it when the tooltip says
+more. Status bars, toolbars, sidebars, popovers and
 dialogs hand down the colour they fill themselves with
 (`environment::backdrop`), so an avatar group's rings and a badge's
 cut-out match what they sit on rather than the page.
