@@ -304,7 +304,7 @@ pub(crate) fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui
     ui.add_space(8.0);
     ui.label(
         egui::RichText::new(title)
-            .font(fastframe_fonts::Weight::Medium.font_id(theme.shape.font_size)),
+            .font(fastframe_fonts::Weight::Medium.font_id(theme.shape.font_size())),
     );
     ui.add_space(6.0);
     egui::Frame::new()

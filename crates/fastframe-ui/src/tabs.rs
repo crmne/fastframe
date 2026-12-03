@@ -1344,7 +1344,7 @@ fn paint_indicator(
                 vec2(rect.width(), variant.inner_height(size)),
             );
             let radius = CornerRadius::from(variant.inner_radius(size, theme));
-            if theme.shape.shadow {
+            if theme.shape.elevation.casts_shadows() {
                 let shadow = Shadow {
                     offset: [0, 1],
                     blur: 3,

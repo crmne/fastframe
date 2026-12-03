@@ -726,7 +726,7 @@ impl<'a> GridLayout<'a> {
                 drag_ended = true;
             }
 
-            if is_dragged && theme.shape.shadow {
+            if is_dragged && theme.shape.elevation.casts_shadows() {
                 let shadow = Shadow {
                     offset: [0, 10],
                     blur: 15,

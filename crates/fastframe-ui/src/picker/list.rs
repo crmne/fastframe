@@ -10,8 +10,7 @@ use egui::emath::TSTransform;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{
     Color32, CornerRadius, FontId, Frame, Galley, Id, Image, Key, LayerId, Margin, Order, Painter,
-    Rect, RectAlign, Response, Role, Sense, Shadow, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2,
-    vec2,
+    Rect, RectAlign, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::color::with_opacity;
@@ -110,12 +109,7 @@ pub(crate) fn surface(theme: &Tokens, radius: f32, padding: f32) -> Frame {
         .stroke(Stroke::new(1.0, ring(theme)))
         .corner_radius(CornerRadius::from(radius))
         .inner_margin(Margin::same(padding as i8))
-        .shadow(theme.popover_shadow(Shadow {
-            offset: [0, 4],
-            blur: 8,
-            spread: 0,
-            color: Color32::from_black_alpha(24),
-        }))
+        .shadow(theme.shadows().menu)
 }
 
 /// The hairline that stands in for a popover's border: black in light

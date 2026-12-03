@@ -119,7 +119,7 @@ impl<'a> TextView<'a> {
     /// Shows the text.
     pub fn show(self, ui: &mut Ui) -> TextViewResponse {
         let theme = theme(ui.ctx());
-        let body = self.text_size.unwrap_or(theme.shape.font_size);
+        let body = self.text_size.unwrap_or(theme.shape.font_size());
         let blocks = if self.markdown {
             parsed(ui.ctx(), self.source)
         } else {

@@ -5,7 +5,7 @@
 use egui::emath::GuiRounding as _;
 use egui::{
     Area, Color32, CornerRadius, Frame, Id, InnerResponse, Key, LayerId, Order, Pos2, Rect,
-    Response, Shadow, Shape, Stroke, Ui, UiBuilder, UiKind, Vec2, accesskit, pos2, vec2,
+    Response, Shape, Stroke, Ui, UiBuilder, UiKind, Vec2, accesskit, pos2, vec2,
 };
 
 use crate::color::with_opacity;
@@ -180,12 +180,7 @@ pub(crate) fn surface_frame(theme: &Tokens) -> Frame {
         .fill(theme.popover)
         .stroke(Stroke::new(1.0, ring_color(theme)))
         .corner_radius(CornerRadius::from(surface_radius(theme)))
-        .shadow(theme.popover_shadow(Shadow {
-            offset: [0, 3],
-            blur: 6,
-            spread: 0,
-            color: Color32::from_black_alpha(26),
-        }))
+        .shadow(theme.shadows().popover)
 }
 
 /// The corner radius of a popover's surface in `theme`.

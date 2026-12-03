@@ -899,7 +899,7 @@ fn paint_media(
 /// the remove and retry buttons are drawn.
 fn paint_round_control(painter: &Painter, theme: &Tokens, rect: Rect, hovered: bool) {
     let radius = CornerRadius::from(rect.width() / 2.0);
-    if theme.shape.shadow {
+    if theme.shape.elevation.casts_shadows() {
         let shadow = Shadow {
             offset: [0, 1],
             blur: 2,

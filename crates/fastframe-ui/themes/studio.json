@@ -6,6 +6,8 @@
       "name": "Studio Light",
       "mode": "light",
       "colors": {
+        "shadow.popover": "#00000028",
+        "shadow.dialog": "#00000038",
         "button.active.background": "#b0b2b7b3",
         "button.hover.background": "#b0b2b780",
         "info.active.background": "#2c46a0",
@@ -121,6 +123,8 @@
       "name": "Studio Dark",
       "mode": "dark",
       "colors": {
+        "shadow.popover": "#00000096",
+        "shadow.dialog": "#000000b4",
         "button.active.background": "#0a0b0cb3",
         "button.hover.background": "#0a0b0c80",
         "button.background": "#0a0b0c4d",

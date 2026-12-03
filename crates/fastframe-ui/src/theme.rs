@@ -368,6 +368,77 @@ pub struct Colors {
 
     /// The base hues the status colours and charts derive from.
     pub hues: Hues,
+
+    /// How dark each surface's shadow is, in this appearance; the look's
+    /// [`Elevation`] says how far each casts it.
+    pub shadows: ShadowColors,
+}
+
+/// The colour of each surface's shadow, in one appearance. A theme file
+/// sets them as `shadow.raised`, `shadow.popover`, `shadow.dialog` and
+/// so on; a popup surface it leaves out takes `shadow.popover`, the
+/// command palette `shadow.dialog`, and one with neither takes gpui-kit's
+/// shadow for that surface.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShadowColors {
+    /// A control raised off its surface.
+    pub raised: Color32,
+    /// A popover.
+    pub popover: Color32,
+    /// A tooltip.
+    pub tooltip: Color32,
+    /// A menu or a picker's list.
+    pub menu: Color32,
+    /// A notification.
+    pub notification: Color32,
+    /// A date picker's calendar.
+    pub date_picker: Color32,
+    /// A colour picker's panel.
+    pub color_picker: Color32,
+    /// A dialog or sheet.
+    pub dialog: Color32,
+    /// The command palette.
+    pub command: Color32,
+}
+
+impl ShadowColors {
+    /// gpui-kit's: the same in light and dark.
+    pub const GPUI_KIT: Self = Self {
+        raised: Color32::from_black_alpha(26),
+        popover: Color32::from_black_alpha(26),
+        tooltip: Color32::from_black_alpha(26),
+        menu: Color32::from_black_alpha(24),
+        notification: Color32::from_black_alpha(26),
+        date_picker: Color32::from_black_alpha(30),
+        color_picker: Color32::from_black_alpha(30),
+        dialog: Color32::from_black_alpha(32),
+        command: Color32::from_black_alpha(40),
+    };
+}
+
+impl ShadowColors {
+    /// Every popup in `popover`'s colour and the command palette in
+    /// `dialog`'s, as a theme file that sets only those reads.
+    #[must_use]
+    pub const fn uniform(raised: Color32, popover: Color32, dialog: Color32) -> Self {
+        Self {
+            raised,
+            popover,
+            tooltip: popover,
+            menu: popover,
+            notification: popover,
+            date_picker: popover,
+            color_picker: popover,
+            dialog,
+            command: dialog,
+        }
+    }
+}
+
+impl Default for ShadowColors {
+    fn default() -> Self {
+        Self::GPUI_KIT
+    }
 }
 
 /// A look's shape in one appearance: corners, depth, type, density and
@@ -379,21 +450,17 @@ pub struct Shape {
     pub radius: f32,
     /// Corner radius of dialogs, notifications and other large elements (8).
     pub radius_lg: f32,
-    /// Whether buttons, inputs and popovers cast a shadow.
-    pub shadow: bool,
-    /// The base font size, in points (14). [`text_styles`](Self::text_styles)
-    /// is sized off it: after changing it, rebuild the scale with
-    /// [`TextStyles::for_base_size`].
-    pub font_size: f32,
     /// The type scale: each [`TextRole`](crate::TextRole)'s size, weight
-    /// and line height.
+    /// and line height. Its body size is the look's base font size
+    /// ([`Shape::font_size`]); build one for another base with
+    /// [`TextStyles::for_base_size`].
     pub text_styles: TextStyles,
     /// The motion tokens: transition durations and the default curve.
     pub motion: Motion,
-    /// The look's own shadows for popups and dialogs. `None` draws each
-    /// surface with gpui-kit's shadow for it, which differ a little from
-    /// one to the next.
-    pub elevation: Option<Elevation>,
+    /// How far each surface stands off the window: its shadow's offset,
+    /// blur and spread ([`Elevation`]). gpui-kit's by default;
+    /// [`Elevation::NONE`] draws a flat look.
+    pub elevation: Elevation,
     /// How tall each control [`Size`](crate::Size) is, how wide its
     /// padding and how large its text and icons: the look's density.
     pub controls: ControlSizes,
@@ -536,18 +603,25 @@ impl Default for Spacing {
     }
 }
 
+impl Shape {
+    /// The base font size, in points: the body text's
+    /// ([`text_styles`](Self::text_styles)), 14 by default.
+    #[must_use]
+    pub fn font_size(&self) -> f32 {
+        self.text_styles.body.size
+    }
+}
+
 impl Default for Shape {
-    /// shadcn's shape: 6 and 8 point corners, shadows, 14-point text and
-    /// shadcn/ui's control sizes.
+    /// shadcn's shape: 6 and 8 point corners, gpui-kit's shadows,
+    /// 14-point text and shadcn/ui's control sizes.
     fn default() -> Self {
         Self {
             radius: 6.0,
             radius_lg: 8.0,
-            shadow: true,
-            font_size: 14.0,
             text_styles: TextStyles::for_base_size(14.0),
             motion: Motion::default(),
-            elevation: None,
+            elevation: Elevation::default(),
             controls: ControlSizes::default(),
             metrics: crate::Metrics::default(),
             spacing: Spacing::default(),
@@ -602,40 +676,163 @@ impl std::ops::DerefMut for Tokens {
     }
 }
 
-/// How far surfaces stand off the window, as their shadows: a look's
-/// depth in one place.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Elevation {
-    /// A control or card raised off its surface, such as a primary button
-    /// or a segmented control's chosen segment.
-    pub raised: egui::Shadow,
-    /// A popup over the window: menus, popovers, tooltips, dropdowns.
-    pub popover: egui::Shadow,
-    /// A dialog or sheet over a dimmed window.
-    pub dialog: egui::Shadow,
+/// How far one surface's shadow falls: its offset, blur and spread, in
+/// points. Its colour is the theme's ([`ShadowColors`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ShadowShape {
+    /// How far the shadow is moved, across then down.
+    pub offset: [i8; 2],
+    /// How far it blurs.
+    pub blur: u8,
+    /// How far it spreads past the surface before blurring.
+    pub spread: u8,
 }
 
-impl Tokens {
-    /// The shadow of a popup over the window: the look's
-    /// [`Elevation::popover`], else `gpui_kit`, the surface's own, or none
-    /// in a theme without shadows.
+impl ShadowShape {
+    /// No shadow.
+    pub const NONE: Self = Self {
+        offset: [0, 0],
+        blur: 0,
+        spread: 0,
+    };
+
+    /// A shadow straight down: `down` points lower, blurred by `blur`.
     #[must_use]
-    pub fn popover_shadow(&self, gpui_kit: egui::Shadow) -> egui::Shadow {
-        match (self.shape.shadow, self.shape.elevation) {
-            (false, _) => egui::Shadow::NONE,
-            (true, Some(elevation)) => elevation.popover,
-            (true, None) => gpui_kit,
+    pub const fn down(down: i8, blur: u8) -> Self {
+        Self {
+            offset: [0, down],
+            blur,
+            spread: 0,
         }
     }
 
-    /// The shadow of a dialog: the look's [`Elevation::dialog`], else
-    /// `gpui_kit`, or none in a theme without shadows.
+    /// This shadow in `color`, or none when it casts nothing.
     #[must_use]
-    pub fn dialog_shadow(&self, gpui_kit: egui::Shadow) -> egui::Shadow {
-        match (self.shape.shadow, self.shape.elevation) {
-            (false, _) => egui::Shadow::NONE,
-            (true, Some(elevation)) => elevation.dialog,
-            (true, None) => gpui_kit,
+    pub fn in_color(self, color: Color32) -> egui::Shadow {
+        if self == Self::NONE {
+            return egui::Shadow::NONE;
+        }
+        egui::Shadow {
+            offset: self.offset,
+            blur: self.blur,
+            spread: self.spread,
+            color,
+        }
+    }
+}
+
+/// How far each surface stands off the window: a look's depth in one
+/// place. The default is gpui-kit's, whose surfaces differ a little from
+/// one to the next; [`Elevation::uniform`] gives every popup one shadow.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Elevation {
+    /// A control or card raised off its surface, such as a primary button
+    /// or a segmented control's chosen segment.
+    pub raised: ShadowShape,
+    /// A popover.
+    pub popover: ShadowShape,
+    /// A tooltip.
+    pub tooltip: ShadowShape,
+    /// A menu or a picker's list.
+    pub menu: ShadowShape,
+    /// A notification.
+    pub notification: ShadowShape,
+    /// A date picker's calendar.
+    pub date_picker: ShadowShape,
+    /// A colour picker's panel.
+    pub color_picker: ShadowShape,
+    /// A dialog or sheet over a dimmed window.
+    pub dialog: ShadowShape,
+    /// The command palette.
+    pub command: ShadowShape,
+}
+
+impl Elevation {
+    /// A flat look: nothing casts a shadow.
+    pub const NONE: Self = Self::uniform(ShadowShape::NONE, ShadowShape::NONE, ShadowShape::NONE);
+
+    /// A look whose popups (popovers, tooltips, menus, notifications and
+    /// pickers) all cast `popover` and whose dialogs and command palette
+    /// cast `dialog`.
+    #[must_use]
+    pub const fn uniform(raised: ShadowShape, popover: ShadowShape, dialog: ShadowShape) -> Self {
+        Self {
+            raised,
+            popover,
+            tooltip: popover,
+            menu: popover,
+            notification: popover,
+            date_picker: popover,
+            color_picker: popover,
+            dialog,
+            command: dialog,
+        }
+    }
+
+    /// Whether anything casts a shadow.
+    #[must_use]
+    pub fn casts_shadows(&self) -> bool {
+        *self != Self::NONE
+    }
+}
+
+impl Default for Elevation {
+    /// gpui-kit's: nothing raised, and each popup's and dialog's own.
+    fn default() -> Self {
+        Self {
+            raised: ShadowShape::NONE,
+            popover: ShadowShape::down(3, 6),
+            tooltip: ShadowShape::down(4, 6),
+            menu: ShadowShape::down(4, 8),
+            notification: ShadowShape::down(6, 12),
+            date_picker: ShadowShape::down(4, 12),
+            color_picker: ShadowShape::down(8, 16),
+            dialog: ShadowShape::down(12, 28),
+            command: ShadowShape::down(12, 28),
+        }
+    }
+}
+
+/// The resolved shadows of a look in a theme: each surface's
+/// [`ShadowShape`] in its [`ShadowColors`] colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shadows {
+    /// A control raised off its surface.
+    pub raised: egui::Shadow,
+    /// A popover.
+    pub popover: egui::Shadow,
+    /// A tooltip.
+    pub tooltip: egui::Shadow,
+    /// A menu or a picker's list.
+    pub menu: egui::Shadow,
+    /// A notification.
+    pub notification: egui::Shadow,
+    /// A date picker's calendar.
+    pub date_picker: egui::Shadow,
+    /// A colour picker's panel.
+    pub color_picker: egui::Shadow,
+    /// A dialog or sheet.
+    pub dialog: egui::Shadow,
+    /// The command palette.
+    pub command: egui::Shadow,
+}
+
+impl Tokens {
+    /// Every surface's shadow: the look's [`Elevation`] in the theme's
+    /// [`ShadowColors`].
+    #[must_use]
+    pub fn shadows(&self) -> Shadows {
+        let (shape, color) = (self.shape.elevation, self.colors.shadows);
+        Shadows {
+            raised: shape.raised.in_color(color.raised),
+            popover: shape.popover.in_color(color.popover),
+            tooltip: shape.tooltip.in_color(color.tooltip),
+            menu: shape.menu.in_color(color.menu),
+            notification: shape.notification.in_color(color.notification),
+            date_picker: shape.date_picker.in_color(color.date_picker),
+            color_picker: shape.color_picker.in_color(color.color_picker),
+            dialog: shape.dialog.in_color(color.dialog),
+            command: shape.command.in_color(color.command),
         }
     }
 }
@@ -1315,6 +1512,23 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
         chart_bearish: or("chart_bearish", red),
         chart_grid: or("chart_grid", with_opacity(border, 0.6)),
         hues,
+        shadows: {
+            let gpui = ShadowColors::GPUI_KIT;
+            let popover = set("shadow_popover");
+            let dialog = set("shadow_dialog");
+            let popup = |key: &str, own: Color32| or(key, popover.unwrap_or(own));
+            ShadowColors {
+                raised: or("shadow_raised", gpui.raised),
+                popover: popover.unwrap_or(gpui.popover),
+                tooltip: popup("shadow_tooltip", gpui.tooltip),
+                menu: popup("shadow_menu", gpui.menu),
+                notification: popup("shadow_notification", gpui.notification),
+                date_picker: popup("shadow_date_picker", gpui.date_picker),
+                color_picker: popup("shadow_color_picker", gpui.color_picker),
+                dialog: dialog.unwrap_or(gpui.dialog),
+                command: or("shadow_command", dialog.unwrap_or(gpui.command)),
+            }
+        },
     }
 }
 
@@ -1366,6 +1580,44 @@ mod tests {
         )
         .expect("parses")[0];
         assert_eq!(set.button.danger.foreground, from_rgb(0xff0000));
+    }
+
+    #[test]
+    fn popups_take_a_theme_files_popover_shadow_and_the_rest_gpui_kits() {
+        let themes = Colors::from_json(
+            r##"{"themes":[{"name":"Deep","mode":"dark",
+                "colors":{"shadow.popover":"#00000080","shadow.tooltip":"#00000010"}}]}"##,
+        )
+        .expect("parses");
+        let shadows = themes[0].shadows;
+        let deep = Color32::from_black_alpha(128);
+        assert_eq!((shadows.popover, shadows.menu), (deep, deep));
+        assert_eq!(shadows.tooltip, Color32::from_black_alpha(16));
+        assert_eq!(shadows.dialog, ShadowColors::GPUI_KIT.dialog);
+        assert_eq!(shadows.command, ShadowColors::GPUI_KIT.command);
+        assert_eq!(Tokens::dark().shadows, ShadowColors::GPUI_KIT);
+    }
+
+    #[test]
+    fn a_look_casts_its_shadows_in_the_themes_colours() {
+        let tokens = crate::Look::fastframe().tokens(true);
+        let popover = tokens.shadows().popover;
+        assert_eq!(popover.offset, [0, 8]);
+        assert_eq!(popover.color, Color32::from_black_alpha(140));
+        // A shadow that casts nothing stays none, whatever its colour.
+        assert_eq!(
+            crate::Look::studio().tokens(true).shadows().raised,
+            egui::Shadow::NONE
+        );
+        let flat = Tokens::new(
+            Tokens::dark().colors,
+            Shape {
+                elevation: Elevation::NONE,
+                ..Shape::default()
+            },
+        );
+        assert!(!flat.shape.elevation.casts_shadows());
+        assert_eq!(flat.shadows().dialog, egui::Shadow::NONE);
     }
 
     #[test]

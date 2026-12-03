@@ -430,7 +430,7 @@ impl PickerStyle for Segmented {
                     StrokeKind::Inside,
                 );
             } else {
-                if theme.shape.shadow {
+                if theme.shape.elevation.casts_shadows() {
                     let shadow = egui::Shadow {
                         offset: [0, 1],
                         blur: 3,

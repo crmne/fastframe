@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use egui::emath::TSTransform;
 use egui::{
-    Align, Color32, CornerRadius, Frame, LayerId, Layout, Order, RectAlign, Response, Shadow,
-    Stroke, Ui, WidgetText, vec2,
+    Align, CornerRadius, Frame, LayerId, Layout, Order, RectAlign, Response, Stroke, Ui,
+    WidgetText, vec2,
 };
 
 use crate::{Tokens, theme};
@@ -273,12 +273,7 @@ fn frame(theme: &Tokens) -> Frame {
         .stroke(Stroke::new(1.0, theme.border))
         .corner_radius(CornerRadius::from(metrics.radius.resolve(theme, 0.0)))
         .inner_margin(metrics.margin())
-        .shadow(theme.popover_shadow(Shadow {
-            offset: [0, 4],
-            blur: 6,
-            spread: 0,
-            color: Color32::from_black_alpha(26),
-        }))
+        .shadow(theme.shadows().tooltip)
 }
 
 /// What the pointer and the other tooltips were doing.

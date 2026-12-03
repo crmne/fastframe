@@ -448,7 +448,7 @@ impl<'a> CodeEditor<'a> {
         let style: &dyn CodeEditorStyle = &*resolved;
         let colors = style.colors(&theme);
         let palette = Palette::new(style, &theme);
-        let font = font.unwrap_or_else(|| FontId::monospace(theme.shape.font_size - 1.0));
+        let font = font.unwrap_or_else(|| FontId::monospace(theme.shape.font_size() - 1.0));
 
         let id = ui.make_persistent_id(id_salt);
         let text_id = id.with("text");

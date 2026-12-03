@@ -58,6 +58,7 @@ pub(crate) use toggle::indicator_colors;
 pub(crate) use crate::fastframe_styles::{blend, font, hairline, snap};
 
 use crate::PerSize;
+use crate::ShadowShape;
 use crate::color::with_opacity;
 use crate::environment::{
     AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
@@ -78,14 +79,12 @@ use crate::{
 /// 32, 36 and 40, the lip included.
 pub(crate) const HEIGHTS: PerSize<f32> = PerSize::new(24.0, 32.0, 36.0, 40.0);
 
-/// The Signal shape for a dark (`true`) or light appearance: its
+/// The Signal shape: its
 /// corners, sizes, type, motion and depth.
-fn shape(dark: bool) -> crate::Shape {
+fn shape() -> crate::Shape {
     let mut shape = crate::Shape {
         radius: 6.0,
         radius_lg: 10.0,
-        shadow: true,
-        font_size: 14.0,
         // The signal at full strength; dark themes add a glow round it.
         focus_ring: crate::FocusRing {
             opacity: 1.0,
@@ -111,34 +110,13 @@ fn shape(dark: bool) -> crate::Shape {
         slow: 0.26,
         curve: Curve::EaseOut,
     };
-    let ink = |alpha: u8| Color32::from_black_alpha(alpha);
-    let (raised, popover, dialog) = if dark {
-        (ink(150), ink(150), ink(180))
-    } else {
-        (ink(40), ink(40), ink(56))
-    };
     // Tight shadows: depth comes from the keys' lips, so what floats only
     // needs to clear the page.
-    shape.elevation = Some(Elevation {
-        raised: Shadow {
-            offset: [0, 1],
-            blur: 2,
-            spread: 0,
-            color: raised,
-        },
-        popover: Shadow {
-            offset: [0, 6],
-            blur: 18,
-            spread: 0,
-            color: popover,
-        },
-        dialog: Shadow {
-            offset: [0, 14],
-            blur: 36,
-            spread: 0,
-            color: dialog,
-        },
-    });
+    shape.elevation = Elevation::uniform(
+        ShadowShape::down(1, 2),
+        ShadowShape::down(6, 18),
+        ShadowShape::down(14, 36),
+    );
     shape
 }
 
@@ -195,7 +173,7 @@ impl Look {
     /// [`signal_styles`](crate::signal_styles).
     #[must_use]
     pub fn signal() -> Self {
-        Self::new("Signal", shape(false), shape(true))
+        Self::new("Signal", shape(), shape())
             .with_theme(Theme::signal())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
@@ -254,7 +232,7 @@ impl Look {
 // Drawing every style shares -------------------------------------------------
 
 /// The look's elevation, which every Signal theme has.
-pub(crate) fn elevation(theme: &Tokens) -> Elevation {
+pub(crate) fn elevation(theme: &Tokens) -> crate::Shadows {
     crate::fastframe_styles::elevation(theme)
 }
 
@@ -538,7 +516,7 @@ mod tests {
         assert_eq!(look.light.text_styles.body.size, 14.0);
         assert!(look.light.text_styles.section.uppercase);
         assert!(look.dark.text_styles.title.tracking < 0.0);
-        assert!(look.dark.elevation.is_some());
+        assert!(look.dark.elevation.casts_shadows());
     }
 
     #[test]

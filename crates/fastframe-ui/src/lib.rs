@@ -282,7 +282,7 @@ pub use speech::{
 pub use text_view::{TextView, TextViewResponse};
 pub use theme::{
     BaseColors, ButtonFills, Colors, ControlSizes, Elevation, Fill, FocusRing, Hues, SegmentFill,
-    Shape, Spacing, Tokens, apply, set_tokens, theme,
+    ShadowColors, ShadowShape, Shadows, Shape, Spacing, Tokens, apply, set_tokens, theme,
 };
 pub use themes::{Theme, ThemeError};
 pub use tooltip::{Tooltip, TooltipPlacement};

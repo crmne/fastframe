@@ -35,7 +35,7 @@ mod toggle;
 
 use std::sync::Arc;
 
-use egui::{Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, Vec2, vec2};
+use egui::{Color32, CornerRadius, Painter, Rect, Stroke, StrokeKind, Vec2, vec2};
 
 pub use alert::Alert;
 pub use badge::Badge;
@@ -55,6 +55,7 @@ pub use toggle::Toggle;
 pub(crate) use toggle::indicator_colors;
 
 use crate::PerSize;
+use crate::ShadowShape;
 use crate::color::with_opacity;
 use crate::environment::{
     AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
@@ -79,21 +80,13 @@ use crate::{
 /// reads at shadcn's size off a Retina Mac.
 pub(crate) const HEIGHTS: PerSize<f32> = PerSize::new(24.0, 32.0, 36.0, 40.0);
 
-/// The fastframe shape for a dark (`true`) or light appearance: 8 and 12
+/// The fastframe shape: 8 and 12
 /// point corners, shadcn's control sizes, Inter at 14, calm motion and
 /// real depth, deeper in dark.
-fn shape(dark: bool) -> Shape {
-    let ink = |alpha: u8| Color32::from_black_alpha(alpha);
-    let (raised, popover, dialog) = if dark {
-        (ink(110), ink(140), ink(170))
-    } else {
-        (ink(26), ink(36), ink(48))
-    };
+fn shape() -> Shape {
     Shape {
         radius: 8.0,
         radius_lg: 12.0,
-        shadow: true,
-        font_size: 14.0,
         text_styles: text_styles(),
         motion: Motion {
             quick: 0.12,
@@ -101,26 +94,12 @@ fn shape(dark: bool) -> Shape {
             slow: 0.32,
             curve: Curve::EaseOut,
         },
-        elevation: Some(Elevation {
-            raised: Shadow {
-                offset: [0, 1],
-                blur: 3,
-                spread: 0,
-                color: raised,
-            },
-            popover: Shadow {
-                offset: [0, 8],
-                blur: 24,
-                spread: 0,
-                color: popover,
-            },
-            dialog: Shadow {
-                offset: [0, 16],
-                blur: 48,
-                spread: 0,
-                color: dialog,
-            },
-        }),
+        // Real depth, deeper in dark: the theme's shadow colours.
+        elevation: Elevation::uniform(
+            ShadowShape::down(1, 3),
+            ShadowShape::down(8, 24),
+            ShadowShape::down(16, 48),
+        ),
         controls: ControlSizes {
             heights: HEIGHTS,
             paddings: PerSize::new(8.0, 12.0, 16.0, 20.0),
@@ -300,7 +279,7 @@ impl Look {
     /// [`fastframe_styles`](crate::fastframe_styles).
     #[must_use]
     pub fn fastframe() -> Self {
-        Self::new("fastframe", shape(false), shape(true))
+        Self::new("fastframe", shape(), shape())
             .with_theme(Theme::fastframe())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
@@ -358,13 +337,9 @@ impl Look {
 
 // Drawing every style shares -------------------------------------------------
 
-/// The look's elevation, which every fastframe shape has.
-pub(crate) fn elevation(theme: &Tokens) -> Elevation {
-    theme.shape.elevation.unwrap_or(Elevation {
-        raised: Shadow::NONE,
-        popover: Shadow::NONE,
-        dialog: Shadow::NONE,
-    })
+/// The look's shadows in the theme's colours.
+pub(crate) fn elevation(theme: &Tokens) -> crate::Shadows {
+    theme.shadows()
 }
 
 /// The width of a hairline: one physical pixel.
@@ -477,7 +452,7 @@ mod tests {
         );
         assert_eq!(look.dark.text_styles.body.size, 14.0);
         assert!(look.light.text_styles.section.uppercase);
-        assert!(look.dark.elevation.is_some());
+        assert!(look.dark.elevation.casts_shadows());
         assert_eq!(look.light.metrics.list_row.height, 32.0);
         // macOS's table rows scaled, shorter than its controls.
         assert_eq!(look.light.metrics.table.row_heights[Size::Medium], 32.0);

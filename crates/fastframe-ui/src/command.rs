@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use egui::{
     Color32, CornerRadius, Frame, Id, Image, KeyboardShortcut, Order, Rect, Response, Role, Sense,
-    Shadow, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
@@ -871,12 +871,7 @@ impl<'a> CommandDialog<'a> {
                     .corner_radius(CornerRadius::from(
                         theme.shape.metrics.command_row.radius.resolve(&theme, 0.0),
                     ))
-                    .shadow(theme.dialog_shadow(Shadow {
-                        offset: [0, 12],
-                        blur: 28,
-                        spread: 0,
-                        color: Color32::from_black_alpha(40),
-                    }));
+                    .shadow(theme.shadows().command);
                 let mut child = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(
                     dialog.min,
                     vec2(width, screen.bottom() - top),

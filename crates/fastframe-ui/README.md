@@ -284,7 +284,9 @@ a look that fills them.
 Components without a style of their own (lists, tables, trees, sidebars,
 dialogs, sheets, popovers, tooltips, notifications, calendars, settings and
 the rest) take the look through its shape: the type scale,
-`ControlSizes`, `Elevation`, and `Shape::metrics` (`fastframe_ui::metrics`)
+`ControlSizes`, `Elevation` (how far each surface's shadow falls; its
+colour is the theme's `ShadowColors`, and `Elevation::NONE` is a flat
+look), and `Shape::metrics` (`fastframe_ui::metrics`)
 for their row heights, padding and corners, and for its edges: the text
 line (`content_inset`), the ends of bars (`bar_inset`) and a page's
 padding (`page_inset`). `docs/research/2026-11-30-spacing-references.md`

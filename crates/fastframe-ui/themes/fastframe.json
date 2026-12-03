@@ -6,6 +6,9 @@
       "name": "fastframe Light",
       "mode": "light",
       "colors": {
+        "shadow.raised": "#0000001a",
+        "shadow.popover": "#00000024",
+        "shadow.dialog": "#00000030",
         "button.active.background": "#d5d2d0b3",
         "button.hover.background": "#d5d2d080",
         "info.active.background": "#2555a6",
@@ -120,6 +123,9 @@
       "name": "fastframe Dark",
       "mode": "dark",
       "colors": {
+        "shadow.raised": "#0000006e",
+        "shadow.popover": "#0000008c",
+        "shadow.dialog": "#000000aa",
         "button.active.background": "#413c39b3",
         "button.hover.background": "#413c3980",
         "button.background": "#413c394d",

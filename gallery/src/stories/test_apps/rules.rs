@@ -424,7 +424,7 @@ fn check(
     let mut sizes: Vec<f32> = fastframe_ui::TextRole::ALL
         .iter()
         .map(|role| styles.get(*role).size)
-        .chain([styles.section.size, shape.font_size])
+        .chain([styles.section.size, shape.font_size()])
         .chain(shape.controls.text_sizes)
         .collect();
     sizes.sort_by(f32::total_cmp);

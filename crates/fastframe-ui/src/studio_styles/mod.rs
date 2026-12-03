@@ -39,7 +39,7 @@ mod toggle;
 
 use std::sync::Arc;
 
-use egui::{Color32, CornerRadius, Painter, Rect, Shadow, Stroke, StrokeKind, Vec2, pos2, vec2};
+use egui::{Color32, CornerRadius, Painter, Rect, Stroke, StrokeKind, Vec2, pos2, vec2};
 
 pub use alert::Alert;
 pub use badge::Badge;
@@ -59,6 +59,7 @@ pub use toggle::Toggle;
 pub(crate) use toggle::indicator_colors;
 
 use crate::PerSize;
+use crate::ShadowShape;
 use crate::color::with_opacity;
 use crate::environment::{
     AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
@@ -83,14 +84,12 @@ use crate::{
 /// without going tiny.
 pub(crate) const HEIGHTS: PerSize<f32> = PerSize::new(22.0, 28.0, 32.0, 36.0);
 
-/// The Studio shape for a dark (`true`) or light appearance: its
+/// The Studio shape: its
 /// corners, sizes, type, motion and depth.
-fn shape(dark: bool) -> Shape {
+fn shape() -> Shape {
     let mut shape = Shape {
         radius: 4.0,
         radius_lg: 6.0,
-        shadow: true,
-        font_size: 13.0,
         // The signal colour at 85%.
         focus_ring: crate::FocusRing {
             opacity: 0.85,
@@ -123,28 +122,12 @@ fn shape(dark: bool) -> Shape {
         slow: 0.22,
         curve: Curve::EaseOut,
     };
-    let ink = |alpha: u8| Color32::from_black_alpha(alpha);
-    let (popover, dialog) = if dark {
-        (ink(150), ink(180))
-    } else {
-        (ink(40), ink(56))
-    };
-    shape.elevation = Some(Elevation {
-        // Nothing on the page is raised: depth is only for what floats.
-        raised: Shadow::NONE,
-        popover: Shadow {
-            offset: [0, 4],
-            blur: 14,
-            spread: 0,
-            color: popover,
-        },
-        dialog: Shadow {
-            offset: [0, 12],
-            blur: 36,
-            spread: 0,
-            color: dialog,
-        },
-    });
+    // Nothing on the page is raised: depth is only for what floats.
+    shape.elevation = Elevation::uniform(
+        ShadowShape::NONE,
+        ShadowShape::down(4, 14),
+        ShadowShape::down(12, 36),
+    );
     shape
 }
 
@@ -273,7 +256,7 @@ impl Look {
     /// See [`studio_styles`](crate::studio_styles).
     #[must_use]
     pub fn studio() -> Self {
-        Self::new("Studio", shape(false), shape(true))
+        Self::new("Studio", shape(), shape())
             .with_theme(Theme::studio())
             .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
             .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
@@ -331,13 +314,9 @@ impl Look {
 
 // Drawing every style shares -------------------------------------------------
 
-/// The look's elevation, which every Studio theme has.
-pub(crate) fn elevation(theme: &Tokens) -> Elevation {
-    theme.shape.elevation.unwrap_or(Elevation {
-        raised: Shadow::NONE,
-        popover: Shadow::NONE,
-        dialog: Shadow::NONE,
-    })
+/// The look's shadows in the theme's colours.
+pub(crate) fn elevation(theme: &Tokens) -> crate::Shadows {
+    theme.shadows()
 }
 
 /// The width of a hairline: one physical pixel.
@@ -527,11 +506,7 @@ mod tests {
         assert_eq!(look.light.metrics.table.row_heights[Size::Medium], 28.0);
         assert_eq!(look.light.metrics.toolbars[Size::Small].height, 36.0);
         assert_eq!(look.light.metrics.settings.row_gap, 0.0);
-        assert!(
-            look.dark
-                .elevation
-                .is_some_and(|e| e.raised == Shadow::NONE)
-        );
+        assert!(look.dark.elevation.raised == ShadowShape::NONE);
         assert!(look.dark.radius <= 4.0);
     }
 

@@ -13,7 +13,7 @@ use std::sync::Arc;
 use egui::emath::TSTransform;
 use egui::{
     Area, Color32, CornerRadius, FontId, Frame, Key, LayerId, Margin, Order, Painter, Pos2, Rect,
-    Response, Role, Sense, Shadow, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::calendar::{Calendar, CalendarLabels, Date, DateRange, Value, Weekday};
@@ -640,12 +640,7 @@ fn popover_frame(theme: &Tokens) -> Frame {
         .stroke(Stroke::new(1.0, theme.border))
         .corner_radius(CornerRadius::from(theme.shape.radius))
         .inner_margin(Margin::same(12))
-        .shadow(theme.popover_shadow(Shadow {
-            offset: [0, 4],
-            blur: 12,
-            spread: 0,
-            color: Color32::from_black_alpha(30),
-        }))
+        .shadow(theme.shadows().date_picker)
 }
 
 impl egui::Widget for DatePicker<'_> {

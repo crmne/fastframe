@@ -741,7 +741,7 @@ impl<'a> Table<'a> {
         // Placeholder rows while loading.
         let drawn_rows = if self.loading { 5 } else { rows };
         let font = egui::FontId::proportional(
-            theme.shape.controls.text_sizes[self.size].min(theme.shape.font_size + 2.0),
+            theme.shape.controls.text_sizes[self.size].min(theme.shape.font_size() + 2.0),
         );
         let mut events = Events::default();
 

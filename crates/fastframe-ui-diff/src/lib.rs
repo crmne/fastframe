@@ -534,7 +534,7 @@ impl<'a> Diff<'a> {
         let theme = theme(ui.ctx());
         let resolved = environment::style::<DiffStyleKey>(ui.ctx(), style, &diff_styles::Tinted);
         let style: &dyn DiffStyle = &*resolved;
-        let font = font.unwrap_or_else(|| FontId::monospace(theme.shape.font_size - 1.0));
+        let font = font.unwrap_or_else(|| FontId::monospace(theme.shape.font_size() - 1.0));
         let (row_height, digit) =
             ui.fonts_mut(|fonts| (fonts.row_height(&font), fonts.glyph_width(&font, '0')));
         let row_height = (row_height + 6.0).round();

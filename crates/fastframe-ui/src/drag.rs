@@ -243,7 +243,7 @@ pub mod drag_styles {
 
 /// A floating surface's shadow, when the look draws shadows.
 fn shadow(theme: &Tokens, offset: i8, blur: u8, alpha: u8) -> Shadow {
-    if theme.shape.shadow {
+    if theme.shape.elevation.casts_shadows() {
         Shadow {
             offset: [0, offset],
             blur,

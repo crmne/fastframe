@@ -73,10 +73,9 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
     section(ui, "A scale from another base size", |ui| {
         ui.vertical(|ui| {
             // docs:begin base
-            // Larger text: set the shape's base size and rebuild the scale
-            // from it, then hand the tokens to `fastframe_ui::apply`.
+            // Larger text: build the scale from another base size, then
+            // set it on the look's shape.
             let mut larger = (*theme(ui.ctx())).clone();
-            larger.shape.font_size = 16.0;
             larger.shape.text_styles = TextStyles::for_base_size(16.0);
             // docs:end
             for role in [TextRole::Title3, TextRole::Body, TextRole::Caption] {

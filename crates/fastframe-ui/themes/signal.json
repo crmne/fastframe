@@ -6,6 +6,9 @@
       "name": "Signal Light",
       "mode": "light",
       "colors": {
+        "shadow.raised": "#00000028",
+        "shadow.popover": "#00000028",
+        "shadow.dialog": "#00000038",
         "button.active.background": "#c9c6bfb3",
         "button.hover.background": "#c9c6bf80",
         "info.active.background": "#1e4d9d",
@@ -120,6 +123,9 @@
       "name": "Signal Dark",
       "mode": "dark",
       "colors": {
+        "shadow.raised": "#00000096",
+        "shadow.popover": "#00000096",
+        "shadow.dialog": "#000000b4",
         "button.active.background": "#3b3a37b3",
         "button.hover.background": "#3b3a3780",
         "button.background": "#3b3a374d",

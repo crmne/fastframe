@@ -599,15 +599,10 @@ fn paint_thumb(
             Stroke::new(width, with_opacity(look.ring, ring)),
         );
     }
-    if theme.shape.shadow
-        && let Some(elevation) = theme.shape.elevation
-    {
+    let raised = theme.shadows().raised;
+    if raised != egui::Shadow::NONE {
         let rect = Rect::from_center_size(center, egui::Vec2::splat(thumb));
-        painter.add(
-            elevation
-                .raised
-                .as_shape(rect, egui::CornerRadius::from(thumb / 2.0)),
-        );
+        painter.add(raised.as_shape(rect, egui::CornerRadius::from(thumb / 2.0)));
     }
     painter.circle_filled(center, thumb / 2.0, look.thumb_edge);
     painter.circle_filled(center, thumb / 2.0 - 1.0, look.thumb);

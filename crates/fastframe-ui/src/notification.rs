@@ -4,8 +4,8 @@
 use std::sync::Arc;
 
 use egui::{
-    Align2, Area, Color32, Context, CornerRadius, Galley, Id, Order, Rect, Role, Sense, Shadow,
-    Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align2, Area, Color32, Context, CornerRadius, Galley, Id, Order, Rect, Role, Sense, Stroke, Ui,
+    UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::alert::icons;
@@ -1027,13 +1027,8 @@ fn toast(
             let metrics = theme.shape.metrics.notification;
             let padding = metrics.padding;
             let radius = CornerRadius::from(metrics.radius.resolve(theme, rect.height()));
-            if theme.shape.shadow {
-                let mut shadow = theme.popover_shadow(Shadow {
-                    offset: [0, 6],
-                    blur: 12,
-                    spread: 0,
-                    color: Color32::from_black_alpha(26),
-                });
+            if theme.shape.elevation.casts_shadows() {
+                let mut shadow = theme.shadows().notification;
                 // Fading with the toast, faster than it.
                 shadow.color = Color32::from_black_alpha(
                     (f32::from(shadow.color.a()) * opacity * opacity) as u8,

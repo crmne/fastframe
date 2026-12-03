@@ -5,7 +5,7 @@
 use egui::emath::GuiRounding as _;
 use egui::{
     Align2, Color32, CornerRadius, Event, EventFilter, FontId, Id, Key, Mesh, Order, Pos2, Rect,
-    Response, Role, Sense, Shadow, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
 use crate::color::{darken, lighten, with_opacity};
@@ -700,12 +700,7 @@ fn show_popover(
                     theme.shape.radius_lg.max(theme.shape.radius),
                 ))
                 .inner_margin(POPOVER_PADDING)
-                .shadow(theme.popover_shadow(Shadow {
-                    offset: [0, 8],
-                    blur: 16,
-                    spread: 0,
-                    color: Color32::from_black_alpha(30),
-                }));
+                .shadow(theme.shadows().color_picker);
             frame.show(ui, |ui| {
                 let width = POPOVER_WIDTH - 2.0 * POPOVER_PADDING;
                 ui.set_width(width);

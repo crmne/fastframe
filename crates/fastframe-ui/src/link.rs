@@ -96,7 +96,7 @@ impl egui::Widget for Link {
             ui,
             Some(wrap),
             ui.available_width(),
-            egui::FontId::proportional(theme.shape.font_size),
+            egui::FontId::proportional(theme.shape.font_size()),
         ));
         let enabled = ui.is_enabled() && !self.disabled;
         let sense = if enabled {
