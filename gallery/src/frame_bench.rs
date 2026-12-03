@@ -23,6 +23,9 @@
 //! - `shapes`, `text` and `vtx`: shapes a frame (a [`egui::Shape::Vec`]
 //!   counts its members), text shapes among them, and the vertices they
 //!   tessellate to;
+//! - `blank` and `culled`: shapes that draw nothing (transparent, empty)
+//!   and shapes wholly outside their clip rectangle, both made for
+//!   nothing;
 //! - `lay`: text shapes a frame whose galley was laid out anew (a galley
 //!   cache miss: egui hands out the same galley while it hits);
 //! - `uis`: containers in the frame's accessibility tree, one per child
@@ -243,6 +246,8 @@ struct Sample {
     tess_allocs: u64,
     shapes: usize,
     texts: usize,
+    blank: usize,
+    culled: usize,
     laid_out: usize,
     vertices: usize,
     repaint: bool,
@@ -303,7 +308,13 @@ impl Bench {
         let after_ui = allocated();
 
         let shapes = std::mem::take(&mut output.shapes);
-        let (count, texts, galleys) = walk(&shapes);
+        let Tally {
+            shapes: count,
+            texts,
+            blank,
+            culled,
+            galleys,
+        } = walk(&shapes);
         self.new_texts = galleys
             .iter()
             .filter(|(address, _)| !self.galleys.contains_key(address))
@@ -345,6 +356,8 @@ impl Bench {
             tess_allocs: after_tess.0 - before_tess.0,
             shapes: count,
             texts,
+            blank,
+            culled,
             laid_out,
             vertices,
             repaint,
@@ -387,34 +400,68 @@ impl Bench {
     }
 }
 
-/// How many shapes `shapes` holds (a `Vec` counts its members), how many
-/// of them are text, and the addresses of their galleys.
-fn walk(shapes: &[ClippedShape]) -> (usize, usize, HashMap<usize, Arc<Galley>>) {
-    fn visit(
-        shape: &Shape,
-        count: &mut usize,
-        texts: &mut usize,
-        galleys: &mut HashMap<usize, Arc<Galley>>,
-    ) {
-        match shape {
-            Shape::Vec(shapes) => {
-                for shape in shapes {
-                    visit(shape, count, texts, galleys);
-                }
+/// What a frame's shapes hold.
+#[derive(Default)]
+struct Tally {
+    /// Shapes, a `Vec` counting its members.
+    shapes: usize,
+    /// Text shapes among them.
+    texts: usize,
+    /// Shapes that draw nothing: no-ops, and rectangles, circles, lines
+    /// and paths in transparent colours, and empty texts.
+    blank: usize,
+    /// Shapes wholly outside their clip rectangle, which the tessellator
+    /// throws away: work the UI pass did for nothing seen.
+    culled: usize,
+    /// The galleys painted, by address.
+    galleys: HashMap<usize, Arc<Galley>>,
+}
+
+/// Whether `shape` draws nothing at all.
+fn blank(shape: &Shape) -> bool {
+    use egui::Color32;
+    let line = |stroke: &egui::Stroke| stroke.width <= 0.0 || stroke.color == Color32::TRANSPARENT;
+    match shape {
+        Shape::Noop => true,
+        Shape::Rect(rect) => rect.fill == Color32::TRANSPARENT && line(&rect.stroke),
+        Shape::Circle(circle) => circle.fill == Color32::TRANSPARENT && line(&circle.stroke),
+        Shape::LineSegment { stroke, .. } => line(stroke),
+        Shape::Path(path) => {
+            path.fill == Color32::TRANSPARENT
+                && (path.stroke.width <= 0.0
+                    || path.stroke.color == egui::epaint::ColorMode::TRANSPARENT)
+        }
+        Shape::Text(text) => text.galley.is_empty(),
+        _ => false,
+    }
+}
+
+fn walk(shapes: &[ClippedShape]) -> Tally {
+    fn visit(shape: &Shape, clip: egui::Rect, tally: &mut Tally) {
+        if let Shape::Vec(shapes) = shape {
+            for shape in shapes {
+                visit(shape, clip, tally);
             }
-            Shape::Text(text) => {
-                *count += 1;
-                *texts += 1;
-                galleys.insert(Arc::as_ptr(&text.galley) as usize, Arc::clone(&text.galley));
-            }
-            _ => *count += 1,
+            return;
+        }
+        tally.shapes += 1;
+        if blank(shape) {
+            tally.blank += 1;
+        } else if !shape.visual_bounding_rect().intersects(clip) {
+            tally.culled += 1;
+        }
+        if let Shape::Text(text) = shape {
+            tally.texts += 1;
+            tally
+                .galleys
+                .insert(Arc::as_ptr(&text.galley) as usize, Arc::clone(&text.galley));
         }
     }
-    let (mut count, mut texts, mut galleys) = (0, 0, HashMap::new());
+    let mut tally = Tally::default();
     for clipped in shapes {
-        visit(&clipped.shape, &mut count, &mut texts, &mut galleys);
+        visit(&clipped.shape, clipped.clip_rect, &mut tally);
     }
-    (count, texts, galleys)
+    tally
 }
 
 /// One scenario's measurement, summarised.
@@ -432,6 +479,8 @@ struct Row {
     tess_allocs: f64,
     shapes: f64,
     texts: f64,
+    blank: f64,
+    culled: f64,
     laid_out: f64,
     vertices: f64,
     containers: usize,
@@ -522,6 +571,8 @@ fn measure(
         tess_allocs: mean(&samples, |sample| sample.tess_allocs as f64),
         shapes: mean(&samples, |sample| sample.shapes as f64),
         texts: mean(&samples, |sample| sample.texts as f64),
+        blank: mean(&samples, |sample| sample.blank as f64),
+        culled: mean(&samples, |sample| sample.culled as f64),
         laid_out: mean(&samples, |sample| sample.laid_out as f64),
         vertices: mean(&samples, |sample| sample.vertices as f64),
         containers,
@@ -535,13 +586,13 @@ fn measure(
     }
 }
 
-const HEADER: [&str; 19] = [
+const HEADER: [&str; 21] = [
     "target", "look", "mode", "scenario", "ui", "ui95", "tess", "pass", "alloc", "KB", "tessal",
-    "shapes", "text", "lay", "vtx", "uis", "idle", "cause", "relaid",
+    "shapes", "text", "blank", "culled", "lay", "vtx", "uis", "idle", "cause", "relaid",
 ];
 
 impl Row {
-    fn cells(&self) -> [String; 19] {
+    fn cells(&self) -> [String; 21] {
         [
             self.target.clone(),
             self.look.to_lowercase(),
@@ -556,6 +607,8 @@ impl Row {
             format!("{:.0}", self.tess_allocs),
             format!("{:.0}", self.shapes),
             format!("{:.0}", self.texts),
+            format!("{:.0}", self.blank),
+            format!("{:.0}", self.culled),
             format!("{:.1}", self.laid_out),
             format!("{:.0}", self.vertices),
             self.containers.to_string(),
@@ -596,7 +649,9 @@ fn frame_bench() {
             .is_none_or(|only| target.name().contains(only))
     });
 
-    let widths = [20, 9, 5, 6, 8, 8, 7, 5, 6, 7, 6, 6, 5, 5, 7, 5, 4, 0, 0];
+    let widths = [
+        20, 9, 5, 6, 8, 8, 7, 5, 6, 7, 6, 6, 5, 5, 6, 5, 7, 5, 4, 0, 0,
+    ];
     let line = |cells: &[String]| {
         let mut out = String::new();
         for (cell, width) in cells.iter().zip(widths) {
