@@ -24,10 +24,10 @@ use egui::emath::GuiRounding as _;
 use egui::layers::ShapeIdx;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Color32, CornerRadius, Event, FocusDirection, FontId, Frame, Galley, Id, Image, Key,
-    KeyboardShortcut, Margin, Modifiers, Painter, Pos2, Rect, Response, Role, ScrollArea, Sense,
-    Shape, Stroke, Ui, UiBuilder, UiKind, Vec2, WidgetInfo, accesskit, os::OperatingSystem, pos2,
-    vec2,
+    Color32, CornerRadius, Event, FocusDirection, FontId, Frame, Galley, Id, Image, InnerResponse,
+    Key, KeyboardShortcut, Margin, Modifiers, Painter, Pos2, Rect, Response, Role, ScrollArea,
+    Sense, Shape, Stroke, Ui, UiBuilder, UiKind, Vec2, WidgetInfo, accesskit, os::OperatingSystem,
+    pos2, vec2,
 };
 
 use crate::alert::icons;
@@ -966,12 +966,13 @@ impl MenuUi<'_> {
     }
 
     /// A row that opens a submenu: on hover, on a click, or with the right
-    /// arrow, Enter or Space. Returns what `add` returned while it is open.
+    /// arrow, Enter or Space. Returns the row's response, for a tooltip or
+    /// its place, and what `add` returned while the submenu is open.
     pub fn submenu<'i, R>(
         &mut self,
         item: impl Into<MenuItem<'i>>,
         add: impl FnOnce(&mut MenuUi<'_>) -> R,
-    ) -> Option<R> {
+    ) -> InnerResponse<Option<R>> {
         let mut item = item.into();
         item.trailing = Trailing::Chevron;
         let response = self.row(item);
@@ -988,7 +989,7 @@ impl MenuUi<'_> {
             self.ui.ctx().request_repaint();
         }
         if self.build.state.path.get(depth) != Some(&id) {
-            return None;
+            return InnerResponse::new(None, response);
         }
         let ctx = self.ui.ctx().clone();
         let parent = self
@@ -1001,7 +1002,7 @@ impl MenuUi<'_> {
             .unwrap_or_else(|| response.rect.expand(theme(&ctx).shape.metrics.menu.padding));
         let row = response.rect;
         let screen = ctx.content_rect();
-        level(
+        let inner = level(
             self.build,
             &ctx,
             depth + 1,
@@ -1011,7 +1012,8 @@ impl MenuUi<'_> {
                 place_submenu(parent, row, size, screen, edge)
             },
             add,
-        )
+        );
+        InnerResponse::new(inner, response)
     }
 
     /// A row drawn by `add`, chosen like any other: its text takes the
@@ -3222,6 +3224,51 @@ mod tests {
     }
 
     #[test]
+    fn a_submenu_returns_its_own_rows_response() {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("share menu");
+        let frame = |events: Vec<Event>, open: bool| {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut shown = None;
+            let mut menu_rect = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Message"));
+                if open {
+                    Menu::open_from_keyboard_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new().id(id).show_context(&button, |menu| {
+                    let share = menu.submenu("Share", |menu| menu.item("Email").rect);
+                    shown = Some((share.response.rect, share.response.id, share.inner));
+                });
+                menu_rect = Menu::rect(ui.ctx(), id);
+            });
+            output.textures_delta.clear();
+            (shown, menu_rect)
+        };
+        frame(Vec::new(), false);
+        frame(Vec::new(), true);
+        let (shown, menu) = frame(Vec::new(), false);
+        let (row, row_id, submenu) = shown.expect("the menu is open");
+        assert!(menu.expect("open").contains_rect(row), "{row:?}");
+        assert_eq!(submenu, None, "closed until asked");
+        assert_eq!(ctx.memory(|memory| memory.focused()), Some(row_id));
+
+        frame(vec![key_event(Key::ArrowRight, true)], false);
+        let (shown, _) = frame(Vec::new(), false);
+        let (_, open_id, submenu) = shown.expect("the menu is open");
+        assert_eq!(open_id, row_id);
+        let email = submenu.expect("the submenu is open");
+        assert!(
+            email.left() >= row.right() - 8.0,
+            "{email:?} beside {row:?}"
+        );
+    }
+
+    #[test]
     fn the_app_reads_where_the_open_menu_drew_this_frame() {
         let ctx = egui::Context::default();
         let id = Id::NULL.with("picker menu");
@@ -3399,7 +3446,7 @@ mod tests {
                     separators(ui, menu[2]);
                     rows.push(ui.item("Delete").rect);
                     separators(ui, menu[3]);
-                    rows.extend(share.into_iter().flatten());
+                    rows.extend(share.inner.into_iter().flatten());
                 });
                 rect = Menu::rect(ui.ctx(), id);
             });
