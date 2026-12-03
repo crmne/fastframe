@@ -1163,9 +1163,12 @@ impl MenuUi<'_> {
 
     /// Follows the pointer: the row under it takes the focus and opens
     /// its submenu, and the focused row lets go of it when the pointer
-    /// leaves.
+    /// leaves. A pointer resting on a row counts as much as a moving one,
+    /// unless the keyboard drives the menu: then only moving it takes the
+    /// menu back.
     fn track_pointer(&mut self, response: &Response, enabled: bool, submenu: bool) {
-        if !self.build.pointer_moved || self.ui.is_sizing_pass() {
+        // `run` hands the menu back to the pointer when it moves.
+        if self.build.state.keyboard || self.ui.is_sizing_pass() {
             return;
         }
         let state = &mut self.build.state;
@@ -1534,7 +1537,6 @@ struct Build {
     style: ResolvedStyle,
     close: bool,
     focus_opener: bool,
-    pointer_moved: bool,
 }
 
 fn load(ctx: &egui::Context, id: Id) -> State {
@@ -1642,7 +1644,6 @@ fn run<R>(
         style,
         close: false,
         focus_opener: false,
-        pointer_moved,
     };
     let root = id.with("level");
     let inner = level(
@@ -3266,6 +3267,55 @@ mod tests {
             email.left() >= row.right() - 8.0,
             "{email:?} beside {row:?}"
         );
+    }
+
+    /// Whether the Share submenu shows, each frame from a menu opened at
+    /// (100, 100) with the pointer resting over its Share row, opened by
+    /// the pointer or by the keyboard.
+    fn resting_pointer_frames(keyboard: bool) -> Vec<bool> {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("resting menu");
+        let frame = |events: Vec<Event>, open: bool| {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut open_submenu = false;
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Message"));
+                if open && keyboard {
+                    Menu::open_from_keyboard_at(ui.ctx(), id, pos2(100.0, 100.0));
+                } else if open {
+                    Menu::open_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new().id(id).show_context(&button, |menu| {
+                    open_submenu = menu
+                        .submenu("Share", |menu| {
+                            menu.item("Email");
+                        })
+                        .inner
+                        .is_some();
+                    menu.item("Copy");
+                });
+            });
+            output.textures_delta.clear();
+            open_submenu
+        };
+        // The pointer comes to rest where the Share row will be, then the
+        // menu opens under it.
+        frame(vec![Event::PointerMoved(pos2(150.0, 118.0))], false);
+        frame(Vec::new(), true);
+        (0..4).map(|_| frame(Vec::new(), false)).collect()
+    }
+
+    #[test]
+    fn a_resting_pointer_opens_the_submenu_under_it() {
+        let frames = resting_pointer_frames(false);
+        assert!(frames.last() == Some(&true), "{frames:?}");
+        // A menu the keyboard drives waits for the pointer to move.
+        let frames = resting_pointer_frames(true);
+        assert!(frames.iter().all(|open| !open), "{frames:?}");
     }
 
     #[test]
