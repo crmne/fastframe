@@ -1,19 +1,23 @@
-//! Data tables: sortable, resizable columns over virtualised rows.
+//! Data tables: sortable, resizable columns over virtualised rows, laid
+//! out by egui_table.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
+use std::sync::Arc;
 
 use egui::{
-    Align, Color32, CornerRadius, CursorIcon, Key, Layout, Modifiers, Rect, Response, Role, Sense,
-    Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Align, Color32, CornerRadius, Key, Layout, Modifiers, Rect, Response, Role, Sense, Stroke,
+    StrokeKind, Ui, UiBuilder, Vec2, Vec2b, WidgetInfo, pos2, vec2,
 };
 
 use crate::color::with_opacity;
 use crate::keys::{consume_exact_key, consume_plain_key};
 use crate::list::glyphs;
-use crate::scrollable::Insets;
-use crate::{Scrollable, Size, Skeleton, Tokens, theme};
+use crate::scrollable::{Bars, Insets, paint_bars_at};
+use crate::{ScrollbarMode, Size, Tokens, theme};
 
+mod body;
+mod layout;
 mod presets;
 mod sort;
 
@@ -44,34 +48,6 @@ impl ColumnSort {
             Self::Descending => Self::None,
         }
     }
-}
-
-/// Each column's width: the one the user dragged it to, else its own,
-/// within its limits; a [`Column::fill`] column the user has not dragged
-/// takes an equal share of what is left of `available`, at least its own
-/// width.
-fn column_widths(columns: &[Column], dragged: &BTreeMap<String, f32>, available: f32) -> Vec<f32> {
-    let filling = |column: &Column| column.fill && !dragged.contains_key(&column.key);
-    let mut widths: Vec<f32> = columns
-        .iter()
-        .map(|column| column.clamp(*dragged.get(&column.key).unwrap_or(&column.width)))
-        .collect();
-    let fills = columns.iter().filter(|column| filling(column)).count();
-    if fills > 0 {
-        let taken: f32 = columns
-            .iter()
-            .zip(&widths)
-            .filter(|(column, _)| !filling(column))
-            .map(|(_, width)| width)
-            .sum();
-        let share = ((available - taken) / fills as f32).floor();
-        for (column, width) in columns.iter().zip(&mut widths) {
-            if filling(column) {
-                *width = column.clamp(share.max(*width));
-            }
-        }
-    }
-    widths
 }
 
 /// One column of a [`Table`].
@@ -431,7 +407,8 @@ pub(crate) fn row_fill(
 /// A data table, as gpui-kit's `DataTable`: a sticky header with sortable,
 /// resizable columns, columns fixed at the left, striped rows, row
 /// selection (Shift and Ctrl or Cmd for several), a footer and cell
-/// editing, laying out only the rows and columns in view.
+/// editing, laid out by egui_table, which builds only the rows and columns
+/// in view.
 ///
 /// The table owns the sort, selection and widths (in a [`TableState`]);
 /// the rows come from a [`TableDelegate`] or a closure. When
@@ -654,6 +631,8 @@ impl<'a> Table<'a> {
         } else {
             delegate.row_count()
         };
+        // Placeholder rows while loading.
+        let drawn_rows = if self.loading { 5 } else { rows };
         let font = egui::FontId::proportional(
             theme
                 .shape
@@ -666,24 +645,24 @@ impl<'a> Table<'a> {
         // Columns: fixed ones first, at the widths the user left them, and
         // the filling ones sharing what the table has left.
         let border = if self.bordered { 1.0 } else { 0.0 };
-        let widths = column_widths(
-            self.columns,
-            &state.widths,
-            ui.available_width() - 2.0 * border,
-        );
-        let order: Vec<usize> = (0..self.columns.len())
-            .filter(|&index| self.columns[index].fixed)
-            .chain((0..self.columns.len()).filter(|&index| !self.columns[index].fixed))
+        let width = ui.available_width();
+        let shown = layout::display_order(self.columns);
+        let fixed_count = shown
+            .iter()
+            .take_while(|&&index| self.columns[index].fixed)
+            .count();
+        let widths =
+            layout::column_widths(self.columns, &shown, &state.widths, width - 2.0 * border);
+        let lefts: Vec<f32> = widths
+            .iter()
+            .scan(0.0, |left, width| {
+                let this = *left;
+                *left += width;
+                Some(this)
+            })
             .collect();
-        let fixed_count = self.columns.iter().filter(|column| column.fixed).count();
-        let fixed_width: f32 = order[..fixed_count]
-            .iter()
-            .map(|&index| widths[index])
-            .sum();
-        let scroll_width: f32 = order[fixed_count..]
-            .iter()
-            .map(|&index| widths[index])
-            .sum();
+        let fixed_width: f32 = widths[..fixed_count].iter().sum();
+        let total_width: f32 = widths.iter().sum();
 
         // Keys first, so the rows drawn below show their effect.
         let focused = ui.memory(|memory| memory.has_focus(id));
@@ -691,15 +670,12 @@ impl<'a> Table<'a> {
             self.keys(ui, state, delegate, rows, id, &mut events);
         }
 
-        let content_height = header_height
-            + rows.max(if self.loading { 5 } else { 0 }) as f32 * row_height
-            + footer_height;
+        let content_height = header_height + drawn_rows as f32 * row_height + footer_height;
         let empty_height = if rows == 0 && !self.loading {
             120.0
         } else {
             0.0
         };
-        let width = ui.available_width();
         let height = (content_height + empty_height + 2.0 * border).min(
             self.max_height
                 .max(header_height + footer_height + 2.0 * border),
@@ -713,366 +689,186 @@ impl<'a> Table<'a> {
         let corners = corners(radius, self.attached_top);
         ui.painter().rect_filled(outer, corners, theme.table);
         let inner = outer.shrink(border);
+        let clip = inner.intersect(ui.clip_rect());
+        let rows_top = inner.top() + header_height;
+        let body_bottom = inner.bottom() - footer_height;
+        let rows_clip = Rect::from_min_max(
+            pos2(inner.left(), rows_top),
+            pos2(inner.right(), body_bottom),
+        )
+        .intersect(ui.clip_rect());
+        // Past the last column, a blank one to the table's edge, so the
+        // rows' fills, lines and clicks reach it.
+        let spare = (inner.width() - total_width).max(0.0);
 
-        let mut child = ui.new_child(
-            UiBuilder::new()
-                .max_rect(inner)
-                .layout(Layout::top_down(Align::Min))
-                .id_salt(id.with("body")),
+        // The header's background, under egui_table's header cells.
+        let header = Rect::from_min_size(inner.min, vec2(inner.width(), header_height));
+        let painter = ui.painter_at(header.intersect(clip));
+        painter.rect_filled(header, CornerRadius::ZERO, theme.table);
+        painter.rect_filled(header, CornerRadius::ZERO, theme.table_head);
+        painter.hline(
+            header.x_range(),
+            header.bottom() - 0.5,
+            Stroke::new(1.0, theme.table_row_border),
         );
-        child.set_clip_rect(inner.intersect(ui.clip_rect()));
-        let content_width = (fixed_width + scroll_width).max(inner.width());
+
+        // Only a key that moved the cursor looks for its row.
         let reveal = std::mem::take(&mut state.reveal);
         let cursor_row = state
             .selection
             .cursor()
+            .filter(|_| reveal)
             .and_then(|cursor| (0..rows).find(|&row| delegate.row_key(row) == cursor));
-        let mut row_clicks: Vec<(usize, Pick, bool, bool)> = Vec::new();
-        let mut header_clicks: Option<usize> = None;
-        let mut drawn_end = 0;
-        let mut resize: Option<(usize, f32)> = None;
-        let mut reset_width: Option<usize> = None;
+        let body_rect = Rect::from_min_max(inner.min, pos2(inner.right(), body_bottom));
+        let cell_style = {
+            let mut style = (**ui.style()).clone();
+            style.override_font_id = Some(font.clone());
+            Arc::new(style)
+        };
+        let mut body_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(body_rect)
+                .layout(Layout::top_down(Align::Min))
+                .id_salt(id.with("body")),
+        );
+        body_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
+        // The table draws its own scrollbars over egui_table's area, and
+        // jumps to the row the keys moved to.
+        body_ui.spacing_mut().scroll = hidden_scroll_bars(ui.spacing().scroll);
+        body_ui.style_mut().scroll_animation = egui::style::ScrollAnimation::none();
+        let pending_id = id.with("scroll_pending");
+        if let Some(delta) = ui.data_mut(|data| data.remove_temp::<Vec2>(pending_id)) {
+            // Taken by egui_table's scroll area, the next to end.
+            body_ui.scroll_with_delta_animation(-delta, egui::style::ScrollAnimation::none());
+        }
+        // A state of its own from the first frame, so egui_table skips the
+        // invisible pass it sizes new columns in: the widths are set here.
+        let table_id = egui_table::TableState::id(&body_ui, egui::IdSalt::new("table"));
+        ui.data_mut(|data| {
+            data.get_persisted_mut_or_default::<egui_table::TableState>(table_id);
+        });
+        let mut table_columns: Vec<egui_table::Column> =
+            widths.iter().map(|&width| fixed_column(width)).collect();
+        if spare > 0.0 || table_columns.is_empty() {
+            table_columns.push(fixed_column(spare));
+        }
+        let mut table = egui_table::Table::new()
+            .id_salt("table")
+            .num_rows(drawn_rows as u64)
+            .columns(table_columns)
+            .num_sticky_cols(fixed_count)
+            .headers([egui_table::HeaderRow::new(header_height)]);
+        if let Some(row) = cursor_row {
+            table = table.scroll_to_row(row as u64, None);
+        }
+        let mut body = body::Body {
+            table: &self,
+            delegate: &mut *delegate,
+            state: &mut *state,
+            theme: &theme,
+            font: &font,
+            cell_style,
+            padding,
+            row_height,
+            id,
+            enabled,
+            focused,
+            rows,
+            shown: &shown,
+            fixed_count,
+            lefts: &lefts,
+            view: inner,
+            rows_clip,
+            rows_top,
+            rows_height: body_bottom - rows_top,
+            events: &mut events,
+            row_clicks: Vec::new(),
+            header_click: None,
+            resize: None,
+            reset_width: None,
+            visible: 0..0,
+            scroll: Vec2::ZERO,
+            last_row: None,
+            fixed_pass: false,
+            fill: Color32::TRANSPARENT,
+            key: 0,
+            selected: false,
+        };
+        table.show(&mut body_ui, &mut body);
+        let body::Body {
+            row_clicks,
+            header_click,
+            resize,
+            reset_width,
+            visible,
+            scroll,
+            ..
+        } = body;
+        let max_scroll = vec2(
+            total_width + spare - inner.width(),
+            header_height + drawn_rows as f32 * row_height - body_rect.height(),
+        )
+        .max(Vec2::ZERO);
+        let scroll = scroll.clamp(Vec2::ZERO, max_scroll);
 
-        Scrollable::both()
-            .id_salt(id.with("scroll"))
-            .auto_shrink([false, false])
-            .insets(Insets {
-                top: header_height,
-                bottom: footer_height,
-                left: fixed_width,
-            })
-            .show_viewport(&mut child, |ui, viewport| {
-                let origin = ui.max_rect().min;
-                ui.set_min_size(vec2(content_width, content_height + empty_height));
-                let view = Rect::from_min_size(origin + viewport.min.to_vec2(), viewport.size());
-                let body_top = view.top() + header_height;
-                let body_bottom = view.bottom() - footer_height;
-                let first = (((viewport.top()) / row_height).floor().max(0.0) as usize).min(rows);
-                let last = ((viewport.bottom() - header_height - footer_height) / row_height)
-                    .ceil()
-                    .max(0.0) as usize
-                    + 1;
-                let last = last.min(rows);
-                drawn_end = last;
+        if footer_height > 0.0 {
+            let footer = Footer {
+                view: inner,
+                height: footer_height,
+                padding,
+                shown: &shown,
+                widths: &widths,
+                fixed_count,
+                scroll_x: scroll.x,
+            };
+            self.footer(ui, delegate, &theme, &font, &footer);
+        }
 
-                if reveal && let Some(row) = cursor_row {
-                    let top = origin.y + header_height + row as f32 * row_height;
-                    let rect = Rect::from_min_max(
-                        pos2(view.left(), top - header_height),
-                        pos2(view.right(), top + row_height + footer_height),
-                    );
-                    ui.scroll_to_rect_animation(rect, None, egui::style::ScrollAnimation::none());
-                }
+        if !self.loading && rows == 0 {
+            let rect = Rect::from_center_size(
+                pos2(
+                    inner.center().x,
+                    rows_top + (empty_height.min(body_bottom - rows_top)) / 2.0,
+                ),
+                Vec2::splat(48.0),
+            );
+            glyphs::inbox(
+                &ui.painter_at(rows_clip),
+                rect,
+                with_opacity(theme.muted_foreground, 0.6),
+            );
+        }
 
-                let body_clip = Rect::from_min_max(
-                    pos2(view.left(), body_top),
-                    pos2(view.right(), body_bottom),
-                )
-                .intersect(ui.clip_rect());
-                let scroll_clip = Rect::from_min_max(
-                    pos2(view.left() + fixed_width, body_clip.top()),
-                    body_clip.max,
-                );
+        if self.fixed_border && fixed_count > 0 {
+            let x = (inner.left() + fixed_width).round() - 0.5;
+            ui.painter_at(clip).vline(
+                x,
+                inner.top()..=inner.bottom(),
+                Stroke::new(1.0, theme.border),
+            );
+        }
 
-                for row in first..last {
-                    let top = origin.y + header_height + row as f32 * row_height;
-                    let row_rect = Rect::from_min_max(
-                        pos2(view.left(), top),
-                        pos2(view.right(), top + row_height),
-                    );
-                    let key = delegate.row_key(row);
-                    let selected = state.selection.contains(key);
-                    let row_id = id.with(("row", key));
-                    let response = ui.interact(
-                        row_rect.intersect(body_clip),
-                        row_id,
-                        if enabled {
-                            Sense::click()
-                        } else {
-                            Sense::hover()
-                        },
-                    );
-                    let hovered =
-                        enabled && ui.rect_contains_pointer(row_rect.intersect(body_clip));
-                    let fill = row_fill(&theme, selected, hovered, row % 2 == 1, self.stripe);
-                    let painter = ui.painter_at(body_clip);
-                    painter.rect_filled(row_rect, CornerRadius::ZERO, fill);
-                    if row + 1 < rows
-                        || rows as f32 * row_height < view.height() - header_height - footer_height
-                    {
-                        painter.hline(
-                            row_rect.x_range(),
-                            row_rect.bottom() - 0.5,
-                            Stroke::new(1.0, theme.table_row_border),
-                        );
-                    }
-                    if focused && cursor_row == Some(row) && self.multi_select {
-                        painter.rect_stroke(
-                            row_rect.shrink(0.5),
-                            CornerRadius::ZERO,
-                            Stroke::new(1.0, theme.table_active_border),
-                            StrokeKind::Inside,
-                        );
-                    }
-                    response.widget_info(|| {
-                        let mut info = WidgetInfo::new(Role::Row);
-                        info.selected = Some(selected);
-                        info
-                    });
-                    if response.clicked()
-                        || response.double_clicked()
-                        || response.secondary_clicked()
-                    {
-                        let modifiers = ui.input(|input| input.modifiers);
-                        let pick = if self.multi_select && modifiers.shift {
-                            Pick::Range
-                        } else if self.multi_select && modifiers.command {
-                            Pick::Toggle
-                        } else {
-                            Pick::Only
-                        };
-                        row_clicks.push((
-                            row,
-                            pick,
-                            response.double_clicked(),
-                            response.secondary_clicked(),
-                        ));
-                    }
+        let mut scroll_by = Vec2::ZERO;
 
-                    // Scrolled cells, then the fixed ones over them.
-                    let mut x = origin.x + fixed_width;
-                    for &column in &order[fixed_count..] {
-                        let width = widths[column];
-                        let cell_rect = Rect::from_min_size(pos2(x, top), vec2(width, row_height));
-                        x += width;
-                        if cell_rect.right() < view.left() + fixed_width
-                            || cell_rect.left() > view.right()
-                        {
-                            continue;
-                        }
-                        self.draw_cell(
-                            ui,
-                            delegate,
-                            state,
-                            &font,
-                            padding,
-                            cell_rect,
-                            scroll_clip,
-                            row,
-                            column,
-                            key,
-                            selected,
-                            &mut events,
-                        );
-                    }
-                    let mut x = view.left();
-                    for &column in &order[..fixed_count] {
-                        let width = widths[column];
-                        let cell_rect = Rect::from_min_size(pos2(x, top), vec2(width, row_height));
-                        x += width;
-                        let painter = ui.painter_at(body_clip);
-                        painter.rect_filled(cell_rect, CornerRadius::ZERO, theme.table);
-                        painter.rect_filled(cell_rect, CornerRadius::ZERO, fill);
-                        painter.hline(
-                            cell_rect.x_range(),
-                            cell_rect.bottom() - 0.5,
-                            Stroke::new(1.0, theme.table_row_border),
-                        );
-                        self.draw_cell(
-                            ui,
-                            delegate,
-                            state,
-                            &font,
-                            padding,
-                            cell_rect,
-                            body_clip,
-                            row,
-                            column,
-                            key,
-                            selected,
-                            &mut events,
-                        );
-                    }
-                }
-
-                if self.loading {
-                    let painter_clip = body_clip;
-                    for row in 0..5 {
-                        let top = origin.y + header_height + row as f32 * row_height;
-                        let mut x = origin.x;
-                        for &column in &order {
-                            let width = widths[column];
-                            let bar = Rect::from_min_size(
-                                pos2(x + padding.x, top + row_height * 0.25),
-                                vec2((width - 2.0 * padding.x).max(0.0) * 0.7, row_height * 0.5),
-                            );
-                            x += width;
-                            let mut child = ui.new_child(UiBuilder::new().max_rect(bar));
-                            child.set_clip_rect(painter_clip);
-                            child.add(
-                                Skeleton::new()
-                                    .size(bar.size())
-                                    .rounded(theme.shape.radius / 2.0),
-                            );
-                        }
-                    }
-                } else if rows == 0 {
-                    let rect = Rect::from_center_size(
-                        pos2(
-                            view.center().x,
-                            body_top + (empty_height.min(body_bottom - body_top)) / 2.0,
-                        ),
-                        Vec2::splat(48.0),
-                    );
-                    glyphs::inbox(
-                        &ui.painter_at(body_clip),
-                        rect,
-                        with_opacity(theme.muted_foreground, 0.6),
-                    );
-                }
-
-                // The sticky header over the rows.
-                let header = Rect::from_min_size(view.min, vec2(view.width(), header_height));
-                let painter = ui.painter_at(header.intersect(ui.clip_rect()));
-                painter.rect_filled(header, CornerRadius::ZERO, theme.table);
-                painter.rect_filled(header, CornerRadius::ZERO, theme.table_head);
-                painter.hline(
-                    header.x_range(),
-                    header.bottom() - 0.5,
-                    Stroke::new(1.0, theme.table_row_border),
-                );
-                let header_scroll_clip =
-                    Rect::from_min_max(pos2(view.left() + fixed_width, header.top()), header.max)
-                        .intersect(ui.clip_rect());
-                let mut x = origin.x + fixed_width;
-                for &column in &order[fixed_count..] {
-                    let rect = Rect::from_min_size(
-                        pos2(x, header.top()),
-                        vec2(widths[column], header_height),
-                    );
-                    x += widths[column];
-                    if rect.right() < header_scroll_clip.left() || rect.left() > view.right() {
-                        continue;
-                    }
-                    self.draw_header(
-                        ui,
-                        &theme,
-                        state,
-                        &font,
-                        padding,
-                        rect,
-                        header_scroll_clip,
-                        column,
-                        widths[column],
-                        id,
-                        &mut header_clicks,
-                        &mut events,
-                        &mut resize,
-                        &mut reset_width,
-                    );
-                }
-                let mut x = view.left();
-                for &column in &order[..fixed_count] {
-                    let rect = Rect::from_min_size(
-                        pos2(x, header.top()),
-                        vec2(widths[column], header_height),
-                    );
-                    x += widths[column];
-                    painter.rect_filled(rect, CornerRadius::ZERO, theme.table);
-                    painter.rect_filled(rect, CornerRadius::ZERO, theme.table_head);
-                    painter.hline(
-                        rect.x_range(),
-                        rect.bottom() - 0.5,
-                        Stroke::new(1.0, theme.table_row_border),
-                    );
-                    self.draw_header(
-                        ui,
-                        &theme,
-                        state,
-                        &font,
-                        padding,
-                        rect,
-                        header.intersect(ui.clip_rect()),
-                        column,
-                        widths[column],
-                        id,
-                        &mut header_clicks,
-                        &mut events,
-                        &mut resize,
-                        &mut reset_width,
-                    );
-                }
-
-                // The footer under the rows.
-                if footer_height > 0.0 {
-                    let footer = Rect::from_min_max(
-                        pos2(view.left(), view.bottom() - footer_height),
-                        view.max,
-                    );
-                    let painter = ui.painter_at(footer.intersect(ui.clip_rect()));
-                    painter.rect_filled(footer, CornerRadius::ZERO, theme.table);
-                    painter.rect_filled(footer, CornerRadius::ZERO, theme.table_foot);
-                    painter.hline(
-                        footer.x_range(),
-                        footer.top() + 0.5,
-                        Stroke::new(1.0, theme.table_row_border),
-                    );
-                    let footer_scroll_clip = Rect::from_min_max(
-                        pos2(view.left() + fixed_width, footer.top()),
-                        footer.max,
-                    )
-                    .intersect(ui.clip_rect());
-                    let mut x = origin.x + fixed_width;
-                    let mut cells: Vec<(usize, Rect, Rect)> = Vec::new();
-                    for &column in &order[fixed_count..] {
-                        cells.push((
-                            column,
-                            Rect::from_min_size(
-                                pos2(x, footer.top()),
-                                vec2(widths[column], footer_height),
-                            ),
-                            footer_scroll_clip,
-                        ));
-                        x += widths[column];
-                    }
-                    let mut x = view.left();
-                    for &column in &order[..fixed_count] {
-                        let rect = Rect::from_min_size(
-                            pos2(x, footer.top()),
-                            vec2(widths[column], footer_height),
-                        );
-                        painter.rect_filled(rect, CornerRadius::ZERO, theme.table);
-                        painter.rect_filled(rect, CornerRadius::ZERO, theme.table_foot);
-                        cells.push((column, rect, footer.intersect(ui.clip_rect())));
-                        x += widths[column];
-                    }
-                    for (column, rect, clip) in cells {
-                        if rect.right() < clip.left() || rect.left() > clip.right() {
-                            continue;
-                        }
-                        let mut cell_ui = ui.new_child(
-                            UiBuilder::new()
-                                .max_rect(rect.shrink2(padding))
-                                .id_salt(("footer", column))
-                                .layout(cell_layout(self.columns[column].align)),
-                        );
-                        cell_ui.set_clip_rect(clip.intersect(rect));
-                        cell_ui.style_mut().override_font_id = Some(font.clone());
-                        cell_ui.visuals_mut().override_text_color =
-                            Some(theme.table_foot_foreground);
-                        delegate.footer(&mut cell_ui, column, &self.columns[column].key);
-                    }
-                }
-
-                if self.fixed_border && fixed_count > 0 {
-                    let x = (view.left() + fixed_width).round() - 0.5;
-                    ui.painter_at(view).vline(
-                        x,
-                        view.top()..=view.bottom(),
-                        Stroke::new(1.0, theme.border),
-                    );
-                }
-            });
+        let bars = Bars {
+            id: id.with("scroll"),
+            inner,
+            content: vec2(total_width + spare, content_height + empty_height),
+            offset: scroll,
+        };
+        let insets = Insets {
+            top: header_height,
+            bottom: footer_height,
+            left: fixed_width,
+        };
+        if let Some(target) = paint_bars_at(ui, bars, Vec2b::TRUE, ScrollbarMode::Scrolling, insets)
+        {
+            scroll_by += target - scroll;
+        }
+        if scroll_by != Vec2::ZERO {
+            ui.data_mut(|data| data.insert_temp(pending_id, scroll_by));
+            ui.ctx().request_repaint();
+        }
 
         // Apply what the rows and headers reported.
         for (row, pick, double, secondary) in row_clicks {
@@ -1100,7 +896,7 @@ impl<'a> Table<'a> {
             }
             ui.memory_mut(|memory| memory.request_focus(id));
         }
-        if let Some(column) = header_clicks {
+        if let Some(column) = header_click {
             let key = self.columns[column].key.clone();
             let next = state.sort_of(&key).next();
             state.sort = (next != ColumnSort::None).then_some(TableSort {
@@ -1118,7 +914,7 @@ impl<'a> Table<'a> {
         if let Some(column) = reset_width {
             state.widths.remove(&self.columns[column].key);
         }
-        events.load_more = self.has_more && !self.loading && drawn_end + self.threshold >= rows;
+        events.load_more = self.has_more && !self.loading && visible.end + self.threshold >= rows;
 
         let sense = if enabled {
             Sense::focusable_noninteractive()
@@ -1152,9 +948,76 @@ impl<'a> Table<'a> {
         response.widget_info(|| WidgetInfo::labeled(Role::Table, enabled, &label));
         ui.ctx().accesskit_node_builder(response.id, |node| {
             node.set_row_count(rows);
-            node.set_column_count(self.columns.len());
+            node.set_column_count(shown.len());
         });
         events.into_response(response)
+    }
+
+    /// Draws the footer under the rows, its scrolling cells as far along
+    /// as the rows and its fixed ones over them.
+    fn footer(
+        &self,
+        ui: &mut Ui,
+        delegate: &mut impl TableDelegate,
+        theme: &Tokens,
+        font: &egui::FontId,
+        place: &Footer<'_>,
+    ) {
+        let Footer {
+            view,
+            height,
+            padding,
+            shown,
+            widths,
+            fixed_count,
+            scroll_x,
+        } = *place;
+        let fixed_width: f32 = widths[..fixed_count].iter().sum();
+        let footer = Rect::from_min_max(pos2(view.left(), view.bottom() - height), view.max);
+        let painter = ui.painter_at(footer.intersect(ui.clip_rect()));
+        painter.rect_filled(footer, CornerRadius::ZERO, theme.table);
+        painter.rect_filled(footer, CornerRadius::ZERO, theme.table_foot);
+        painter.hline(
+            footer.x_range(),
+            footer.top() + 0.5,
+            Stroke::new(1.0, theme.table_row_border),
+        );
+        let footer_scroll_clip =
+            Rect::from_min_max(pos2(view.left() + fixed_width, footer.top()), footer.max)
+                .intersect(ui.clip_rect());
+        let mut cells: Vec<(usize, Rect, Rect)> = Vec::new();
+        let mut x = view.left() + fixed_width - scroll_x;
+        for (&column, &width) in shown.iter().zip(widths).skip(fixed_count) {
+            cells.push((
+                column,
+                Rect::from_min_size(pos2(x, footer.top()), vec2(width, height)),
+                footer_scroll_clip,
+            ));
+            x += width;
+        }
+        let mut x = view.left();
+        for (&column, &width) in shown.iter().zip(widths).take(fixed_count) {
+            let rect = Rect::from_min_size(pos2(x, footer.top()), vec2(width, height));
+            painter.rect_filled(rect, CornerRadius::ZERO, theme.table);
+            painter.rect_filled(rect, CornerRadius::ZERO, theme.table_foot);
+            cells.push((column, rect, footer.intersect(ui.clip_rect())));
+            x += width;
+        }
+        for (column, rect, clip) in cells {
+            if rect.right() < clip.left() || rect.left() > clip.right() {
+                continue;
+            }
+            let mut cell_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(rect.shrink2(padding))
+                    .id_salt(("footer", column))
+                    .layout(cell_layout(self.columns[column].align)),
+            );
+            cell_ui.set_clip_rect(clip.intersect(rect));
+            cell_ui.style_mut().override_font_id = Some(font.clone());
+            cell_ui.visuals_mut().override_text_color = Some(theme.table_foot_foreground);
+            delegate.footer(&mut cell_ui, column, &self.columns[column].key);
+        }
     }
 
     /// Handles the keys while the table has focus.
@@ -1239,248 +1102,34 @@ impl<'a> Table<'a> {
             events.selection_changed = true;
         }
     }
+}
 
-    /// Lays out one body cell.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the cell's place and the table's state"
-    )]
-    fn draw_cell(
-        &self,
-        ui: &mut Ui,
-        delegate: &mut impl TableDelegate,
-        state: &mut TableState,
-        font: &egui::FontId,
-        padding: Vec2,
-        rect: Rect,
-        clip: Rect,
-        row: usize,
-        column: usize,
-        key: u64,
-        selected: bool,
-        events: &mut Events,
-    ) {
-        let spec = &self.columns[column];
-        let editing = state.editing == Some((row, column));
-        let mut cell_ui = ui.new_child(
-            UiBuilder::new()
-                .max_rect(rect.shrink2(padding))
-                .id_salt(("cell", key, column))
-                .layout(cell_layout(spec.align)),
-        );
-        cell_ui.set_clip_rect(clip.intersect(rect));
-        cell_ui.style_mut().override_font_id = Some(font.clone());
-        let cell = TableCell {
-            row,
-            column,
-            key: &spec.key,
-            align: spec.align,
-            selected,
-            editing,
-        };
-        delegate.cell(&mut cell_ui, &cell);
-        if spec.editable && !editing && ui.is_enabled() {
-            let double = ui.input(|input| {
-                input
-                    .pointer
-                    .button_double_clicked(egui::PointerButton::Primary)
-                    && input
-                        .pointer
-                        .interact_pos()
-                        .is_some_and(|pos| rect.contains(pos) && clip.contains(pos))
-            });
-            if double {
-                state.editing = Some((row, column));
-                events.edit_started = Some((row, column));
-            }
-        }
-    }
+/// An egui_table column exactly `width` wide, which egui_table neither
+/// resizes nor grows: the table sets the widths and draws the handles.
+fn fixed_column(width: f32) -> egui_table::Column {
+    egui_table::Column::new(width)
+        .range(width..=width)
+        .resizable(false)
+}
 
-    /// Draws one header cell: its title, its sort arrow and its resize
-    /// handle.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the header's place and what it reports"
-    )]
-    fn draw_header(
-        &self,
-        ui: &mut Ui,
-        theme: &Tokens,
-        state: &TableState,
-        font: &egui::FontId,
-        padding: Vec2,
-        rect: Rect,
-        clip: Rect,
-        column: usize,
-        width: f32,
-        id: egui::Id,
-        clicked: &mut Option<usize>,
-        events: &mut Events,
-        resize: &mut Option<(usize, f32)>,
-        reset: &mut Option<usize>,
-    ) {
-        let spec = &self.columns[column];
-        let visible = rect.intersect(clip);
-        if visible.width() <= 0.0 {
-            return;
-        }
-        let enabled = ui.is_enabled();
-        let response = ui.interact(
-            visible,
-            id.with(("header", &spec.key)),
-            if enabled && spec.sortable {
-                Sense::click()
-            } else {
-                Sense::hover()
-            },
-        );
-        let sort = state.sort_of(&spec.key);
-        response.widget_info(|| {
-            let mut info = WidgetInfo::labeled(Role::ColumnHeader, enabled, &spec.title);
-            info.selected = (sort != ColumnSort::None).then_some(true);
-            info
-        });
-        if response.secondary_clicked() {
-            events.header_secondary_clicked = Some(column);
-        }
-        let painter = ui.painter_at(visible);
-        let icon_size = 12.0;
-        let mut text_right = rect.right() - padding.x;
-        let stale = self.stale_sort && sort != ColumnSort::None;
-        if spec.sortable {
-            let icon = Rect::from_center_size(
-                pos2(
-                    rect.right() - padding.x - icon_size / 2.0 - 2.0,
-                    rect.center().y,
-                ),
-                Vec2::splat(icon_size + 4.0),
-            );
-            if response.hovered() && !stale {
-                painter.rect_filled(
-                    icon,
-                    CornerRadius::from(theme.shape.radius / 2.0),
-                    theme.secondary.background,
-                );
-            }
-            match sort {
-                ColumnSort::None => glyphs::chevrons_up_down(
-                    &painter,
-                    icon.shrink(2.0),
-                    with_opacity(theme.secondary.foreground, 0.5),
-                ),
-                ColumnSort::Ascending | ColumnSort::Descending => glyphs::sort_arrow(
-                    &painter,
-                    icon.center(),
-                    sort == ColumnSort::Ascending,
-                    theme.secondary.foreground,
-                ),
-            }
-            text_right = icon.left() - 4.0;
-            if stale {
-                let again = Rect::from_center_size(
-                    pos2(icon.left() - 2.0 - icon_size / 2.0, rect.center().y),
-                    Vec2::splat(icon_size + 4.0),
-                );
-                let again_response = ui
-                    .interact(again.intersect(clip), id.with(("sort_again", &spec.key)), Sense::click())
-                    .on_hover_text("Sort again\nThe rows changed since they were sorted; the order is kept while you work.");
-                again_response
-                    .widget_info(|| WidgetInfo::labeled(Role::Button, enabled, "Sort again"));
-                if again_response.hovered() {
-                    painter.rect_filled(
-                        again,
-                        CornerRadius::from(theme.shape.radius / 2.0),
-                        theme.secondary.background,
-                    );
-                }
-                glyphs::refresh(&painter, again.shrink(2.0), theme.primary.background);
-                if again_response.clicked() {
-                    events.sort_again = true;
-                }
-                text_right = again.left() - 4.0;
-            }
-        }
-        let galley = crate::bidi::reorder(painter.layout(
-            spec.title.clone(),
-            font.clone(),
-            theme.table_head_foreground,
-            f32::INFINITY,
-        ));
-        let text_width = (text_right - rect.left() - padding.x).max(0.0);
-        let galley = if galley.size().x > text_width {
-            let mut job = egui::text::LayoutJob::simple_singleline(
-                spec.title.clone(),
-                font.clone(),
-                theme.table_head_foreground,
-            );
-            job.wrap = egui::text::TextWrapping::truncate_at_width(text_width);
-            crate::bidi::reorder(painter.layout_job(job))
-        } else {
-            galley
-        };
-        let x = match spec.align {
-            Align::Min => rect.left() + padding.x,
-            Align::Center => (rect.left() + text_right - galley.size().x) / 2.0 + padding.x / 2.0,
-            Align::Max => text_right - galley.size().x,
-        };
-        painter.galley(
-            pos2(
-                x,
-                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
-            ),
-            galley,
-            theme.table_head_foreground,
-        );
-        if response.clicked() && spec.sortable {
-            *clicked = Some(column);
-        }
-
-        // The resize handle on the right edge.
-        if spec.resizable {
-            let handle = Rect::from_min_max(
-                pos2(rect.right() - 4.0, rect.top()),
-                pos2(rect.right(), rect.bottom()),
-            )
-            .intersect(clip);
-            if handle.width() > 0.0 {
-                let handle_response = ui
-                    .interact(
-                        handle,
-                        id.with(("resize", &spec.key)),
-                        if enabled {
-                            Sense::click_and_drag()
-                        } else {
-                            Sense::hover()
-                        },
-                    )
-                    .on_hover_cursor(CursorIcon::ResizeColumn);
-                let start_id = id.with(("resize_start", &spec.key));
-                if handle_response.drag_started() {
-                    ui.data_mut(|data| data.insert_temp(start_id, width));
-                }
-                if handle_response.dragged() {
-                    let start = ui
-                        .data(|data| data.get_temp::<f32>(start_id))
-                        .unwrap_or(width);
-                    let moved = handle_response
-                        .total_drag_delta()
-                        .map_or(0.0, |delta| delta.x);
-                    *resize = Some((column, start + moved));
-                }
-                if handle_response.double_clicked() {
-                    *reset = Some(column);
-                }
-                let active = handle_response.hovered() || handle_response.dragged();
-                let color = if active {
-                    theme.border
-                } else {
-                    theme.table_row_border
-                };
-                let x = rect.right().round() - 0.5;
-                ui.painter_at(clip)
-                    .vline(x, rect.y_range(), Stroke::new(1.0, color));
-            }
-        }
+/// egui's scroll style with its scrollbars out of sight, for egui_table's
+/// scroll area: the table draws the look's own over it.
+fn hidden_scroll_bars(style: egui::style::ScrollStyle) -> egui::style::ScrollStyle {
+    egui::style::ScrollStyle {
+        floating: true,
+        bar_width: 0.0,
+        handle_min_length: 0.0,
+        bar_inner_margin: 0.0,
+        bar_outer_margin: 0.0,
+        floating_width: 0.0,
+        floating_allocated_width: 0.0,
+        dormant_background_opacity: 0.0,
+        active_background_opacity: 0.0,
+        interact_background_opacity: 0.0,
+        dormant_handle_opacity: 0.0,
+        active_handle_opacity: 0.0,
+        interact_handle_opacity: 0.0,
+        ..style
     }
 }
 
@@ -1514,6 +1163,19 @@ fn corners(radius: f32, attached_top: bool) -> CornerRadius {
     } else {
         corners
     }
+}
+
+/// Where a table's footer goes and what is in it.
+#[derive(Clone, Copy)]
+struct Footer<'a> {
+    /// The table inside its border, footer included.
+    view: Rect,
+    height: f32,
+    padding: Vec2,
+    shown: &'a [usize],
+    widths: &'a [f32],
+    fixed_count: usize,
+    scroll_x: f32,
 }
 
 /// What a table gathers while it is drawn.
@@ -1552,31 +1214,6 @@ impl Events {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_fill_column_takes_what_the_table_has_left() {
-        let columns = [
-            Column::new("id", "#").width(56.0),
-            Column::new("title", "Title").width(200.0).fill(),
-            Column::new("when", "When").width(80.0),
-        ];
-        let none = BTreeMap::new();
-        assert_eq!(
-            column_widths(&columns, &none, 1000.0),
-            vec![56.0, 864.0, 80.0]
-        );
-        // Never narrower than its own width.
-        assert_eq!(
-            column_widths(&columns, &none, 200.0),
-            vec![56.0, 200.0, 80.0]
-        );
-        // A width the user dragged it to stays.
-        let dragged = BTreeMap::from([("title".to_owned(), 300.0)]);
-        assert_eq!(
-            column_widths(&columns, &dragged, 1000.0),
-            vec![56.0, 300.0, 80.0]
-        );
-    }
 
     /// The rectangles a table drew in `look` with its border's stroke.
     fn table_borders(

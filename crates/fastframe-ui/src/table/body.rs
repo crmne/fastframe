@@ -1,0 +1,463 @@
+//! What the table draws inside egui_table: the rows, the cells and the
+//! header cells. egui_table lays them out (the sticky header, the fixed
+//! columns, only the rows and columns in view); this paints them as the
+//! table always has and gathers what the person did.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use egui::{
+    Align, Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Role, Sense, Stroke, StrokeKind,
+    Style, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+};
+
+use super::{ColumnSort, Events, Pick, Table, TableCell, TableDelegate, TableState, row_fill};
+use crate::color::with_opacity;
+use crate::list::glyphs;
+use crate::{Skeleton, Tokens};
+
+/// A click on a row: the row, how it picks, and whether it was a double
+/// or a secondary click.
+pub(super) type RowClick = (usize, Pick, bool, bool);
+
+/// What the table hands egui_table to draw, and what it gathers while
+/// egui_table calls it.
+pub(super) struct Body<'b, 'c, D> {
+    pub(super) table: &'b Table<'c>,
+    pub(super) delegate: &'b mut D,
+    pub(super) state: &'b mut TableState,
+    pub(super) theme: &'b Tokens,
+    pub(super) font: &'b FontId,
+    /// The style cells draw in: the table's own, with its font, without
+    /// the changes made for egui_table's scroll area.
+    pub(super) cell_style: Arc<Style>,
+    pub(super) padding: Vec2,
+    pub(super) row_height: f32,
+    pub(super) id: Id,
+    pub(super) enabled: bool,
+    pub(super) focused: bool,
+    pub(super) rows: usize,
+    /// The columns shown, as indices into the table's columns, in order.
+    pub(super) shown: &'b [usize],
+    pub(super) fixed_count: usize,
+    /// Where each shown column starts when nothing is scrolled, from the
+    /// view's left edge.
+    pub(super) lefts: &'b [f32],
+    /// The view across the whole table, header to footer.
+    pub(super) view: Rect,
+    /// Where rows show: below the header, above the footer.
+    pub(super) rows_clip: Rect,
+    /// Where the first row starts when nothing is scrolled.
+    pub(super) rows_top: f32,
+    /// How tall the room for rows is, clipped or not.
+    pub(super) rows_height: f32,
+    pub(super) events: &'b mut Events,
+    pub(super) row_clicks: Vec<RowClick>,
+    pub(super) header_click: Option<usize>,
+    pub(super) resize: Option<(usize, f32)>,
+    pub(super) reset_width: Option<usize>,
+    /// The rows in view, from egui_table.
+    pub(super) visible: Range<usize>,
+    /// How far the rows are scrolled.
+    pub(super) scroll: Vec2,
+    /// egui_table draws the scrolling columns of every row, then the fixed
+    /// ones: the last row seen, to tell the second pass from the first.
+    pub(super) last_row: Option<u64>,
+    pub(super) fixed_pass: bool,
+    /// The fill of the row being drawn, for its fixed cells.
+    pub(super) fill: Color32,
+    pub(super) key: u64,
+    pub(super) selected: bool,
+}
+
+impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
+    fn prepare(&mut self, info: &egui_table::PrefetchInfo) {
+        let start = usize::try_from(info.visible_rows.start).unwrap_or(usize::MAX);
+        let end = usize::try_from(info.visible_rows.end).unwrap_or(usize::MAX);
+        self.visible = start.min(self.rows)..end.min(self.rows);
+        self.scroll = Vec2::ZERO;
+    }
+
+    fn header_cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::HeaderCellInfo) {
+        let position = cell.col_range.start;
+        if position < self.shown.len() {
+            self.header(ui, position);
+        }
+    }
+
+    fn row_ui(&mut self, ui: &mut Ui, row_nr: u64) {
+        if self.last_row.is_some_and(|last| row_nr <= last) {
+            self.fixed_pass = true;
+        }
+        self.last_row = Some(row_nr);
+        if self.table.loading {
+            return;
+        }
+        let Ok(row) = usize::try_from(row_nr) else {
+            return;
+        };
+        let row_rect = Rect::from_x_y_ranges(self.view.x_range(), ui.max_rect().y_range());
+        self.key = self.delegate.row_key(row);
+        self.selected = self.state.selection.contains(self.key);
+        let shown_rect = row_rect.intersect(self.rows_clip);
+        // The whole row, fixed and scrolling parts alike, not just the
+        // part egui_table draws in this pass.
+        let hovered = self.enabled && ui.ctx().rect_contains_pointer(ui.layer_id(), shown_rect);
+        self.fill = row_fill(
+            self.theme,
+            self.selected,
+            hovered,
+            row % 2 == 1,
+            self.table.stripe,
+        );
+        if self.fixed_pass {
+            return;
+        }
+        // egui_table does not say how far it scrolled: the rows tell, by
+        // how far they moved from where they start.
+        self.scroll.y = self.rows_top + row as f32 * self.row_height - row_rect.top();
+        let sense = if self.enabled {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let response = ui.interact(shown_rect, self.id.with(("row", self.key)), sense);
+        let mut painter = ui.painter().clone();
+        painter.set_clip_rect(self.rows_clip);
+        painter.rect_filled(row_rect, CornerRadius::ZERO, self.fill);
+        if row + 1 < self.rows || self.rows as f32 * self.row_height < self.rows_height {
+            painter.hline(
+                row_rect.x_range(),
+                row_rect.bottom() - 0.5,
+                Stroke::new(1.0, self.theme.table_row_border),
+            );
+        }
+        if self.focused
+            && self.table.multi_select
+            && self.state.selection.cursor() == Some(self.key)
+        {
+            painter.rect_stroke(
+                row_rect.shrink(0.5),
+                CornerRadius::ZERO,
+                Stroke::new(1.0, self.theme.table_active_border),
+                StrokeKind::Inside,
+            );
+        }
+        let selected = self.selected;
+        response.widget_info(|| {
+            let mut info = WidgetInfo::new(Role::Row);
+            info.selected = Some(selected);
+            info
+        });
+        if response.clicked() || response.double_clicked() || response.secondary_clicked() {
+            let modifiers = ui.input(|input| input.modifiers);
+            let pick = if self.table.multi_select && modifiers.shift {
+                Pick::Range
+            } else if self.table.multi_select && modifiers.command {
+                Pick::Toggle
+            } else {
+                Pick::Only
+            };
+            self.row_clicks.push((
+                row,
+                pick,
+                response.double_clicked(),
+                response.secondary_clicked(),
+            ));
+        }
+    }
+
+    fn cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::CellInfo) {
+        let position = cell.col_nr;
+        let Some(&column) = self.shown.get(position) else {
+            return;
+        };
+        let rect = ui.max_rect();
+        self.note_scroll(position, rect);
+        if self.table.loading {
+            let bar = Rect::from_min_size(
+                pos2(
+                    rect.left() + self.padding.x,
+                    rect.top() + self.row_height * 0.25,
+                ),
+                Vec2::new(
+                    (rect.width() - 2.0 * self.padding.x).max(0.0) * 0.7,
+                    self.row_height * 0.5,
+                ),
+            );
+            let mut child = ui.new_child(UiBuilder::new().max_rect(bar));
+            child.set_clip_rect(self.rows_clip);
+            child.add(
+                Skeleton::new()
+                    .size(bar.size())
+                    .rounded(self.theme.shape.radius / 2.0),
+            );
+            return;
+        }
+        let Ok(row) = usize::try_from(cell.row_nr) else {
+            return;
+        };
+        if position < self.fixed_count {
+            // As the fixed cells always have: the table's colour, the row's
+            // fill and its line, cell by cell.
+            let mut painter = ui.painter().clone();
+            painter.set_clip_rect(self.rows_clip);
+            painter.rect_filled(rect, CornerRadius::ZERO, self.theme.table);
+            painter.rect_filled(rect, CornerRadius::ZERO, self.fill);
+            painter.hline(
+                rect.x_range(),
+                rect.bottom() - 0.5,
+                Stroke::new(1.0, self.theme.table_row_border),
+            );
+        }
+        self.cell(ui, rect, ui.clip_rect(), row, column);
+    }
+
+    fn default_row_height(&self) -> f32 {
+        self.row_height
+    }
+}
+
+impl<D: TableDelegate> Body<'_, '_, D> {
+    /// Notes how far the table is scrolled sideways from where the column
+    /// shown at `position` was drawn.
+    fn note_scroll(&mut self, position: usize, rect: Rect) {
+        if position >= self.fixed_count {
+            self.scroll.x = self.view.left() + self.lefts[position] - rect.left();
+        }
+    }
+
+    /// Lays out one body cell.
+    fn cell(&mut self, ui: &mut Ui, rect: Rect, clip: Rect, row: usize, column: usize) {
+        let spec = &self.table.columns[column];
+        let editing = self.state.editing == Some((row, column));
+        let mut cell_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(rect.shrink2(self.padding))
+                .scope_id(self.id.with(("cell", self.key, column)))
+                .layout(super::cell_layout(spec.align))
+                .style(Arc::clone(&self.cell_style)),
+        );
+        cell_ui.set_clip_rect(clip.intersect(rect));
+        let cell = TableCell {
+            row,
+            column,
+            key: &spec.key,
+            align: spec.align,
+            selected: self.selected,
+            editing,
+        };
+        self.delegate.cell(&mut cell_ui, &cell);
+        if spec.editable && !editing && self.enabled {
+            let double = ui.input(|input| {
+                input
+                    .pointer
+                    .button_double_clicked(egui::PointerButton::Primary)
+                    && input
+                        .pointer
+                        .interact_pos()
+                        .is_some_and(|pos| rect.contains(pos) && clip.contains(pos))
+            });
+            if double {
+                self.state.editing = Some((row, column));
+                self.events.edit_started = Some((row, column));
+            }
+        }
+    }
+
+    /// Draws the header cell of the column shown at `position`: its title
+    /// its sort arrow and its resize handle.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "one header cell's parts, in drawing order"
+    )]
+    fn header(&mut self, ui: &mut Ui, position: usize) {
+        let column = self.shown[position];
+        let rect = ui.max_rect();
+        let clip = ui.clip_rect();
+        self.note_scroll(position, rect);
+        let theme = self.theme;
+        let spec = &self.table.columns[column];
+        let visible = rect.intersect(clip);
+        if visible.width() <= 0.0 {
+            return;
+        }
+        if position < self.fixed_count {
+            let painter = ui.painter_at(clip);
+            painter.rect_filled(rect, CornerRadius::ZERO, theme.table);
+            painter.rect_filled(rect, CornerRadius::ZERO, theme.table_head);
+            painter.hline(
+                rect.x_range(),
+                rect.bottom() - 0.5,
+                Stroke::new(1.0, theme.table_row_border),
+            );
+        }
+        let enabled = self.enabled;
+        let id = self.id;
+        let padding = self.padding;
+        let sense = if enabled && spec.sortable {
+            Sense::click()
+        } else {
+            Sense::hover()
+        };
+        let response = ui.interact(visible, id.with(("header", &spec.key)), sense);
+        let sort = self.state.sort_of(&spec.key);
+        response.widget_info(|| {
+            let mut info = WidgetInfo::labeled(Role::ColumnHeader, enabled, &spec.title);
+            info.selected = (sort != ColumnSort::None).then_some(true);
+            info
+        });
+        if response.secondary_clicked() {
+            self.events.header_secondary_clicked = Some(column);
+        }
+        let painter = ui.painter_at(visible);
+        let icon_size = 12.0;
+        let mut text_right = rect.right() - padding.x;
+        let stale = self.table.stale_sort && sort != ColumnSort::None;
+        if spec.sortable {
+            let icon = Rect::from_center_size(
+                pos2(
+                    rect.right() - padding.x - icon_size / 2.0 - 2.0,
+                    rect.center().y,
+                ),
+                Vec2::splat(icon_size + 4.0),
+            );
+            if response.hovered() && !stale {
+                painter.rect_filled(
+                    icon,
+                    CornerRadius::from(theme.shape.radius / 2.0),
+                    theme.secondary.background,
+                );
+            }
+            match sort {
+                ColumnSort::None => glyphs::chevrons_up_down(
+                    &painter,
+                    icon.shrink(2.0),
+                    with_opacity(theme.secondary.foreground, 0.5),
+                ),
+                ColumnSort::Ascending | ColumnSort::Descending => glyphs::sort_arrow(
+                    &painter,
+                    icon.center(),
+                    sort == ColumnSort::Ascending,
+                    theme.secondary.foreground,
+                ),
+            }
+            text_right = icon.left() - 4.0;
+            if stale {
+                let again = Rect::from_center_size(
+                    pos2(icon.left() - 2.0 - icon_size / 2.0, rect.center().y),
+                    Vec2::splat(icon_size + 4.0),
+                );
+                let again_response = ui
+                    .interact(again.intersect(clip), id.with(("sort_again", &spec.key)), Sense::click())
+                    .on_hover_text("Sort again\nThe rows changed since they were sorted; the order is kept while you work.");
+                again_response
+                    .widget_info(|| WidgetInfo::labeled(Role::Button, enabled, "Sort again"));
+                if again_response.hovered() {
+                    painter.rect_filled(
+                        again,
+                        CornerRadius::from(theme.shape.radius / 2.0),
+                        theme.secondary.background,
+                    );
+                }
+                glyphs::refresh(&painter, again.shrink(2.0), theme.primary.background);
+                if again_response.clicked() {
+                    self.events.sort_again = true;
+                }
+                text_right = again.left() - 4.0;
+            }
+        }
+        self.title(ui, &painter, rect, text_right, column);
+        if response.clicked() && spec.sortable {
+            self.header_click = Some(column);
+        }
+
+        // The resize handle on the right edge.
+        if spec.resizable {
+            let handle = Rect::from_min_max(
+                pos2(rect.right() - 4.0, rect.top()),
+                pos2(rect.right(), rect.bottom()),
+            )
+            .intersect(clip);
+            if handle.width() > 0.0 {
+                let width = rect.width();
+                let handle_response = ui
+                    .interact(
+                        handle,
+                        id.with(("resize", &spec.key)),
+                        if enabled {
+                            Sense::click_and_drag()
+                        } else {
+                            Sense::hover()
+                        },
+                    )
+                    .on_hover_cursor(CursorIcon::ResizeColumn);
+                let start_id = id.with(("resize_start", &spec.key));
+                if handle_response.drag_started() {
+                    ui.data_mut(|data| data.insert_temp(start_id, width));
+                }
+                if handle_response.dragged() {
+                    let start = ui
+                        .data(|data| data.get_temp::<f32>(start_id))
+                        .unwrap_or(width);
+                    let moved = handle_response
+                        .total_drag_delta()
+                        .map_or(0.0, |delta| delta.x);
+                    self.resize = Some((column, start + moved));
+                }
+                if handle_response.double_clicked() {
+                    self.reset_width = Some(column);
+                }
+                let active = handle_response.hovered() || handle_response.dragged();
+                let color = if active {
+                    theme.border
+                } else {
+                    theme.table_row_border
+                };
+                let x = rect.right().round() - 0.5;
+                ui.painter_at(clip)
+                    .vline(x, rect.y_range(), Stroke::new(1.0, color));
+            }
+        }
+    }
+
+    /// Draws the column's title, cut short with an ellipsis when it does
+    /// not fit before `text_right`.
+    fn title(&self, ui: &Ui, painter: &egui::Painter, rect: Rect, text_right: f32, column: usize) {
+        let theme = self.theme;
+        let spec = &self.table.columns[column];
+        let font = self.font;
+        let padding = self.padding;
+        let galley = crate::bidi::reorder(painter.layout(
+            spec.title.clone(),
+            font.clone(),
+            theme.table_head_foreground,
+            f32::INFINITY,
+        ));
+        let text_width = (text_right - rect.left() - padding.x).max(0.0);
+        let galley = if galley.size().x > text_width {
+            let mut job = egui::text::LayoutJob::simple_singleline(
+                spec.title.clone(),
+                font.clone(),
+                theme.table_head_foreground,
+            );
+            job.wrap = egui::text::TextWrapping::truncate_at_width(text_width);
+            crate::bidi::reorder(painter.layout_job(job))
+        } else {
+            galley
+        };
+        let x = match spec.align {
+            Align::Min => rect.left() + padding.x,
+            Align::Center => (rect.left() + text_right - galley.size().x) / 2.0 + padding.x / 2.0,
+            Align::Max => text_right - galley.size().x,
+        };
+        painter.galley(
+            pos2(
+                x,
+                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
+            ),
+            galley,
+            theme.table_head_foreground,
+        );
+    }
+}

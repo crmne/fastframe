@@ -73,7 +73,6 @@ pub struct Scrollable {
     autoscroll: bool,
     wheel_step: Option<f32>,
     only_direction: bool,
-    insets: Insets,
     offset: Option<Vec2>,
     salt: IdSalt,
 }
@@ -112,7 +111,6 @@ impl Scrollable {
             autoscroll: false,
             wheel_step: None,
             only_direction: false,
-            insets: Insets::default(),
             offset: None,
             salt: IdSalt::new("scroll_area"),
         }
@@ -219,12 +217,6 @@ impl Scrollable {
         self
     }
 
-    /// Keeps the scrollbars clear of a sticky header or footer.
-    pub(crate) fn insets(mut self, insets: Insets) -> Self {
-        self.insets = insets;
-        self
-    }
-
     /// Shows the content.
     pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> ScrollAreaOutput<R> {
         self.show_viewport(ui, |ui, _| add(ui))
@@ -245,7 +237,6 @@ impl Scrollable {
             autoscroll,
             wheel_step,
             only_direction,
-            insets,
             offset,
             salt,
         } = self;
@@ -288,7 +279,7 @@ impl Scrollable {
         ui.spacing_mut().scroll = outer_scroll;
         ui.style_mut().always_scroll_the_only_direction = outer_only_direction;
 
-        let dragged = paint_bars(ui, &output, axes, mode, insets);
+        let dragged = paint_bars(ui, &output, axes, mode);
         if let Some(offset) = dragged {
             ui.data_mut(|data| data.insert_temp(pending_id, offset));
             ui.ctx().request_repaint();
@@ -596,13 +587,44 @@ fn paint_bars<R>(
     output: &ScrollAreaOutput<R>,
     axes: Vec2b,
     mode: ScrollbarMode,
+) -> Option<Vec2> {
+    let bars = Bars {
+        id: output.id,
+        inner: output.inner_rect,
+        content: output.content_size,
+        offset: output.state.clamped_offset(),
+    };
+    paint_bars_at(ui, bars, axes, mode, Insets::default())
+}
+
+/// Where a scroll area's bars go: the area's id, its rect, the size of
+/// its content and how far it is scrolled.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Bars {
+    pub(crate) id: Id,
+    pub(crate) inner: Rect,
+    pub(crate) content: Vec2,
+    pub(crate) offset: Vec2,
+}
+
+/// [`paint_bars`] for a scroll area drawn by something else, such as the
+/// table's egui_table. Returns the offset a drag or a track click asks
+/// for.
+pub(crate) fn paint_bars_at(
+    ui: &mut Ui,
+    bars: Bars,
+    axes: Vec2b,
+    mode: ScrollbarMode,
     insets: Insets,
 ) -> Option<Vec2> {
     let theme = theme(ui.ctx());
-    let inner = output.inner_rect;
-    let content = output.content_size;
-    let offset = output.state.clamped_offset();
-    let memory_id = output.id.with("fastframe_scrollbar");
+    let Bars {
+        id: area,
+        inner,
+        content,
+        offset,
+    } = bars;
+    let memory_id = area.with("fastframe_scrollbar");
     let mut memory: BarMemory = ui.data(|data| data.get_temp(memory_id)).unwrap_or_default();
     let now = ui.input(|input| input.time);
     if (offset - memory.last_offset).length() > 0.5 {
@@ -643,7 +665,7 @@ fn paint_bars<R>(
         if bar.width() <= 0.0 || bar.height() <= 0.0 {
             continue;
         }
-        let id = output.id.with(("fastframe_scrollbar", axis));
+        let id = area.with(("fastframe_scrollbar", axis));
         let sense = if mode == ScrollbarMode::Hidden {
             Sense::hover()
         } else {
