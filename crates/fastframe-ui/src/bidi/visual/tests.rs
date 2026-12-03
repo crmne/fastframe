@@ -1208,7 +1208,9 @@ fn a_right_aligned_label_stays_where_egui_aligned_it() {
                     .fold(f32::INFINITY, f32::min);
             let ink_right = placed.pos.x + content_right(&placed.row.glyphs);
             assert!(
-                ink_left >= left - 1.0 && ink_right <= left + width + 1.0,
+                // Reordered runs land on whole pixels, up to half a point
+                // from their exact place.
+                ink_left >= left - 1.5 && ink_right <= left + width + 1.5,
                 "{halign:?}: ink {ink_left}..{ink_right} outside {left}..{}",
                 left + width
             );
@@ -1218,7 +1220,13 @@ fn a_right_aligned_label_stays_where_egui_aligned_it() {
 
 /// Lays `job` out as egui does, before reordering, with the font atlas.
 fn laid_out_job(job: &LayoutJob) -> (Galley, egui::ColorImage) {
+    laid_out_job_at(job, 1.0)
+}
+
+/// [`laid_out_job`] at `pixels_per_point`.
+fn laid_out_job_at(job: &LayoutJob, pixels_per_point: f32) -> (Galley, egui::ColorImage) {
     let ctx = egui::Context::default();
+    ctx.set_zoom_factor(pixels_per_point);
     install_fonts(&ctx);
     let galley = std::cell::RefCell::new(None);
     let mut output = ctx.run_ui(
@@ -1329,9 +1337,10 @@ fn an_inline_code_background_keeps_its_margins() {
             }
             // epaint starts each glyph on a whole pixel, so a margin measured
             // from the fractional end of the glyph before can be up to a
-            // point short, in egui's own layout too.
+            // point short, in egui's own layout too; reordering puts each run
+            // on a whole pixel too, up to half a point from its exact place.
             assert!(
-                glyph.max_x() <= left - margin + 1.0 || glyph.pos.x >= right + margin - 1.0,
+                glyph.max_x() <= left - margin + 1.5 || glyph.pos.x >= right + margin - 1.5,
                 "{:?} at {}..{} sits in the margin of the code at {left}..{right} in {parts:?}",
                 glyph.chr,
                 glyph.pos.x,
@@ -1564,4 +1573,102 @@ fn extra_glyph_quads_move_with_their_glyph() {
         (offset_after - offset_before).abs() < 0.01,
         "the extra quad sits {offset_after} from its glyph, not {offset_before}"
     );
+}
+
+/// Each glyph's start and the start of its first quad (`None` for a glyph
+/// that paints nothing), in physical pixels from the galley's left, row by
+/// row in the order reordering keeps glyphs: by cluster, ties as egui had
+/// them.
+fn pixel_starts(galley: &Galley) -> Vec<Vec<(f32, Option<f32>)>> {
+    let pixels = |x: f32| x * galley.pixels_per_point;
+    galley
+        .rows
+        .iter()
+        .map(|placed| {
+            let row = &placed.row;
+            let mut order: Vec<usize> = (0..row.glyphs.len()).collect();
+            order.sort_by_key(|&index| row.glyphs[index].cluster);
+            order
+                .into_iter()
+                .map(|index| {
+                    let glyph = &row.glyphs[index];
+                    let first = glyph.first_vertex as usize;
+                    let next = row
+                        .glyphs
+                        .get(index + 1)
+                        .map_or(row.visuals.glyph_vertex_range.end, |glyph| {
+                            glyph.first_vertex as usize
+                        });
+                    let quad = (first < next)
+                        .then(|| pixels(placed.pos.x + row.visuals.mesh.vertices[first].pos.x));
+                    (pixels(placed.pos.x + glyph.pos.x), quad)
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// epaint starts every glyph on a whole physical pixel and rounds each
+/// quad's corner to one. Reordering moved runs by fractions of a pixel, so
+/// moved text was drawn blurred next to sharp text it did not move.
+#[test]
+fn moved_glyphs_keep_the_pixel_phase_epaint_gave_them() {
+    let mut code = plain();
+    code.background = Color32::from_gray(50);
+    code.background_margin = egui::Margin::symmetric(5, 0);
+    let plain = plain();
+    let mut indented = job_of(&[(
+        "הכלב הגדול קפץ מעל החתול והמשיך לרוץ לאורך הרחוב עד שהגיע אל הגינה",
+        &plain,
+    )]);
+    indented.wrap.max_width = 170.0;
+    indented.sections[0].wrap_indent = 13.3;
+    let jobs = [
+        job_of(&[("שלום עולם (123) abc", &plain)]),
+        job_of(&[("Hello שלום עולם world", &plain)]),
+        job_of(&[("שלום ", &plain), ("x = 1", &code), (" עולם", &plain)]),
+        indented,
+    ];
+    let phase = |pixels: f32| pixels - pixels.floor();
+    for pixels_per_point in [1.0, 1.25, 1.5, 2.0] {
+        for job in &jobs {
+            let (raw, _) = laid_out_job_at(job, pixels_per_point);
+            assert_eq!(raw.pixels_per_point, pixels_per_point);
+            let mut galley = raw.clone();
+            reorder_rtl_runs(&mut galley);
+            let (before, after) = (pixel_starts(&raw), pixel_starts(&galley));
+            assert_eq!(before.len(), after.len());
+            let mut moved = 0;
+            let on_phase = |before: f32, after: f32| {
+                let gap = (phase(before) - phase(after)).abs();
+                gap.min(1.0 - gap) < 0.001
+            };
+            for (row, (before, after)) in before.iter().zip(&after).enumerate() {
+                for (index, (&(was, quad_was), &(is, quad_is))) in
+                    before.iter().zip(after).enumerate()
+                {
+                    if (was - is).abs() > 0.01 {
+                        moved += 1;
+                    }
+                    assert!(
+                        on_phase(was, is),
+                        "glyph {index} of row {row} at {pixels_per_point} pixels per point \
+                         starts at {is} px, off the phase of {was} px in {:?}",
+                        job.text
+                    );
+                    assert_eq!(quad_was.is_some(), quad_is.is_some());
+                    if let (Some(was), Some(is)) = (quad_was, quad_is) {
+                        assert!(
+                            on_phase(was, is),
+                            "the quad of glyph {index} of row {row} at {pixels_per_point} \
+                             pixels per point starts at {is} px, off the phase of {was} px \
+                             in {:?}",
+                            job.text
+                        );
+                    }
+                }
+            }
+            assert!(moved > 0, "nothing moved in {:?}", job.text);
+        }
+    }
 }

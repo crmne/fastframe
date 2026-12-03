@@ -167,7 +167,10 @@ fn reorder_row<'a>(
         if let Some(previous) = index.checked_sub(1).map(|at| &placed[at]) {
             cursor += gap_between(previous, atom, job);
         }
-        let delta = cursor - atom.min_x;
+        // Whole physical pixels, as epaint places glyphs, so a moved run's
+        // quads stay as sharp as the ones it did not move. The cursor keeps
+        // the exact place, so the rounding does not add up along the row.
+        let delta = snap(cursor - atom.min_x, pixels_per_point);
         if delta.abs() > 0.01 {
             moved = true;
             for at in atom.glyphs.clone() {
@@ -179,10 +182,13 @@ fn reorder_row<'a>(
         cursor += atom.width;
     }
     if base_rtl && !replacement.is_empty() {
-        let extra: f32 = replacement
-            .iter()
-            .map(|&index| row.glyphs[index].advance_width)
-            .sum();
+        let extra = snap(
+            replacement
+                .iter()
+                .map(|&index| row.glyphs[index].advance_width)
+                .sum(),
+            pixels_per_point,
+        );
         if extra > 0.01 {
             moved = true;
             for (index, glyph) in row.glyphs.iter_mut().enumerate() {
@@ -195,8 +201,8 @@ fn reorder_row<'a>(
             let mut pen = 0.0f32;
             for index in replacement {
                 let glyph = &mut row.glyphs[index];
-                let delta = pen - glyph.pos.x;
-                glyph.pos.x = pen;
+                let delta = snap(pen - glyph.pos.x, pixels_per_point);
+                glyph.pos.x += delta;
                 shift_glyph_mesh(&mut row.visuals.mesh, glyph, vertex_counts[index], delta);
                 pen += glyph.advance_width;
             }
@@ -230,6 +236,13 @@ fn reorder_row<'a>(
     }
     let content_right = row.glyphs.iter().map(Glyph::max_x).fold(0.0_f32, f32::max);
     row.size.x = row.size.x.max(content_right).max(cursor);
+}
+
+/// `delta` rounded to whole physical pixels. epaint starts every glyph on
+/// one, and rounds each quad's corner the same way, so a glyph moved by a
+/// whole number of pixels is drawn as sharp as one it did not move.
+fn snap(delta: f32, pixels_per_point: f32) -> f32 {
+    (delta * pixels_per_point).round() / pixels_per_point
 }
 
 /// A section's left and right background margins, which take up layout
@@ -522,8 +535,12 @@ fn rtl_run_end(glyphs: &[Glyph], visual_keys: &[usize], start: usize) -> Option<
 /// egui indents the rows a paragraph wraps onto ([`LayoutSection::wrap_indent`](egui::text::LayoutSection::wrap_indent))
 /// by placing them further right. A right-to-left paragraph reads from the
 /// right, so its wrapped rows are indented from the right edge instead.
+///
+/// Every move is by whole physical pixels ([`snap`]), so the ink can end up
+/// to half a pixel either side of the shared edge.
 fn align_right(galley: &mut Galley) {
     let text = galley.job.text.clone();
+    let pixels_per_point = galley.pixels_per_point;
     let mut indents = vec![0.0_f32; galley.rows.len()];
     for index in 1..galley.rows.len() {
         if galley.rows[index - 1].ends_with_newline {
@@ -535,9 +552,10 @@ fn align_right(galley: &mut Galley) {
             continue;
         }
         let row = Arc::make_mut(&mut placed.row);
-        shift_all(row, indent);
-        row.size.x += indent;
-        placed.pos.x = 0.0;
+        let moved = snap(indent, pixels_per_point);
+        shift_all(row, moved);
+        row.size.x += moved;
+        placed.pos.x = indent - moved;
         indents[index] = indent;
     }
     // Align the ink, not `row.size.x`. Shaping can leave the row box a fraction
@@ -557,7 +575,7 @@ fn align_right(galley: &mut Galley) {
         if placed.row.glyphs.is_empty() {
             continue;
         }
-        let delta = edge - indent - right_of(placed);
+        let delta = snap(edge - indent - right_of(placed), pixels_per_point);
         if delta.abs() > 0.01 {
             let row = Arc::make_mut(&mut placed.row);
             shift_all(row, delta);
