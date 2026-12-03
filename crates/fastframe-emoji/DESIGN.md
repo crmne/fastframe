@@ -99,7 +99,7 @@ COLR fonts (Fedora's Noto-COLRv1, Fluent Emoji, Segoe UI Emoji installed
 on Linux) take the same path, with the cell's glyphs drawn by vello_cpu
 instead of composited from strikes (fastframe issue #81). vello_cpu walks each
 glyph's paint graph with skrifa's `ColorPainter`, v0 layers and v1
-gradients alike, sweep gradients included; it is what epaint 0.37 draws
+gradients alike, sweep gradients included; it is what epaint 0.38 draws
 COLR glyphs with, and epaint depends on it whatever its features, so the
 apps already compile it. tiny-skia was the other candidate: the apps
 compile 0.11 through resvg, which has no sweep gradients, and 0.12 would
@@ -180,7 +180,7 @@ not route through that code kept the monochrome face.
 
 Colour glyphs inside epaint's text renderer would be the natural home, but
 that is an egui change that may never be accepted upstream, and fastframe
-does not patch egui. An egui [`Plugin`](https://docs.rs/egui/0.37/egui/trait.Plugin.html)
+does not patch egui. An egui [`Plugin`](https://docs.rs/egui/0.38/egui/trait.Plugin.html)
 reaches every text without it: `Plugin::output_hook` sees the frame's
 `FullOutput` after every widget has painted and before the backend
 tessellates it.

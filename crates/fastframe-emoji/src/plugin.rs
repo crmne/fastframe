@@ -722,7 +722,7 @@ mod tests {
         let format = &letters.galley.job.sections[0].format;
         let label_format = &label.galley.job.sections[0].format;
         // The label's font, shrunk only when the letters are wider than the
-        // emoji's room (egui 0.37 lays the flag out one emoji wide).
+        // emoji's room (egui 0.38 lays the flag out one emoji wide).
         assert_eq!(format.font_id.family, label_format.font_id.family);
         assert!(
             format.font_id.size > 0.0 && format.font_id.size <= label_format.font_id.size,
@@ -1117,9 +1117,9 @@ mod tests {
         {
             let (galley, picture) = label_and_picture(&ctx, text);
             if (galley.size().x - single.size().x).abs() > 0.01 {
-                // Stock egui 0.37 lays a ligated sequence (the family) out
-                // as one emoji's width, but a keycap or a skin tone as the
-                // glyphs its font draws; one emoji's width for those takes
+                // Stock egui 0.38 lays a ligated sequence (the family, the
+                // skin tone) out as one emoji's width, but a keycap as the
+                // glyphs its font draws; one emoji's width for that takes
                 // the apps' egui fork (crmne/egui, "Lay out each emoji
                 // cluster as one emoji's width").
                 continue;
