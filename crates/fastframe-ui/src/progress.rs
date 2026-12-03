@@ -646,28 +646,43 @@ impl<'a> Progress<'a> {
     }
 }
 
-impl egui::Widget for Progress<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
+impl Progress<'_> {
+    /// Paints the indicator into `rect` without taking space, for one that
+    /// sits inside something else: a spinner in a row or over a picture, a
+    /// ring round an avatar. It loops and holds still as the widget does,
+    /// at any size; a value is drawn as given, without easing towards it.
+    /// The rect is the style's to fill, so give a spinner or ring a square.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, rect: egui::Rect) {
+    /// use fastframe_ui::{Progress, progress_styles};
+    ///
+    /// // A 20-point spinner in light blue, and a ring at 40%.
+    /// let spinner = egui::Rect::from_center_size(rect.center(), egui::vec2(20.0, 20.0));
+    /// Progress::new().color(egui::Color32::LIGHT_BLUE).paint_at(ui, spinner);
+    /// Progress::new().value(40.0).style(&progress_styles::Ring).paint_at(ui, rect);
+    /// # }
+    /// ```
+    pub fn paint_at(self, ui: &Ui, rect: Rect) {
+        let fraction = self.value.map(|value| value / 100.0);
+        self.paint(ui, rect, fraction);
+    }
+
+    fn resolved_size(&self, ctx: &egui::Context) -> Size {
+        self.size
+            .or_else(|| environment::control_size(ctx))
+            .unwrap_or_default()
+    }
+
+    /// Paints the indicator in `rect` at `fraction` (0 to 1), or looping
+    /// when `None`.
+    fn paint(self, ui: &Ui, rect: Rect, fraction: Option<f32>) {
+        if !ui.is_rect_visible(rect) {
+            return;
+        }
         let theme = theme(ui.ctx());
         let style = self.resolved_style(ui.ctx());
-        let size = self
-            .size
-            .or_else(|| environment::control_size(ui.ctx()))
-            .unwrap_or_default();
-        let determinate = self.value.is_some();
-        let mut desired = style.size(size, determinate, self.width);
-        if desired.x.is_infinite() {
-            desired.x = ui.available_width();
-        }
-        let (rect, response) = ui.allocate_exact_size(desired, Sense::hover());
-        response.widget_info(|| info(ui.is_enabled(), self.label.as_deref(), self.value));
-        let shown = self
-            .value
-            .map(|value| transition(ui, response.id.with("value"), value));
-        if !ui.is_rect_visible(rect) {
-            return response;
-        }
-
+        let size = self.resolved_size(ui.ctx());
         let still = reduced_motion(ui);
         let text = self.text.map(|text| {
             crate::bidi::reorder(text.into_galley(
@@ -679,7 +694,7 @@ impl egui::Widget for Progress<'_> {
         });
         let configuration = ProgressConfiguration {
             rect,
-            fraction: shown.map(|shown| shown / 100.0),
+            fraction,
             size,
             color: self
                 .color
@@ -692,9 +707,27 @@ impl egui::Widget for Progress<'_> {
             icon: self.icon,
         };
         style.paint(ui, &configuration);
-        if !determinate && !still {
+        if fraction.is_none() && !still {
             request_frame(ui);
         }
+    }
+}
+
+impl egui::Widget for Progress<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let size = self.resolved_size(ui.ctx());
+        let mut desired =
+            self.resolved_style(ui.ctx())
+                .size(size, self.value.is_some(), self.width);
+        if desired.x.is_infinite() {
+            desired.x = ui.available_width();
+        }
+        let (rect, response) = ui.allocate_exact_size(desired, Sense::hover());
+        response.widget_info(|| info(ui.is_enabled(), self.label.as_deref(), self.value));
+        let shown = self
+            .value
+            .map(|value| transition(ui, response.id.with("value"), value));
+        self.paint(ui, rect, shown.map(|shown| shown / 100.0));
         response
     }
 }
@@ -991,6 +1024,42 @@ mod tests {
         assert!(angle_at(0.8, ease_in_out).abs() < 1e-4);
         let linear: fn(f32) -> f32 = |t| t;
         assert!((angle_at(0.2, linear) - TAU / 4.0).abs() < 1e-4);
+    }
+
+    /// Painted into a rect, an indicator takes no space, draws inside the
+    /// rect at whatever size it is, and a spinner keeps turning.
+    #[test]
+    fn an_indicator_paints_into_a_rect_without_taking_space() {
+        let rect = Rect::from_min_size(egui::pos2(40.0, 40.0), Vec2::splat(56.0));
+        let ctx = egui::Context::default();
+        let mut used = Rect::NOTHING;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let before = ui.min_rect();
+            Progress::new().color(Color32::RED).paint_at(ui, rect);
+            Progress::new()
+                .value(40.0)
+                .style(&progress_styles::Ring)
+                .paint_at(ui, rect);
+            used = ui.min_rect();
+            assert_eq!(used, before, "no space taken");
+        });
+        output.textures_delta.clear();
+        let painted = output.shapes.iter().fold(Rect::NOTHING, |all, clipped| {
+            all.union(clipped.shape.visual_bounding_rect())
+        });
+        assert!(rect.expand(1.0).contains_rect(painted), "{painted:?}");
+        assert!(
+            painted.width() > 50.0,
+            "drawn at the rect's size: {painted:?}"
+        );
+        let turning = repaint_delay(false, |ui| {
+            Progress::new().paint_at(ui, rect);
+        });
+        assert!(turning <= Duration::from_secs_f64(1.0 / crate::paint::SPINNER_FPS));
+        let still = repaint_delay(true, |ui| {
+            Progress::new().paint_at(ui, rect);
+        });
+        assert_eq!(still, Duration::MAX);
     }
 
     #[test]

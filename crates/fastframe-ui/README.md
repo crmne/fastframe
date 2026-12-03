@@ -62,6 +62,11 @@ an app's own (a marquee, say), and `motion::screen_reader_attached` says
 whether one is. `ViewThatFits` draws
 the first of several layouts that fits the width, measuring each once.
 
+`Progress::paint_at(ui, rect)` paints a spinner, ring or bar into a rect
+without taking space, at any size and colour, for one that sits inside
+something else (over a picture, in a row, round an avatar); it loops and
+holds still as the widget does.
+
 Menus are egui popups: `egui::Popup::is_any_open` sees an open `Menu`,
 `egui::Popup::close_id` closes it, and opening another popup closes it.
 Give a menu an id with `.id(...)` and the app can open it where it chooses,
