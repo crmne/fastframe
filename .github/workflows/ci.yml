@@ -105,7 +105,7 @@ jobs:
     timeout-minutes: 20
     env:
       FASTFRAME_EGUI_BIDI: "1"
-      EGUI_FORK_REV: 99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b
+      EGUI_FORK_REV: 0e1b7c8a4f10c6625335023b1a480a36c53de671
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable

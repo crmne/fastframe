@@ -76,17 +76,17 @@ together to get those fixes. Apps on fastframe 0.17 and earlier keep their
 
 ```toml
 [patch.crates-io]
-ecolor = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-eframe = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-egui = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-egui-wgpu = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-egui-winit = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-egui_extras = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-egui_glow = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-emath = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-epaint = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
-winit = { git = "https://github.com/crmne/winit", rev = "e85070917e34c420b6273785820a9e29ca10dae1" }
+ecolor = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+eframe = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui-wgpu = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui-winit = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui_extras = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+egui_glow = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+emath = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+epaint = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+winit = { git = "https://github.com/crmne/winit", rev = "08284b59d11332218590720d3fef4242b2716ae2" }
 ```
 
 Patch every egui crate the app uses from the same revision, so they share one
@@ -120,7 +120,7 @@ release includes it; then the fork drops it.
 | Paste and file drops together on Wayland: one data device for both (crmne/spotifast#614) | winit `1a8306ad`, `fb8b24c3`; egui `3a370802` | [rust-windowing/winit#4729](https://github.com/rust-windowing/winit/pull/4729) (0.30), open; on winit's main branch, the clipboard pull request [#4658](https://github.com/rust-windowing/winit/pull/4658) uses the same data device. [emilk/egui#8657](https://github.com/emilk/egui/pull/8657), a draft that waits for winit#4729 |
 | Each emoji one emoji wide (families, skin tones, keycaps, flags) | egui `5d00149f` | not proposed: egui's main branch already draws each of these one emoji wide through the system's colour emoji fonts, and the patch only changes the monochrome fonts an app opts into |
 | No runaway resizing on Windows when a window moves between monitors of different scale | winit `f4fed12c` | on winit's main branch (`39c4009c`); the fork carries it for 0.30 |
-| macOS Quit through close requests, behind a feature | winit `a7b78b27` | [rust-windowing/winit#4692](https://github.com/rust-windowing/winit/pull/4692), open |
+| macOS Quit through close requests, behind a feature | winit `a7b78b27`, and `08284b59` adds `take_quit_request` to tell a Quit from a close click | [rust-windowing/winit#4692](https://github.com/rust-windowing/winit/pull/4692), open |
 | A focus request for a widget not drawn yet no longer crashes accessibility on Windows and macOS | in 0.37.0, removed from the patch stack | [emilk/egui#8621](https://github.com/emilk/egui/pull/8621), in 0.37.0 |
 | Windows starts on OpenGL drivers older than 3.3: a compatibility-profile fallback | in 0.37.0, removed from the patch stack | [emilk/egui#8655](https://github.com/emilk/egui/pull/8655), in 0.37.0 |
 | A window keeps its size across restarts at any interface zoom | egui `0d4f3c10` | [emilk/egui#8656](https://github.com/emilk/egui/pull/8656), open |
