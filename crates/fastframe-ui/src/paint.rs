@@ -305,7 +305,9 @@ fn capital(ctx: &egui::Context, font: &egui::FontId) -> Arc<Galley> {
         pass: u64,
         laid_out: Vec<(egui::FontId, Arc<Galley>)>,
     }
-    let id = egui::Id::unique("fastframe_ui::paint::capitals");
+    static ID: std::sync::LazyLock<egui::Id> =
+        std::sync::LazyLock::new(|| egui::Id::unique("fastframe_ui::paint::capitals"));
+    let id = *ID;
     let pass = ctx.cumulative_pass_nr();
     let kept = ctx.data(|data| {
         let capitals = data.get_temp::<Arc<Capitals>>(id)?;

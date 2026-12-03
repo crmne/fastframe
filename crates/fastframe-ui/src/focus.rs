@@ -9,6 +9,8 @@
 //! through assistive technology): a key press turns rings on, a press of
 //! the pointer or a touch turns them off.
 
+use std::sync::LazyLock;
+
 use egui::{Context, Event, Id, Response};
 
 /// Whether `response`'s control has focus that should show a ring: it has
@@ -48,7 +50,9 @@ pub(crate) fn keyboard_active(ctx: &Context) -> bool {
 }
 
 fn state_id() -> Id {
-    Id::unique("fastframe_ui::keyboard_focus")
+    // Hashed once: every focusable component asks every frame.
+    static ID: LazyLock<Id> = LazyLock::new(|| Id::unique("fastframe_ui::keyboard_focus"));
+    *ID
 }
 
 /// What `events` say about the input in use: `Some(true)` for a key press

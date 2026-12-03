@@ -2,7 +2,7 @@
 //! every row that changes the same setting.
 
 use std::hash::{BuildHasher as _, Hash};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use egui::{Id, Style, Ui};
 
@@ -29,7 +29,8 @@ pub(crate) fn set_derived_style(ui: &mut Ui, key: impl Hash, edit: impl FnOnce(&
 /// `ui`'s style changed by `edit`, shared as [`set_derived_style`] shares
 /// it, for a child to be built with.
 pub(crate) fn derived_style(ui: &Ui, key: impl Hash, edit: impl FnOnce(&mut Style)) -> Arc<Style> {
-    let id = Id::unique("fastframe_ui::derived_styles");
+    static ID: LazyLock<Id> = LazyLock::new(|| Id::unique("fastframe_ui::derived_styles"));
+    let id = *ID;
     let key = std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default()
         .hash_one(key);
     let pass = ui.ctx().cumulative_pass_nr();

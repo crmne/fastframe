@@ -8,7 +8,7 @@
 //! unchanged and look the same.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use egui::{Color32, Context, Id};
 
@@ -1187,7 +1187,9 @@ pub(crate) fn set_tokens(ctx: &Context, tokens: Tokens) {
 }
 
 fn theme_id() -> Id {
-    Id::unique("fastframe_ui::tokens")
+    // Hashed once: every component asks for the tokens every frame.
+    static ID: LazyLock<Id> = LazyLock::new(|| Id::unique("fastframe_ui::tokens"));
+    *ID
 }
 
 /// The default tokens, the shadcn look in Neutral, built once.
