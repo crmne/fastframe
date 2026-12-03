@@ -1103,7 +1103,9 @@ impl MenuUi<'_> {
         response
     }
 
-    /// A muted heading row that cannot be chosen.
+    /// A muted heading row that cannot be chosen. In a menu whose rows
+    /// have an icon column it lines up with the rows' labels, as a macOS
+    /// menu's section heading does.
     pub fn label<'t>(&mut self, text: impl Into<Cow<'t, str>>) {
         self.flush_separator();
         let text = text.into();
@@ -1148,17 +1150,18 @@ impl MenuUi<'_> {
     /// "connected"). It cannot be chosen; follow it with a
     /// [separator](MenuUi::separator) to set it off from the rows. A long
     /// title ends in an ellipsis before the aside.
+    ///
+    /// The title starts at the row's start even in a menu whose rows have
+    /// an icon column: it heads the whole menu, as a popover's title does,
+    /// rather than a group of its rows (Solco, TonePush). A
+    /// [label](MenuUi::label) heads a group, so it lines up with the rows'
+    /// labels.
     pub fn header<'t>(&mut self, title: impl Into<Cow<'t, str>>, aside: Option<&str>) {
         self.flush_separator();
         let title = title.into();
         let ctx = self.ui.ctx().clone();
         let theme = tokens(&ctx);
         let menu = theme.shape.metrics.menu;
-        let indent = if self.slot {
-            menu.icon + menu.icon_gap
-        } else {
-            0.0
-        };
         let painter = self.ui.painter().clone();
         let aside = aside.map(|aside| {
             painter.layout_no_wrap(
@@ -1170,7 +1173,7 @@ impl MenuUi<'_> {
         let aside_width = aside
             .as_ref()
             .map_or(0.0, |aside| HINT_GAP + aside.size().x);
-        let fixed = 2.0 * menu.inset + indent + aside_width;
+        let fixed = 2.0 * menu.inset + aside_width;
         let galley = elided(
             &painter,
             &title,
@@ -1194,7 +1197,7 @@ impl MenuUi<'_> {
             return;
         }
         let pos = pos2(
-            rect.left() + menu.inset + indent,
+            rect.left() + menu.inset,
             crate::paint::text_top(&ctx, rect.center().y, &galley),
         );
         painter.galley_with_override_text_color(pos, galley, theme.foreground);
@@ -1326,6 +1329,13 @@ impl MenuUi<'_> {
 
     /// A row drawn by `add`, chosen like any other: its text takes the
     /// row's colour, so it follows the highlight.
+    ///
+    /// The row is the app's from its start, the look's
+    /// [menu](crate::Metrics::menu) inset in, even in a menu whose rows
+    /// have an icon column, as a macOS menu item's own view spans the
+    /// menu: a label with a row of stars or a slider gets the width
+    /// (Solco's rating row). To line its content up with the rows' labels
+    /// instead, add the look's `menu.icon + menu.icon_gap` first.
     pub fn custom<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> Response {
         self.flush_separator();
         let id = self.next_id("\u{0}custom");
@@ -1335,7 +1345,6 @@ impl MenuUi<'_> {
         let focused = self.ui.ctx().memory(|memory| memory.has_focus(id));
         let highlighted =
             focused || (!self.build.state.keyboard && last.as_ref().is_some_and(Response::hovered));
-        let slot = self.slot;
         let height = self.build.config.item_height(&theme, &*self.build.style);
         let radius = self.build.config.radius(&theme);
         let menu = theme.shape.metrics.menu;
@@ -1367,7 +1376,7 @@ impl MenuUi<'_> {
             |ui| {
                 ui.set_min_size(vec2(width, height));
                 ui.visuals_mut().override_text_color = Some(foreground);
-                ui.add_space(menu.inset + if slot { menu.icon + menu.icon_gap } else { 0.0 });
+                ui.add_space(menu.inset);
                 let inner = add(ui);
                 ui.add_space(menu.inset);
                 inner
@@ -4080,6 +4089,69 @@ mod tests {
                 .any(|(_, node)| node.role() == accesskit::Role::Label
                     && node.value() == Some("Pod Go, connected")),
             "no header label"
+        );
+    }
+
+    /// Solco's track menu: a header over rows with icons, a group's label
+    /// and a rating row of the app's own. The header heads the whole menu
+    /// and the rating row is the app's, so both start at the row's start;
+    /// the label heads a group, so it lines up with the rows' labels.
+    #[test]
+    fn a_header_and_a_custom_row_start_flush_and_a_label_at_the_labels() {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("flush menu");
+        let texture = egui::load::SizedTexture::new(egui::TextureId::Managed(0), vec2(16.0, 16.0));
+        let mut last = None;
+        for open in [false, true, false, false] {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let (mut row, mut rating) = (Rect::NOTHING, Rect::NOTHING);
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Track"));
+                if open {
+                    Menu::open_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new()
+                    .id(id)
+                    .width(240.0)
+                    .show_context(&button, |menu| {
+                        menu.header("Night Drive", None);
+                        menu.separator();
+                        let similar =
+                            MenuItem::new("Find similar").icon(Image::from_texture(texture));
+                        row = menu.add(similar).rect;
+                        menu.label("Rate it");
+                        menu.custom(|ui| rating = ui.label("Rating").rect);
+                    });
+            });
+            output.textures_delta.clear();
+            last = Some((row, rating, output));
+        }
+        let (row, rating, output) = last.expect("four frames ran");
+        let texts = painted_texts(&output);
+        let find = |text: &str| {
+            texts
+                .iter()
+                .find(|(painted, _)| painted == text)
+                .map(|(_, rect)| *rect)
+                .unwrap_or_else(|| panic!("{text} was not painted: {texts:?}"))
+        };
+        let menu = crate::Metrics::default().menu;
+        let start = row.left() + menu.inset;
+        let title = find("Night Drive");
+        assert!((title.left() - start).abs() < 1.5, "{title:?} {row:?}");
+        assert!((rating.left() - start).abs() < 0.5, "{rating:?} {row:?}");
+        let label = find("Rate it");
+        let similar = find("Find similar");
+        assert!(
+            (label.left() - similar.left()).abs() < 1.5,
+            "{label:?} {similar:?}"
+        );
+        assert!(
+            label.left() - start > menu.icon,
+            "the label sits past the icon column: {label:?} {row:?}"
         );
     }
 

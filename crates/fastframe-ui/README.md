@@ -172,7 +172,11 @@ an app can call it every frame to keep a menu beside something that moves.
 drew this frame, for placing a picker or anything else beside it.
 `menu.header("HX Stomp", Some("connected"))` opens a menu with what it
 acts on, in the headline style, and a quieter aside at the row's end;
-`menu.label(...)` stays the muted heading of a group of rows. A row's
+`menu.label(...)` stays the muted heading of a group of rows. In a menu
+whose rows have icons, a label lines up with the rows' labels, as a macOS
+section heading does, while the header and a `menu.custom(...)` row start
+at the row's start: the header heads the whole menu, and a custom row
+(a rating, a slider) is the app's to lay out. A row's
 shortcut is plain grey text; `MenuItem::keycap()` draws it on a keycap,
 as `Kbd` does, in the look's `shape.keycap` style. That `KeycapStyle`
 outlines the caps or fills them, sets their text's weight, and can name
