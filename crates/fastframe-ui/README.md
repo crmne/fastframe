@@ -334,7 +334,7 @@ for copying, links and carets. Text without a right-to-left letter is not
 copied.
 
 Reordering needs glyph clusters that only the apps' egui fork
-(crmne/egui `apps-0.37`) gives a galley, and a library cannot see which egui
+(crmne/egui `apps-0.38`) gives a galley, and a library cannot see which egui
 an app patches in. An app on the fork turns it on in `.cargo/config.toml`:
 
 ```toml

@@ -45,12 +45,12 @@ gallery's README lists the apps, the flags and the spacing checks.
 
 ## Start with fonts and text
 
-Requires **Rust 1.98+** and **egui 0.37**. fastframe is not on crates.io yet;
+Requires **Rust 1.98+** and **egui 0.38**. fastframe is not on crates.io yet;
 pin every fastframe crate to the same release tag:
 
 ```toml
 [dependencies]
-egui = "0.37.0"
+egui = "0.38.0"
 fastframe-fonts = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
 fastframe-text = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
 ```
@@ -108,8 +108,9 @@ fastframe builds against published egui releases. Our apps also use maintained
 forks for fixes awaiting upstream releases. The
 [getting started guide](docs/_guide/getting-started.md#egui-and-winit-forks)
 has the matching revisions, the complete app-root patch block, and the status
-of each fix. The apps' egui patch stack is still based on **0.36.2**, which
-pairs with fastframe 0.17 and earlier.
+of each fix. fastframe now builds on **egui 0.38**. The apps' patch stack
+moves to `apps-0.38`; its revisions will follow. Until then the guide lists
+the `apps-0.36.2` revisions, which pair with fastframe 0.17 and earlier.
 
 ## How the project grows
 

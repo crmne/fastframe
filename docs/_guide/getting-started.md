@@ -10,7 +10,7 @@ nav_order: 2
 
 - Rust 1.98 or later (the `rust-version` of every crate). An app pinned to an
   older toolchain in `rust-toolchain.toml` fails to resolve; bump it first.
-- egui and eframe 0.37.
+- egui and eframe 0.38.
 
 ## Add a crate
 
@@ -67,10 +67,12 @@ the root workspace of the app being built, so each app keeps its own
 `[patch.crates-io]` section. fastframe crates depend on the published egui
 versions, and they must compile against both the release and the apps' fork.
 
-fastframe moved to egui 0.37 after 0.17.1. The maintained `apps-0.36.2`
-branch carries the app patches on egui 0.36.2, so the revisions below pair
-with fastframe 0.17 and earlier; an app on a newer fastframe builds against
-stock egui 0.37 until the patch stack moves to 0.37. Use the revisions below
+fastframe moved to egui 0.37 after 0.17.1, and builds on egui 0.38 after
+0.18.0. The app patches move to an `apps-0.38` branch; its revisions will be
+filled in here once it exists. Until then the revisions below are the
+maintained `apps-0.36.2` branch's, which carries the app patches on egui
+0.36.2 and pairs with fastframe 0.17 and earlier; an app on a newer fastframe
+builds against stock egui 0.38 until the patch stack moves. Use the revisions below
 together to get those fixes. Existing apps can keep their old pins until they
 upgrade fastframe. Copy this into the app's root `Cargo.toml`:
 
@@ -100,8 +102,8 @@ that line out. With egui `ba6790fe` or later (emilk/egui#8621), a window or
 menu is left out of the accessibility tree on the frame that sizes it, so a
 test that reads the tree right after opening one runs one more frame first.
 
-fastframe-ui puts right-to-left labels in reading order only on the 0.37
-fork (`apps-0.37`), whose glyphs carry what that needs, and a library cannot
+fastframe-ui puts right-to-left labels in reading order only on the apps'
+fork (`apps-0.38` for egui 0.38, once it exists), whose glyphs carry what that needs, and a library cannot
 see which egui an app patches in. An app on that fork also sets
 `FASTFRAME_EGUI_BIDI = "1"` under `[env]` in its `.cargo/config.toml`; see
 `fastframe_ui::bidi`. Setting it with stock egui fails to build.
