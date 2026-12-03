@@ -184,6 +184,12 @@ pub struct SidebarUi<'u> {
     shared: &'u mut Shared,
 }
 
+impl<'u> std::fmt::Debug for SidebarUi<'u> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SidebarUi").finish_non_exhaustive()
+    }
+}
+
 /// A navigation sidebar along a window's edge.
 ///
 /// Its closure fills the header, the scrolling content and the footer, in
@@ -211,6 +217,7 @@ pub struct SidebarUi<'u> {
 /// # }
 /// ```
 #[must_use = "show it with `sidebar.show(ui, |nav| ...)`"]
+#[derive(Debug)]
 pub struct Sidebar {
     id_salt: egui::IdSalt,
     width: f32,
@@ -743,6 +750,12 @@ pub struct SidebarMenuItem<'a> {
     click_to_toggle: bool,
 }
 
+impl<'a> std::fmt::Debug for SidebarMenuItem<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SidebarMenuItem").finish_non_exhaustive()
+    }
+}
+
 impl<'a> SidebarMenuItem<'a> {
     /// An item labelled `label`.
     pub fn new(label: impl Into<WidgetText>) -> Self {
@@ -1128,6 +1141,7 @@ fn rail_badge(painter: &Painter, center: Pos2, text: &str, color: Color32, ring:
 /// Open a menu from its response, for instance with
 /// [`Response::context_menu`] or a popup of your own.
 #[must_use = "add it with `nav.add_header(header)`"]
+#[derive(Debug)]
 pub struct SidebarHeader<'a> {
     title: WidgetText,
     subtitle: Option<WidgetText>,
@@ -1349,6 +1363,7 @@ fn panel_right_close(painter: &Painter, rect: Rect, color: Color32) {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(button)`"]
+#[derive(Debug)]
 pub struct SidebarToggleButton {
     collapsed: bool,
     side: SidebarSide,

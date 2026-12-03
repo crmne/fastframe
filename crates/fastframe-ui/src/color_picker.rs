@@ -293,6 +293,12 @@ pub struct ColorPicker<'a> {
     open: Option<&'a mut bool>,
 }
 
+impl<'a> std::fmt::Debug for ColorPicker<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ColorPicker").finish_non_exhaustive()
+    }
+}
+
 impl<'a> ColorPicker<'a> {
     /// A picker for `color`.
     pub fn new(color: &'a mut Color32) -> Self {

@@ -33,6 +33,7 @@ use crate::{Button, Menu, MenuUi, theme};
 /// # }
 /// ```
 #[must_use = "show it with `dropdown.show(ui, |menu| ...)`"]
+#[derive(Debug)]
 pub struct DropdownButton<'a> {
     button: Button<'a>,
     split: bool,
@@ -42,6 +43,7 @@ pub struct DropdownButton<'a> {
 }
 
 /// What a [`DropdownButton`] did this frame.
+#[derive(Debug)]
 pub struct DropdownButtonResponse<R> {
     /// The button, or the main half of a split one.
     pub response: Response,

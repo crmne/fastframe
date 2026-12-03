@@ -33,6 +33,7 @@ pub mod picker_styles;
 /// value it stands for, the label it shows and, for the styles that draw
 /// them, a description, an icon or a picture.
 #[must_use = "add it to a picker with `.entry(option)` or `.group(...)`"]
+#[derive(Debug)]
 pub struct PickerOption<'a, T> {
     pub(crate) value: T,
     pub(crate) label: String,
@@ -337,6 +338,13 @@ pub struct PickerConfiguration<'a> {
     pictures: Option<PicturePainter<'a>>,
 }
 
+impl<'a> std::fmt::Debug for PickerConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PickerConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl PickerConfiguration<'_> {
     /// The colour that marks the choice: the tint's, or the theme's
     /// primary colour.
@@ -390,6 +398,7 @@ impl PickerConfiguration<'_> {
 
 /// Everything a [`PickerStyle`] needs to paint over a whole picker, in
 /// [`PickerStyle::paint_group`].
+#[derive(Debug)]
 pub struct PickerGroupConfiguration<'a> {
     /// Round every option.
     pub rect: Rect,
@@ -480,6 +489,12 @@ pub struct Picker<'a, T> {
     picture_size: Vec2,
     pictures: Option<PicturePainter<'a>>,
     menu: menu::Settings<'a, T>,
+}
+
+impl<'a, T> std::fmt::Debug for Picker<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Picker").finish_non_exhaustive()
+    }
 }
 
 impl<'a, T: PartialEq + Clone> Picker<'a, T> {

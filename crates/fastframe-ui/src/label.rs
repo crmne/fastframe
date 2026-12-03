@@ -122,6 +122,7 @@ pub(crate) fn part_color(theme: &Tokens, part: Part) -> Color32 {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(label)`"]
+#[derive(Debug)]
 pub struct Label {
     text: String,
     secondary: Option<String>,

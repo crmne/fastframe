@@ -59,6 +59,12 @@ pub struct Slider<'a> {
     disabled: bool,
 }
 
+impl<'a> std::fmt::Debug for Slider<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Slider").finish_non_exhaustive()
+    }
+}
+
 /// The width of the ring round a hovered, pressed or focused thumb.
 const RING: f32 = 3.0;
 /// The length of a vertical slider unless set, in points.

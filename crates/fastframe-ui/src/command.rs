@@ -13,6 +13,7 @@ use crate::{Kbd, Tokens, theme};
 
 /// A command in a [`Command`] palette.
 #[must_use = "add it to a palette with `.item(item)` or to a group"]
+#[derive(Debug)]
 pub struct CommandItem<'a> {
     label: String,
     icon: Option<Image<'a>>,
@@ -89,6 +90,7 @@ impl<'a> CommandItem<'a> {
 
 /// A group of commands under a heading.
 #[must_use = "add it to a palette with `.group(group)`"]
+#[derive(Debug)]
 pub struct CommandGroup<'a> {
     heading: Option<String>,
     items: Vec<CommandItem<'a>>,
@@ -134,6 +136,7 @@ pub struct CommandIndex {
 }
 
 /// What a palette did this frame.
+#[derive(Debug)]
 pub struct CommandResponse {
     /// The palette.
     pub response: Response,
@@ -222,6 +225,12 @@ pub struct Command<'a> {
     empty: Option<String>,
     autofocus: bool,
     id: Option<Id>,
+}
+
+impl<'a> std::fmt::Debug for Command<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Command").finish_non_exhaustive()
+    }
 }
 
 impl<'a> Command<'a> {
@@ -769,6 +778,7 @@ struct DialogMemory {
 /// # }
 /// ```
 #[must_use = "show it with `dialog.show(ctx, command)`"]
+#[derive(Debug)]
 pub struct CommandDialog<'a> {
     open: &'a mut bool,
     shortcut: Option<KeyboardShortcut>,

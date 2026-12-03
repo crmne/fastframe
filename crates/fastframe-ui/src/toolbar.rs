@@ -41,6 +41,7 @@ use crate::{Button, Separator, Size, theme};
 /// # }
 /// ```
 #[must_use = "show it with `toolbar.show(ui, |bar| ...)`"]
+#[derive(Debug)]
 pub struct Toolbar {
     id_salt: Option<egui::IdSalt>,
     size: Size,
@@ -350,6 +351,12 @@ pub struct ToolbarUi<'u> {
     size: Size,
     enabled: bool,
     focusable: Vec<Id>,
+}
+
+impl<'u> std::fmt::Debug for ToolbarUi<'u> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToolbarUi").finish_non_exhaustive()
+    }
 }
 
 impl ToolbarUi<'_> {

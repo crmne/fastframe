@@ -36,6 +36,7 @@ const CLOSE_DELAY: Duration = Duration::from_millis(300);
 /// # }
 /// ```
 #[must_use = "show it with `card.show(&trigger, |ui| ...)`"]
+#[derive(Debug)]
 pub struct HoverCard {
     placement: PopoverPlacement,
     open_delay: Duration,

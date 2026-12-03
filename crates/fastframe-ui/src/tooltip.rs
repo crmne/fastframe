@@ -63,6 +63,7 @@ impl TooltipPlacement {
 /// # }
 /// ```
 #[must_use = "show it with `tooltip.show(response)`"]
+#[derive(Debug)]
 pub struct Tooltip {
     text: WidgetText,
     shortcut: Option<String>,

@@ -62,6 +62,7 @@ pub enum CarouselIndicators {
 /// # }
 /// ```
 #[must_use = "show it with `carousel.show(ui, |ui, slide| ...)`"]
+#[derive(Debug)]
 pub struct Carousel<'a> {
     index: &'a mut usize,
     count: usize,

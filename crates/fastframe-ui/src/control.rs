@@ -87,6 +87,7 @@ impl ControlState {
 /// # }
 /// ```
 #[must_use = "show it with `.show(ui, paint)`"]
+#[derive(Debug)]
 pub struct Control {
     size: Vec2,
     sense: Sense,

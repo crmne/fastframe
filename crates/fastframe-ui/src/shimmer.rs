@@ -73,6 +73,12 @@ pub struct Shimmer {
     id_salt: Option<egui::IdSalt>,
 }
 
+impl std::fmt::Debug for Shimmer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shimmer").finish_non_exhaustive()
+    }
+}
+
 impl Shimmer {
     /// Shimmering text, wrapped to the available width.
     pub fn new(text: impl Into<WidgetText>) -> Self {

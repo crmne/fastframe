@@ -359,6 +359,13 @@ pub struct TabBarConfiguration<'a> {
     strip_painter: &'a Painter,
 }
 
+impl<'a> std::fmt::Debug for TabBarConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TabBarConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl TabBarConfiguration<'_> {
     /// A painter for the whole bar, with room for a focus ring.
     #[must_use]
@@ -400,6 +407,12 @@ pub struct TabConfiguration<'a> {
     left: f32,
     /// The close button and whether the pointer is over it.
     close: Option<(Rect, bool)>,
+}
+
+impl<'a> std::fmt::Debug for TabConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TabConfiguration").finish_non_exhaustive()
+    }
 }
 
 impl TabConfiguration<'_> {
@@ -681,6 +694,7 @@ pub(crate) fn bar_fill(theme: &Tokens, variant: TabVariant) -> (Color32, bool) {
 
 /// One tab of a [`TabBar`].
 #[must_use = "add it to a tab bar with `.tab(tab)`"]
+#[derive(Debug)]
 pub struct Tab<'a> {
     label: Option<String>,
     icon: Option<Image<'a>>,
@@ -765,6 +779,7 @@ impl From<String> for Tab<'_> {
 }
 
 /// What a tab bar did this frame.
+#[derive(Debug)]
 pub struct TabBarResponse {
     /// The whole bar.
     pub response: Response,
@@ -820,6 +835,12 @@ pub struct TabBar<'a> {
     style: Option<&'a (dyn TabBarStyle + 'static)>,
     size: Option<Size>,
     fill: bool,
+}
+
+impl<'a> std::fmt::Debug for TabBar<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TabBar").finish_non_exhaustive()
+    }
 }
 
 impl<'a> TabBar<'a> {

@@ -65,6 +65,7 @@ pub enum ScrollbarMode {
 /// # }
 /// ```
 #[must_use = "show it with `.show(ui, |ui| ...)`"]
+#[derive(Debug)]
 pub struct Scrollable {
     area: ScrollArea,
     axes: Vec2b,

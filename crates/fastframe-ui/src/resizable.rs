@@ -262,6 +262,7 @@ pub(crate) fn drag_collapse(
 /// # }
 /// ```
 #[must_use = "show it with `handle.show(ui, line)`"]
+#[derive(Debug)]
 pub struct ResizeHandle {
     id: egui::IdSalt,
     axis: ResizableAxis,
@@ -471,6 +472,7 @@ pub struct ResizableResponse {
 /// # }
 /// ```
 #[must_use = "show it with `group.show(ui, |ui, index| ...)`"]
+#[derive(Debug)]
 pub struct ResizablePanelGroup {
     id: Id,
     axis: ResizableAxis,

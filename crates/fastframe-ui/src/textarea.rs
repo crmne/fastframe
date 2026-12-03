@@ -28,6 +28,7 @@ use crate::input::{Input, InputResponse, InputStyle, Multiline};
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(textarea)`"]
+#[derive(Debug)]
 pub struct Textarea<'a> {
     input: Input<'a>,
     multiline: Multiline,

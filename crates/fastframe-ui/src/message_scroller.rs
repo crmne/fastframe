@@ -137,6 +137,7 @@ impl MessageScrollerState {
 /// # }
 /// ```
 #[must_use = "call `show_rows` to add it"]
+#[derive(Debug)]
 pub struct MessageScroller<'s> {
     state: &'s mut MessageScrollerState,
     id_salt: Option<egui::IdSalt>,
@@ -149,6 +150,7 @@ pub struct MessageScroller<'s> {
 }
 
 /// What showing a [`MessageScroller`] produced.
+#[derive(Debug)]
 pub struct MessageScrollerResponse {
     /// The viewport, announced as a log.
     pub response: Response,

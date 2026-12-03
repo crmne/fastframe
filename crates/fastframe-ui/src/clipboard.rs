@@ -31,6 +31,7 @@ pub(crate) fn shows_check(copied_at: Option<f64>, now: f64) -> bool {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(clipboard)`"]
+#[derive(Debug)]
 pub struct Clipboard {
     value: String,
     label: Option<WidgetText>,

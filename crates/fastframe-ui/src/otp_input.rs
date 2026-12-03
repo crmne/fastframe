@@ -124,6 +124,12 @@ pub struct OtpInput<'a> {
     label: String,
 }
 
+impl<'a> std::fmt::Debug for OtpInput<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OtpInput").finish_non_exhaustive()
+    }
+}
+
 impl<'a> OtpInput<'a> {
     /// A code of `length` digits, held in `value`.
     pub fn new(value: &'a mut String, length: usize) -> Self {

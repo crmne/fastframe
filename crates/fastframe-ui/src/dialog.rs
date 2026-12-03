@@ -142,6 +142,12 @@ pub struct Dialog<'a> {
     footer_takes_focus: bool,
 }
 
+impl<'a> std::fmt::Debug for Dialog<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Dialog").finish_non_exhaustive()
+    }
+}
+
 /// What a footer is told about the pass it is drawn in.
 #[derive(Clone, Copy, Debug)]
 struct FooterPass {
@@ -801,6 +807,7 @@ pub struct AlertDialogResponse {
 /// # }
 /// ```
 #[must_use = "show it with `alert.show(ctx, &mut open)`"]
+#[derive(Debug)]
 pub struct AlertDialog<'a> {
     dialog: Dialog<'a>,
     ok_text: WidgetText,

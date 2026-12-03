@@ -184,7 +184,14 @@ pub struct SettingsUi<'u> {
     scroll_to: Option<usize>,
 }
 
+impl<'u> std::fmt::Debug for SettingsUi<'u> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SettingsUi").finish_non_exhaustive()
+    }
+}
+
 /// One page being listed or drawn.
+#[derive(Debug)]
 pub struct SettingPageUi<'u, 'p> {
     settings: &'p mut SettingsUi<'u>,
     group_index: usize,
@@ -200,6 +207,12 @@ pub struct SettingGroupUi<'g> {
     any: &'g mut bool,
     /// How many of its rows are drawn so far.
     rows: usize,
+}
+
+impl<'g> std::fmt::Debug for SettingGroupUi<'g> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SettingGroupUi").finish_non_exhaustive()
+    }
 }
 
 impl<'u> SettingsUi<'u> {
@@ -657,6 +670,7 @@ pub struct SettingsResponse {
 /// # }
 /// ```
 #[must_use = "show it with `settings.show(ui, |settings| ...)`"]
+#[derive(Debug)]
 pub struct Settings {
     id_salt: egui::IdSalt,
     sidebar_width: f32,

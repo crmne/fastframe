@@ -153,6 +153,13 @@ pub struct MenuItemConfiguration<'a> {
     content: Option<RowContent<'a>>,
 }
 
+impl<'a> std::fmt::Debug for MenuItemConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MenuItemConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl MenuItemConfiguration<'_> {
     /// A painter for anything drawn over the row's content.
     #[must_use]
@@ -790,6 +797,7 @@ pub(crate) fn is_open(ctx: &egui::Context, id: Id) -> bool {
 /// GTK menus. A [focusable](MenuItem::focusable) one takes the focus, so a
 /// screen reader reads it and says why it is unavailable (ZapFast).
 #[must_use = "add it with `menu.add(item)`"]
+#[derive(Debug)]
 pub struct MenuItem<'a> {
     label: String,
     icon: Option<Image<'a>>,
@@ -941,6 +949,7 @@ impl From<String> for MenuItem<'_> {
 /// # }
 /// ```
 #[must_use = "add it with `menu.submenu(submenu, |menu| ...)`"]
+#[derive(Debug)]
 pub struct Submenu<'a> {
     item: MenuItem<'a>,
     min_width: Option<f32>,
@@ -1006,6 +1015,12 @@ pub struct MenuUi<'a> {
     slot: bool,
     separator: bool,
     labels: Vec<String>,
+}
+
+impl<'a> std::fmt::Debug for MenuUi<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("MenuUi").finish_non_exhaustive()
+    }
 }
 
 impl MenuUi<'_> {

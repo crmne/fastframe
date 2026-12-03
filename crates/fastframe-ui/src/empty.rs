@@ -54,6 +54,12 @@ pub struct Empty<'a> {
     min_height: f32,
 }
 
+impl<'a> std::fmt::Debug for Empty<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Empty").finish_non_exhaustive()
+    }
+}
+
 impl Default for Empty<'_> {
     fn default() -> Self {
         Self::new()

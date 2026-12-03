@@ -135,6 +135,12 @@ pub struct NumberInput<'a> {
     suffix: Option<egui::WidgetText>,
 }
 
+impl<'a> std::fmt::Debug for NumberInput<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NumberInput").finish_non_exhaustive()
+    }
+}
+
 impl<'a> NumberInput<'a> {
     /// A field editing `value`, any of Rust's number types. Integers step
     /// by one and show no decimals.

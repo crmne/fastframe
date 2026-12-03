@@ -54,6 +54,7 @@ const UNBOUNDED: f32 = 100_000.0;
 /// The chosen layout is drawn top to bottom in a scope of its own, so its
 /// widgets keep their state while it stays chosen.
 #[must_use = "draw it with `.show(ui, |ui, layout| ...)`"]
+#[derive(Debug)]
 pub struct ViewThatFits {
     count: usize,
     id_salt: Option<egui::IdSalt>,

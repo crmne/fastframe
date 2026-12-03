@@ -80,6 +80,12 @@ pub struct Kbd {
     plain: bool,
 }
 
+impl std::fmt::Debug for Kbd {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Kbd").finish_non_exhaustive()
+    }
+}
+
 impl Kbd {
     /// A keycap with this text as is.
     pub fn new(text: impl Into<String>) -> Self {

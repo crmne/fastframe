@@ -170,6 +170,7 @@ pub(crate) fn default_description(name: &str, bytes: Option<u64>) -> Option<Stri
 /// # }
 /// ```
 #[must_use = "call `show` to add it"]
+#[derive(Debug)]
 pub struct Attachment<'a> {
     name: String,
     description: Option<String>,
@@ -188,6 +189,7 @@ pub struct Attachment<'a> {
 }
 
 /// What showing an [`Attachment`] produced.
+#[derive(Debug)]
 pub struct AttachmentResponse<A = ()> {
     /// The card.
     pub response: Response,
@@ -998,6 +1000,7 @@ fn dashed_round_rect(painter: &Painter, rect: Rect, radius: f32, stroke: Stroke)
 /// # }
 /// ```
 #[must_use = "call `show` to add it"]
+#[derive(Debug)]
 pub struct AttachmentGroup {
     id_salt: egui::IdSalt,
 }

@@ -49,6 +49,7 @@ const COLUMN_FLOOR: f32 = 64.0;
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(view)` or call `show`"]
+#[derive(Debug)]
 pub struct TextView<'a> {
     source: &'a str,
     markdown: bool,
@@ -59,6 +60,7 @@ pub struct TextView<'a> {
 }
 
 /// What a [`TextView`] did this frame.
+#[derive(Debug)]
 pub struct TextViewResponse {
     /// The response for the whole view.
     pub response: Response,

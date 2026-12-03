@@ -110,6 +110,13 @@ pub struct ProgressConfiguration<'a> {
     icon: Option<Image<'a>>,
 }
 
+impl<'a> std::fmt::Debug for ProgressConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ProgressConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl ProgressConfiguration<'_> {
     /// The painter to draw with.
     #[must_use]
@@ -511,6 +518,12 @@ pub struct Progress<'a> {
     icon: Option<Image<'a>>,
     ease: fn(f32) -> f32,
     label: Option<String>,
+}
+
+impl<'a> std::fmt::Debug for Progress<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Progress").finish_non_exhaustive()
+    }
 }
 
 impl Default for Progress<'_> {

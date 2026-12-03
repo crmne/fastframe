@@ -271,6 +271,7 @@ impl SlotBar {
 /// # }
 /// ```
 #[must_use = "show it with `status_bar.show(ui, |bar| ...)`"]
+#[derive(Debug)]
 pub struct StatusBar {
     id_salt: Option<egui::IdSalt>,
     label: Option<String>,
@@ -286,6 +287,12 @@ impl Default for StatusBar {
 pub struct StatusBarUi<'u> {
     ui: &'u mut Ui,
     slots: SlotBar,
+}
+
+impl<'u> std::fmt::Debug for StatusBarUi<'u> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StatusBarUi").finish_non_exhaustive()
+    }
 }
 
 impl StatusBarUi<'_> {

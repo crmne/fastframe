@@ -391,6 +391,7 @@ struct PopoverState {
 /// # }
 /// ```
 #[must_use = "show it with `popover.show(&trigger, |ui| ...)`"]
+#[derive(Debug)]
 pub struct Popover<'o> {
     placement: PopoverPlacement,
     gap: Option<f32>,

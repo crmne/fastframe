@@ -8,6 +8,7 @@ use crate::{Size, paint, theme};
 
 /// One level of a [`Breadcrumb`].
 #[must_use = "add it to a breadcrumb with `.item(item)`"]
+#[derive(Debug)]
 pub struct BreadcrumbItem {
     label: String,
     clickable: bool,
@@ -51,6 +52,7 @@ impl From<String> for BreadcrumbItem {
 }
 
 /// What a breadcrumb did this frame.
+#[derive(Debug)]
 pub struct BreadcrumbResponse {
     /// The whole trail.
     pub response: Response,
@@ -77,6 +79,7 @@ pub struct BreadcrumbResponse {
 /// # }
 /// ```
 #[must_use = "show it with `breadcrumb.show(ui)`"]
+#[derive(Debug)]
 pub struct Breadcrumb {
     items: Vec<BreadcrumbItem>,
     max_items: Option<usize>,

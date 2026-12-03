@@ -293,6 +293,13 @@ pub struct ButtonConfiguration<'a> {
     icon_size: f32,
 }
 
+impl<'a> std::fmt::Debug for ButtonConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ButtonConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl ButtonConfiguration<'_> {
     /// A painter clipped to the button, with room for a focus ring.
     #[must_use]
@@ -710,6 +717,12 @@ pub struct Button<'a> {
     height: Option<f32>,
     icon_size: Option<f32>,
     colors: Option<ButtonColors>,
+}
+
+impl<'a> std::fmt::Debug for Button<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Button").finish_non_exhaustive()
+    }
 }
 
 /// Which corners of a button are rounded, for a button inside a group.

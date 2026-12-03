@@ -75,6 +75,13 @@ pub struct GroupBoxConfiguration<'a> {
     behind: ShapeIdx,
 }
 
+impl<'a> std::fmt::Debug for GroupBoxConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GroupBoxConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl GroupBoxConfiguration<'_> {
     /// A painter for anything drawn over the content.
     #[must_use]
@@ -183,6 +190,12 @@ pub struct GroupBox<'a> {
     footer: Option<WidgetText>,
     style: Option<&'a (dyn GroupBoxStyle + 'static)>,
     padding: Option<egui::Vec2>,
+}
+
+impl<'a> std::fmt::Debug for GroupBox<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("GroupBox").finish_non_exhaustive()
+    }
 }
 
 impl Default for GroupBox<'_> {

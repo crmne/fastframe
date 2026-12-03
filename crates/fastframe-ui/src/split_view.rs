@@ -22,6 +22,12 @@ pub enum SplitColumn<'a, 'u> {
     Detail(&'a mut Ui),
 }
 
+impl<'a, 'u> std::fmt::Debug for SplitColumn<'a, 'u> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SplitColumn").finish_non_exhaustive()
+    }
+}
+
 /// What a [`SplitView`] keeps between frames: whether the sidebar is
 /// folded, its width, and which column a narrow window shows. Keep one in
 /// your state.
@@ -130,6 +136,7 @@ pub struct SplitViewResponse {
 /// # }
 /// ```
 #[must_use = "show it with `.show(ui, |column| ...)`"]
+#[derive(Debug)]
 pub struct SplitView<'a> {
     salt: IdSalt,
     state: &'a mut SplitViewState,
@@ -302,6 +309,12 @@ pub enum InspectorPane<'a> {
     Inspector(&'a mut Ui),
 }
 
+impl<'a> std::fmt::Debug for InspectorPane<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InspectorPane").finish_non_exhaustive()
+    }
+}
+
 /// A trailing panel beside a view, shown while its binding is true, like
 /// SwiftUI's `.inspector(isPresented:)`: it slides in from the trailing
 /// edge in the sidebar's colours, and the person resizes it by its edge.
@@ -324,6 +337,7 @@ pub enum InspectorPane<'a> {
 /// # }
 /// ```
 #[must_use = "show it with `.show(ui, |pane| ...)`"]
+#[derive(Debug)]
 pub struct Inspector {
     salt: IdSalt,
     shown: bool,

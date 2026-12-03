@@ -27,6 +27,7 @@ const MAX_ELLIPSIS_MENU_PAGES: usize = 100;
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(pagination)`"]
+#[derive(Debug)]
 pub struct Pagination<'a> {
     page: &'a mut usize,
     total_pages: usize,

@@ -355,6 +355,7 @@ struct Memory {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(field)`"]
+#[derive(Debug)]
 pub struct TimeField<'a> {
     time: &'a mut Time,
     precision: TimePrecision,

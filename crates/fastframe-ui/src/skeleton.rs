@@ -29,6 +29,7 @@ const PULSE_SECONDS: f64 = 2.0;
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(skeleton)`"]
+#[derive(Debug)]
 pub struct Skeleton {
     width: Option<f32>,
     height: f32,

@@ -48,6 +48,7 @@ pub trait Key: 'static {
 macro_rules! style_key {
     ($(#[$meta:meta])* $key:ident, $style:path, $name:literal) => {
         $(#[$meta])*
+        #[derive(Debug)]
         pub struct $key;
 
         impl $crate::environment::Key for $key {
@@ -103,6 +104,7 @@ impl Key for ControlSizeKey {
 /// floating surfaces that fill themselves set it for what they hold; an
 /// app that fills a panel of its own sets it with [`with`] (`with::<BackdropKey, _>(ui,
 /// color, |ui| ...)`). Read it with [`backdrop`].
+#[derive(Debug)]
 pub struct BackdropKey;
 
 impl Key for BackdropKey {
@@ -204,6 +206,7 @@ pub trait StyleKey: Key<Value = Arc<Self::Style>> {
 
 /// The style a component draws with, borrowed (its own, or a built-in) or
 /// shared (from the environment or the look). Derefs to the style.
+#[derive(Debug)]
 pub enum Styled<'a, S: ?Sized + 'static> {
     /// A style the component holds a reference to.
     Borrowed(&'a S),

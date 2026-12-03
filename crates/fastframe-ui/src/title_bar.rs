@@ -62,6 +62,12 @@ pub struct TitleBar<'a> {
     under_content: Option<UnderContent<'a>>,
 }
 
+impl<'a> std::fmt::Debug for TitleBar<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TitleBar").finish_non_exhaustive()
+    }
+}
+
 impl Default for TitleBar<'_> {
     fn default() -> Self {
         Self::new()
@@ -73,6 +79,12 @@ pub struct TitleBarUi<'u> {
     ui: &'u mut Ui,
     slots: SlotBar,
     rect: Rect,
+}
+
+impl<'u> std::fmt::Debug for TitleBarUi<'u> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TitleBarUi").finish_non_exhaustive()
+    }
 }
 
 impl TitleBarUi<'_> {

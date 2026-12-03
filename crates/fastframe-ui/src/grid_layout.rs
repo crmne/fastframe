@@ -399,6 +399,7 @@ pub struct GridLayoutResponse {
 /// # }
 /// ```
 #[must_use = "show it with `grid.show(ui, |ui, area| ...)`"]
+#[derive(Debug)]
 pub struct GridLayout<'a> {
     id_salt: egui::IdSalt,
     areas: &'a mut Vec<GridArea>,

@@ -2,6 +2,7 @@
 
 /// A named set of columns, in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use = "give it to `ColumnPresets`"]
 pub struct ColumnPreset {
     /// The preset's name.
     pub name: String,

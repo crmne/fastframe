@@ -156,6 +156,12 @@ pub struct InputConfiguration<'a> {
     behind: ShapeIdx,
 }
 
+impl<'a> std::fmt::Debug for InputConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InputConfiguration").finish_non_exhaustive()
+    }
+}
+
 impl InputConfiguration<'_> {
     /// A painter for anything drawn over the text.
     #[must_use]
@@ -616,6 +622,12 @@ pub struct Input<'a> {
     select_all: bool,
     pub(crate) multiline: Option<Multiline>,
     pub(crate) group: bool,
+}
+
+impl<'a> std::fmt::Debug for Input<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Input").finish_non_exhaustive()
+    }
 }
 
 impl<'a> Input<'a> {
@@ -1451,6 +1463,12 @@ pub struct InputGroup<'a> {
     style: Option<&'a (dyn InputStyle + 'static)>,
     disabled: bool,
     invalid: bool,
+}
+
+impl<'a> std::fmt::Debug for InputGroup<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InputGroup").finish_non_exhaustive()
+    }
 }
 
 impl<'a> InputGroup<'a> {

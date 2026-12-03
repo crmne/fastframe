@@ -97,6 +97,13 @@ pub struct DatePickerConfiguration<'a> {
     painter: Painter,
 }
 
+impl<'a> std::fmt::Debug for DatePickerConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatePickerConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl DatePickerConfiguration<'_> {
     /// A painter clipped to the picker, with room for a focus ring.
     #[must_use]
@@ -244,6 +251,7 @@ const MARGIN: f32 = 8.0;
 /// A shortcut beside a date picker's calendar: a label and the date or
 /// range it picks.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[must_use = "give it to a date picker with `.presets(..)`"]
 pub struct DatePreset {
     label: String,
     range: DateRange,
@@ -427,6 +435,12 @@ pub struct DatePicker<'a> {
     appearance: bool,
     default_open: bool,
     id_salt: Option<egui::IdSalt>,
+}
+
+impl<'a> std::fmt::Debug for DatePicker<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DatePicker").finish_non_exhaustive()
+    }
 }
 
 impl<'a> DatePicker<'a> {

@@ -255,6 +255,7 @@ fn for_each_joint(points: &[Pos2], closed: bool, mut joint: impl FnMut(Pos2)) {
 /// built-in look) in the text colour unless told otherwise. Decorative
 /// unless labelled, so it adds nothing to what a screen reader hears.
 #[must_use = "add it with `ui.add(icon)`"]
+#[derive(Debug)]
 pub struct IconWidget {
     icon: Icon,
     size: Option<f32>,

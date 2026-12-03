@@ -125,6 +125,7 @@ pub enum BubbleReactionSide {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(bubble)` or call `show`"]
+#[derive(Debug)]
 pub struct Bubble {
     text: Option<WidgetText>,
     variant: BubbleVariant,
@@ -148,6 +149,7 @@ impl Default for Bubble {
 }
 
 /// What showing a [`Bubble`] produced.
+#[derive(Debug)]
 pub struct BubbleResponse<R> {
     /// The bubble's surface, hover-sensing so it never takes clicks or
     /// text selection from its content.

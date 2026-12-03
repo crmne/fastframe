@@ -90,6 +90,7 @@ impl SpeechLevels {
 
     /// The same meter for interleaved audio at this sample rate and
     /// channel count. Forgets what it heard.
+    #[must_use]
     pub fn format(self, sample_rate: u32, channels: u16) -> Self {
         Self {
             window: window_for(sample_rate, channels),
@@ -376,6 +377,7 @@ fn snap(x: f32, pixels_per_point: f32) -> f32 {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(indicator)`"]
+#[derive(Debug)]
 pub struct SpeechIndicator<'a> {
     levels: &'a SpeechLevels,
     size: Size,
@@ -544,6 +546,7 @@ fn button_label(status: SpeechStatus, available: bool) -> &'static str {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(button)`"]
+#[derive(Debug)]
 pub struct SpeechButton<'a> {
     status: SpeechStatus,
     levels: &'a SpeechLevels,
@@ -689,6 +692,7 @@ fn wave_rects(rect: Rect, levels: &[f32], scroll: f32, bar: f32, gap: f32) -> Ve
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(waveform)`"]
+#[derive(Debug)]
 pub struct SpeechWaveform<'a> {
     levels: &'a SpeechLevels,
     size: Size,
@@ -854,6 +858,7 @@ fn scrub_fraction(rect: Rect, x: f32) -> f32 {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(waveform)`"]
+#[derive(Debug)]
 pub struct AudioWaveform<'a> {
     peaks: &'a [f32],
     position: &'a mut f32,

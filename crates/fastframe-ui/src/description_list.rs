@@ -39,6 +39,12 @@ pub struct DescriptionList {
     columns: usize,
 }
 
+impl std::fmt::Debug for DescriptionList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DescriptionList").finish_non_exhaustive()
+    }
+}
+
 enum Entry {
     Item {
         label: WidgetText,

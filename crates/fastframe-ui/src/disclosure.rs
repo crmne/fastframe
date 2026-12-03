@@ -145,6 +145,13 @@ pub struct DisclosureConfiguration<'a> {
     icon: Option<(Rect, Image<'a>)>,
 }
 
+impl<'a> std::fmt::Debug for DisclosureConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DisclosureConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl DisclosureConfiguration<'_> {
     /// A painter for the header.
     #[must_use]
@@ -393,7 +400,14 @@ pub struct Disclosure<'a> {
     disabled: bool,
 }
 
+impl<'a> std::fmt::Debug for Disclosure<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Disclosure").finish_non_exhaustive()
+    }
+}
+
 /// What [`Disclosure::show`] and [`Disclosure::show_with_header`] return.
+#[derive(Debug)]
 pub struct DisclosureResponse<H, B> {
     /// The header's response, or what a header of your own returned.
     pub header: H,
@@ -779,6 +793,12 @@ pub struct DisclosureGroup<'a> {
     default_open: Vec<usize>,
 }
 
+impl<'a> std::fmt::Debug for DisclosureGroup<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DisclosureGroup").finish_non_exhaustive()
+    }
+}
+
 impl<'a> DisclosureGroup<'a> {
     /// A group whose open items egui remembers under `id_salt`.
     pub fn new(id_salt: impl egui::AsIdSalt) -> Self {
@@ -921,6 +941,12 @@ pub struct DisclosureGroupUi<'u, 'a> {
     enabled: bool,
     item_spacing: Vec2,
     changed: bool,
+}
+
+impl<'u, 'a> std::fmt::Debug for DisclosureGroupUi<'u, 'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DisclosureGroupUi").finish_non_exhaustive()
+    }
 }
 
 impl DisclosureGroupUi<'_, '_> {

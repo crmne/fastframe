@@ -162,6 +162,12 @@ pub struct AlertConfiguration<'a> {
     icon: Option<Image<'a>>,
 }
 
+impl<'a> std::fmt::Debug for AlertConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AlertConfiguration").finish_non_exhaustive()
+    }
+}
+
 impl AlertConfiguration<'_> {
     /// A painter for anything drawn over the text.
     #[must_use]
@@ -369,10 +375,17 @@ pub struct Alert<'a> {
     closable: bool,
 }
 
+impl<'a> std::fmt::Debug for Alert<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Alert").finish_non_exhaustive()
+    }
+}
+
 /// The actions row an alert shows under its message.
 type Actions<'f> = Box<dyn FnOnce(&mut Ui) + 'f>;
 
 /// What [`Alert::show`] returns.
+#[derive(Debug)]
 pub struct AlertResponse {
     /// The whole alert.
     pub response: Response,

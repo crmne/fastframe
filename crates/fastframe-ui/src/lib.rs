@@ -43,6 +43,8 @@
 //! Labels holding Hebrew, Arabic or other right-to-left text read in visual
 //! order in an app built against the apps' egui fork: see [`bidi`].
 
+#![warn(missing_debug_implementations)]
+
 mod alert;
 mod attachment;
 mod avatar;

@@ -80,6 +80,12 @@ pub struct BadgeConfiguration<'a> {
     icon_side: f32,
 }
 
+impl<'a> std::fmt::Debug for BadgeConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BadgeConfiguration").finish_non_exhaustive()
+    }
+}
+
 impl BadgeConfiguration<'_> {
     /// A painter for the badge.
     #[must_use]
@@ -191,6 +197,12 @@ pub struct Badge<'a> {
     style: Option<&'a (dyn BadgeStyle + 'static)>,
     size: Option<Size>,
     label: Option<String>,
+}
+
+impl<'a> std::fmt::Debug for Badge<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Badge").finish_non_exhaustive()
+    }
 }
 
 impl Default for Badge<'_> {

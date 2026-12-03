@@ -85,6 +85,12 @@ pub struct Combobox<'a, T> {
     mixed: Option<&'a mut Vec<T>>,
 }
 
+impl<'a, T> std::fmt::Debug for Combobox<'a, T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Combobox").finish_non_exhaustive()
+    }
+}
+
 impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     /// A combobox choosing one value, `None` until one is chosen.
     pub fn new(id_salt: impl egui::AsIdSalt, value: &'a mut Option<T>) -> Self {

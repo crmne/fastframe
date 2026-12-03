@@ -34,6 +34,7 @@ const LABEL_PADDING: Vec2 = Vec2::new(8.0, 4.0);
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(separator)`"]
+#[derive(Debug)]
 pub struct Separator {
     vertical: bool,
     dashed: bool,

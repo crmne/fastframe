@@ -115,6 +115,7 @@ impl QuestionnaireLabels {
 /// # }
 /// ```
 #[must_use = "draw it with `.show(ui)`"]
+#[derive(Debug)]
 pub struct Questionnaire<'a> {
     state: &'a mut QuestionnaireState,
     size: Size,
@@ -125,6 +126,7 @@ pub struct Questionnaire<'a> {
 }
 
 /// What a [`Questionnaire`] did this frame.
+#[derive(Debug)]
 pub struct QuestionnaireResponse {
     /// The whole questionnaire.
     pub response: Response,

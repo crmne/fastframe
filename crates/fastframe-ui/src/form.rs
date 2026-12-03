@@ -53,6 +53,7 @@ pub(crate) fn place(column: usize, span: usize, columns: usize) -> Cell {
 /// One field of a [`Form`]: a label, the control, a description and an
 /// error. gpui-kit's `Field`.
 #[must_use = "add it with `form.field(field, |ui| ...)`"]
+#[derive(Debug)]
 pub struct Field {
     label: Option<WidgetText>,
     required: bool,
@@ -140,6 +141,7 @@ impl Field {
 /// # }
 /// ```
 #[must_use = "show it with `form.show(ui, |form| ...)`"]
+#[derive(Debug)]
 pub struct Form {
     horizontal: bool,
     size: Size,
@@ -226,6 +228,12 @@ pub struct FormUi<'u> {
     row_top: f32,
     row_bottom: f32,
     any: bool,
+}
+
+impl<'u> std::fmt::Debug for FormUi<'u> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FormUi").finish_non_exhaustive()
+    }
 }
 
 impl FormUi<'_> {

@@ -123,6 +123,7 @@ pub(crate) fn pick(status: Status, previous_ready: bool) -> Pick {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(image)`"]
+#[derive(Debug)]
 pub struct Image<'a> {
     source: ImageSource<'a>,
     size: Option<Vec2>,

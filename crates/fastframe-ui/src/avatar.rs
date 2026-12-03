@@ -39,6 +39,7 @@ const HUES: u64 = 12;
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(avatar)`"]
+#[derive(Debug)]
 pub struct Avatar<'a> {
     name: Option<String>,
     initials: String,
@@ -508,6 +509,7 @@ impl egui::Widget for Avatar<'_> {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(group)`"]
+#[derive(Debug)]
 pub struct AvatarGroup<'a> {
     avatars: Vec<Avatar<'a>>,
     size: Size,

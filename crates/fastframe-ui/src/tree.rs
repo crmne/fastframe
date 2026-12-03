@@ -13,6 +13,7 @@ const ICON: f32 = 16.0;
 
 /// One item of a [`Tree`]: a leaf, or a folder with children.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[must_use = "give it to a tree or add it with `.child(item)`"]
 pub struct TreeItem {
     /// What the item is known by, unique in the tree.
     pub id: String,
@@ -290,6 +291,7 @@ pub(crate) fn key_action(rows: &[Row<'_>], selected: Option<usize>, key: TreeKey
 /// # }
 /// ```
 #[must_use = "show it with `.show(ui)`"]
+#[derive(Debug)]
 pub struct Tree<'a> {
     state: &'a mut TreeState,
     items: &'a [TreeItem],
@@ -743,6 +745,20 @@ fn apply(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tree_and_its_response_print_for_debugging() {
+        let mut state = TreeState::default();
+        let items = items();
+        let tree = format!("{:?}", Tree::new(&mut state, &items));
+        assert!(tree.starts_with("Tree {"), "{tree}");
+        let mut response = None;
+        crate::test_ui(|ui| {
+            response = Some(Tree::new(&mut state, &items).show(ui));
+        });
+        let response = format!("{:?}", response.expect("the tree was shown"));
+        assert!(response.contains("activated: None"), "{response}");
+    }
 
     fn items() -> Vec<TreeItem> {
         vec![

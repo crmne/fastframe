@@ -277,6 +277,7 @@ fn round_stroke(points: &[egui::Pos2], half_width: f32) -> Vec<egui::Pos2> {
 /// # }
 /// ```
 #[must_use = "call `show` to add it"]
+#[derive(Debug)]
 pub struct Message<'a> {
     alignment: MessageAlignment,
     rtl: bool,
@@ -298,6 +299,7 @@ impl Default for Message<'_> {
 }
 
 /// What showing a [`Message`] produced.
+#[derive(Debug)]
 pub struct MessageResponse<R, A = ()> {
     /// The whole message, hover-sensing so it never takes clicks from its
     /// content.

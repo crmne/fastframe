@@ -124,6 +124,13 @@ pub struct ToggleConfiguration<'a> {
     icon: Option<(Rect, Image<'a>)>,
 }
 
+impl<'a> std::fmt::Debug for ToggleConfiguration<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ToggleConfiguration")
+            .finish_non_exhaustive()
+    }
+}
+
 impl ToggleConfiguration<'_> {
     /// A painter clipped to the toggle, with room for a focus ring.
     #[must_use]
@@ -556,6 +563,12 @@ pub struct Toggle<'a> {
     style: Option<&'a (dyn ToggleStyle + 'static)>,
     size: Option<Size>,
     disabled: bool,
+}
+
+impl<'a> std::fmt::Debug for Toggle<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Toggle").finish_non_exhaustive()
+    }
 }
 
 impl<'a> Toggle<'a> {

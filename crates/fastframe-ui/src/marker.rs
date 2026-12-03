@@ -60,6 +60,7 @@ pub enum MarkerLoadingStyle {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(marker)` or call `show`"]
+#[derive(Debug)]
 pub struct Marker<'a> {
     text: WidgetText,
     variant: MarkerVariant,

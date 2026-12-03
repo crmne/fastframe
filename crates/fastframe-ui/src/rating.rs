@@ -27,6 +27,7 @@ use crate::{Size, Tokens, paint, theme};
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(rating)`"]
+#[derive(Debug)]
 pub struct Rating<'a> {
     value: &'a mut usize,
     max: usize,

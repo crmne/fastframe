@@ -22,6 +22,7 @@ use crate::{Tokens, paint, theme};
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(link)`"]
+#[derive(Debug)]
 pub struct Link {
     text: WidgetText,
     href: Option<String>,

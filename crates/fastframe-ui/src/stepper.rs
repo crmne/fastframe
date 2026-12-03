@@ -38,6 +38,7 @@ const LINE_GAP: f32 = 4.0;
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(stepper)`"]
+#[derive(Debug)]
 pub struct Stepper<'a> {
     current: &'a mut usize,
     items: Vec<StepperItem<'a>>,
@@ -49,6 +50,8 @@ pub struct Stepper<'a> {
 }
 
 /// One step of a [`Stepper`].
+#[derive(Debug)]
+#[must_use = "add it to a stepper with `.item(item)`"]
 pub struct StepperItem<'a> {
     label: WidgetText,
     description: Option<WidgetText>,

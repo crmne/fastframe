@@ -56,6 +56,7 @@ impl ColumnSort {
 
 /// One column of a [`Table`].
 #[derive(Clone, Debug, PartialEq)]
+#[must_use = "give it to a table with `Table::new(state, &columns)`"]
 pub struct Column {
     key: String,
     title: String,
@@ -506,6 +507,7 @@ pub(crate) fn row_fill(
 /// # }
 /// ```
 #[must_use = "show it with `.show(ui, delegate)`"]
+#[derive(Debug)]
 pub struct Table<'a> {
     // Always `Some` until `show` takes it, so `show` can hold the state
     // while it calls the table's own helpers.

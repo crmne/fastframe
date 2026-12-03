@@ -77,6 +77,12 @@ pub struct Sheet<'a> {
     margin_top: f32,
 }
 
+impl<'a> std::fmt::Debug for Sheet<'a> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Sheet").finish_non_exhaustive()
+    }
+}
+
 /// A sheet's footer, drawn once.
 type SheetFooter<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 
