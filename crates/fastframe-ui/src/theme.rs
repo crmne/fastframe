@@ -776,6 +776,26 @@ impl ShadowShape {
     }
 }
 
+impl From<egui::Shadow> for ShadowShape {
+    /// The shadow's offset, blur and spread, without its colour, which is
+    /// the theme's ([`ShadowColors`]): for a look whose shadows were
+    /// written as egui's.
+    ///
+    /// ```
+    /// use fastframe_ui::ShadowShape;
+    ///
+    /// let shadow = egui::Shadow { offset: [0, 4], blur: 12, spread: 0, color: egui::Color32::BLACK };
+    /// assert_eq!(ShadowShape::from(shadow), ShadowShape::down(4, 12));
+    /// ```
+    fn from(shadow: egui::Shadow) -> Self {
+        Self {
+            offset: shadow.offset,
+            blur: shadow.blur,
+            spread: shadow.spread,
+        }
+    }
+}
+
 /// How far each surface stands off the window: a look's depth in one
 /// place. The default is gpui-kit's, whose surfaces differ a little from
 /// one to the next; [`Elevation::uniform`] gives every popup one shadow.
@@ -1698,6 +1718,29 @@ mod tests {
         );
         assert!(!flat.shape.elevation.casts_shadows());
         assert_eq!(flat.shadows().dialog, egui::Shadow::NONE);
+    }
+
+    /// An egui shadow gives its shape, and the theme's colour goes back
+    /// on it unchanged.
+    #[test]
+    fn an_egui_shadow_gives_its_shape_without_its_colour() {
+        let shadow = egui::Shadow {
+            offset: [-2, 6],
+            blur: 18,
+            spread: 3,
+            color: Color32::RED,
+        };
+        let shape = ShadowShape::from(shadow);
+        assert_eq!(
+            shape,
+            ShadowShape {
+                offset: [-2, 6],
+                blur: 18,
+                spread: 3,
+            }
+        );
+        assert_eq!(shape.in_color(Color32::RED), shadow);
+        assert_eq!(ShadowShape::from(egui::Shadow::NONE), ShadowShape::NONE);
     }
 
     #[test]
