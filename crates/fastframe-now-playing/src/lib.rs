@@ -463,11 +463,5 @@ fn file_url(path: &Path, escaped: bool) -> String {
     url
 }
 
-/// The desktop entry the media controls name for an app whose own entry is
-/// `own`: the Flatpak app id inside the sandbox, `own` elsewhere. The same
-/// as [`fastframe_desktop::desktop_entry`], which the window's app id and
-/// notifications use too.
-pub use fastframe_desktop::desktop_entry;
-
 #[cfg(test)]
 mod tests;

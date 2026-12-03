@@ -81,7 +81,7 @@ async fn run(
 ) -> mpris_server::zbus::Result<()> {
     let player = Player::builder(&app.bus_name)
         .identity(app.identity.clone())
-        .desktop_entry(crate::desktop_entry(&app.desktop_entry))
+        .desktop_entry(fastframe_desktop::desktop_entry(&app.desktop_entry))
         .can_raise(app.can_raise)
         .can_quit(app.can_quit)
         .can_control(true)

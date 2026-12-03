@@ -1323,8 +1323,6 @@ dependencies = [
 name = "fastframe-desktop"
 version = "0.18.0"
 dependencies = [
- "log",
- "mac-usernotifications",
  "zbus 5.19.0",
 ]
 

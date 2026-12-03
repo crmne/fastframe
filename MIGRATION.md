@@ -1137,8 +1137,8 @@ matter; dropping one leaves desktop history intact, while `close` withdraws it.
 Permission checks and permission prompts are separate. Query from a daemon and
 request after the user enables notifications. A macOS daemon needs a signed
 bundled broker and a main run loop; `run_main` pumps it without creating a window.
-The older `fastframe_desktop::macos_notifications_allowed` guard remains for
-compatibility but is unnecessary with the new client.
+`Client::permission` replaces the older
+`fastframe_desktop::macos_notifications_allowed` guard, which is gone.
 
 Solco retains its task generations and progress throttling. ZapFast retains
 account/chat scoping, rate limits, private-content rules and audio previews.
