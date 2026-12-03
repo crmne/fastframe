@@ -159,7 +159,9 @@ impl<'a> Sheet<'a> {
     }
 
     /// Shows the sheet while `open`, with `add_body` drawing its body,
-    /// which scrolls. Call it every frame.
+    /// which scrolls. Show it every frame with a flag the app keeps, or
+    /// only while the app holds what it shows: it slides in either way,
+    /// and leaves at once, as gpui-kit's does.
     pub fn show<R>(
         self,
         ctx: &Context,

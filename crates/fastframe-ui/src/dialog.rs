@@ -6,10 +6,13 @@
 //! moving in and back out to the opener) live here too, and the sheet
 //! shares them.
 
+use std::cell::Cell;
+
+use egui::epaint::ClippedShape;
 use egui::{
-    Align, Area, Color32, Context, CornerRadius, Frame, Id, Image, LayerId, Layout, Margin, Order,
-    Rect, Response, Role, Sense, Shadow, Stroke, Ui, UiBuilder, UiKind, Vec2, WidgetInfo,
-    WidgetText, pos2, vec2,
+    Align, Area, Color32, Context, CornerRadius, Frame, Id, IdMap, Image, LayerId, Layout, Margin,
+    Order, Rect, Response, Role, Sense, Shadow, Stroke, Ui, UiBuilder, UiKind, Vec2, ViewportId,
+    WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::alert::icons;
@@ -80,11 +83,13 @@ pub(crate) fn ease_enter(x: f32) -> f32 {
 ///
 /// It shows while `open` is `true` and sets it to `false` when it closes
 /// itself: on Escape, on a click outside, on its close button, or when a
-/// widget inside calls [`Ui::close`]. Show it every frame, open or not, so
-/// it can animate out. While it is open nothing beneath takes clicks or
-/// focus, and Tab stays inside. Opened from the keyboard, it moves focus
-/// to its first control, and on closing gives focus back to the control
-/// that had it.
+/// widget inside calls [`Ui::close`]. Show it every frame with a flag the
+/// app keeps, or only while the app holds what it shows (`if let
+/// Some(item) = &self.editing { ... }`): either way it animates in, and
+/// once the app stops showing it, it fades out its last frame on its own.
+/// While it is open nothing beneath takes clicks or focus, and Tab stays
+/// inside. Opened from the keyboard, it moves focus to its first control,
+/// and on closing gives focus back to the control that had it.
 ///
 /// The body starts the look's group gap under the header, so a
 /// confirmation's sentences read on from it; a body that starts with a
@@ -263,9 +268,10 @@ impl<'a> Dialog<'a> {
     }
 
     /// Shows the dialog while `open`, with `add_body` drawing its body,
-    /// which scrolls when it is taller than the window allows. Call it
-    /// every frame: after `open` turns `false` it keeps drawing the body,
-    /// without taking input, while it animates out.
+    /// which scrolls when it is taller than the window allows. Shown after
+    /// `open` turns `false`, it keeps drawing the body, without taking
+    /// input, while it animates out; not shown any more, it fades out the
+    /// frame it last drew.
     pub fn show<R>(
         self,
         ctx: &Context,
@@ -349,16 +355,14 @@ impl<'a> Dialog<'a> {
             depth,
             last_height.unwrap_or(MIN_HEIGHT),
         );
-        let top = surface_top(
-            self.entrance,
-            place.min.y,
-            pass.eased,
-            pass.screen.top() + MARGIN,
-        );
-        let rect = Rect::from_min_size(
-            pos2(place.min.x, top.round()),
-            vec2(place.width(), place.height()),
-        );
+        let slide = Slide {
+            entrance: self.entrance,
+            rest: place.min.y,
+            top_limit: pass.screen.top() + MARGIN,
+        };
+        pass.slide.set(Some(slide));
+        let top = slide.top(pass.eased);
+        let rect = Rect::from_min_size(pos2(place.min.x, top), vec2(place.width(), place.height()));
         let padding = self.padding.unwrap_or(theme.shape.metrics.dialog.padding.x);
         let title = self.title;
         let description = self.description;
@@ -718,6 +722,24 @@ pub(crate) fn surface_top(entrance: DialogEntrance, y: f32, eased: f32, top_limi
     }
 }
 
+/// How a dialog's surface travels as it comes in and leaves.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Slide {
+    entrance: DialogEntrance,
+    /// The top it rests at, open.
+    rest: f32,
+    /// The highest it may start from.
+    top_limit: f32,
+}
+
+impl Slide {
+    /// The surface's top, on whole points, while it is `eased` of the way
+    /// in.
+    fn top(self, eased: f32) -> f32 {
+        surface_top(self.entrance, self.rest, eased, self.top_limit).round()
+    }
+}
+
 /// How many dialogs were shown before this one in this pass, so each one
 /// opened over another sits a little lower.
 fn next_depth(ctx: &Context) -> usize {
@@ -903,7 +925,8 @@ impl<'a> AlertDialog<'a> {
         self
     }
 
-    /// Shows the alert while `open`. Call it every frame.
+    /// Shows the alert while `open`. It animates out on its own once the
+    /// app stops showing it, as a [`Dialog`] does.
     pub fn show(self, ctx: &Context, open: &mut bool) -> AlertDialogResponse {
         self.show_with_body(ctx, open, |_| {})
     }
@@ -986,6 +1009,9 @@ pub(crate) struct ModalPass {
     pub(crate) focus_in: bool,
     /// The window's content area.
     pub(crate) screen: Rect,
+    /// How the surface travels, for the fade it leaves on its own: the
+    /// content sets it, or it only fades.
+    pub(crate) slide: Cell<Option<Slide>>,
 }
 
 /// What [`show_modal`] returns.
@@ -995,12 +1021,20 @@ pub(crate) struct ModalOutput<R> {
     pub(crate) closed: bool,
 }
 
-/// Who had focus when an overlay opened.
+/// Who had focus when an overlay opened, and when it was last drawn.
 #[derive(Clone, Copy, Debug, Default)]
 struct Opener {
     open: bool,
     opener: Option<Id>,
     move_in: bool,
+    /// The last pass it was shown or faded in.
+    drawn: Option<u64>,
+}
+
+/// Whether an overlay last drawn in pass `drawn` was drawn the pass before
+/// `pass` (or in it), so its animation carries on instead of starting over.
+pub(crate) fn drawn_just_before(drawn: Option<u64>, pass: u64) -> bool {
+    drawn.is_some_and(|drawn| drawn + 1 >= pass)
 }
 
 /// What an overlay does with focus as it opens or closes.
@@ -1043,12 +1077,22 @@ pub(crate) fn show_modal<R>(
         (true, true) => options.enter_time,
         (true, false) => options.exit_time,
     };
-    let eased =
-        ctx.animate_bool_with_time_and_easing(id.with("visibility"), *open, time, options.easing);
+    let visibility = id.with("visibility");
     let memory_id = id.with("opener");
     let mut memory: Opener = ctx
         .data(|data| data.get_temp(memory_id))
         .unwrap_or_default();
+    let pass_nr = ctx.cumulative_pass_nr();
+    if *open && time > 0.0 && !drawn_just_before(memory.drawn, pass_nr) {
+        // Shown again after a pass or more away, as by an app that draws
+        // it only while it holds what it shows: egui would hold the
+        // visibility where it was left (or start it open), so start the
+        // entrance over, and ask for the frame that moves it on.
+        ctx.animate_bool_with_time(visibility, false, 0.0);
+        ctx.request_repaint();
+    }
+    memory.drawn = Some(pass_nr);
+    let eased = ctx.animate_bool_with_time_and_easing(visibility, *open, time, options.easing);
     let focused = ctx.memory(|memory| memory.focused());
     // The one place focus goes back to the opener, however the overlay
     // closed.
@@ -1058,13 +1102,21 @@ pub(crate) fn show_modal<R>(
                 open: true,
                 opener: focused,
                 move_in,
+                drawn: memory.drawn,
             };
         }
         FocusStep::Closed => {
             give_back_focus(ctx, memory.opener);
-            memory = Opener::default();
+            memory = Opener {
+                drawn: memory.drawn,
+                ..Opener::default()
+            };
         }
         FocusStep::Stay => {}
+    }
+    if !*open {
+        // Shown closed, it animates out here rather than on its own.
+        ModalExits::forget(ctx, id);
     }
     if !*open && eased <= 0.0 {
         ctx.data_mut(|data| data.insert_temp(memory_id, memory));
@@ -1094,6 +1146,7 @@ pub(crate) fn show_modal<R>(
         active: !closing && is_top,
         focus_in,
         screen,
+        slide: Cell::new(None),
     };
     let shown = Area::new(id)
         .kind(UiKind::Modal)
@@ -1108,10 +1161,47 @@ pub(crate) fn show_modal<R>(
                 ui.painter()
                     .rect_filled(screen, 0.0, scrim_color(&theme, eased));
             }
+            let start = ui.ctx().graphics(|graphics| {
+                graphics
+                    .get(ui.layer_id())
+                    .map_or(0, |list| list.next_idx().0)
+            });
             let inner = add(ui, &pass);
-            (inner, backdrop.clicked())
+            (inner, backdrop.clicked(), start)
         });
-    let (inner, backdrop_clicked) = shown.inner;
+    let (inner, backdrop_clicked, start) = shown.inner;
+    if !closing {
+        // Keep this frame, so the overlay can fade it out on its own if
+        // the app stops showing it. Its shapes are kept only when there is
+        // an exit to animate; focus goes back to the opener either way.
+        let exit_time = if motion { options.exit_time } else { 0.0 };
+        let shapes = if exit_time > 0.0 {
+            ctx.graphics(|graphics| {
+                graphics
+                    .get(shown.response.layer_id)
+                    .map(|list| list.all_entries().skip(start).cloned().collect())
+                    .unwrap_or_default()
+            })
+        } else {
+            Vec::new()
+        };
+        ModalExits::keep(
+            ctx,
+            id,
+            Exit {
+                viewport: ctx.viewport_id(),
+                pass: pass_nr,
+                fading: false,
+                shapes,
+                scrim: draw_scrim.then_some(theme.overlay),
+                screen,
+                eased,
+                slide: pass.slide.get(),
+                exit_time,
+                easing: options.easing,
+            },
+        );
+    }
     let mut closed = false;
     if !closing {
         if shown.response.should_close() {
@@ -1137,6 +1227,120 @@ pub(crate) fn show_modal<R>(
         ctx.request_repaint();
     }
     Some(ModalOutput { inner, closed })
+}
+
+/// The frame a modal overlay last drew, kept so it can fade out on its
+/// own once the app stops showing it.
+#[derive(Clone)]
+struct Exit {
+    viewport: ViewportId,
+    /// The pass it was drawn in.
+    pass: u64,
+    /// It is fading out on its own.
+    fading: bool,
+    /// What its content painted, without the scrim; empty when it leaves
+    /// at once.
+    shapes: Vec<ClippedShape>,
+    /// The scrim's full colour, when it dimmed the window.
+    scrim: Option<Color32>,
+    screen: Rect,
+    /// How far in it was.
+    eased: f32,
+    slide: Option<Slide>,
+    exit_time: f32,
+    easing: fn(f32) -> f32,
+}
+
+/// Fades out, at the end of each pass, the modal overlays the app stopped
+/// showing, from the frame each last drew. It holds nothing, and does
+/// nothing, while no overlay is open or leaving.
+#[derive(Default)]
+struct ModalExits {
+    exits: IdMap<Exit>,
+}
+
+impl ModalExits {
+    /// Keeps `exit`, the frame overlay `id` drew this pass.
+    fn keep(ctx: &Context, id: Id, exit: Exit) {
+        if ctx.plugin_opt::<Self>().is_none() {
+            ctx.add_plugin(Self::default());
+        }
+        ctx.with_plugin(|exits: &mut Self| exits.exits.insert(id, exit));
+    }
+
+    /// Lets go of overlay `id`'s frame: the app shows it closed.
+    fn forget(ctx: &Context, id: Id) {
+        ctx.with_plugin(|exits: &mut Self| exits.exits.remove(&id));
+    }
+}
+
+impl egui::Plugin for ModalExits {
+    fn debug_name(&self) -> &'static str {
+        "fastframe-ui modal exits"
+    }
+
+    fn on_end_pass(&mut self, ui: &mut Ui) {
+        if self.exits.is_empty() {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        let viewport = ctx.viewport_id();
+        let pass = ctx.cumulative_pass_nr();
+        self.exits.retain(|&id, exit| {
+            exit.viewport != viewport || exit.pass == pass || fade_out(&ctx, id, exit, pass)
+        });
+    }
+}
+
+/// Fades overlay `id`'s last frame one pass further out; whether there is
+/// more to fade.
+fn fade_out(ctx: &Context, id: Id, exit: &mut Exit, pass: u64) -> bool {
+    let memory_id = id.with("opener");
+    let mut memory: Opener = ctx
+        .data(|data| data.get_temp(memory_id))
+        .unwrap_or_default();
+    if !exit.fading {
+        // The app stopped showing it: it closed, so focus goes back.
+        exit.fading = true;
+        give_back_focus(ctx, memory.opener);
+        memory = Opener::default();
+    }
+    memory.drawn = Some(pass);
+    ctx.data_mut(|data| data.insert_temp(memory_id, memory));
+    let time = if ctx.global_style().animation_time > 0.0 {
+        exit.exit_time
+    } else {
+        0.0
+    };
+    let eased =
+        ctx.animate_bool_with_time_and_easing(id.with("visibility"), false, time, exit.easing);
+    if eased <= 0.0 || exit.shapes.is_empty() || exit.eased <= 0.0 {
+        return false;
+    }
+    let offset = exit.slide.map_or(Vec2::ZERO, |slide| {
+        vec2(0.0, slide.top(eased) - slide.top(exit.eased))
+    });
+    Area::new(id)
+        .order(Order::Foreground)
+        .fixed_pos(exit.screen.min)
+        .constrain(false)
+        .interactable(false)
+        .show(ctx, |ui| {
+            let mut painter = ui.painter().with_clip_rect(exit.screen);
+            if let Some(scrim) = exit.scrim {
+                painter.rect_filled(exit.screen, 0.0, with_opacity(scrim, eased));
+            }
+            // The shapes were drawn `exit.eased` of the way in.
+            painter.set_opacity(eased / exit.eased);
+            for clipped in &exit.shapes {
+                let mut shape = clipped.shape.clone();
+                shape.translate(offset);
+                painter
+                    .with_clip_rect(clipped.clip_rect.translate(offset))
+                    .add(shape);
+            }
+        });
+    true
 }
 
 /// The scrim's colour while the overlay is `eased` of the way in.
@@ -1479,6 +1683,144 @@ mod tests {
             );
         });
         assert_eq!(shown, Some(false));
+    }
+
+    /// A frame `n` sixtieths of a second in, as a window draws them.
+    fn frame_at(n: u32) -> egui::RawInput {
+        egui::RawInput {
+            time: Some(f64::from(n) / 60.0),
+            predicted_dt: 1.0 / 60.0,
+            ..Default::default()
+        }
+    }
+
+    /// What one frame painted and whether it asked for another.
+    struct Drawn {
+        shapes: usize,
+        repaint: bool,
+        top: Option<f32>,
+    }
+
+    /// Runs frame `n`, showing the dialog only when `shown`, as an app
+    /// that draws it only while it holds what it shows.
+    fn held(ctx: &egui::Context, n: u32, shown: bool, opener: &mut Id) -> Drawn {
+        let mut top = None;
+        let mut output = ctx.run_ui(frame_at(n), |ui| {
+            *opener = ui.button("Open").id;
+            if shown {
+                let mut open = true;
+                let response = Dialog::new("held")
+                    .title("Held")
+                    .show(ui.ctx(), &mut open, |ui| ui.label("Body"));
+                top = response.response.map(|response| response.rect.top());
+            }
+        });
+        output.textures_delta.clear();
+        let repaint = output
+            .viewport_output
+            .get(&egui::ViewportId::ROOT)
+            .is_some_and(|viewport| viewport.repaint_delay.is_zero());
+        Drawn {
+            shapes: output.shapes.len(),
+            repaint,
+            top,
+        }
+    }
+
+    /// An app that stops showing a dialog still sees it leave: it keeps
+    /// painting for the exit's duration, then stops asking for frames.
+    #[test]
+    fn a_dialog_the_app_stops_showing_fades_out_on_its_own() {
+        let ctx = egui::Context::default();
+        let mut opener = Id::NULL;
+        let alone = held(&ctx, 0, false, &mut opener).shapes;
+        for n in 1..40 {
+            held(&ctx, n, true, &mut opener);
+        }
+        let open = held(&ctx, 40, true, &mut opener);
+        assert!(open.shapes > alone, "the dialog paints");
+        assert!(!open.repaint, "an open dialog at rest asks for no frames");
+
+        // The exit takes 250 ms, about 15 frames.
+        for n in 41..55 {
+            let drawn = held(&ctx, n, false, &mut opener);
+            assert!(drawn.shapes > alone, "frame {n} still paints the dialog");
+            assert!(drawn.repaint, "frame {n} asks for the next");
+        }
+        // The faded dialog is gone; egui settles the frame after.
+        for n in 55..57 {
+            assert_eq!(held(&ctx, n, false, &mut opener).shapes, alone);
+        }
+        for n in 57..62 {
+            let drawn = held(&ctx, n, false, &mut opener);
+            assert_eq!(drawn.shapes, alone, "frame {n} paints no dialog");
+            assert!(!drawn.repaint, "frame {n} asks for no more frames");
+        }
+    }
+
+    /// Shown again after the app let it go, it comes in as it did the
+    /// first time, sliding down from the top.
+    #[test]
+    fn a_dialog_shown_again_animates_in() {
+        let ctx = egui::Context::default();
+        let mut opener = Id::NULL;
+        held(&ctx, 0, false, &mut opener);
+        let first = held(&ctx, 1, true, &mut opener);
+        assert!(first.repaint, "the entrance asks for the next frame");
+        for n in 2..40 {
+            held(&ctx, n, true, &mut opener);
+        }
+        let rest = held(&ctx, 40, true, &mut opener).top.unwrap();
+        assert!(first.top.unwrap() < rest, "it starts above where it rests");
+        for n in 41..80 {
+            held(&ctx, n, false, &mut opener);
+        }
+        let again = held(&ctx, 80, true, &mut opener);
+        assert!(again.repaint);
+        assert!(again.top.unwrap() < rest, "it slides in again");
+    }
+
+    /// With reduced motion the dialog leaves at once and asks for nothing.
+    #[test]
+    fn reduced_motion_lets_a_dialog_go_at_once() {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|style| style.animation_time = 0.0);
+        let mut opener = Id::NULL;
+        let alone = held(&ctx, 0, false, &mut opener).shapes;
+        for n in 1..5 {
+            held(&ctx, n, true, &mut opener);
+        }
+        let gone = held(&ctx, 5, false, &mut opener);
+        assert_eq!(gone.shapes, alone);
+        assert!(!gone.repaint);
+    }
+
+    /// Focus goes back to the opener when the app stops showing a dialog
+    /// opened from the keyboard.
+    #[test]
+    fn a_dialog_the_app_stops_showing_gives_focus_back() {
+        let ctx = egui::Context::default();
+        let mut opener = Id::NULL;
+        held(&ctx, 0, false, &mut opener);
+        ctx.memory_mut(|memory| memory.request_focus(opener));
+        held(&ctx, 1, false, &mut opener);
+        for n in 2..6 {
+            held(&ctx, n, true, &mut opener);
+        }
+        let focused = || ctx.memory(|memory| memory.focused());
+        assert_ne!(focused(), Some(opener), "focus moved into the dialog");
+        for n in 6..9 {
+            held(&ctx, n, false, &mut opener);
+        }
+        assert_eq!(focused(), Some(opener));
+    }
+
+    #[test]
+    fn a_pass_drawn_just_before_carries_on() {
+        assert!(drawn_just_before(Some(4), 5));
+        assert!(drawn_just_before(Some(5), 5));
+        assert!(!drawn_just_before(Some(3), 5));
+        assert!(!drawn_just_before(None, 5));
     }
 
     #[test]

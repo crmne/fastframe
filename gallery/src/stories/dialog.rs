@@ -199,15 +199,19 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 state.entrance = Some(entrance);
             }
         }
-        let mut open = state.entrance.is_some();
-        Dialog::new("entrance")
-            .title("Entrance")
-            .entrance(state.entrance.unwrap_or_default())
-            .show(&ctx, &mut open, |ui| {
-                ui.label("Each entrance leaves the way it came.");
-            });
-        if !open {
-            state.entrance = None;
+        // Shown only while the app holds the entrance: the dialog still
+        // leaves the way it came once the app lets it go.
+        if let Some(entrance) = state.entrance {
+            let mut open = true;
+            Dialog::new("entrance")
+                .title("Entrance")
+                .entrance(entrance)
+                .show(&ctx, &mut open, |ui| {
+                    ui.label("Each entrance leaves the way it came.");
+                });
+            if !open {
+                state.entrance = None;
+            }
         }
         // docs:end
     });
