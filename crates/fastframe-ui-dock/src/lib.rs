@@ -180,7 +180,7 @@ pub mod dock_styles {
             },
             tab_bar: TabBarStyle {
                 bg_fill: theme.tab_bar,
-                height: size.height(),
+                height: theme.shape.controls.height(size),
                 // The first tab starts where the panel's content does.
                 inner_margin: Margin::symmetric(inset(theme), 0),
                 corner_radius: CornerRadius::ZERO,
@@ -666,7 +666,10 @@ mod tests {
     fn built_in_styles_use_the_theme_and_size() {
         let theme = Tokens::dark();
         let standard = dock_styles::Standard.dock_style(&theme, Size::Small);
-        assert_eq!(standard.tab_bar.height, Size::Small.height());
+        assert_eq!(
+            standard.tab_bar.height,
+            theme.shape.controls.height(Size::Small)
+        );
         assert_eq!(standard.tab_bar.bg_fill, theme.tab_bar);
         assert_eq!(standard.tab.active.bg_fill, theme.tab_active);
         assert_eq!(standard.tab.tab_body.bg_fill, theme.background);

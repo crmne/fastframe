@@ -307,7 +307,8 @@ mod tests {
             output.textures_delta.clear();
         }
         assert_eq!(rects.0.left(), rects.1.left(), "{rects:?}");
-        assert_eq!(rects.0.height(), Size::Medium.height(), "{rects:?}");
+        let medium = crate::theme(&ctx).shape.controls.height(Size::Medium);
+        assert_eq!(rects.0.height(), medium, "{rects:?}");
     }
 
     #[test]

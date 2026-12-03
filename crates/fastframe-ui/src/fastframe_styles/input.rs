@@ -66,7 +66,7 @@ impl InputStyle for Input {
         field.paint_behind(Shape::Vec(shapes));
     }
 
-    fn padding(&self, size: Size) -> f32 {
+    fn padding(&self, _: &crate::ControlSizes, size: Size) -> f32 {
         match size {
             Size::XSmall => 8.0,
             Size::Small => 10.0,

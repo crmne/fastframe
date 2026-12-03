@@ -252,9 +252,15 @@ struct Lamp;
 
 impl TabBarStyle for Lamp {
     fn metrics(&self, size: Size) -> TabMetrics {
+        let inner_height = match size {
+            Size::XSmall => 24.0,
+            Size::Small => 32.0,
+            Size::Medium => 36.0,
+            Size::Large => 40.0,
+        };
         TabMetrics {
-            height: size.height() + 8.0,
-            inner_height: size.height(),
+            height: inner_height + 8.0,
+            inner_height,
             padding: 12.0,
             gap: 2.0,
             bar_padding: 0.0,

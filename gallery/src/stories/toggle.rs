@@ -99,7 +99,7 @@ impl ToggleStyle for Dot {
 
     fn layout(&self, size: Size) -> ToggleLayout {
         ToggleLayout::Indicator {
-            size: egui::Vec2::splat(size.icon_size() + 2.0),
+            size: egui::Vec2::splat(if size == Size::XSmall { 14.0 } else { 18.0 }),
             line_height: None,
         }
     }

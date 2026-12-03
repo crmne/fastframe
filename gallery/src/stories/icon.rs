@@ -41,7 +41,8 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
     section(ui, "Custom size", |ui| {
         // docs:begin sizes
         for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
-            ui.add(Icon::Heart.size(size.icon_size()));
+            let side = fastframe_ui::theme(ui.ctx()).shape.controls.icon_size(size);
+            ui.add(Icon::Heart.size(side));
         }
         ui.add(Icon::Heart.size(24.0));
         ui.add(Icon::Heart.size(48.0));

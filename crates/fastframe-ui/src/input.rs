@@ -22,7 +22,7 @@ use crate::button::{self, GlyphFn, Rounded, Scheme};
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{Size, Tokens, environment, paint, theme};
+use crate::{ControlSizes, Size, Tokens, environment, paint, theme};
 
 /// The height of a text field, in points: the look's control height, so a
 /// field lines up with the buttons beside it.
@@ -93,9 +93,10 @@ pub trait InputStyle: Send + Sync + std::any::Any {
     /// [`InputConfiguration::paint_behind`] so it sits under the text.
     fn paint(&self, ui: &Ui, field: &InputConfiguration<'_>);
 
-    /// The space between the frame's sides and the text, in points.
-    fn padding(&self, size: Size) -> f32 {
-        size.padding()
+    /// The space between the frame's sides and the text, in points: the
+    /// look's [`ControlSizes::padding`] unless the style says otherwise.
+    fn padding(&self, controls: &ControlSizes, size: Size) -> f32 {
+        controls.padding(size)
     }
 
     /// How far inside its rect the frame draws its border, so the controls
@@ -255,7 +256,7 @@ pub mod input_styles {
             }
         }
 
-        fn padding(&self, _: Size) -> f32 {
+        fn padding(&self, _: &crate::ControlSizes, _: Size) -> f32 {
             0.0
         }
 
@@ -267,7 +268,7 @@ pub mod input_styles {
     impl InputStyle for Plain {
         fn paint(&self, _: &egui::Ui, _: &InputConfiguration<'_>) {}
 
-        fn padding(&self, _: Size) -> f32 {
+        fn padding(&self, _: &crate::ControlSizes, _: Size) -> f32 {
             0.0
         }
 
@@ -495,7 +496,14 @@ impl Slot<'_> {
                 paint::spinner(ui, ui.painter(), rect, theme.muted_foreground);
             }
             Slot::Button(glyph, label, action) => {
-                if field_button(ui, glyph, Size::XSmall.icon_size(), label).clicked() {
+                if field_button(
+                    ui,
+                    glyph,
+                    theme.shape.controls.icon_size(Size::XSmall),
+                    label,
+                )
+                .clicked()
+                {
                     return Some(action);
                 }
             }
@@ -893,7 +901,7 @@ impl<'a> Input<'a> {
                 .layout_no_wrap(shown.to_owned(), font, Color32::PLACEHOLDER)
                 .size()
                 .x;
-            let padding = 2.0 * style.padding(size);
+            let padding = 2.0 * style.padding(&theme.shape.controls, size);
             return (text + padding + 4.0).max(40.0);
         }
         self.width
@@ -911,7 +919,7 @@ impl<'a> Input<'a> {
         let size = self.resolved_size();
         let enabled = ui.is_enabled() && !self.disabled;
         let height = theme.shape.controls.height(size);
-        let padding = style.padding(size);
+        let padding = style.padding(&theme.shape.controls, size);
         let gap = slot_gap(size);
         let font = FontId::proportional(theme.shape.controls.text_size(size));
         let row_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
@@ -991,7 +999,7 @@ impl<'a> Input<'a> {
             TextEdit::store_state(ui.ctx(), edit_id, state);
         }
 
-        let block_padding = size.padding();
+        let block_padding = style.padding(&theme.shape.controls, size);
         let mut y = origin.y;
         let top = std::mem::take(&mut self.top);
         if !top.is_empty() {

@@ -513,7 +513,8 @@ mod tests {
         assert!(look.tokens(true).dark);
         assert_eq!(look.light.controls.height(Size::Medium), 32.0);
         assert!(
-            look.light.controls.height(Size::Medium) < Size::Medium.height(),
+            look.light.controls.height(Size::Medium)
+                < crate::ControlSizes::default().height(Size::Medium),
             "a step under shadcn's controls"
         );
         assert_eq!(look.dark.text_styles.body.size, 13.0);

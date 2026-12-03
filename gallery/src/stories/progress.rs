@@ -58,7 +58,8 @@ impl ProgressStyle for Blocks {
     }
 
     fn size(&self, size: Size, _determinate: bool, width: Option<f32>) -> egui::Vec2 {
-        egui::vec2(width.unwrap_or(120.0), size.icon_size() / 2.0)
+        let height = if size == Size::XSmall { 6.0 } else { 8.0 };
+        egui::vec2(width.unwrap_or(120.0), height)
     }
 }
 // docs:end

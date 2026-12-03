@@ -556,8 +556,7 @@ impl Tokens {
 /// The metrics of each control [`Size`](crate::Size) in a look: its
 /// height, horizontal padding, text size, icon size and the gap between
 /// an icon and its label, indexed `[XSmall, Small, Medium, Large]`. The
-/// default is shadcn/ui's, which [`Size::height`](crate::Size::height) and
-/// its siblings give.
+/// default is shadcn/ui's: 24, 32, 36 and 40 points tall.
 ///
 /// Every control of a size is exactly its height: a button, a dropdown
 /// button, a field, a picker and a toggle button of one size line up in a
@@ -612,13 +611,15 @@ impl ControlSizes {
 
 impl Default for ControlSizes {
     fn default() -> Self {
-        use crate::Size;
-        let all = [Size::XSmall, Size::Small, Size::Medium, Size::Large];
+        // shadcn/ui's button and input sizes, `xs` to `lg`
+        // (`apps/v4/registry/new-york-v4/ui/button.tsx`): `h-6`, `h-8`,
+        // `h-9` and `h-10`; `px-2`, `px-3`, `px-4` and `px-6`; `text-xs`
+        // then `text-sm`; `size-3` then `size-4` icons.
         Self {
-            heights: all.map(Size::height),
-            paddings: all.map(Size::padding),
-            text_sizes: all.map(Size::text_size),
-            icon_sizes: all.map(Size::icon_size),
+            heights: [24.0, 32.0, 36.0, 40.0],
+            paddings: [8.0, 12.0, 16.0, 24.0],
+            text_sizes: [12.0, 14.0, 14.0, 14.0],
+            icon_sizes: [12.0, 16.0, 16.0, 16.0],
             // `gap-1`, `gap-1.5`, then `gap-2` (`ui/button.tsx`).
             gaps: [4.0, 6.0, 8.0, 8.0],
         }

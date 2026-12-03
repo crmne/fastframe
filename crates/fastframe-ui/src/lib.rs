@@ -305,65 +305,24 @@ pub use split_view::{
     Inspector, InspectorPane, SplitColumn, SplitView, SplitViewResponse, SplitViewState,
 };
 
-/// How large a component draws: its height, padding and text size.
+/// How large a component draws.
 ///
-/// The values here are the shadcn look's, shadcn/ui's button and input
-/// sizes (`apps/v4/registry/new-york-v4/ui/button.tsx`): 24, 32, 36 and
-/// 40 points tall. Other looks set their own in
-/// [`ControlSizes`].
+/// A size picks one of the look's four sets of numbers in
+/// [`ControlSizes`] (its height, padding, text and icon size) and the
+/// other per-size tokens in [`Metrics`]. The shadcn look's are shadcn/ui's
+/// button and input sizes (`apps/v4/registry/new-york-v4/ui/button.tsx`):
+/// 24, 32, 36 and 40 points tall.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Size {
-    /// 24 points tall, 12-point text (`xs`).
+    /// The smallest (`xs`).
     XSmall,
-    /// 32 points tall, 14-point text (`sm`).
+    /// Small (`sm`).
     Small,
-    /// 36 points tall, 14-point text (`default`). The default.
+    /// The default (`default`).
     #[default]
     Medium,
-    /// 40 points tall with wider padding, 14-point text (`lg`).
+    /// The largest, with wider padding (`lg`).
     Large,
-}
-
-impl Size {
-    /// The component's height, in points.
-    #[must_use]
-    pub fn height(self) -> f32 {
-        match self {
-            Self::XSmall => 24.0,
-            Self::Small => 32.0,
-            Self::Medium => 36.0,
-            Self::Large => 40.0,
-        }
-    }
-
-    /// The text size, in points.
-    #[must_use]
-    pub fn text_size(self) -> f32 {
-        match self {
-            Self::XSmall => 12.0,
-            Self::Small | Self::Medium | Self::Large => 14.0,
-        }
-    }
-
-    /// The horizontal padding of a labelled control, in points.
-    #[must_use]
-    pub fn padding(self) -> f32 {
-        match self {
-            Self::XSmall => 8.0,
-            Self::Small => 12.0,
-            Self::Medium => 16.0,
-            Self::Large => 24.0,
-        }
-    }
-
-    /// The size of an icon inside a control, in points.
-    #[must_use]
-    pub fn icon_size(self) -> f32 {
-        match self {
-            Self::XSmall => 12.0,
-            Self::Small | Self::Medium | Self::Large => 16.0,
-        }
-    }
 }
 
 /// The geometry checks over every look and size.

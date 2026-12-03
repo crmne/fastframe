@@ -374,7 +374,10 @@ fn first_row(ui: &mut egui::Ui, plan: Plan, open: &mut bool) {
             ui.add_space((ui.available_width() - known).max(0.0));
             let width = ui
                 .allocate_ui_with_layout(
-                    egui::vec2(known, size.height()),
+                    egui::vec2(
+                        known,
+                        fastframe_ui::theme(ui.ctx()).shape.controls.height(size),
+                    ),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
                         for right in right_items(plan) {

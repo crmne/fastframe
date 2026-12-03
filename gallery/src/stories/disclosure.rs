@@ -66,11 +66,13 @@ impl DisclosureStyle for Trailing {
         disclosure.paint_focus_ring(&theme, rect, theme.shape.radius);
     }
 
-    fn header(&self, _: &egui::Context, size: Size) -> DisclosureHeader {
+    fn header(&self, ctx: &egui::Context, size: Size) -> DisclosureHeader {
         DisclosureHeader {
             padding: egui::vec2(0.0, 6.0),
             trailing: 20.0,
-            ..DisclosureHeader::new(egui::FontId::proportional(size.text_size()))
+            ..DisclosureHeader::new(egui::FontId::proportional(
+                theme(ctx).shape.controls.text_size(size),
+            ))
         }
     }
 }

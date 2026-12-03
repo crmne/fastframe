@@ -251,24 +251,25 @@ fn for_each_joint(points: &[Pos2], closed: bool, mut joint: impl FnMut(Pos2)) {
     }
 }
 
-/// An [`Icon`] as a widget: 16 points square in the text colour unless
-/// told otherwise. Decorative unless labelled, so it adds nothing to what
-/// a screen reader hears.
+/// An [`Icon`] as a widget: the look's medium icon size (16 points in every
+/// built-in look) in the text colour unless told otherwise. Decorative
+/// unless labelled, so it adds nothing to what a screen reader hears.
 #[must_use = "add it with `ui.add(icon)`"]
 pub struct IconWidget {
     icon: Icon,
-    size: f32,
+    size: Option<f32>,
     color: Option<Color32>,
     rotation: f32,
     label: Option<String>,
 }
 
 impl IconWidget {
-    /// The icon at gpui-kit's medium size, 16 points.
+    /// The icon at the look's medium icon size
+    /// ([`ControlSizes::icon_size`](crate::ControlSizes::icon_size)).
     pub fn new(icon: Icon) -> Self {
         Self {
             icon,
-            size: Size::Medium.icon_size(),
+            size: None,
             color: None,
             rotation: 0.0,
             label: None,
@@ -277,7 +278,7 @@ impl IconWidget {
 
     /// This many points square.
     pub fn size(mut self, size: f32) -> Self {
-        self.size = size.max(0.0);
+        self.size = Some(size.max(0.0));
         self
     }
 
@@ -309,7 +310,13 @@ impl egui::Widget for Icon {
 
 impl egui::Widget for IconWidget {
     fn ui(self, ui: &mut Ui) -> Response {
-        let (rect, response) = ui.allocate_exact_size(Vec2::splat(self.size), Sense::hover());
+        let side = self.size.unwrap_or_else(|| {
+            crate::theme(ui.ctx())
+                .shape
+                .controls
+                .icon_size(Size::Medium)
+        });
+        let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
         let label = self.label;
         response.widget_info(|| match &label {
             Some(label) => WidgetInfo::labeled(Role::Image, ui.is_enabled(), label),
