@@ -1,21 +1,34 @@
 //! The motion helpers the animated components share: reduced motion, the
-//! paced repaint of looping animations, and their timing curves. The
+//! paced frames of looping indicators, and their timing curves. The
 //! spinner itself is drawn by [`Progress`](crate::Progress).
 
+#[cfg(test)]
 use std::time::Duration;
 
 use egui::Ui;
 
-use crate::paint;
-
 pub(crate) use crate::motion::reduced_motion;
+use crate::motion::{SMOOTH_FPS, indicator_time};
 
-/// Asks for the next frame of a looping animation, paced at
-/// [`paint::SPINNER_FPS`] rather than every frame, and stepped at
-/// [`motion::STEP`](crate::motion::STEP) while a screen reader is attached
-/// ([`motion::request_frame_after`](crate::motion::request_frame_after)).
-pub(crate) fn request_frame(ui: &Ui) {
-    crate::motion::request_frame_after(ui.ctx(), Duration::from_secs_f64(1.0 / paint::SPINNER_FPS));
+/// The time to draw a continuously moving indicator at (a shimmer, a
+/// pulse, a sliding bar), on the [`SMOOTH_FPS`] grid, having asked for its
+/// next frame: `None` under reduced motion
+/// ([`motion::indicator_time`](crate::motion::indicator_time)).
+pub(crate) fn smooth_time(ui: &Ui) -> Option<f64> {
+    indicator_time(ui, SMOOTH_FPS)
+}
+
+/// Asks for the next frame of a live meter, [`SMOOTH_FPS`] from now, also
+/// while its window is in the background: a dictation overlay shows the
+/// voice while another app has the focus. Not a busy indicator, so not on
+/// the indicators' grid: the levels it follows arrive at the app's pace,
+/// and an app feeding them every 33 ms would otherwise get frames on both
+/// paces.
+pub(crate) fn request_live_frame(ui: &Ui) {
+    crate::motion::request_frame_after(
+        ui.ctx(),
+        std::time::Duration::from_secs_f64(1.0 / SMOOTH_FPS),
+    );
 }
 
 /// The fraction through a loop of `period` seconds at `time` seconds.
@@ -98,6 +111,49 @@ pub(crate) fn frame_at(
         ));
     }
     last.unwrap_or_else(|| unreachable!("three frames ran"))
+}
+
+/// What `add` costs while it animates on its own: frames drawn and how
+/// many of them drew something different from the frame before, over
+/// `seconds` from a time that is on no frame grid, each frame drawn when
+/// the last one asked for it (at most one a 60 Hz refresh), as eframe
+/// drives a window, with the window `focused` or not.
+#[cfg(test)]
+pub(crate) fn run_for(seconds: f64, focused: bool, mut add: impl FnMut(&mut Ui)) -> (u32, u32) {
+    let ctx = egui::Context::default();
+    let start = 100.013;
+    let mut time = start;
+    let (mut frames, mut changed, mut last) = (0, 0, None);
+    // Two frames to lay out, then the ones counted.
+    for warm in [2, 1] {
+        let input = egui::RawInput {
+            time: Some(time - f64::from(warm) / 60.0),
+            focused,
+            ..Default::default()
+        };
+        ctx.run_ui(input, |ui| add(ui)).textures_delta.clear();
+    }
+    while time < start + seconds {
+        let input = egui::RawInput {
+            time: Some(time),
+            focused,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| add(ui));
+        output.textures_delta.clear();
+        let drawn = format!("{:?}", output.shapes);
+        frames += 1;
+        if last.as_ref().is_some_and(|last| *last != drawn) {
+            changed += 1;
+        }
+        last = Some(drawn);
+        let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        if delay == Duration::MAX {
+            break;
+        }
+        time += delay.as_secs_f64().max(1.0 / 60.0);
+    }
+    (frames, changed)
 }
 
 #[cfg(test)]

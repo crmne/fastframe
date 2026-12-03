@@ -4,7 +4,7 @@
 use egui::{CornerRadius, Response, Role, Sense, Ui, Vec2, WidgetInfo};
 
 use crate::color::with_opacity;
-use crate::spinner::{ease_in_out, phase, reduced_motion, request_frame};
+use crate::spinner::{ease_in_out, phase, smooth_time};
 use crate::tokens;
 
 /// How long one pulse takes, out and back, in seconds.
@@ -123,11 +123,10 @@ impl egui::Widget for Skeleton {
         } else {
             theme.controls.skeleton
         };
-        let opacity = if self.still || reduced_motion(ui) {
+        let opacity = if self.still {
             1.0
         } else {
-            request_frame(ui);
-            pulse_opacity(ui.input(|input| input.time))
+            smooth_time(ui).map_or(1.0, pulse_opacity)
         };
         ui.painter().rect_filled(
             rect,

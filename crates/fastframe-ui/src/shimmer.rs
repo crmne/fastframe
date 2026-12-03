@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::spinner::{reduced_motion, request_frame};
+use crate::spinner::{reduced_motion, smooth_time};
 use crate::tokens;
 
 /// How many soft-edged bands stack into the highlight (gpui-kit's 12).
@@ -309,28 +309,25 @@ impl egui::Widget for Shimmer {
         }
 
         let now = ui.input(|input| input.time);
-        let elapsed = if self.once {
+        let start = if self.once {
             let salt = self.id_salt.unwrap_or_else(|| {
                 egui::IdSalt::new(("fastframe-shimmer", label.as_deref().unwrap_or_default()))
             });
             let id = ui.scope_id().with_salt(salt);
-            let start = ui
-                .ctx()
-                .data_mut(|data| *data.get_temp_mut_or_insert_with(id, || now));
-            now - start
+            ui.ctx()
+                .data_mut(|data| *data.get_temp_mut_or_insert_with(id, || now))
         } else {
-            now
+            0.0
         };
-        let (phase, done) = sweep_phase(
-            elapsed,
-            self.duration.as_secs_f64(),
-            self.once,
-            self.reverse,
-        );
-        if done {
+        let duration = self.duration.as_secs_f64();
+        // A sweep that has run its course asks for nothing more.
+        if sweep_phase(now - start, duration, self.once, self.reverse).1 {
             return response;
         }
-        request_frame(ui);
+        let Some(time) = smooth_time(ui) else {
+            return response;
+        };
+        let (phase, _) = sweep_phase(time - start, duration, self.once, self.reverse);
         let color = layer_color(
             base,
             theme.background,

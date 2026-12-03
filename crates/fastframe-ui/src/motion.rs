@@ -11,6 +11,13 @@
 //! shimmers) step at about ten frames a second instead
 //! ([`request_frame_after`]).
 //!
+//! A looping busy indicator (a spinner, a turning ring, a shimmer, typing
+//! dots) draws at [`indicator_time`]: the clock snapped to a frame budget,
+//! [`STEPPED_FPS`] for one that steps between poses and at most
+//! [`SMOOTH_FPS`] for one that moves continuously, with the next frame asked
+//! for when the drawing next changes ([`repaint_at`]), and held still while
+//! the window is in the background.
+//!
 //! ```
 //! # fn ui(ui: &mut egui::Ui, open: bool, left: f32) {
 //! use fastframe_ui::{Curve, Speed, motion};
@@ -214,6 +221,140 @@ pub fn request_frame_after(ctx: &Context, delay: Duration) {
     ctx.request_repaint_after(delay);
 }
 
+/// Frames a second for a busy indicator that steps from one still pose to
+/// the next, such as a spinner whose lit spoke moves round: about the rate
+/// macOS's own spinner steps at. Faster gains nothing a person sees, as
+/// each pose holds until the next step.
+pub const STEPPED_FPS: f64 = 10.0;
+
+/// Frames a second, at most, for a busy indicator that moves continuously,
+/// such as a turning ring, a sliding bar, a shimmer or typing dots: smooth
+/// to the eye at about a quarter of the CPU of drawing every frame.
+pub const SMOOTH_FPS: f64 = 30.0;
+
+/// How close to a tick, in ticks, a frame's time counts as that tick: a
+/// frame asked for at a tick can start a hair before it, from rounding in
+/// the clock, and should still draw that tick's pose.
+const TICK_SLACK: f64 = 1e-3;
+
+/// Asks for the next frame at `at`, a time in seconds on the frame clock
+/// ([`egui::InputState::time`]), such as when an indicator's drawing next
+/// changes or a timer runs out. A time already passed asks for the next
+/// frame as soon as possible, once.
+///
+/// egui 0.37 and later wait exactly the delay asked for; 0.36 and earlier
+/// took a predicted frame time off it (`request_repaint_after(33 ms)` woke
+/// after about 16 ms), so a delay meant for 30 frames a second drew about
+/// 60. Asking for a time rather than a delay also keeps a pace from
+/// drifting: a frame that starts late does not push the next one back.
+///
+/// ```
+/// # fn ui(ui: &egui::Ui) {
+/// // Redraw when the next whole second starts, for a clock showing seconds.
+/// let now = ui.input(|input| input.time);
+/// fastframe_ui::motion::repaint_at(ui.ctx(), now.floor() + 1.0);
+/// # }
+/// ```
+#[track_caller]
+pub fn repaint_at(ctx: &Context, at: f64) {
+    let now = ctx.input(|input| input.time);
+    // Never zero: egui answers a zero delay with two frames.
+    let soonest = Duration::from_millis(1);
+    let delay = Duration::try_from_secs_f64(at - now).map_or(soonest, |delay| delay.max(soonest));
+    ctx.request_repaint_after(delay);
+}
+
+/// Whether looping indicators in the current window move: it has the
+/// keyboard focus and is neither minimized nor wholly covered. What egui
+/// does not know (a headless context, a platform that cannot tell) counts
+/// as yes. egui's own text cursor stops blinking the same way.
+pub(crate) fn window_active(ctx: &Context) -> bool {
+    ctx.input(|input| {
+        let viewport = input.viewport();
+        input.focused && viewport.minimized != Some(true) && viewport.occluded != Some(true)
+    })
+}
+
+/// `fps`, or at most a frame a [`STEP`] while a screen reader is attached.
+fn paced(ctx: &Context, fps: f64) -> f64 {
+    if screen_reader_attached(ctx) {
+        fps.min(1.0 / STEP.as_secs_f64())
+    } else {
+        fps
+    }
+}
+
+/// The tick of a grid of `fps` a second that `time` falls in.
+fn tick(time: f64, fps: f64) -> f64 {
+    (time * fps + TICK_SLACK).floor()
+}
+
+/// The time, in seconds, to draw a looping busy indicator at, having asked
+/// for the frame at which its drawing next changes: `None` under reduced
+/// motion, when the indicator should draw its still pose instead.
+///
+/// The clock is snapped to a grid of `fps` ticks a second, counted from
+/// the clock's zero, so the drawing changes only at a tick and the next
+/// frame is asked for at the next tick ([`repaint_at`]). Every indicator
+/// on a grid shares its frames, and a frame drawn between ticks for some
+/// other reason (a hover, a key) draws the same pose. Pass
+/// [`STEPPED_FPS`] for an indicator that steps between poses, at its step
+/// rate, or [`SMOOTH_FPS`] for one that moves continuously. While a screen
+/// reader is attached the grid is at most ten a second (see
+/// [`request_frame_after`]).
+///
+/// While the window is in the background (not focused, minimized or
+/// covered) the indicator holds the pose it had when the window left the
+/// foreground and asks for nothing, so a busy window in the background
+/// costs nothing; it moves on from the clock's time when the window comes
+/// back.
+///
+/// Ask for it only while the indicator is on screen
+/// ([`Ui::is_rect_visible`]): asking is what keeps the frames coming.
+///
+/// ```
+/// # fn ui(ui: &egui::Ui, rect: egui::Rect) {
+/// use fastframe_ui::motion;
+///
+/// // Three typing dots, a wave going through them every 1.2 seconds.
+/// if ui.is_rect_visible(rect) {
+///     let time = motion::indicator_time(ui, motion::SMOOTH_FPS);
+///     for dot in 0..3 {
+///         let lift = time.map_or(0.0, |time| {
+///             ((time / 1.2 - f64::from(dot) * 0.15) * std::f64::consts::TAU).sin().max(0.0)
+///         });
+///         let centre = rect.left_center() + egui::vec2(4.0 + 8.0 * dot as f32, -3.0 * lift as f32);
+///         ui.painter().circle_filled(centre, 3.0, ui.visuals().text_color());
+///     }
+/// }
+/// # }
+/// ```
+#[track_caller]
+pub fn indicator_time(ui: &Ui, fps: f64) -> Option<f64> {
+    if reduced_motion(ui) {
+        return None;
+    }
+    let ctx = ui.ctx();
+    let fps = paced(ctx, fps);
+    let now = ui.input(|input| input.time);
+    let tick = tick(now, fps);
+    // The middle of the tick, so a pose that changes on the grid (a spoke
+    // lit every tenth of a second) never lands on a step's edge.
+    let time = (tick + 0.5) / fps;
+    let held = Id::NULL
+        .with("fastframe-ui-held-indicator-time")
+        .with(ctx.viewport_id());
+    if window_active(ctx) {
+        if ctx.data(|data| data.get_temp::<f64>(held)).is_some() {
+            ctx.data_mut(|data| data.remove::<f64>(held));
+        }
+        repaint_at(ctx, (tick + 1.0) / fps);
+        Some(time)
+    } else {
+        Some(ctx.data_mut(|data| *data.get_temp_mut_or_insert_with(held, || time)))
+    }
+}
+
 /// `target`, reached over `speed`'s duration from wherever the value
 /// stood: egui's `animate_value_with_time` with the look's duration, and
 /// at once under reduced motion. It asks for frames while it moves.
@@ -313,5 +454,92 @@ mod tests {
         assert_eq!(delay(true, 0), STEP);
         assert_eq!(delay(true, 33), STEP);
         assert_eq!(delay(true, 150), Duration::from_millis(150));
+    }
+
+    /// One frame of `add` at `time`, the window `focused` or not, on `ctx`:
+    /// what it returned and how long after it egui is asked to repaint.
+    fn pass<R>(
+        ctx: &Context,
+        time: f64,
+        focused: bool,
+        mut add: impl FnMut(&mut Ui) -> R,
+    ) -> (R, Duration) {
+        let input = egui::RawInput {
+            time: Some(time),
+            focused,
+            // A 60 Hz display's frame, which egui 0.36 took off every delay.
+            predicted_dt: 1.0 / 60.0,
+            ..Default::default()
+        };
+        let mut result = None;
+        let mut output = ctx.run_ui(input, |ui| result = Some(add(ui)));
+        output.textures_delta.clear();
+        let delay = output.viewport_output[&egui::ViewportId::ROOT].repaint_delay;
+        (
+            result.unwrap_or_else(|| unreachable!("the pass ran")),
+            delay,
+        )
+    }
+
+    /// The frame comes when asked for: a 33 ms wait is 33 ms, not that
+    /// less a predicted frame time, and a time already passed is a frame
+    /// as soon as possible, once.
+    #[test]
+    fn repaint_at_asks_for_the_frame_at_that_time() {
+        let ctx = reading(false);
+        let ((), delay) = pass(&ctx, 2.0, true, |ui| repaint_at(ui.ctx(), 2.033));
+        assert!(
+            delay.abs_diff(Duration::from_millis(33)) < Duration::from_micros(10),
+            "{delay:?}"
+        );
+        let ((), delay) = pass(&ctx, 3.0, true, |ui| repaint_at(ui.ctx(), 2.5));
+        assert_eq!(delay, Duration::from_millis(1));
+    }
+
+    /// The time an indicator draws at is the middle of its tick on a grid
+    /// counted from the clock's zero, and the next frame is asked for at
+    /// the next tick, however far into the tick the frame came.
+    #[test]
+    fn an_indicator_draws_on_its_grid_and_asks_for_the_next_tick() {
+        let ctx = reading(false);
+        for (now, drawn, next) in [(5.0, 5.05, 5.1), (5.07, 5.05, 5.1), (5.09995, 5.15, 5.2)] {
+            let (time, delay) = pass(&ctx, now, true, |ui| indicator_time(ui, STEPPED_FPS));
+            let time = time.unwrap_or_else(|| unreachable!("it moves"));
+            assert!((time - drawn).abs() < 1e-9, "{now}: {time}");
+            let at = now + delay.as_secs_f64();
+            assert!((at - next).abs() < 1e-6, "{now}: {at}");
+        }
+        let (time, _) = pass(&ctx, 5.0, true, |ui| indicator_time(ui, SMOOTH_FPS));
+        assert!((time.unwrap_or_default() - 5.0 - 0.5 / SMOOTH_FPS).abs() < 1e-9);
+
+        ctx.global_style_mut(|style| style.animation_time = 0.0);
+        let (time, delay) = pass(&ctx, 6.0, true, |ui| indicator_time(ui, SMOOTH_FPS));
+        assert_eq!(
+            (time, delay),
+            (None, Duration::MAX),
+            "reduced motion holds still"
+        );
+    }
+
+    /// In a window in the background an indicator keeps the pose it had
+    /// when the window left the foreground, whatever frames come, and asks
+    /// for none; back in front, it moves on from the clock.
+    #[test]
+    fn an_indicator_holds_still_while_its_window_is_in_the_background() {
+        let ctx = reading(false);
+        let time =
+            |now: f64, focused: bool| pass(&ctx, now, focused, |ui| indicator_time(ui, SMOOTH_FPS));
+        time(1.0, true);
+        let (left, delay) = time(1.2, false);
+        assert_eq!(delay, Duration::MAX);
+        let (later, delay) = time(4.7, false);
+        assert_eq!(
+            (later, delay),
+            (left, Duration::MAX),
+            "held while a hover redraws it"
+        );
+        let (back, delay) = time(9.0, true);
+        assert!(back.unwrap_or_default() > 9.0, "{back:?}");
+        assert!(delay < Duration::from_millis(40), "{delay:?}");
     }
 }

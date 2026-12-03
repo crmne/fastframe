@@ -689,7 +689,6 @@ impl<'a> Attachment<'a> {
                         theme.foreground,
                         theme.muted_foreground,
                     );
-                    crate::spinner::request_frame(ui);
                 } else {
                     ui.painter()
                         .galley(title_pos, title.clone(), theme.foreground);

@@ -189,16 +189,14 @@ pub(crate) fn top_light(painter: &Painter, rect: Rect, radius: f32, color: Color
     ));
 }
 
-/// Frames per second a spinner repaints at. Paced rather than every
-/// frame, so a spinner cannot hold a core busy on drivers that ignore
-/// vsync (TonePush's paced spinner).
-pub(crate) const SPINNER_FPS: f64 = 30.0;
-
 /// gpui-kit's spinner filling `rect`, as
 /// [`progress_styles::Circular`](crate::progress_styles::Circular) draws
-/// it without a value: Lucide's `loader` glyph turning once every 0.8
-/// seconds, repainting itself at [`SPINNER_FPS`] while visible,
-/// and still when the app asks for reduced motion.
+/// it without a value: Lucide's `loader` glyph, its lit spoke stepping
+/// round once every 0.8 seconds, repainting itself at
+/// [`motion::STEPPED_FPS`](crate::motion::STEPPED_FPS) while visible and
+/// the window in front, and still when the app asks for reduced motion.
+/// Paced rather than every frame, so a spinner cannot hold a core busy on
+/// drivers that ignore vsync (TonePush's paced spinner).
 pub(crate) fn spinner(ui: &Ui, painter: &Painter, rect: Rect, color: Color32) {
     crate::progress::paint_spinner(ui, painter, rect, color);
 }

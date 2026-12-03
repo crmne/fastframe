@@ -15,7 +15,7 @@ use egui::{
 
 use crate::button::{Scheme, State as ButtonState, look};
 use crate::color::with_opacity;
-use crate::spinner::{reduced_motion, request_frame};
+use crate::spinner::{reduced_motion, request_live_frame};
 use crate::{Button, Size, paint, tokens};
 
 /// How often a level is measured, in seconds (gpui-kit's 80 ms).
@@ -433,7 +433,7 @@ impl egui::Widget for SpeechIndicator<'_> {
             let heights = indicator_heights(ui, self.levels);
             paint_capsules(ui.painter(), &indicator_rects(rect, &heights), color);
             if self.animate && !reduced_motion(ui) {
-                request_frame(ui);
+                request_live_frame(ui);
             }
         }
         response
@@ -637,7 +637,7 @@ impl egui::Widget for SpeechButton<'_> {
             );
         }
         if status.is_capturing() && !reduced_motion(ui) && ui.is_rect_visible(response.rect) {
-            request_frame(ui);
+            request_live_frame(ui);
         }
         response.on_hover_text(label)
     }
@@ -792,7 +792,7 @@ impl egui::Widget for SpeechWaveform<'_> {
             .collect();
         paint_capsules(&painter, &rects, color);
         if animate {
-            request_frame(ui);
+            request_live_frame(ui);
         }
         response
     }

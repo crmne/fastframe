@@ -78,6 +78,14 @@ impl ProgressStyle for Progress {
             _ => Vec2::splat(width.unwrap_or_else(|| spinner_side(size)).round()),
         }
     }
+
+    fn frame_rate(&self) -> f64 {
+        match self {
+            // The dial's lit tick steps round a tick a tenth of a second.
+            Self::Circular | Self::Automatic => crate::motion::STEPPED_FPS,
+            Self::Linear | Self::Ring => crate::motion::SMOOTH_FPS,
+        }
+    }
 }
 
 fn paint_meter(ui: &Ui, progress: &ProgressConfiguration<'_>) {

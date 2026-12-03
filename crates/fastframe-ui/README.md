@@ -74,15 +74,80 @@ Transitions name a `Speed` (quick, standard, slow) rather than seconds, and
 holding still when the app asks for reduced motion. While a screen
 reader is attached, spinners, typing dots and other looping decorative
 animations step at about ten frames a second, so the window's thread stays
-free to answer the reader; `motion::request_frame_after` does the same for
-an app's own (a marquee, say), and `motion::screen_reader_attached` says
-whether one is. `ViewThatFits` draws
+free to answer the reader; `motion::indicator_time` does the same for an
+app's own busy indicator (see below), `motion::request_frame_after` for
+any other looping animation (a marquee, say), and
+`motion::screen_reader_attached` says whether one is. `ViewThatFits` draws
 the first of several layouts that fits the width, measuring each once.
 
 `Progress::paint_at(ui, rect)` paints a spinner, ring or bar into a rect
 without taking space, at any size and colour, for one that sits inside
 something else (over a picture, in a row, round an avatar); it loops and
 holds still as the widget does.
+
+### Busy indicators and their frame budget
+
+A busy indicator is drawn for as long as the work takes, often minutes,
+so every frame it asks for is CPU the app spends on nothing new. The
+components' spinners, bars, shimmers, skeletons and typing dots keep to a
+budget, and an app's own indicator (a turning ring, typing dots) can keep
+to the same one with `motion::indicator_time(ui, fps)`:
+
+- an indicator that steps between still poses, as a spinner whose lit
+  spoke moves round, draws `motion::STEPPED_FPS` (10) frames a second,
+  about what macOS's own spinner steps at;
+- one that moves continuously, as a turning ring, a sliding bar, a shimmer
+  or typing dots, draws at most `motion::SMOOTH_FPS` (30);
+- in a window in the background (not focused, minimized or covered) it
+  holds its pose and asks for no frames at all, as egui's text cursor
+  stops blinking there;
+- under reduced motion it draws its still pose and asks for nothing.
+
+`indicator_time` returns the time to draw at: the clock snapped to the
+middle of a tick of that grid, counted from the clock's zero, so the
+drawing changes only once a tick, and it asks for the next frame at the
+next tick, when the drawing next changes. Every indicator on a grid shares
+its frames, a 10 a second grid's ticks are among a 30 a second one's, and
+a frame drawn between ticks for some other reason draws the same pose.
+It returns `None` under reduced motion. Ask only while the indicator is on
+screen: asking is what keeps the frames coming. An animation of the app's
+that instead asks for a frame a delay after each frame (33 ms, say) runs
+on a pace of its own, and the window draws on both, so move it onto
+`indicator_time` too.
+
+```rust
+use fastframe_ui::motion;
+
+/// A turning ring, as Solco's: an arc going round once a second.
+fn turning_ring(ui: &egui::Ui, rect: egui::Rect) {
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    // `None` under reduced motion: draw the still pose.
+    let turn = motion::indicator_time(ui, motion::SMOOTH_FPS)
+        .map_or(0.0, |time| time.fract() as f32);
+    let start = turn * std::f32::consts::TAU;
+    let points: Vec<egui::Pos2> = (0..=24)
+        .map(|step| start + step as f32 / 24.0 * 4.7)
+        .map(|angle| rect.center() + 8.0 * egui::vec2(angle.cos(), angle.sin()))
+        .collect();
+    let stroke = egui::Stroke::new(2.0, ui.visuals().text_color());
+    ui.painter().add(egui::Shape::line(points, stroke));
+}
+```
+
+ZapFast's typing dots are the same with `motion::SMOOTH_FPS`, each dot
+lifted by `time`; a spinner of its own that lights one segment at a time
+asks for `motion::STEPPED_FPS`, or its own step rate.
+
+`motion::repaint_at(ctx, at)` asks for a frame at a time on the frame
+clock rather than after a delay, so a pace does not drift when a frame
+starts late. egui 0.37 and later wait exactly the delay
+`request_repaint_after` is given; 0.36 and earlier took a predicted frame
+time (about 16 ms at 60 Hz) off it, so a 33 ms wait drew about 60 frames a
+second. A `ProgressStyle` of an app's own says how often its drawing
+changes with `frame_rate` (30 by default), and the indicator asks for
+frames at that rate.
 
 Menus are egui popups: `egui::Popup::is_any_open` sees an open `Menu`,
 `egui::Popup::close_id` closes it, and opening another popup closes it.

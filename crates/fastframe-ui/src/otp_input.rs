@@ -274,7 +274,10 @@ impl egui::Widget for OtpInput<'_> {
         let style = resolve_style(self.style, &mut shared, ui.ctx());
         let still = spinner::reduced_motion(ui);
         let time = ui.input(|input| input.time);
-        let caret_shown = still || (time / BLINK) as i64 % 2 == 0;
+        // As egui's own text cursor: none while the window is in the
+        // background, so a focused field there asks for no frames.
+        let window = crate::motion::window_active(ui.ctx());
+        let caret_shown = window && (still || (time / BLINK) as i64 % 2 == 0);
         let painter = ui.painter();
         for (index, (cell, c)) in cells
             .iter()
@@ -332,7 +335,7 @@ impl egui::Widget for OtpInput<'_> {
                 None => {}
             }
         }
-        if focused && !still {
+        if focused && window && !still {
             let until_toggle = BLINK - time % BLINK;
             ui.ctx()
                 .request_repaint_after(Duration::from_secs_f64(until_toggle));

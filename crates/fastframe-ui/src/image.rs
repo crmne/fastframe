@@ -13,7 +13,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::skeleton::pulse_opacity;
-use crate::spinner::{reduced_motion, request_frame};
+use crate::spinner::smooth_time;
 use crate::{Icon, tokens};
 
 /// The box an unsized image takes while it loads or after it fails, in
@@ -311,12 +311,7 @@ impl egui::Widget for Image<'_> {
             }
             Pick::Placeholder => {
                 if self.skeleton {
-                    let opacity = if reduced_motion(ui) {
-                        1.0
-                    } else {
-                        request_frame(ui);
-                        pulse_opacity(ui.input(|input| input.time))
-                    };
+                    let opacity = smooth_time(ui).map_or(1.0, pulse_opacity);
                     ui.painter().rect_filled(
                         rect,
                         corner_radius,

@@ -263,9 +263,6 @@ impl<'a> Marker<'a> {
                 &spoken,
             )
         });
-        if shimmer && !crate::spinner::reduced_motion(ui) && ui.is_rect_visible(rect) {
-            crate::spinner::request_frame(ui);
-        }
         InnerResponse::new(row.inner, response)
     }
 }
@@ -304,7 +301,9 @@ pub(crate) fn shimmer_centre(phase: f32) -> f32 {
 /// Paints `galley` at `pos` in `base`, with a soft band of `highlight`
 /// sweeping across it every two seconds: the band is built of
 /// [`SHIMMER_LAYERS`] nested clips, narrower and brighter towards the
-/// middle, as gpui-kit's `ShimmerText` layers its gradient.
+/// middle, as gpui-kit's `ShimmerText` layers its gradient. It moves on
+/// the [`SMOOTH_FPS`](crate::motion::SMOOTH_FPS) grid and asks for its
+/// next frame, so paint it only while it is on screen.
 pub(crate) fn paint_shimmer(
     ui: &Ui,
     painter: &Painter,
@@ -315,7 +314,9 @@ pub(crate) fn paint_shimmer(
 ) {
     painter.galley_with_override_text_color(pos, galley.clone(), base);
     let width = galley.size().x;
-    let time = ui.input(|input| input.time);
+    let Some(time) = crate::spinner::smooth_time(ui) else {
+        return;
+    };
     let phase = crate::spinner::phase(time, SHIMMER_SECONDS);
     let centre = pos.x + width * shimmer_centre(phase);
     let half = width * SHIMMER_SPREAD / 2.0;

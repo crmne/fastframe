@@ -18,7 +18,8 @@ use egui::{
 };
 
 use crate::button::Tint;
-use crate::spinner::{ease_in_out, phase, reduced_motion, request_frame};
+use crate::motion::{SMOOTH_FPS, STEPPED_FPS, indicator_time};
+use crate::spinner::{ease_in_out, phase, reduced_motion};
 use crate::{Size, environment, tokens};
 
 /// How long a change of value takes to show, in seconds (gpui-kit's
@@ -34,10 +35,12 @@ const TURN_SECONDS: f64 = 0.8;
 /// Draws a [`Progress`], like SwiftUI's `ProgressViewStyle`.
 ///
 /// The indicator does everything else: it eases between values, takes
-/// its space, tells screen readers what it is, and asks for the next frame
-/// at 30 frames a second while it has no value and is on screen, unless
-/// the app asks for reduced motion. The style is handed what it needs in a
-/// [`ProgressConfiguration`] and paints it.
+/// its space, tells screen readers what it is, and, while it has no value
+/// and is on screen, asks for a frame each time the drawing changes, at
+/// the style's [`frame_rate`](ProgressStyle::frame_rate), unless the app
+/// asks for reduced motion or the window is in the background
+/// ([`motion::indicator_time`](crate::motion::indicator_time)). The style
+/// is handed what it needs in a [`ProgressConfiguration`] and paints it.
 ///
 /// ```
 /// use egui::{Rect, Vec2, vec2};
@@ -84,6 +87,18 @@ pub trait ProgressStyle: Send + Sync + std::any::Any {
         let _ = determinate;
         Vec2::splat(width.unwrap_or_else(|| spinner_side(size)).round())
     }
+
+    /// How many times a second the drawing changes while it loops, which
+    /// is how often the indicator asks for a frame:
+    /// [`ProgressConfiguration::time`] moves on in steps of this. At most
+    /// [`motion::SMOOTH_FPS`](crate::motion::SMOOTH_FPS), the default, for
+    /// one that moves continuously; a style that steps between poses, such
+    /// as a dial whose lit tick moves round, returns its step rate
+    /// ([`motion::STEPPED_FPS`](crate::motion::STEPPED_FPS) for a step a
+    /// tenth of a second).
+    fn frame_rate(&self) -> f64 {
+        SMOOTH_FPS
+    }
 }
 
 /// Everything a [`ProgressStyle`] needs to draw one indicator.
@@ -101,7 +116,9 @@ pub struct ProgressConfiguration<'a> {
     /// Whether it holds still, because the app asks for reduced motion: a
     /// looping style draws one still frame.
     pub still: bool,
-    /// The time, in seconds, for looping styles.
+    /// The time, in seconds, for looping styles: the clock in steps of the
+    /// style's [`frame_rate`](ProgressStyle::frame_rate), held while the
+    /// window is in the background.
     pub time: f64,
     /// The timing curve of each loop, from [`Progress::ease`], for styles
     /// that turn. Ease in and out by default.
@@ -109,6 +126,9 @@ pub struct ProgressConfiguration<'a> {
     painter: Painter,
     text: Option<Arc<Galley>>,
     icon: Option<Image<'a>>,
+    /// Whether the spinner turns (an icon, or a curve of the app's own)
+    /// rather than stepping its lit spoke round.
+    turning: bool,
 }
 
 impl<'a> std::fmt::Debug for ProgressConfiguration<'a> {
@@ -157,15 +177,21 @@ impl ProgressConfiguration<'_> {
         }
     }
 
-    /// Paints gpui-kit's spinner, Lucide's `loader` glyph or the icon from
-    /// [`Progress::icon`], turned to where it is now.
+    /// Paints gpui-kit's spinner, Lucide's `loader` glyph, where it is now:
+    /// its lit spoke stepping round once every 0.8 seconds, a spoke a
+    /// tenth of a second, the others fading behind it. With an icon from
+    /// [`Progress::icon`] or a curve from [`Progress::ease`], the glyph
+    /// turns along the curve instead. Still, it is the glyph with every
+    /// spoke alike.
     pub fn paint_spinner(&self, ui: &Ui, rect: Rect, color: Color32) {
-        let angle = if self.still {
-            0.0
+        if self.still {
+            paint_turned(ui, &self.painter, rect, color, 0.0, self.icon.clone());
+        } else if self.turning {
+            let angle = angle_at(self.time, self.ease);
+            paint_turned(ui, &self.painter, rect, color, angle, self.icon.clone());
         } else {
-            angle_at(self.time, self.ease)
-        };
-        paint_turned(ui, &self.painter, rect, color, angle, self.icon.clone());
+            paint_stepping(&self.painter, rect, color, self.time);
+        }
     }
 }
 
@@ -180,8 +206,8 @@ pub mod progress_styles {
     use egui::{CornerRadius, Rect, Stroke, Vec2, pos2, vec2};
 
     use super::{
-        LOADING_SECONDS, ProgressConfiguration, ProgressStyle, STILL_LOADING, arc, bar_height,
-        chasing_arc, ring_side, sliding_segment, spinner_side,
+        LOADING_SECONDS, ProgressConfiguration, ProgressStyle, STEPPED_FPS, STILL_LOADING, arc,
+        bar_height, chasing_arc, ring_side, sliding_segment, spinner_side,
     };
     use crate::Size;
     use crate::color::with_opacity;
@@ -198,7 +224,8 @@ pub mod progress_styles {
 
     /// gpui-kit's progress circle: a ring filling clockwise from the top,
     /// with any text in its middle; without a value, gpui-kit's spinner,
-    /// Lucide's `loader` glyph turning once every 0.8 seconds.
+    /// Lucide's `loader` glyph, its lit spoke stepping round once every 0.8
+    /// seconds ([`ProgressConfiguration::paint_spinner`]).
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Circular;
 
@@ -238,6 +265,10 @@ pub mod progress_styles {
             } else {
                 Circular.size(size, determinate, width)
             }
+        }
+
+        fn frame_rate(&self) -> f64 {
+            Circular.frame_rate()
         }
     }
 
@@ -289,6 +320,11 @@ pub mod progress_styles {
             } else {
                 Vec2::splat(width.unwrap_or_else(|| spinner_side(size)).round())
             }
+        }
+
+        /// The spinner's lit spoke steps round a spoke a tenth of a second.
+        fn frame_rate(&self) -> f64 {
+            STEPPED_FPS
         }
     }
 
@@ -517,7 +553,8 @@ pub struct Progress<'a> {
     width: Option<f32>,
     text: Option<WidgetText>,
     icon: Option<Image<'a>>,
-    ease: fn(f32) -> f32,
+    /// The curve of a turn the app asked for; the spinner steps without one.
+    ease: Option<fn(f32) -> f32>,
     label: Option<Cow<'a, str>>,
 }
 
@@ -566,7 +603,7 @@ impl<'a> Progress<'a> {
             width: None,
             text: None,
             icon: None,
-            ease: ease_in_out,
+            ease: None,
             label: None,
         }
     }
@@ -641,11 +678,15 @@ impl<'a> Progress<'a> {
         self
     }
 
-    /// The timing curve of each turn of the spinner, from the fraction of
-    /// the turn's time passed to the fraction turned. Ease in and out by
-    /// default.
+    /// Turns the spinner's glyph along this timing curve, from the fraction
+    /// of the turn's time passed to the fraction turned, rather than
+    /// stepping its lit spoke round. A turning glyph moves continuously, so
+    /// it asks for up to [`motion::SMOOTH_FPS`](crate::motion::SMOOTH_FPS)
+    /// frames a second where the stepping spinner asks for
+    /// [`motion::STEPPED_FPS`](crate::motion::STEPPED_FPS). With an icon
+    /// ([`Progress::icon`]) the curve is ease in and out unless set.
     pub fn ease(mut self, ease: fn(f32) -> f32) -> Self {
-        self.ease = ease;
+        self.ease = Some(ease);
         self
     }
 
@@ -698,6 +739,21 @@ impl Progress<'_> {
         let style = self.resolved_style(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let still = reduced_motion(ui);
+        let turning = self.ease.is_some() || self.icon.is_some();
+        // A looping indicator draws on its style's frame grid and asks for
+        // the frame at which its drawing next changes.
+        let time = fraction
+            .is_none()
+            .then(|| {
+                let fps = if turning {
+                    SMOOTH_FPS
+                } else {
+                    style.frame_rate()
+                };
+                indicator_time(ui, fps)
+            })
+            .flatten()
+            .unwrap_or_else(|| ui.input(|input| input.time));
         let text = self.text.map(|text| {
             crate::bidi::reorder(text.into_galley(
                 ui,
@@ -714,16 +770,14 @@ impl Progress<'_> {
                 .color
                 .or_else(|| self.tint.map(|tint| tint.fill(&theme).background)),
             still,
-            time: ui.input(|input| input.time),
-            ease: self.ease,
+            time,
+            ease: self.ease.unwrap_or(ease_in_out),
             painter: ui.painter().clone(),
             text,
             icon: self.icon,
+            turning,
         };
         style.paint(ui, &configuration);
-        if fraction.is_none() && !still {
-            request_frame(ui);
-        }
     }
 }
 
@@ -746,19 +800,19 @@ impl egui::Widget for Progress<'_> {
     }
 }
 
-/// gpui-kit's spinner filling `rect`, turned by `ease` to where it is now,
-/// asking for the next frame while visible: what [`progress_styles::Circular`]
-/// draws without a value, for components that show one inside themselves.
+/// gpui-kit's spinner filling `rect` where it is now, its lit spoke
+/// stepping round, asking for the next step while visible: what
+/// [`progress_styles::Circular`] draws without a value, for components
+/// that show one inside themselves.
 pub(crate) fn paint_spinner(ui: &Ui, painter: &Painter, rect: Rect, color: Color32) {
-    let still = reduced_motion(ui);
-    let angle = if still {
-        0.0
+    let time = if ui.is_rect_visible(rect) {
+        indicator_time(ui, STEPPED_FPS)
     } else {
-        angle_at(ui.input(|input| input.time), ease_in_out)
+        None
     };
-    paint_turned(ui, painter, rect, color, angle, None);
-    if !still && ui.is_rect_visible(rect) {
-        request_frame(ui);
+    match time {
+        Some(time) => paint_stepping(painter, rect, color, time),
+        None => paint_loader(painter, rect, color, 0.0),
     }
 }
 
@@ -793,6 +847,58 @@ fn paint_loader(painter: &Painter, rect: Rect, color: Color32, angle: f32) {
         painter.circle_filled(inner, width / 2.0, color);
         painter.circle_filled(outer, width / 2.0, color);
     }
+}
+
+/// How faint the spoke furthest behind the lit one is.
+const TRAIL_OPACITY: f32 = 0.25;
+
+/// The spoke lit at `time`: one step a [`STEPPED_FPS`] tick, round once a
+/// [`TURN_SECONDS`], counted clockwise from twelve o'clock.
+fn lit_spoke(time: f64) -> usize {
+    (phase(time, TURN_SECONDS) * 8.0).floor() as usize % 8
+}
+
+/// Draws Lucide's `loader` glyph in `rect` as a stepping spinner, as
+/// macOS's and iOS's spoked spinners are: the spoke lit at `time` in full
+/// `color`, the ones behind it fading to [`TRAIL_OPACITY`]. Only the
+/// opacities change, a step a tenth of a second, so the spinner reads as
+/// turning at ten frames a second, where turning the glyph itself needs
+/// about sixty (its eight alike spokes would seem to turn backwards).
+/// Each spoke is one shape, so a faint one's round ends do not darken
+/// where they overlap its line.
+fn paint_stepping(painter: &Painter, rect: Rect, color: Color32, time: f64) {
+    let scale = rect.width().min(rect.height()) / 24.0;
+    let half_width = scale;
+    let center = rect.center();
+    let lit = lit_spoke(time);
+    for spoke in 0..8 {
+        let behind = (lit + 8 - spoke) % 8;
+        let opacity = 1.0 - (1.0 - TRAIL_OPACITY) * behind as f32 / 7.0;
+        let direction = Vec2::angled(spoke as f32 * TAU / 8.0 - TAU / 4.0);
+        let inner = center + direction * 6.0 * scale;
+        let outer = center + direction * 10.0 * scale;
+        painter.add(Shape::convex_polygon(
+            capsule(inner, outer, half_width),
+            crate::color::with_opacity(color, opacity),
+            Stroke::NONE,
+        ));
+    }
+}
+
+/// The outline of a line from `a` to `b` with round ends of `radius`,
+/// clockwise.
+fn capsule(a: Pos2, b: Pos2, radius: f32) -> Vec<Pos2> {
+    const STEPS: usize = 6;
+    let along = (b - a).normalized();
+    let start = along.angle() + TAU / 4.0;
+    let mut points = Vec::with_capacity(2 * (STEPS + 1));
+    for (end, from) in [(b, start - TAU / 2.0), (a, start)] {
+        for step in 0..=STEPS {
+            let angle = from + step as f32 / STEPS as f32 * TAU / 2.0;
+            points.push(end + Vec2::angled(angle) * radius);
+        }
+    }
+    points
 }
 
 /// Draws the spinner's glyph, or `icon`, in `rect`, turned by `angle`.
@@ -1069,7 +1175,7 @@ mod tests {
         let turning = repaint_delay(false, |ui| {
             Progress::new().paint_at(ui, rect);
         });
-        assert!(turning <= Duration::from_secs_f64(1.0 / crate::paint::SPINNER_FPS));
+        assert!(turning <= Duration::from_secs_f64(1.0 / STEPPED_FPS) + Duration::from_millis(1));
         let still = repaint_delay(true, |ui| {
             Progress::new().paint_at(ui, rect);
         });
@@ -1122,11 +1228,13 @@ mod tests {
             let moving = repaint_delay(false, |ui| {
                 ui.add(Progress::new().style(style));
             });
+            // The settled frame is at a whole second, on every grid's tick,
+            // so the next frame is a whole tick away.
+            let tick = Duration::from_secs_f64(1.0 / style.frame_rate());
             assert!(
-                moving <= Duration::from_secs_f64(1.0 / crate::paint::SPINNER_FPS),
+                moving.abs_diff(tick) < Duration::from_millis(1),
                 "{moving:?}"
             );
-            assert!(moving > Duration::from_millis(10), "{moving:?}");
             let still = repaint_delay(true, |ui| {
                 ui.add(Progress::new().style(style));
             });
@@ -1134,14 +1242,110 @@ mod tests {
         }
     }
 
+    /// Driven as a window is, for two seconds, each looping style draws a
+    /// frame each time its drawing changes and at no other time: the
+    /// stepping spinners (gpui-kit's and the Signal look's dial) ten a
+    /// second, the turning and sliding ones thirty. In a window in the
+    /// background each draws its one frame and asks for no more.
+    #[test]
+    fn a_looping_indicator_draws_a_frame_only_when_its_drawing_changes() {
+        use crate::spinner::run_for;
+        let signal = [
+            &crate::signal_styles::Progress::Circular as &dyn ProgressStyle,
+            &crate::signal_styles::Progress::Linear,
+        ];
+        let styles = progress_styles::ALL.into_iter().chain(signal);
+        for (index, style) in styles.enumerate() {
+            let add = |ui: &mut Ui| {
+                ui.add(Progress::new().style(style));
+            };
+            let (frames, changed) = run_for(2.0, true, add);
+            let expected = 2.0 * style.frame_rate();
+            assert!(
+                (f64::from(frames) - expected).abs() <= 1.0,
+                "style {index}: {frames} frames, {expected} expected"
+            );
+            if style.frame_rate() <= STEPPED_FPS {
+                assert_eq!(changed, frames - 1, "style {index}: every step moves it");
+            } else {
+                // The typing dots rest between waves, so a few frames match.
+                assert!(
+                    4 * changed >= 3 * frames,
+                    "style {index}: {changed} of {frames} moved"
+                );
+            }
+            assert_eq!(
+                run_for(2.0, false, add),
+                (1, 0),
+                "style {index} in the background"
+            );
+        }
+        let turning = |ui: &mut Ui| {
+            ui.add(Progress::new().ease(|t| t));
+        };
+        let (frames, _) = run_for(2.0, true, turning);
+        assert!(
+            (f64::from(frames) - 2.0 * SMOOTH_FPS).abs() <= 1.0,
+            "{frames}"
+        );
+    }
+
+    /// The spinner components draw inside themselves (a loading button or
+    /// field) steps as the indicator's does.
+    #[test]
+    fn the_inline_spinner_steps_ten_times_a_second() {
+        use crate::spinner::run_for;
+        let rect = Rect::from_min_size(egui::pos2(10.0, 10.0), Vec2::splat(16.0));
+        let (frames, changed) = run_for(2.0, true, |ui| {
+            paint_spinner(ui, ui.painter(), rect, Color32::WHITE);
+        });
+        assert!(
+            (f64::from(frames) - 2.0 * STEPPED_FPS).abs() <= 1.0,
+            "{frames}"
+        );
+        assert_eq!(changed, frames - 1);
+    }
+
+    /// Moving, the spinner lights one spoke and fades the rest behind it,
+    /// the lit spoke a step further on each tenth of a second, round once
+    /// every 0.8 seconds.
+    #[test]
+    fn the_spinner_steps_its_lit_spoke_round() {
+        let lit: Vec<usize> = (0..9)
+            .map(|step| lit_spoke(0.05 + 0.1 * f64::from(step)))
+            .collect();
+        assert_eq!(lit, vec![0, 1, 2, 3, 4, 5, 6, 7, 0]);
+        let alphas = |time: f64| {
+            let (_, shapes) = crate::spinner::frame_at(false, time, |ui| {
+                Progress::new()
+                    .color(Color32::WHITE)
+                    .paint_at(ui, Rect::from_min_size(egui::Pos2::ZERO, Vec2::splat(24.0)));
+            });
+            shapes
+                .into_iter()
+                .filter_map(|clipped| match clipped.shape {
+                    Shape::Path(path) => Some(path.fill.a()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        // 9.85 seconds is twelve turns and 0.3125 of one: spoke 2 is lit.
+        let at = alphas(9.85);
+        assert_eq!(at.len(), 8);
+        assert_eq!(at[2], 255, "{at:?}");
+        assert!(at[1] < 255 && at[1] > at[0] && at[3] < at[0], "{at:?}");
+    }
+
     /// With a screen reader attached, every looping style (the spinner and
-    /// the typing dots among them) asks for a frame a step later, and
-    /// draws what it draws without one at the same moment, so it moves in
-    /// steps rather than slowing down (ZapFast's
+    /// the typing dots among them) asks for its next frame at the next
+    /// step, a tenth of a second, and draws what it draws without one at
+    /// that step's time, so it moves in steps rather than slowing down
+    /// (ZapFast's
     /// `typing_dots_step_with_a_screen_reader_and_keep_their_phase`).
     #[test]
     fn with_a_screen_reader_it_steps_and_keeps_its_phase() {
         use crate::spinner::frame_at;
+        let step = crate::motion::STEP.as_secs_f64();
         for (index, style) in progress_styles::ALL.into_iter().enumerate() {
             let draw = |reader: bool, time: f64| {
                 let (delay, shapes) = frame_at(reader, time, |ui| {
@@ -1150,15 +1354,21 @@ mod tests {
                 let shapes: Vec<_> = shapes.into_iter().map(|clipped| clipped.shape).collect();
                 (delay, format!("{shapes:?}"))
             };
-            for time in [0.35, 1.7, 3.3] {
-                let (plain_delay, plain) = draw(false, time);
+            for time in [0.35, 1.72, 3.3] {
+                let (plain_delay, _) = draw(false, time);
                 let (stepped_delay, stepped) = draw(true, time);
+                let tick = 1.0 / style.frame_rate();
                 assert!(
-                    plain_delay <= Duration::from_secs_f64(1.0 / crate::paint::SPINNER_FPS),
+                    plain_delay <= Duration::from_secs_f64(tick) + Duration::from_millis(1),
                     "{plain_delay:?}"
                 );
-                assert_eq!(stepped_delay, crate::motion::STEP);
-                assert_eq!(plain, stepped, "the same phase at {time}");
+                // The next step's tick, never more than a step away.
+                let next = time + stepped_delay.as_secs_f64();
+                assert!(stepped_delay <= crate::motion::STEP, "{stepped_delay:?}");
+                assert!(((next / step).round() * step - next).abs() < 1e-3, "{next}");
+                // The pose of the middle of the step, as drawn without one.
+                let middle = ((time / step + 1e-3).floor() + 0.5) * step;
+                assert_eq!(draw(false, middle).1, stepped, "the same phase at {time}");
             }
             // And it still moves from one step to the next.
             assert_ne!(draw(true, 0.3).1, draw(true, 0.4).1, "style {index}");
