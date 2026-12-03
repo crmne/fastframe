@@ -1998,7 +1998,7 @@ fn level<R>(
             frame
                 .inner_margin(Margin::same(edge.round() as i8))
                 .show(ui, |ui| {
-                    ui.set_min_width(min_width - 2.0 * edge);
+                    ui.set_min_width((min_width - 2.0 * edge).max(0.0));
                     // After the sizing pass the area lays the menu out in
                     // the size it measured, which is as wide as its widest
                     // row. `set_max_width` sets the width rather than
@@ -3760,6 +3760,36 @@ mod tests {
             result = (row, rects);
         }
         result
+    }
+
+    /// A least width under the menu's padding, zero included, leaves the
+    /// menu as wide as its rows, rather than giving egui a negative width.
+    #[test]
+    fn a_menu_with_no_least_width_is_as_wide_as_its_rows() {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("narrow menu");
+        let mut widths = Vec::new();
+        for open in [false, true, false, false] {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Edit"));
+                if open {
+                    Menu::open_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new()
+                    .id(id)
+                    .min_width(0.0)
+                    .show_context(&button, |menu| {
+                        widths.push(menu.item("Cut").rect.width());
+                    });
+            });
+            output.textures_delta.clear();
+        }
+        let last = *widths.last().expect("drawn");
+        assert!(last > 0.0 && last < MIN_WIDTH / 2.0, "{widths:?}");
     }
 
     /// TonePush's menus show their shortcuts as keycaps.
