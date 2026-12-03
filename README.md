@@ -108,9 +108,9 @@ fastframe builds against published egui releases. Our apps also use maintained
 forks for fixes awaiting upstream releases. The
 [getting started guide](docs/_guide/getting-started.md#egui-and-winit-forks)
 has the matching revisions, the complete app-root patch block, and the status
-of each fix. fastframe now builds on **egui 0.38**. The apps' patch stack
-moves to `apps-0.38`; its revisions will follow. Until then the guide lists
-the `apps-0.36.2` revisions, which pair with fastframe 0.17 and earlier.
+of each fix. fastframe now builds on **egui 0.38**, and the guide lists the
+apps' patch stack for it: crmne/egui `apps-0.38` with crmne/winit `apps-0.30`.
+Apps on fastframe 0.17 and earlier keep their `apps-0.36.2` pins.
 
 ## How the project grows
 
