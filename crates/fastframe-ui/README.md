@@ -127,6 +127,15 @@ focus), and `fastframe_ui::keyboard_focused(&response)` answers the same
 for a widget of the app's own. Text fields keep their ring while they have
 the keyboard, however they got it.
 
+A widget of the app's own gets the rest of what the components share from
+`Control`: `Control::new(size, Sense::click()).accessibility_label("Shuffle")
+.selected(on).tooltip("Shuffle").show(ui, |painter, state| ...)` takes its
+space, names it to screen readers, hands the painter a `ControlState`
+(hovered, pressed, selected, enabled, keyboard-focused, and `state.fill`
+to pick a `Fill`'s colour), scrolls it into view when the keyboard reaches
+it, draws the look's one focus ring and shows the tooltip. It paints
+nothing else.
+
 A table's filters and actions can sit on the table itself, as in a data
 table: show `Toolbar::new().attached()` right above
 `Table::new(&columns).attached_top(true)`, with no item spacing between
