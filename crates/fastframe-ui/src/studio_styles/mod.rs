@@ -61,11 +61,7 @@ pub(crate) use toggle::indicator_colors;
 use crate::PerSize;
 use crate::ShadowShape;
 use crate::color::with_opacity;
-use crate::environment::{
-    AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
-    DragStyleKey, EditableTextStyleKey, GroupBoxStyleKey, InputStyleKey, MenuStyleKey,
-    PickerStyleKey, ProgressStyleKey, TabBarStyleKey, TagStyleKey, ToggleStyleKey,
-};
+use crate::environment::GroupBoxStyleKey;
 use crate::metrics::{
     CalendarMetrics, Corner, MenuMetrics, Metrics, RowMetrics, SettingsMetrics, SliderMetrics,
     SurfaceMetrics, TableMetrics, bar,
@@ -258,57 +254,47 @@ impl Look {
     pub fn studio() -> Self {
         Self::new("Studio", shape())
             .with_theme(Theme::studio())
-            .replace::<ButtonStyleKey, button_styles::Standard>(Arc::new(Button::Standard))
-            .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Button::Outline))
-            .replace::<ButtonStyleKey, button_styles::Ghost>(Arc::new(Button::Ghost))
-            .replace::<ButtonStyleKey, button_styles::Link>(Arc::new(Button::Link))
-            .replace::<ButtonStyleKey, button_styles::Plain>(Arc::new(Button::Plain))
-            .replace::<ToggleStyleKey, toggle_styles::Switch>(Arc::new(Toggle::Switch))
-            .replace::<ToggleStyleKey, toggle_styles::Checkbox>(Arc::new(Toggle::Checkbox))
-            .replace::<ToggleStyleKey, toggle_styles::Button>(Arc::new(Toggle::Button))
-            .replace::<ToggleStyleKey, toggle_styles::OutlineButton>(Arc::new(
-                Toggle::OutlineButton,
-            ))
-            .replace::<InputStyleKey, input_styles::Bordered>(Arc::new(Input::Bordered))
-            .replace::<PickerStyleKey, picker_styles::Menu>(Arc::new(Picker::Menu))
-            .replace::<PickerStyleKey, picker_styles::Radio>(Arc::new(Picker::Radio))
-            .replace::<PickerStyleKey, picker_styles::Segmented>(Arc::new(Picker::Segmented))
-            .replace::<ProgressStyleKey, progress_styles::Automatic>(Arc::new(Progress::Automatic))
-            .replace::<ProgressStyleKey, progress_styles::Linear>(Arc::new(Progress::Linear))
-            .replace::<ProgressStyleKey, progress_styles::Circular>(Arc::new(Progress::Circular))
-            .replace::<ProgressStyleKey, progress_styles::Ring>(Arc::new(Progress::Ring))
-            .replace::<DatePickerStyleKey, date_picker_styles::Field>(Arc::new(DatePicker::Field))
-            .replace::<DatePickerStyleKey, date_picker_styles::Graphical>(Arc::new(
-                DatePicker::Graphical,
-            ))
-            .replace::<DisclosureStyleKey, disclosure_styles::Row>(Arc::new(Disclosure::Row))
-            .replace::<DisclosureStyleKey, disclosure_styles::Accordion>(Arc::new(
-                Disclosure::Accordion,
-            ))
-            .replace::<AlertStyleKey, alert_styles::Standard>(Arc::new(Alert::Standard))
-            .replace::<AlertStyleKey, alert_styles::Banner>(Arc::new(Alert::Banner))
-            .replace::<AlertStyleKey, alert_styles::Callout>(Arc::new(Alert::Callout))
+            .replace(button_styles::Standard, Button::Standard)
+            .replace(button_styles::Outline, Button::Outline)
+            .replace(button_styles::Ghost, Button::Ghost)
+            .replace(button_styles::Link, Button::Link)
+            .replace(button_styles::Plain, Button::Plain)
+            .replace(toggle_styles::Switch, Toggle::Switch)
+            .replace(toggle_styles::Checkbox, Toggle::Checkbox)
+            .replace(toggle_styles::Button, Toggle::Button)
+            .replace(toggle_styles::OutlineButton, Toggle::OutlineButton)
+            .replace(input_styles::Bordered, Input::Bordered)
+            .replace(picker_styles::Menu, Picker::Menu)
+            .replace(picker_styles::Radio, Picker::Radio)
+            .replace(picker_styles::Segmented, Picker::Segmented)
+            .replace(progress_styles::Automatic, Progress::Automatic)
+            .replace(progress_styles::Linear, Progress::Linear)
+            .replace(progress_styles::Circular, Progress::Circular)
+            .replace(progress_styles::Ring, Progress::Ring)
+            .replace(date_picker_styles::Field, DatePicker::Field)
+            .replace(date_picker_styles::Graphical, DatePicker::Graphical)
+            .replace(disclosure_styles::Row, Disclosure::Row)
+            .replace(disclosure_styles::Accordion, Disclosure::Accordion)
+            .replace(alert_styles::Standard, Alert::Standard)
+            .replace(alert_styles::Banner, Alert::Banner)
+            .replace(alert_styles::Callout, Alert::Callout)
             .style::<GroupBoxStyleKey>(Arc::new(GroupBox::Plain))
-            .replace::<GroupBoxStyleKey, group_box_styles::Plain>(Arc::new(GroupBox::Plain))
-            .replace::<GroupBoxStyleKey, group_box_styles::Fill>(Arc::new(GroupBox::Fill))
-            .replace::<GroupBoxStyleKey, group_box_styles::Outline>(Arc::new(GroupBox::Outline))
-            .replace::<TabBarStyleKey, tab_bar_styles::Standard>(Arc::new(TabBar::Standard))
-            .replace::<TabBarStyleKey, tab_bar_styles::Outline>(Arc::new(TabBar::Outline))
-            .replace::<TabBarStyleKey, tab_bar_styles::Pill>(Arc::new(TabBar::Pill))
-            .replace::<TabBarStyleKey, tab_bar_styles::Segmented>(Arc::new(TabBar::Segmented))
-            .replace::<TabBarStyleKey, tab_bar_styles::Underline>(Arc::new(TabBar::Underline))
-            .replace::<MenuStyleKey, menu_styles::Standard>(Arc::new(Menu))
-            .replace::<TagStyleKey, tag_styles::Filled>(Arc::new(Tag::Filled))
-            .replace::<TagStyleKey, tag_styles::Outline>(Arc::new(Tag::Outline))
-            .replace::<BadgeStyleKey, badge_styles::Standard>(Arc::new(Badge))
-            .replace::<DragStyleKey, drag_styles::Standard>(Arc::new(Drag::Standard))
-            .replace::<DragStyleKey, drag_styles::Outline>(Arc::new(Drag::Outline))
-            .replace::<EditableTextStyleKey, editable_text_styles::Field>(Arc::new(
-                EditableText::Field,
-            ))
-            .replace::<EditableTextStyleKey, editable_text_styles::Underline>(Arc::new(
-                EditableText::Underline,
-            ))
+            .replace(group_box_styles::Plain, GroupBox::Plain)
+            .replace(group_box_styles::Fill, GroupBox::Fill)
+            .replace(group_box_styles::Outline, GroupBox::Outline)
+            .replace(tab_bar_styles::Standard, TabBar::Standard)
+            .replace(tab_bar_styles::Outline, TabBar::Outline)
+            .replace(tab_bar_styles::Pill, TabBar::Pill)
+            .replace(tab_bar_styles::Segmented, TabBar::Segmented)
+            .replace(tab_bar_styles::Underline, TabBar::Underline)
+            .replace(menu_styles::Standard, Menu)
+            .replace(tag_styles::Filled, Tag::Filled)
+            .replace(tag_styles::Outline, Tag::Outline)
+            .replace(badge_styles::Standard, Badge)
+            .replace(drag_styles::Standard, Drag::Standard)
+            .replace(drag_styles::Outline, Drag::Outline)
+            .replace(editable_text_styles::Field, EditableText::Field)
+            .replace(editable_text_styles::Underline, EditableText::Underline)
     }
 }
 
@@ -534,7 +520,7 @@ mod tests {
     fn it_replaces_the_built_in_styles_a_component_names() {
         let ctx = egui::Context::default();
         set_look(&ctx, Look::studio());
-        let style = crate::environment::style::<ToggleStyleKey>(
+        let style = crate::environment::style::<crate::environment::ToggleStyleKey>(
             &ctx,
             Some(&toggle_styles::Checkbox),
             &toggle_styles::Switch,

@@ -32,7 +32,7 @@
 //!         // Every button that names no style...
 //!         .style::<ButtonStyleKey>(Arc::new(Square))
 //!         // ...and every one that asks for an outline.
-//!         .replace::<ButtonStyleKey, button_styles::Outline>(Arc::new(Square));
+//!         .replace(button_styles::Outline, Square);
 //!     fastframe_ui::set_look(ctx, look);
 //! }
 //! # setup(&egui::Context::default());
@@ -56,7 +56,7 @@ use std::sync::{Arc, OnceLock};
 
 use egui::{Context, Id};
 
-use crate::environment::{self, Key, StyleKey};
+use crate::environment::{self, BuiltInStyle, Holds, Key};
 use crate::{Shape, Theme, Tokens};
 
 /// Everything that makes an app look like itself: its [`Shape`], the
@@ -183,11 +183,18 @@ impl Look {
     }
 
     /// Draws `style` wherever a component would draw the built-in style
-    /// `B`: named on the component, set around it, or as its default.
+    /// `built_in`: named on the component, set around it, or as its
+    /// default. `look.replace(button_styles::Outline, MyOutline)`.
     #[must_use]
-    pub fn replace<K: StyleKey, B: Any>(mut self, style: K::Value) -> Self {
+    pub fn replace<B, S>(mut self, built_in: B, style: S) -> Self
+    where
+        B: BuiltInStyle,
+        B::Key: Holds<S>,
+    {
+        let _ = built_in;
         let kind = TypeId::of::<B>();
-        let replacements = &mut self.entry::<K>().replacements;
+        let style = <B::Key as Holds<S>>::hold(style);
+        let replacements = &mut self.entry::<B::Key>().replacements;
         replacements.retain(|(id, _)| *id != kind);
         replacements.push((kind, style));
         self
@@ -398,7 +405,7 @@ mod tests {
             &ctx,
             Look::shadcn()
                 .style::<environment::ButtonStyleKey>(Arc::new(Mine))
-                .replace::<environment::ButtonStyleKey, button_styles::Ghost>(Arc::new(Mine)),
+                .replace(button_styles::Ghost, Mine),
         );
         // The look's default, then its replacement of a built-in.
         assert_eq!(resolved(&ctx, None), TypeId::of::<Mine>());

@@ -115,7 +115,7 @@ pub mod dock_styles {
     /// dock's, the chosen tab lifted onto the page's colour with its name
     /// in the ink, the rest in the secondary colour, and hairlines between
     /// panes. An app sets it for its look with
-    /// `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
+    /// `look.replace(dock_styles::Standard, ..)`.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Fastframe;
 
@@ -124,7 +124,7 @@ pub mod dock_styles {
     /// chosen tab standing in it on the page's colour with its name in
     /// the ink, the rest in the secondary colour, the keyboard's tab ringed
     /// in the signal. An app sets it for its look with
-    /// `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
+    /// `look.replace(dock_styles::Standard, ..)`.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Signal;
 
@@ -133,7 +133,7 @@ pub mod dock_styles {
     /// colour edged by seams, the rest in the secondary colour and lit a
     /// step under the pointer, and seams between panes. An app sets
     /// it for its look with
-    /// `look.replace::<DockStyleKey, dock_styles::Standard>(..)`.
+    /// `look.replace(dock_styles::Standard, ..)`.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Studio;
 
@@ -471,7 +471,7 @@ pub fn flush_sides(style: &egui_dock::TabStyle) -> egui_dock::TabStyle {
 
 /// The key of the [`DockStyle`] set around a point, so an app's
 /// [`Look`](fastframe_ui::Look) can give one:
-/// `look.replace::<DockStyleKey, ...>(..)`.
+/// `look.replace(dock_styles::Standard, ..)`.
 #[derive(Debug)]
 pub struct DockStyleKey;
 
@@ -487,6 +487,20 @@ impl environment::StyleKey for DockStyleKey {
         let style: &dyn std::any::Any = style;
         style.type_id()
     }
+}
+
+impl<S: DockStyle> environment::Holds<S> for DockStyleKey {
+    fn hold(style: S) -> Arc<dyn DockStyle> {
+        Arc::new(style)
+    }
+}
+
+impl environment::BuiltInStyle for dock_styles::Standard {
+    type Key = DockStyleKey;
+}
+
+impl environment::BuiltInStyle for dock_styles::Pill {
+    type Key = DockStyleKey;
 }
 
 /// Sets the dock style for a part of the window.

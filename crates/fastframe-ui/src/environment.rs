@@ -20,7 +20,7 @@
 //! stack held on the context follows the nesting exactly. Reading a value
 //! is one lookup in egui's memory, a few nanoseconds per component.
 
-use std::any::TypeId;
+use std::any::{Any, TypeId};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -64,9 +64,25 @@ macro_rules! style_key {
                 style.type_id()
             }
         }
+
+        impl<S: $style> $crate::environment::Holds<S> for $key {
+            fn hold(style: S) -> ::std::sync::Arc<dyn $style> {
+                ::std::sync::Arc::new(style)
+            }
+        }
     };
 }
 pub(crate) use style_key;
+
+/// Names the key each built-in style is drawn through, so
+/// [`Look::replace`](crate::Look::replace) can find it.
+macro_rules! built_in {
+    ($key:ident: $($style:path),+ $(,)?) => {
+        $(impl BuiltInStyle for $style {
+            type Key = $key;
+        })+
+    };
+}
 
 style_key!(
     /// The key of the [`ButtonStyle`] set around a point, for a
@@ -175,7 +191,7 @@ pub fn get<K: Key>(ctx: &Context) -> Option<K::Value> {
 /// ```
 /// use std::any::{Any, TypeId};
 /// use std::sync::Arc;
-/// use fastframe_ui::environment::{Key, StyleKey};
+/// use fastframe_ui::environment::{BuiltInStyle, Holds, Key, StyleKey};
 ///
 /// pub trait MeterStyle: Send + Sync + Any {}
 ///
@@ -194,6 +210,22 @@ pub fn get<K: Key>(ctx: &Context) -> Option<K::Value> {
 ///         style.type_id()
 ///     }
 /// }
+///
+/// // Every meter style is one the key holds...
+/// impl<S: MeterStyle> Holds<S> for MeterStyleKey {
+///     fn hold(style: S) -> Arc<dyn MeterStyle> {
+///         Arc::new(style)
+///     }
+/// }
+///
+/// // ...and a built-in a look can replace says which key draws it.
+/// pub struct Gauge;
+///
+/// impl MeterStyle for Gauge {}
+///
+/// impl BuiltInStyle for Gauge {
+///     type Key = MeterStyleKey;
+/// }
 /// ```
 pub trait StyleKey: Key<Value = Arc<Self::Style>> {
     /// The style trait, as a trait object: `dyn ButtonStyle`.
@@ -203,6 +235,39 @@ pub trait StyleKey: Key<Value = Arc<Self::Style>> {
     /// is keyed by.
     fn type_of(style: &Self::Style) -> TypeId;
 }
+
+/// A [`StyleKey`] that holds a style of type `S`: every style key holds
+/// every type that implements its trait, so
+/// [`Look::replace`](crate::Look::replace) takes the style itself.
+pub trait Holds<S>: StyleKey {
+    /// Shares `style` as the key's value.
+    fn hold(style: S) -> Arc<Self::Style>;
+}
+
+/// A built-in style a [`Look`](crate::Look) can replace, such as
+/// [`button_styles::Outline`](crate::button_styles::Outline), with the key
+/// it is drawn through, so
+/// `look.replace(button_styles::Outline, MyOutline)` needs no key named.
+pub trait BuiltInStyle: Any {
+    /// The key a component reads this style through.
+    type Key: StyleKey;
+}
+
+built_in!(AlertStyleKey: crate::alert_styles::Banner, crate::alert_styles::Callout, crate::alert_styles::Standard);
+built_in!(BadgeStyleKey: crate::badge_styles::Standard);
+built_in!(ButtonStyleKey: crate::button_styles::Ghost, crate::button_styles::Link, crate::button_styles::Outline, crate::button_styles::Plain, crate::button_styles::Standard);
+built_in!(DatePickerStyleKey: crate::date_picker_styles::Field, crate::date_picker_styles::Graphical);
+built_in!(DisclosureStyleKey: crate::disclosure_styles::Accordion, crate::disclosure_styles::Row);
+built_in!(DragStyleKey: crate::drag_styles::Outline, crate::drag_styles::Row, crate::drag_styles::Standard);
+built_in!(EditableTextStyleKey: crate::editable_text_styles::Field, crate::editable_text_styles::Underline);
+built_in!(GroupBoxStyleKey: crate::group_box_styles::Fill, crate::group_box_styles::Outline, crate::group_box_styles::Plain);
+built_in!(InputStyleKey: crate::input_styles::Bordered, crate::input_styles::Inline, crate::input_styles::Plain);
+built_in!(MenuStyleKey: crate::menu_styles::Standard);
+built_in!(PickerStyleKey: crate::picker_styles::Cards, crate::picker_styles::Menu, crate::picker_styles::PictureCards, crate::picker_styles::Radio, crate::picker_styles::Segmented, crate::picker_styles::Tiles);
+built_in!(ProgressStyleKey: crate::progress_styles::Automatic, crate::progress_styles::Bars, crate::progress_styles::Circular, crate::progress_styles::Dots, crate::progress_styles::Linear, crate::progress_styles::Orbit, crate::progress_styles::Ring);
+built_in!(TagStyleKey: crate::tag_styles::Filled, crate::tag_styles::Outline);
+built_in!(TabBarStyleKey: crate::tab_bar_styles::Standard, crate::tab_bar_styles::Outline, crate::tab_bar_styles::Pill, crate::tab_bar_styles::Segmented, crate::tab_bar_styles::Underline);
+built_in!(ToggleStyleKey: crate::toggle_styles::Button, crate::toggle_styles::Checkbox, crate::toggle_styles::OutlineButton, crate::toggle_styles::Switch);
 
 /// The style a component draws with, borrowed (its own, or a built-in) or
 /// shared (from the environment or the look). Derefs to the style.

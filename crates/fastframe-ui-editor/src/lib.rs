@@ -183,7 +183,7 @@ pub mod code_editor_styles {
 
 /// The key of the [`CodeEditorStyle`] set around a point, so an app's
 /// [`Look`](fastframe_ui::Look) can give one:
-/// `look.replace::<CodeEditorStyleKey, ...>(..)`.
+/// `look.replace(code_editor_styles::Themed, ..)`.
 #[derive(Debug)]
 pub struct CodeEditorStyleKey;
 
@@ -199,6 +199,20 @@ impl environment::StyleKey for CodeEditorStyleKey {
         let style: &dyn std::any::Any = style;
         style.type_id()
     }
+}
+
+impl<S: CodeEditorStyle> environment::Holds<S> for CodeEditorStyleKey {
+    fn hold(style: S) -> Arc<dyn CodeEditorStyle> {
+        Arc::new(style)
+    }
+}
+
+impl environment::BuiltInStyle for code_editor_styles::Themed {
+    type Key = CodeEditorStyleKey;
+}
+
+impl environment::BuiltInStyle for code_editor_styles::Monochrome {
+    type Key = CodeEditorStyleKey;
 }
 
 /// Sets the code editor style for a part of the window.

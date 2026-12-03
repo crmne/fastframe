@@ -91,33 +91,24 @@ mod virtual_list;
 /// The fastframe look with the styles of the crates beside fastframe-ui
 /// (the dock, the diff and the code editor), as an app using them sets it.
 pub(crate) fn fastframe_look() -> fastframe_ui::Look {
-    use std::sync::Arc;
+    use fastframe_ui_dock::dock_styles;
 
-    use fastframe_ui_dock::{DockStyleKey, dock_styles};
-
-    fastframe_ui::Look::fastframe()
-        .replace::<DockStyleKey, dock_styles::Standard>(Arc::new(dock_styles::Fastframe))
+    fastframe_ui::Look::fastframe().replace(dock_styles::Standard, dock_styles::Fastframe)
 }
 
 /// The Signal look with the styles of the crates beside fastframe-ui.
 pub(crate) fn signal_look() -> fastframe_ui::Look {
-    use std::sync::Arc;
+    use fastframe_ui_dock::dock_styles;
 
-    use fastframe_ui_dock::{DockStyleKey, dock_styles};
-
-    fastframe_ui::Look::signal()
-        .replace::<DockStyleKey, dock_styles::Standard>(Arc::new(dock_styles::Signal))
+    fastframe_ui::Look::signal().replace(dock_styles::Standard, dock_styles::Signal)
 }
 
 /// The Studio look with the styles of the crates beside fastframe-ui, as
 /// an app using them sets it.
 pub(crate) fn studio_look() -> fastframe_ui::Look {
-    use std::sync::Arc;
+    use fastframe_ui_dock::dock_styles;
 
-    use fastframe_ui_dock::{DockStyleKey, dock_styles};
-
-    fastframe_ui::Look::studio()
-        .replace::<DockStyleKey, dock_styles::Standard>(Arc::new(dock_styles::Studio))
+    fastframe_ui::Look::studio().replace(dock_styles::Standard, dock_styles::Studio)
 }
 
 /// A component's page in the gallery.

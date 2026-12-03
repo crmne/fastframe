@@ -386,7 +386,7 @@ pub mod diff_styles {
 
 /// The key of the [`DiffStyle`] set around a point, so an app's
 /// [`Look`](fastframe_ui::Look) can give one:
-/// `look.replace::<DiffStyleKey, ...>(..)`.
+/// `look.replace(diff_styles::Tinted, ..)`.
 #[derive(Debug)]
 pub struct DiffStyleKey;
 
@@ -402,6 +402,20 @@ impl environment::StyleKey for DiffStyleKey {
         let style: &dyn std::any::Any = style;
         style.type_id()
     }
+}
+
+impl<S: DiffStyle> environment::Holds<S> for DiffStyleKey {
+    fn hold(style: S) -> Arc<dyn DiffStyle> {
+        Arc::new(style)
+    }
+}
+
+impl environment::BuiltInStyle for diff_styles::Tinted {
+    type Key = DiffStyleKey;
+}
+
+impl environment::BuiltInStyle for diff_styles::Gutter {
+    type Key = DiffStyleKey;
 }
 
 /// Sets the diff style for a part of the window.

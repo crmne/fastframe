@@ -275,9 +275,11 @@ a look that fills them.
   step under shadcn's controls (32 at the default size), 13-point text,
   flat groups split by hairlines, its chrome one shade off the content
   and its cyan on what is on, chosen or focused.
-- `Look::new(name, shape).with_shape(|s| ..).style::<Key>(..).replace::<Key, BuiltIn>(..)`:
-  your own, giving a default style for a component or replacing one of its
-  built-in styles wherever it is drawn.
+- `Look::new(name, shape).with_shape(|s| ..).style::<Key>(..).replace(built_in, style)`:
+  your own, giving a default style for a component, or replacing one of
+  its built-in styles wherever it is drawn:
+  `.replace(button_styles::Outline, MyOutline)`. Each built-in names its
+  key (`environment::BuiltInStyle`), so a replacement names none.
 
 Components without a style of their own (lists, tables, trees, sidebars,
 dialogs, sheets, popovers, tooltips, notifications, calendars, settings and
