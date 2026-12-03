@@ -34,6 +34,8 @@
 //! The desktop's text size (GNOME's `text-scaling-factor`) is read
 //! separately, by [`text_scale`], for the app to apply as its interface zoom.
 
+#![warn(missing_debug_implementations)]
+
 use egui::Visuals;
 use egui::epaint::FontColorTransferFunction;
 use egui::epaint::text::{FontDefinitions, FontTweak, HintingTarget, SmoothHinting};

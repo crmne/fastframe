@@ -4,6 +4,8 @@
 //! Extracted from ZapFast's Dock and taskbar badge implementations. See the
 //! crate README for platform support and the Windows per-window overlay.
 
+#![warn(missing_debug_implementations)]
+
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux;
 #[cfg(target_os = "macos")]
@@ -49,12 +51,20 @@ impl Badge {
     }
 }
 
+impl std::fmt::Debug for Badge {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Badge")
+            .field("count", &self.count())
+            .finish_non_exhaustive()
+    }
+}
+
 #[cfg(target_os = "windows")]
 pub use windows::Taskbar;
 
 /// A no-op overlay on platforms where [`Badge`] updates the launcher directly.
 #[cfg(not(target_os = "windows"))]
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Taskbar;
 
 #[cfg(not(target_os = "windows"))]

@@ -52,6 +52,8 @@
 //! `fastframe_shell::Shell::start_hidden`, whose `Resident::start_hidden` opens
 //! the window after all when there is no tray to come back from.
 
+#![warn(missing_debug_implementations)]
+
 use std::io;
 
 mod command;

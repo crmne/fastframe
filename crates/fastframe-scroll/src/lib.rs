@@ -35,6 +35,8 @@
 //! # }
 //! ```
 
+#![warn(missing_debug_implementations)]
+
 use egui::{Context, Event, MouseWheelUnit, TouchPhase, Vec2};
 
 pub mod autoscroll;

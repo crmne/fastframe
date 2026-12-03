@@ -85,6 +85,8 @@
 //! JSON shape are therefore a contract between versions; see the crate
 //! README and `tests/fixtures`.
 
+#![warn(missing_debug_implementations)]
+
 use std::time::Duration;
 
 mod detect;

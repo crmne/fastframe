@@ -92,6 +92,8 @@
 //! Single-instance handling is not here: the apps use three different designs
 //! (see the README).
 
+#![warn(missing_debug_implementations)]
+
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::{Arc, Condvar, Mutex};
@@ -185,6 +187,14 @@ pub struct Shell<A> {
     waker: Waker,
     start_hidden: bool,
     idle: Option<fn(Duration)>,
+}
+
+impl<A> std::fmt::Debug for Shell<A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shell")
+            .field("start_hidden", &self.start_hidden)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<A: Resident> Shell<A> {
@@ -349,6 +359,15 @@ pub struct Lease<A> {
     waker: Waker,
 }
 
+impl<A> std::fmt::Debug for Lease<A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let taken = self.slot.try_borrow().map(|slot| slot.is_none()).ok();
+        f.debug_struct("Lease")
+            .field("taken", &taken)
+            .finish_non_exhaustive()
+    }
+}
+
 impl<A> Clone for Lease<A> {
     fn clone(&self) -> Self {
         Self {
@@ -401,6 +420,12 @@ impl<A> Lease<A> {
 pub struct Held<A> {
     app: Option<A>,
     slot: Rc<RefCell<Option<A>>>,
+}
+
+impl<A> std::fmt::Debug for Held<A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Held").finish_non_exhaustive()
+    }
 }
 
 impl<A> std::ops::Deref for Held<A> {

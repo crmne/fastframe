@@ -27,6 +27,8 @@
 //! [`CodeEditor::style`], or for every editor in a part of the window with
 //! [`CodeEditorUiExt::code_editor_style`].
 
+#![warn(missing_debug_implementations)]
+
 mod highlight;
 
 use std::ops::Range;
@@ -182,6 +184,7 @@ pub mod code_editor_styles {
 /// The key of the [`CodeEditorStyle`] set around a point, so an app's
 /// [`Look`](fastframe_ui::Look) can give one:
 /// `look.replace::<CodeEditorStyleKey, ...>(..)`.
+#[derive(Debug)]
 pub struct CodeEditorStyleKey;
 
 impl EnvironmentKey for CodeEditorStyleKey {
@@ -311,6 +314,20 @@ pub struct CodeEditor<'a> {
     id_salt: egui::IdSalt,
     labels: Option<&'a FindLabels>,
     open_find: bool,
+}
+
+impl std::fmt::Debug for CodeEditor<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CodeEditor")
+            .field("language", &self.language)
+            .field("line_numbers", &self.line_numbers)
+            .field("readonly", &self.readonly)
+            .field("find", &self.find)
+            .field("rows", &self.rows)
+            .field("max_height", &self.max_height)
+            .field("font", &self.font)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> CodeEditor<'a> {

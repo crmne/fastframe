@@ -44,6 +44,8 @@
 //! executable: people unpack it into their home and expect the XDG folders,
 //! which `XDG_CONFIG_HOME` and its siblings already relocate.
 
+#![warn(missing_debug_implementations)]
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};

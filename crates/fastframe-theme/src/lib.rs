@@ -50,6 +50,8 @@
 //! changes. [`Transition`] reveals a change of colours from the middle of
 //! the window outwards.
 
+#![warn(missing_debug_implementations)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Color32;

@@ -53,6 +53,8 @@
 //! # Ok::<(), fastframe_audio::OpenError>(())
 //! ```
 
+#![warn(missing_debug_implementations)]
+
 #[cfg(test)]
 mod allocations;
 mod clock;

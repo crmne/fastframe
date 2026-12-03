@@ -26,6 +26,8 @@
 //! frame (see [`paint_cluster`]).
 //! [`Emoji::render`] draws a picture outside egui.
 
+#![warn(missing_debug_implementations)]
+
 mod colr;
 mod font;
 mod paint;

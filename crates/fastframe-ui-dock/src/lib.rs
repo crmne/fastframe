@@ -47,6 +47,8 @@
 //! every dock in a part of the window with [`DockUiExt::dock_style`].
 //! Everything else egui_dock offers is one call away with [`Dock::area`].
 
+#![warn(missing_debug_implementations)]
+
 use std::sync::Arc;
 
 use egui::Ui;
@@ -470,6 +472,7 @@ pub fn flush_sides(style: &egui_dock::TabStyle) -> egui_dock::TabStyle {
 /// The key of the [`DockStyle`] set around a point, so an app's
 /// [`Look`](fastframe_ui::Look) can give one:
 /// `look.replace::<DockStyleKey, ...>(..)`.
+#[derive(Debug)]
 pub struct DockStyleKey;
 
 impl Key for DockStyleKey {
@@ -521,6 +524,14 @@ pub struct Dock<'a, Tab> {
     style: Option<&'a (dyn DockStyle + 'static)>,
     size: Option<Size>,
     salt: Option<egui::IdSalt>,
+}
+
+impl<Tab> std::fmt::Debug for Dock<'_, Tab> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Dock")
+            .field("size", &self.size)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a, Tab> Dock<'a, Tab> {

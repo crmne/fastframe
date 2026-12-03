@@ -34,6 +34,8 @@
 //! # let _ = animate;
 //! ```
 
+#![warn(missing_debug_implementations)]
+
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 #[cfg(any(
     target_os = "windows",
@@ -298,6 +300,20 @@ pub struct Power {
     _reader: Option<Reader>,
     #[cfg(target_os = "windows")]
     eco_qos: windows::EcoQos,
+}
+
+impl std::fmt::Debug for Power {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let conditions = *self
+            .shared
+            .conditions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        f.debug_struct("Power")
+            .field("conditions", &conditions)
+            .field("fixed", &self.fixed)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Power {

@@ -55,6 +55,8 @@
 //! # }
 //! ```
 
+#![warn(missing_debug_implementations)]
+
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use egui::{Align2, Rect, vec2};

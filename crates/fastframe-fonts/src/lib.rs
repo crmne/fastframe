@@ -29,6 +29,8 @@
 //! the system's face can turn it off and leave the 880 KB out; without
 //! either, egui's own fonts draw the interface.
 
+#![warn(missing_debug_implementations)]
+
 use std::sync::Arc;
 
 use egui::epaint::text::VariationCoords;

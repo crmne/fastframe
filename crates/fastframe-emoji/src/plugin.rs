@@ -32,6 +32,14 @@ pub struct EmojiPlugin {
     seen: HashMap<Key, Seen>,
 }
 
+impl std::fmt::Debug for EmojiPlugin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EmojiPlugin")
+            .field("galleys", &self.seen.len())
+            .finish_non_exhaustive()
+    }
+}
+
 /// A galley's address and the colour a text shape forced on it.
 type Key = (usize, Option<Color32>);
 

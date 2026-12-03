@@ -5,6 +5,7 @@
 //! See the crate README for daemon and macOS bundle requirements.
 
 #![doc = include_str!("../README.md")]
+#![warn(missing_debug_implementations)]
 
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -343,6 +344,13 @@ pub struct Client {
     sender: mpsc::Sender<worker::Command>,
     slots: Arc<tokio::sync::Semaphore>,
 }
+impl std::fmt::Debug for Client {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Client")
+            .field("closed", &self.sender.is_closed())
+            .finish_non_exhaustive()
+    }
+}
 impl Client {
     /// Start one worker. No native calls or permission prompts run on the calling thread.
     /// The app's logo file is written on the worker too.
@@ -457,6 +465,11 @@ impl Client {
 pub struct Handle {
     control: Arc<worker::Control>,
     _service: mpsc::Sender<worker::Command>,
+}
+impl std::fmt::Debug for Handle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Handle").finish_non_exhaustive()
+    }
 }
 impl Handle {
     /// Replace content, coalescing pending changes. A closed handle cannot be reopened.

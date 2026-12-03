@@ -26,6 +26,8 @@
 //! for every diff in a part of the window with
 //! [`DiffUiExt::diff_style`].
 
+#![warn(missing_debug_implementations)]
+
 mod document;
 
 use std::ops::Range;
@@ -140,6 +142,25 @@ pub struct DiffRowConfiguration<'a> {
     old_column: Option<Rect>,
     new_column: Option<Rect>,
     painter: Painter,
+}
+
+impl std::fmt::Debug for DiffRowConfiguration<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("DiffRowConfiguration")
+            .field("rect", &self.rect)
+            .field("kind", &self.kind)
+            .field("old_number", &self.old_number)
+            .field("new_number", &self.new_number)
+            .field("text", &self.text)
+            .field("emphasis", &self.emphasis)
+            .field("folded_lines", &self.folded_lines)
+            .field("state", &self.state)
+            .field("font", &self.font)
+            .field("gutter", &self.gutter)
+            .field("marker", &self.marker)
+            .field("text_rect", &self.text_rect)
+            .finish_non_exhaustive()
+    }
 }
 
 impl DiffRowConfiguration<'_> {
@@ -366,6 +387,7 @@ pub mod diff_styles {
 /// The key of the [`DiffStyle`] set around a point, so an app's
 /// [`Look`](fastframe_ui::Look) can give one:
 /// `look.replace::<DiffStyleKey, ...>(..)`.
+#[derive(Debug)]
 pub struct DiffStyleKey;
 
 impl Key for DiffStyleKey {
@@ -433,6 +455,18 @@ pub struct Diff<'a> {
     max_height: f32,
     font: Option<FontId>,
     id_salt: egui::IdSalt,
+}
+
+impl std::fmt::Debug for Diff<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Diff")
+            .field("document", &self.document)
+            .field("layout", &self.layout)
+            .field("line_numbers", &self.line_numbers)
+            .field("max_height", &self.max_height)
+            .field("font", &self.font)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Diff<'a> {

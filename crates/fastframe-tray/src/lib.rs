@@ -83,6 +83,8 @@
 //! menus (a macOS menu bar) must install its handler before the tray makes
 //! its item, and pass each event to [`claim_menu_event`] first.
 
+#![warn(missing_debug_implementations)]
+
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;

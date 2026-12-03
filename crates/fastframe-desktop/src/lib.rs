@@ -20,6 +20,8 @@
 //! # let _ = (entry, twelve_hour);
 //! ```
 
+#![warn(missing_debug_implementations)]
+
 #[cfg(any(target_os = "macos", test))]
 mod notifications;
 
