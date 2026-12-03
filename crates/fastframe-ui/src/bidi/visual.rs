@@ -14,8 +14,10 @@
 use std::ops::Range;
 use std::sync::Arc;
 
-use egui::epaint::text::{Galley, Glyph};
-use egui::epaint::{Mesh, Rect, Vec2};
+use egui::emath::GuiRounding as _;
+use egui::epaint::tessellator::{Path, path::rounded_rectangle};
+use egui::epaint::text::{Galley, Glyph, LayoutJob, TextFormat};
+use egui::epaint::{CornerRadius, MarginF32, Mesh, PathStroke, Rect, RoundedRect, Stroke};
 use unicode_bidi::BidiInfo;
 
 use super::{is_rtl as is_strong_rtl, message_rtl};
@@ -38,29 +40,17 @@ pub(super) fn reorder_rtl_runs(galley: &mut Galley) {
     if !needs_reordering(galley) {
         return;
     }
-    let text = galley.job.text.clone();
-    let overflow = galley.job.wrap.overflow_character;
-    let decorated: Vec<Range<usize>> = galley
-        .job
-        .sections
-        .iter()
-        .filter(|section| {
-            let format = &section.format;
-            !format.underline.is_empty()
-                || !format.strikethrough.is_empty()
-                || format.background != egui::Color32::TRANSPARENT
-        })
-        .map(|section| section.byte_range.start.0..section.byte_range.end.0)
-        .collect();
+    let job = Arc::clone(&galley.job);
+    let pixels_per_point = galley.pixels_per_point;
     let mut paragraph = None;
     for placed in &mut galley.rows {
         let row = Arc::make_mut(&mut placed.row);
-        reorder_row(row, &text, &decorated, &mut paragraph, overflow);
+        reorder_row(row, &job, pixels_per_point, &mut paragraph);
     }
     // A job aligned to the centre or the right already had each row placed
     // by egui, which reordering keeps. Only a left-aligned job, egui's
     // default, is moved to the side of its first strong letter.
-    if galley.job.halign == egui::Align::LEFT && message_rtl(&text) {
+    if galley.job.halign == egui::Align::LEFT && message_rtl(&job.text) {
         align_right(galley);
     }
     refresh_bounds(galley);
@@ -69,15 +59,16 @@ pub(super) fn reorder_rtl_runs(galley: &mut Galley) {
 /// The bidi paragraph last used, keyed by its byte offset in the galley text.
 type ParagraphCache<'a> = Option<(usize, BidiInfo<'a>)>;
 
-/// `decorated` holds the byte ranges of sections that draw an underline,
-/// strikethrough, or background, which has to move with its glyphs.
+/// Underlines, strikethroughs, and backgrounds are painted again from the
+/// glyphs' new places when anything moved.
 fn reorder_row<'a>(
     row: &mut egui::epaint::text::Row,
-    text: &'a str,
-    decorated: &[Range<usize>],
+    job: &'a LayoutJob,
+    pixels_per_point: f32,
     paragraph: &mut ParagraphCache<'a>,
-    overflow: Option<char>,
 ) {
+    let text = job.text.as_str();
+    let overflow = job.wrap.overflow_character;
     if row.glyphs.is_empty() || already_visual(&row.glyphs) {
         return;
     }
@@ -110,7 +101,12 @@ fn reorder_row<'a>(
         .filter(|(_, glyph)| is_overflow_replacement(glyph, text, overflow))
         .map(|(index, _)| index)
         .collect();
-    let atoms = split_atoms(&row.glyphs, &visual_keys, &replacement);
+    let sections: Vec<u32> = row
+        .glyphs
+        .iter()
+        .map(|glyph| section_of(job, glyph))
+        .collect();
+    let atoms = split_atoms(&row.glyphs, &visual_keys, &sections, &replacement);
     let mut placed: Vec<AtomPlace> = atoms
         .into_iter()
         .filter_map(|atom| {
@@ -135,36 +131,51 @@ fn reorder_row<'a>(
                 .map(Glyph::max_x)
                 .fold(f32::NEG_INFINITY, f32::max);
             (min_x.is_finite() && max_x.is_finite()).then_some(AtomPlace {
+                section: sections[atom.start],
                 glyphs: atom,
                 key,
+                order: 0,
                 min_x,
                 width: (max_x - min_x).max(0.0),
             })
         })
         .collect();
+    for (order, atom) in placed.iter_mut().enumerate() {
+        atom.order = order;
+    }
+    // Whatever egui left before the row's logical start (a leading space, or
+    // the left margin of a background) stays; a margin moves to the atom that
+    // now comes first.
+    let lead = placed.first().map_or(0.0, |first| {
+        (first.min_x - section_spacing(job, first.section).0).max(0.0)
+    });
     placed.sort_by(|a, b| a.key.cmp(&b.key).then(a.glyphs.start.cmp(&b.glyphs.start)));
 
-    let glyph_vertices = row.visuals.glyph_vertex_range.clone();
-    let mut cursor = 0.0f32;
-    let mut deco: Vec<Moved> = Vec::new();
-    for atom in &placed {
+    // A glyph's quads run up to the next glyph's first vertex: a cluster
+    // shaped into more glyphs than it has characters paints them all with
+    // its one glyph.
+    let mut vertex_counts = glyph_vertex_counts(row);
+    let mut cursor = placed.first().map_or(0.0, |first| {
+        if first.order == 0 {
+            first.min_x
+        } else {
+            lead + section_spacing(job, first.section).0
+        }
+    });
+    let mut moved = false;
+    for (index, atom) in placed.iter().enumerate() {
+        if let Some(previous) = index.checked_sub(1).map(|at| &placed[at]) {
+            cursor += gap_between(previous, atom, job);
+        }
         let delta = cursor - atom.min_x;
         if delta.abs() > 0.01 {
-            for glyph in &mut row.glyphs[atom.glyphs.clone()] {
+            moved = true;
+            for at in atom.glyphs.clone() {
+                let glyph = &mut row.glyphs[at];
                 glyph.pos.x += delta;
-                shift_glyph_mesh(&mut row.visuals.mesh, glyph, egui::vec2(delta, 0.0));
+                shift_glyph_mesh(&mut row.visuals.mesh, glyph, vertex_counts[at], delta);
             }
         }
-        deco.push(Moved {
-            min: atom.min_x,
-            max: atom.min_x + atom.width,
-            delta,
-            decorated: row.glyphs[atom.glyphs.clone()].iter().any(|glyph| {
-                decorated
-                    .iter()
-                    .any(|range| range.contains(&(glyph.cluster as usize)))
-            }),
-        });
         cursor += atom.width;
     }
     if base_rtl && !replacement.is_empty() {
@@ -173,28 +184,25 @@ fn reorder_row<'a>(
             .map(|&index| row.glyphs[index].advance_width)
             .sum();
         if extra > 0.01 {
-            for item in &mut deco {
-                item.delta += extra;
-            }
+            moved = true;
             for (index, glyph) in row.glyphs.iter_mut().enumerate() {
                 if replacement.contains(&index) {
                     continue;
                 }
                 glyph.pos.x += extra;
-                shift_glyph_mesh(&mut row.visuals.mesh, glyph, egui::vec2(extra, 0.0));
+                shift_glyph_mesh(&mut row.visuals.mesh, glyph, vertex_counts[index], extra);
             }
             let mut pen = 0.0f32;
             for index in replacement {
                 let glyph = &mut row.glyphs[index];
                 let delta = pen - glyph.pos.x;
                 glyph.pos.x = pen;
-                shift_glyph_mesh(&mut row.visuals.mesh, glyph, egui::vec2(delta, 0.0));
+                shift_glyph_mesh(&mut row.visuals.mesh, glyph, vertex_counts[index], delta);
                 pen += glyph.advance_width;
             }
             cursor += extra;
         }
     }
-    shift_decorations(&mut row.visuals.mesh, &glyph_vertices, &deco);
 
     for glyph in &mut row.glyphs {
         let byte = glyph.cluster as usize;
@@ -214,10 +222,82 @@ fn reorder_row<'a>(
             .then(left.cmp(&right))
     });
     let glyphs = std::mem::take(&mut row.glyphs);
-    row.glyphs = order.into_iter().map(|index| glyphs[index]).collect();
-    repack_glyph_vertices(row);
+    row.glyphs = order.iter().map(|&index| glyphs[index]).collect();
+    vertex_counts = order.iter().map(|&index| vertex_counts[index]).collect();
+    repack_glyph_vertices(row, &vertex_counts);
+    if moved {
+        repaint_decorations(row, job, pixels_per_point);
+    }
     let content_right = row.glyphs.iter().map(Glyph::max_x).fold(0.0_f32, f32::max);
     row.size.x = row.size.x.max(content_right).max(cursor);
+}
+
+/// A section's left and right background margins, which take up layout
+/// space beside its text, and its extra letter spacing.
+fn section_spacing(job: &LayoutJob, section: u32) -> (f32, f32, f32) {
+    job.sections
+        .get(section as usize)
+        .map_or((0.0, 0.0, 0.0), |section| {
+            let format = &section.format;
+            (
+                f32::from(format.background_margin.left),
+                f32::from(format.background_margin.right),
+                format.extra_letter_spacing,
+            )
+        })
+}
+
+/// The space to leave between two atoms that now sit side by side, `left`
+/// before `right`.
+///
+/// Neighbours in egui's layout keep the space they had, with background
+/// margins moved to the side of the text they pad. Atoms that were not
+/// neighbours get their sections' margins, or the letter spacing between two
+/// clusters of one section.
+fn gap_between(left: &AtomPlace, right: &AtomPlace, job: &LayoutJob) -> f32 {
+    let (left_margin_left, left_margin_right, _) = section_spacing(job, left.section);
+    let (right_margin_left, right_margin_right, spacing) = section_spacing(job, right.section);
+    let gap = if right.order == left.order + 1 {
+        right.min_x - (left.min_x + left.width)
+    } else if left.order == right.order + 1 {
+        let gap = left.min_x - (right.min_x + right.width);
+        if left.section == right.section {
+            gap
+        } else {
+            gap - right_margin_right - left_margin_left + left_margin_right + right_margin_left
+        }
+    } else if left.section == right.section {
+        spacing
+    } else {
+        left_margin_right + right_margin_left
+    };
+    gap.max(0.0)
+}
+
+/// The index of the section of `job` that `glyph`'s character belongs to.
+/// epaint keeps it on the glyph, but private.
+fn section_of(job: &LayoutJob, glyph: &Glyph) -> u32 {
+    let byte = glyph.cluster as usize;
+    let index = job
+        .sections
+        .partition_point(|section| section.byte_range.end.0 <= byte);
+    index.min(job.sections.len().saturating_sub(1)) as u32
+}
+
+/// How many mesh vertices each glyph of a row paints, from the first vertex
+/// of each glyph to the next one's.
+fn glyph_vertex_counts(row: &egui::epaint::text::Row) -> Vec<usize> {
+    let end = row.visuals.glyph_vertex_range.end;
+    (0..row.glyphs.len())
+        .map(|index| {
+            let start = row.glyphs[index].first_vertex as usize;
+            let next = row
+                .glyphs
+                .get(index + 1)
+                .map_or(end, |glyph| glyph.first_vertex as usize);
+            next.saturating_sub(start)
+        })
+        .collect()
 }
 
 /// The overflow glyph epaint appends when a line is cut short.
@@ -238,6 +318,10 @@ fn is_overflow_replacement(glyph: &Glyph, text: &str, overflow: Option<char>) ->
 struct AtomPlace {
     glyphs: Range<usize>,
     key: usize,
+    /// Its place in the row as egui laid it out.
+    order: usize,
+    /// The section its glyphs belong to.
+    section: u32,
     min_x: f32,
     width: f32,
 }
@@ -335,7 +419,12 @@ fn visual_indices(levels: &[unicode_bidi::Level]) -> Vec<usize> {
 /// right to left. Splitting it would reverse Arabic letters a second time.
 /// A single Hebrew letter has no descent, so it stays its own run and can
 /// still move relative to the neighbouring space.
-fn split_atoms(glyphs: &[Glyph], visual_keys: &[usize], skip: &[usize]) -> Vec<Range<usize>> {
+fn split_atoms(
+    glyphs: &[Glyph],
+    visual_keys: &[usize],
+    sections: &[u32],
+    skip: &[usize],
+) -> Vec<Range<usize>> {
     let mut atoms = Vec::new();
     let mut index = 0;
     while index < glyphs.len() {
@@ -359,9 +448,12 @@ fn split_atoms(glyphs: &[Glyph], visual_keys: &[usize], skip: &[usize]) -> Vec<R
         // on screen, so it has to move on its own. So does the space a row wraps
         // after, which ends the row however far the word before it sits.
         let start = index;
+        // A section change ends it too, so each atom carries its own
+        // section's background margins.
         let mut previous = visual_keys.get(index).copied().unwrap_or(usize::MAX);
         index += 1;
         while index < glyphs.len()
+            && sections[index] == sections[start]
             && rtl_run_end(glyphs, visual_keys, index).is_none()
             && !is_strong_rtl(glyphs[index].chr)
         {
@@ -426,41 +518,79 @@ fn rtl_run_end(glyphs: &[Glyph], visual_keys: &[usize], start: usize) -> Option<
 /// Official WhatsApp aligns a message to the side of its first strong
 /// character while each paragraph keeps its own base direction, so an English
 /// line inside a Hebrew message still reads left to right, flush right.
+///
+/// egui indents the rows a paragraph wraps onto ([`LayoutSection::wrap_indent`](egui::text::LayoutSection::wrap_indent))
+/// by placing them further right. A right-to-left paragraph reads from the
+/// right, so its wrapped rows are indented from the right edge instead.
 fn align_right(galley: &mut Galley) {
+    let text = galley.job.text.clone();
+    let mut indents = vec![0.0_f32; galley.rows.len()];
+    for index in 1..galley.rows.len() {
+        if galley.rows[index - 1].ends_with_newline {
+            continue;
+        }
+        let placed = &mut galley.rows[index];
+        let indent = placed.pos.x;
+        if indent <= 0.0 || !paragraph_rtl(&text, &placed.row.glyphs) {
+            continue;
+        }
+        let row = Arc::make_mut(&mut placed.row);
+        shift_all(row, indent);
+        row.size.x += indent;
+        placed.pos.x = 0.0;
+        indents[index] = indent;
+    }
     // Align the ink, not `row.size.x`. Shaping can leave the row box a fraction
     // of a pixel wider than the last glyph, and that slack depends on the font.
-    let width = galley
+    let right_of =
+        |placed: &egui::epaint::text::PlacedRow| placed.pos.x + content_right(&placed.row.glyphs);
+    let edge = galley
         .rows
         .iter()
-        .map(|placed| content_right(&placed.row.glyphs))
+        .filter(|placed| !placed.row.glyphs.is_empty())
+        .map(right_of)
         .fold(0.0_f32, f32::max);
-    if width <= 0.0 {
+    if edge <= 0.0 {
         return;
     }
-    for placed in &mut galley.rows {
-        let row = Arc::make_mut(&mut placed.row);
-        let delta = width - content_right(&row.glyphs);
-        if delta > 0.01 {
+    for (placed, indent) in galley.rows.iter_mut().zip(indents) {
+        if placed.row.glyphs.is_empty() {
+            continue;
+        }
+        let delta = edge - indent - right_of(placed);
+        if delta.abs() > 0.01 {
+            let row = Arc::make_mut(&mut placed.row);
             shift_all(row, delta);
-            row.size.x = (row.size.x + delta).max(width);
+            row.size.x = (row.size.x + delta).max(content_right(&row.glyphs));
         }
     }
+}
+
+/// Whether the paragraph `glyphs` belong to starts with a right-to-left
+/// letter.
+fn paragraph_rtl(text: &str, glyphs: &[Glyph]) -> bool {
+    let Some(start) = glyphs.iter().map(|glyph| glyph.cluster as usize).min() else {
+        return false;
+    };
+    let Some(before) = text.get(..start) else {
+        return false;
+    };
+    let paragraph_start = before.rfind('\n').map_or(0, |at| at + 1);
+    let paragraph_end = text[start..].find('\n').map_or(text.len(), |at| start + at);
+    super::base_rtl(&text[paragraph_start..paragraph_end])
 }
 
 fn content_right(glyphs: &[Glyph]) -> f32 {
     glyphs.iter().map(Glyph::max_x).fold(0.0_f32, f32::max)
 }
 
+/// Moves a whole row, its glyphs and everything its mesh paints.
 fn shift_all(row: &mut egui::epaint::text::Row, delta: f32) {
     for glyph in &mut row.glyphs {
         glyph.pos.x += delta;
-        shift_glyph_mesh(&mut row.visuals.mesh, glyph, egui::vec2(delta, 0.0));
     }
-    let glyphs = row.visuals.glyph_vertex_range.clone();
-    for (index, vertex) in row.visuals.mesh.vertices.iter_mut().enumerate() {
-        if !glyphs.contains(&index) {
-            vertex.pos.x += delta;
-        }
+    for vertex in &mut row.visuals.mesh.vertices {
+        vertex.pos.x += delta;
     }
 }
 
@@ -489,61 +619,206 @@ fn refresh_bounds(galley: &mut Galley) {
     }
 }
 
-fn shift_glyph_mesh(mesh: &mut Mesh, glyph: &Glyph, delta: Vec2) {
-    if glyph.uv_rect.is_nothing() || delta == Vec2::ZERO {
+/// Moves the `count` vertices `glyph` paints, its own quad and those of any
+/// extra glyphs its cluster was shaped into.
+fn shift_glyph_mesh(mesh: &mut Mesh, glyph: &Glyph, count: usize, delta: f32) {
+    if delta == 0.0 {
         return;
     }
-    let start = glyph.first_vertex as usize;
-    let end = (start + 4).min(mesh.vertices.len());
+    let start = (glyph.first_vertex as usize).min(mesh.vertices.len());
+    let end = (start + count).min(mesh.vertices.len());
     for vertex in &mut mesh.vertices[start..end] {
-        vertex.pos += delta;
+        vertex.pos.x += delta;
     }
 }
 
-/// Where an atom sat before reordering and how far it moved.
-struct Moved {
-    min: f32,
-    max: f32,
-    delta: f32,
-    /// Whether its glyphs belong to a section that draws decorations.
-    decorated: bool,
-}
-
-/// Moves underline, strikethrough, and background vertices with their atom.
+/// Paints the row's backgrounds, underlines, and strikethroughs again from
+/// where its glyphs now sit, as epaint paints them, around its glyph quads.
 ///
-/// A decoration's end vertex sits on the boundary it shares with the next
-/// atom. An atom whose section draws decorations claims it before a plain one,
-/// so a link's underline does not stretch under the space beside it.
-fn shift_decorations(mesh: &mut Mesh, glyph_vertices: &Range<usize>, moved: &[Moved]) {
-    if moved.iter().all(|atom| atom.delta.abs() <= 0.01) {
+/// Moving the old decoration vertices with the glyphs cannot work: a
+/// background or line spans every glyph of its section in egui's order, so
+/// its two ends belong to atoms that reordering moves apart, and a
+/// background's margin and rounding put vertices well past the glyphs.
+fn repaint_decorations(row: &mut egui::epaint::text::Row, job: &LayoutJob, pixels_per_point: f32) {
+    let range = row.visuals.glyph_vertex_range.clone();
+    if range.start > range.end || range.end > row.visuals.mesh.vertices.len() {
         return;
     }
-    let pad = 1.5;
-    for (index, vertex) in mesh.vertices.iter_mut().enumerate() {
-        if glyph_vertices.contains(&index) {
-            continue;
+    let mut visual: Vec<usize> = (0..row.glyphs.len()).collect();
+    visual.sort_by(|&a, &b| {
+        row.glyphs[a]
+            .pos
+            .x
+            .total_cmp(&row.glyphs[b].pos.x)
+            .then(a.cmp(&b))
+    });
+    let visual: Vec<&Glyph> = visual.into_iter().map(|index| &row.glyphs[index]).collect();
+    let format_of = |glyph: &Glyph| {
+        job.sections
+            .get(section_of(job, glyph) as usize)
+            .map(|section| &section.format)
+    };
+
+    let old = &row.visuals.mesh;
+    let mut mesh = Mesh {
+        texture_id: old.texture_id,
+        ..Mesh::default()
+    };
+    add_backgrounds(&mut mesh, &visual, &format_of, pixels_per_point);
+    let glyph_index_start = mesh.indices.len();
+    let offset = mesh.vertices.len();
+    mesh.vertices
+        .extend_from_slice(&old.vertices[range.clone()]);
+    for triangle in old.indices.as_chunks::<3>().0 {
+        if triangle
+            .iter()
+            .all(|&index| range.contains(&(index as usize)))
+        {
+            mesh.indices.extend(
+                triangle
+                    .iter()
+                    .map(|&index| (index as usize - range.start + offset) as u32),
+            );
         }
-        let mut best: Option<(bool, f32, f32)> = None;
-        for atom in moved {
-            if vertex.pos.x >= atom.min - pad && vertex.pos.x <= atom.max + pad {
-                let distance = (vertex.pos.x - (atom.min + atom.max) * 0.5).abs();
-                let better = best.is_none_or(|(decorated, best_distance, _)| {
-                    (atom.decorated && !decorated)
-                        || (atom.decorated == decorated && distance < best_distance)
-                });
-                if better {
-                    best = Some((atom.decorated, distance, atom.delta));
+    }
+    let glyph_vertex_range = offset..mesh.vertices.len();
+    add_lines(&mut mesh, &visual, pixels_per_point, |glyph| {
+        format_of(glyph).map(|format| (format.underline, glyph.font_rect().bottom()))
+    });
+    add_lines(&mut mesh, &visual, pixels_per_point, |glyph| {
+        format_of(glyph).map(|format| (format.strikethrough, glyph.font_rect().center().y))
+    });
+
+    for glyph in &mut row.glyphs {
+        glyph.first_vertex = (glyph.first_vertex as usize - range.start + offset) as u32;
+    }
+    row.visuals.mesh = mesh;
+    row.visuals.glyph_index_start = glyph_index_start;
+    row.visuals.glyph_vertex_range = glyph_vertex_range;
+}
+
+/// Whether `format` paints anything behind its glyphs.
+fn has_background(format: &TextFormat) -> bool {
+    format.background != egui::Color32::TRANSPARENT || !format.background_stroke.is_empty()
+}
+
+/// Backgrounds for runs of glyphs, left to right, that share one, as epaint
+/// joins them.
+fn add_backgrounds<'a>(
+    mesh: &mut Mesh,
+    visual: &[&Glyph],
+    format_of: &dyn Fn(&Glyph) -> Option<&'a TextFormat>,
+    pixels_per_point: f32,
+) {
+    let mut run: Option<(&TextFormat, Rect)> = None;
+    for glyph in visual {
+        let Some(format) = format_of(glyph).filter(|format| has_background(format)) else {
+            if let Some((format, rect)) = run.take() {
+                paint_background(mesh, format, rect, pixels_per_point);
+            }
+            continue;
+        };
+        let rect = glyph.font_rect();
+        match &mut run {
+            Some((current, span))
+                if current.background == format.background
+                    && current.background_stroke == format.background_stroke
+                    && current.expand_bg == format.expand_bg
+                    && current.background_margin == format.background_margin
+                    && current.background_corner_radius == format.background_corner_radius
+                    && span.top() == rect.top()
+                    && span.bottom() == rect.bottom() =>
+            {
+                span.min.x = span.min.x.min(rect.left());
+                span.max.x = span.max.x.max(rect.right());
+            }
+            _ => {
+                if let Some((format, rect)) = run.take() {
+                    paint_background(mesh, format, rect, pixels_per_point);
                 }
+                run = Some((format, rect));
             }
         }
-        if let Some((_, _, delta)) = best {
-            vertex.pos.x += delta;
-        }
+    }
+    if let Some((format, rect)) = run {
+        paint_background(mesh, format, rect, pixels_per_point);
     }
 }
 
-/// Pack glyph quads into logical order so selection vertex ranges stay contiguous.
-fn repack_glyph_vertices(row: &mut egui::epaint::text::Row) {
+/// One background, with its margin, rounding, and stroke, as epaint paints it.
+fn paint_background(mesh: &mut Mesh, format: &TextFormat, rect: Rect, pixels_per_point: f32) {
+    let rect = (rect + MarginF32::from(format.background_margin))
+        .expand(format.expand_bg)
+        .round_to_pixels(pixels_per_point);
+    let stroke = format.background_stroke;
+    let radius = format.background_corner_radius;
+    if radius == CornerRadius::ZERO && stroke.is_empty() {
+        mesh.add_colored_rect(rect, format.background);
+        return;
+    }
+    let feathering = 1.0 / pixels_per_point;
+    let mut points = Vec::new();
+    let mut path = Path::default();
+    if format.background != egui::Color32::TRANSPARENT {
+        rounded_rectangle(&mut points, RoundedRect::new(rect, radius));
+        path.add_line_loop(&points);
+        path.fill(feathering, format.background, mesh);
+    }
+    if !stroke.is_empty() {
+        // Inside the background, so it never reaches past it.
+        let half_width = 0.5 * stroke.width;
+        rounded_rectangle(
+            &mut points,
+            RoundedRect::new(rect.shrink(half_width), radius - half_width as u8),
+        );
+        path.clear();
+        path.add_line_loop(&points);
+        path.stroke_closed(feathering, &PathStroke::from(stroke), mesh);
+    }
+}
+
+/// Horizontal lines under runs of glyphs, left to right, that share a stroke
+/// and height, from the left of the first glyph to the right of the last.
+fn add_lines(
+    mesh: &mut Mesh,
+    visual: &[&Glyph],
+    pixels_per_point: f32,
+    stroke_and_y: impl Fn(&Glyph) -> Option<(Stroke, f32)>,
+) {
+    let feathering = 1.0 / pixels_per_point;
+    let mut path = Path::default();
+    let mut paint = |run: Option<(Stroke, f32, f32, f32)>, mesh: &mut Mesh| {
+        if let Some((stroke, y, left, right)) = run {
+            path.clear();
+            path.add_line_segment([egui::pos2(left, y), egui::pos2(right, y)]);
+            path.stroke_open(feathering, &PathStroke::from(stroke), mesh);
+        }
+    };
+    let mut run: Option<(Stroke, f32, f32, f32)> = None;
+    for glyph in visual {
+        let Some((stroke, mut y)) = stroke_and_y(glyph).filter(|(stroke, _)| !stroke.is_empty())
+        else {
+            paint(run.take(), mesh);
+            continue;
+        };
+        stroke.round_center_to_pixel(pixels_per_point, &mut y);
+        match &mut run {
+            Some((current, line_y, left, right)) if *current == stroke && *line_y == y => {
+                *left = left.min(glyph.pos.x);
+                *right = right.max(glyph.max_x());
+            }
+            _ => {
+                paint(run.take(), mesh);
+                run = Some((stroke, y, glyph.pos.x, glyph.max_x()));
+            }
+        }
+    }
+    paint(run, mesh);
+}
+
+/// Pack glyph quads into logical order so selection vertex ranges stay
+/// contiguous. `counts` holds how many vertices each glyph paints.
+fn repack_glyph_vertices(row: &mut egui::epaint::text::Row, counts: &[usize]) {
     let range = row.visuals.glyph_vertex_range.clone();
     if range.start > range.end || range.end > row.visuals.mesh.vertices.len() {
         return;
@@ -553,11 +828,10 @@ fn repack_glyph_vertices(row: &mut egui::epaint::text::Row) {
     for (index, slot) in remap.iter_mut().enumerate().take(range.start) {
         *slot = index as u32;
     }
-    for glyph in &mut row.glyphs {
+    for (glyph, &count) in row.glyphs.iter_mut().zip(counts) {
         let source = glyph.first_vertex as usize;
-        let count = if glyph.uv_rect.is_nothing() { 0 } else { 4 };
         glyph.first_vertex = (range.start + packed.len()) as u32;
-        if count == 0 || source.saturating_add(count) > row.visuals.mesh.vertices.len() {
+        if count == 0 || source.saturating_add(count) > range.end {
             continue;
         }
         for offset in 0..count {
@@ -570,6 +844,7 @@ fn repack_glyph_vertices(row: &mut egui::epaint::text::Row) {
     for (index, slot) in remap.iter_mut().enumerate().skip(range.end) {
         *slot = (index as i32 + shift) as u32;
     }
+    let glyph_len = packed.len();
     let mut vertices =
         Vec::with_capacity(range.start + packed.len() + remap.len().saturating_sub(range.end));
     vertices.extend_from_slice(&row.visuals.mesh.vertices[..range.start]);
@@ -583,11 +858,6 @@ fn repack_glyph_vertices(row: &mut egui::epaint::text::Row) {
             *index = *mapped;
         }
     }
-    let glyph_len = row
-        .glyphs
-        .iter()
-        .map(|glyph| usize::from(!glyph.uv_rect.is_nothing()) * 4)
-        .sum::<usize>();
     row.visuals.glyph_vertex_range = range.start..range.start + glyph_len;
 }
 
@@ -689,7 +959,7 @@ fn ink_leans_right(atlas: &egui::ColorImage, glyph: &Glyph) -> bool {
         let mut moment = 0.0f32;
         for y in rows {
             for x in left..right {
-                let alpha = f32::from(atlas.pixels[y as usize * atlas.size[0] + x as usize].a());
+                let alpha = f32::from(atlas.pixels()[y as usize * atlas.width() + x as usize].a());
                 mass += alpha;
                 moment += alpha * f32::from(x);
             }

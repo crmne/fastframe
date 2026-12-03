@@ -601,7 +601,7 @@ fn laid_out(
         },
         |ui| {
             let mut job = LayoutJob {
-                wrap: wrap.clone(),
+                wrap,
                 ..Default::default()
             };
             job.append(
@@ -1214,4 +1214,354 @@ fn a_right_aligned_label_stays_where_egui_aligned_it() {
             );
         }
     }
+}
+
+/// Lays `job` out as egui does, before reordering, with the font atlas.
+fn laid_out_job(job: &LayoutJob) -> (Galley, egui::ColorImage) {
+    let ctx = egui::Context::default();
+    install_fonts(&ctx);
+    let galley = std::cell::RefCell::new(None);
+    let mut output = ctx.run_ui(
+        egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 400.0))),
+            ..Default::default()
+        },
+        |ui| *galley.borrow_mut() = Some(ui.painter().layout_job(job.clone())),
+    );
+    output.textures_delta.clear();
+    let galley = galley.into_inner().expect("galley");
+    let galley = Arc::try_unwrap(galley).unwrap_or_else(|arc| (*arc).clone());
+    (galley, ctx.fonts(|fonts| fonts.image()))
+}
+
+/// `job` laid out and reordered, with the font atlas.
+fn reordered_job(job: &LayoutJob) -> (Galley, egui::ColorImage) {
+    let (mut galley, atlas) = laid_out_job(job);
+    reorder_rtl_runs(&mut galley);
+    (galley, atlas)
+}
+
+/// A job of `parts`, each its own section, unwrapped.
+fn job_of(parts: &[(&str, &TextFormat)]) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    for (text, format) in parts {
+        job.append(text, 0.0, (*format).clone());
+    }
+    job
+}
+
+fn plain() -> TextFormat {
+    TextFormat::simple(FontId::proportional(14.0), Color32::WHITE)
+}
+
+/// Left and right of the ink of `section`'s glyphs in `row`.
+fn section_span(job: &LayoutJob, row: &egui::epaint::text::Row, section: u32) -> (f32, f32) {
+    row.glyphs
+        .iter()
+        .filter(|glyph| section_of(job, glyph) == section && glyph.advance_width > 0.01)
+        .fold(
+            (f32::INFINITY, f32::NEG_INFINITY),
+            |(left, right), glyph| (left.min(glyph.pos.x), right.max(glyph.max_x())),
+        )
+}
+
+/// The decoration vertices painted in `color`.
+fn painted_in(row: &egui::epaint::text::Row, color: Color32) -> Vec<Pos2> {
+    let glyphs = row.visuals.glyph_vertex_range.clone();
+    row.visuals
+        .mesh
+        .vertices
+        .iter()
+        .enumerate()
+        .filter(|(index, vertex)| !glyphs.contains(index) && vertex.color == color)
+        .map(|(_, vertex)| vertex.pos)
+        .collect()
+}
+
+/// Left and right of the decoration vertices painted in `color`.
+fn painted_span(row: &egui::epaint::text::Row, color: Color32) -> (f32, f32) {
+    let span = painted_in(row, color)
+        .into_iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(left, right), pos| {
+            (left.min(pos.x), right.max(pos.x))
+        });
+    assert!(span.0.is_finite(), "nothing painted in {color:?}");
+    span
+}
+
+/// Inline code: a background with margins that take layout space, rounded
+/// corners, and a stroke. Reordering used to pack the runs edge to edge, so
+/// the margins were lost and the background covered the words beside it,
+/// and it moved only the vertices within 1.5 points of a glyph, so the
+/// margins and rounding stayed behind.
+#[test]
+fn an_inline_code_background_keeps_its_margins() {
+    let fill = Color32::from_rgb(40, 40, 60);
+    let edge = Color32::from_rgb(200, 30, 30);
+    let mut code = plain();
+    code.background = fill;
+    code.background_margin = egui::Margin::symmetric(6, 0);
+    code.background_corner_radius = egui::CornerRadius::same(3);
+    code.background_stroke = egui::Stroke::new(1.0, edge);
+    let plain = plain();
+    for parts in [
+        [("שלום ", &plain), ("x = 1", &code), (" עולם", &plain)],
+        [("שלום ", &plain), ("הכלב הגדול", &code), (" עולם", &plain)],
+        [
+            ("Hello ", &plain),
+            ("הכלב הגדול", &code),
+            (" world", &plain),
+        ],
+        [("שלום ", &plain), ("abc", &code), (" def", &plain)],
+    ] {
+        let (galley, atlas) = reordered_job(&job_of(&parts));
+        assert_rows_follow_uba(&galley, &atlas);
+        let row = &galley.rows[0].row;
+        let (left, right) = section_span(&galley.job, row, 1);
+        let margin = 6.0;
+        for glyph in row
+            .glyphs
+            .iter()
+            .filter(|glyph| section_of(&galley.job, glyph) != 1)
+        {
+            if glyph.advance_width <= 0.01 {
+                continue;
+            }
+            // epaint starts each glyph on a whole pixel, so a margin measured
+            // from the fractional end of the glyph before can be up to a
+            // point short, in egui's own layout too.
+            assert!(
+                glyph.max_x() <= left - margin + 1.0 || glyph.pos.x >= right + margin - 1.0,
+                "{:?} at {}..{} sits in the margin of the code at {left}..{right} in {parts:?}",
+                glyph.chr,
+                glyph.pos.x,
+                glyph.max_x()
+            );
+        }
+        // `expand_bg` adds a point on each side, and pixel rounding and
+        // feathering up to another.
+        let (outer_left, outer_right) = (left - margin - 1.0, right + margin + 1.0);
+        for color in [fill, edge] {
+            let (painted_left, painted_right) = painted_span(row, color);
+            assert!(
+                (painted_left - outer_left).abs() <= 1.5
+                    && (painted_right - outer_right).abs() <= 1.5,
+                "{color:?} painted {painted_left}..{painted_right}, not around the code at \
+                 {outer_left}..{outer_right} in {parts:?}"
+            );
+        }
+    }
+}
+
+/// An underline and a strikethrough over several words: each line spanned
+/// the section in egui's order, so its two ends moved apart with the words
+/// they belonged to.
+#[test]
+fn underline_and_strikethrough_span_their_words() {
+    let under = Color32::from_rgb(30, 200, 30);
+    let strike = Color32::from_rgb(200, 30, 200);
+    let mut marked = plain();
+    marked.underline = egui::Stroke::new(1.0, under);
+    marked.strikethrough = egui::Stroke::new(1.0, strike);
+    let plain = plain();
+    for parts in [
+        [
+            ("שלום ", &plain),
+            ("הכלב הגדול", &marked),
+            (" עולם", &plain),
+        ],
+        [
+            ("Hello ", &plain),
+            ("הכלב הגדול", &marked),
+            (" world", &plain),
+        ],
+        [("שלום ", &plain), ("big dog", &marked), (" עולם", &plain)],
+        [("שלום ", &plain), ("123 456", &marked), (" עולם", &plain)],
+    ] {
+        let (galley, atlas) = reordered_job(&job_of(&parts));
+        assert_rows_follow_uba(&galley, &atlas);
+        let row = &galley.rows[0].row;
+        let (left, right) = section_span(&galley.job, row, 1);
+        for color in [under, strike] {
+            let (painted_left, painted_right) = painted_span(row, color);
+            assert!(
+                (painted_left - left).abs() <= 1.5 && (painted_right - right).abs() <= 1.5,
+                "{color:?} painted {painted_left}..{painted_right}, not under the words at \
+                 {left}..{right} in {parts:?}"
+            );
+        }
+        let mean_y = |color| {
+            let painted = painted_in(row, color);
+            painted.iter().map(|pos| pos.y).sum::<f32>() / painted.len() as f32
+        };
+        assert!(
+            mean_y(strike) < mean_y(under),
+            "the strikethrough must cross the words above the underline in {parts:?}"
+        );
+    }
+}
+
+/// egui indents the rows a paragraph wraps onto by `wrap_indent`, in the
+/// row's position. A right-to-left paragraph, aligned right, is indented
+/// from the right instead, and every row still ends inside the wrap width.
+#[test]
+fn wrapped_rows_keep_their_indent() {
+    let text = "הכלב הגדול קפץ מעל החתול והמשיך לרוץ לאורך הרחוב עד שהגיע אל הגינה השקטה";
+    let indent = 24.0;
+    let width = 160.0;
+    let mut job = job_of(&[(text, &plain())]);
+    job.wrap.max_width = width;
+    job.sections[0].wrap_indent = indent;
+    let (galley, atlas) = reordered_job(&job);
+    assert!(galley.rows.len() >= 3, "the sample wraps");
+    assert_rows_follow_uba(&galley, &atlas);
+    let right_of =
+        |placed: &egui::epaint::text::PlacedRow| placed.pos.x + content_right(&placed.row.glyphs);
+    let edge = right_of(&galley.rows[0]);
+    for (index, placed) in galley.rows.iter().enumerate() {
+        let right = right_of(placed);
+        assert!(
+            right <= width + 0.5,
+            "row {index} ends at {right}, past {width}"
+        );
+        let left = placed.pos.x
+            + placed
+                .row
+                .glyphs
+                .iter()
+                .map(|glyph| glyph.pos.x)
+                .fold(f32::INFINITY, f32::min);
+        assert!(left >= -0.5, "row {index} starts at {left}");
+        if index > 0 {
+            assert!(
+                (right - (edge - indent)).abs() < 1.0,
+                "row {index} ends at {right}, not {indent} inside the first row's {edge}"
+            );
+        }
+    }
+
+    // In a left-to-right message, egui's indent stays on the left, and each
+    // row's runs still start at the row's own left edge.
+    let mut job = job_of(&[(&format!("Hi\n{text}"), &plain())]);
+    job.wrap.max_width = width;
+    job.sections[0].wrap_indent = indent;
+    let (raw, _) = laid_out_job(&job);
+    let (galley, atlas) = reordered_job(&job);
+    assert_rows_follow_uba(&galley, &atlas);
+    let start = |placed: &egui::epaint::text::PlacedRow| {
+        placed
+            .row
+            .glyphs
+            .iter()
+            .map(|glyph| glyph.pos.x)
+            .fold(f32::INFINITY, f32::min)
+    };
+    for (index, (before, after)) in raw.rows.iter().zip(&galley.rows).enumerate() {
+        assert_eq!(before.pos, after.pos, "row {index} moved");
+        assert!(
+            (start(before) - start(after)).abs() < 0.01,
+            "row {index} starts at {}, not where egui started it, {}",
+            start(after),
+            start(before)
+        );
+    }
+}
+
+/// A left-to-right row with decorations, in a galley with right-to-left
+/// text elsewhere, stays exactly as egui painted it.
+#[test]
+fn left_to_right_rows_are_untouched() {
+    let mut code = plain();
+    code.background = Color32::from_gray(50);
+    code.background_margin = egui::Margin::symmetric(6, 0);
+    code.background_corner_radius = egui::CornerRadius::same(3);
+    code.underline = egui::Stroke::new(1.0, Color32::GREEN);
+    let plain = plain();
+    let job = job_of(&[
+        ("Hello ", &plain),
+        ("code", &code),
+        (" world\n", &plain),
+        ("שלום עולם", &plain),
+    ]);
+    let (raw, _) = laid_out_job(&job);
+    let (galley, _) = reordered_job(&job);
+    let (before, after) = (&raw.rows[0], &galley.rows[0]);
+    assert_eq!(before.pos, after.pos);
+    assert_eq!(
+        before.row.visuals.mesh.vertices,
+        after.row.visuals.mesh.vertices
+    );
+    assert_eq!(
+        before.row.visuals.mesh.indices,
+        after.row.visuals.mesh.indices
+    );
+    for (a, b) in before.row.glyphs.iter().zip(&after.row.glyphs) {
+        assert_eq!(a.pos, b.pos);
+    }
+}
+
+/// epaint paints the extra glyphs a cluster was shaped into right after its
+/// one glyph, so a glyph's quads run up to the next glyph's first vertex.
+/// Reordering moved and repacked four vertices per glyph, which left the
+/// extra quads behind. The test fonts shape no character into more glyphs,
+/// so this adds an extra quad to a laid-out row the way epaint paints one.
+#[test]
+fn extra_glyph_quads_move_with_their_glyph() {
+    let text = "שלום abc עולם";
+    let (mut galley, _) = laid_out_job(&job_of(&[(text, &plain())]));
+    let owner = text.chars().position(|chr| chr == 'b').expect("b");
+    let marker = Color32::from_rgb(1, 2, 3);
+    let offset_before;
+    {
+        let row = Arc::make_mut(&mut galley.rows[0].row);
+        let first = row.glyphs[owner].first_vertex as usize;
+        let at = row.glyphs[owner + 1].first_vertex as usize;
+        let mut extra: Vec<egui::epaint::Vertex> =
+            row.visuals.mesh.vertices[first..first + 4].to_vec();
+        for vertex in &mut extra {
+            vertex.pos.x += 3.0;
+            vertex.color = marker;
+        }
+        offset_before = extra[0].pos.x - row.glyphs[owner].pos.x;
+        // The owner's triangles end where the next glyph's begin.
+        let triangle_at = row
+            .visuals
+            .mesh
+            .indices
+            .iter()
+            .position(|&index| index as usize >= at)
+            .unwrap_or(row.visuals.mesh.indices.len())
+            / 3
+            * 3;
+        for index in &mut row.visuals.mesh.indices {
+            if *index as usize >= at {
+                *index += 4;
+            }
+        }
+        let new = at as u32;
+        row.visuals.mesh.indices.splice(
+            triangle_at..triangle_at,
+            [new, new + 1, new + 2, new + 2, new + 1, new + 3],
+        );
+        row.visuals.mesh.vertices.splice(at..at, extra);
+        for glyph in &mut row.glyphs[owner + 1..] {
+            glyph.first_vertex += 4;
+        }
+        row.visuals.glyph_vertex_range.end += 4;
+    }
+    reorder_rtl_runs(&mut galley);
+    let row = &galley.rows[0].row;
+    let glyph = &row.glyphs[owner];
+    let first = glyph.first_vertex as usize;
+    let end = row.glyphs[owner + 1].first_vertex as usize;
+    let painted: Vec<&egui::epaint::Vertex> = row.visuals.mesh.vertices[first..end]
+        .iter()
+        .filter(|vertex| vertex.color == marker)
+        .collect();
+    assert_eq!(painted.len(), 4, "the extra quad is painted with its glyph");
+    let offset_after = painted[0].pos.x - glyph.pos.x;
+    assert!(
+        (offset_after - offset_before).abs() < 0.01,
+        "the extra quad sits {offset_after} from its glyph, not {offset_before}"
+    );
 }
