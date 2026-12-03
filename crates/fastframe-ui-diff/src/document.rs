@@ -200,7 +200,7 @@ impl DiffDocument {
 
     /// The old text.
     #[must_use]
-    pub fn old(&self) -> &str {
+    pub fn old_text(&self) -> &str {
         &self.old
     }
 
@@ -670,6 +670,13 @@ mod tests {
 
     fn numbered(count: usize) -> String {
         (1..=count).map(|n| format!("line {n}\n")).collect()
+    }
+
+    #[test]
+    fn the_document_keeps_both_texts() {
+        let document = DiffDocument::new("a\nb\n", "a\nc\n");
+        assert_eq!(document.old_text(), "a\nb\n");
+        assert_eq!(document.new_text(), "a\nc\n");
     }
 
     #[test]
