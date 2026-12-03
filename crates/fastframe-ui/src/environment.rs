@@ -103,6 +103,7 @@ pub use crate::input::InputStyleKey;
 pub use crate::menu::MenuStyleKey;
 pub use crate::picker::PickerStyleKey;
 pub use crate::progress::ProgressStyleKey;
+pub use crate::table::TableStyleKey;
 pub use crate::tabs::TabBarStyleKey;
 pub use crate::tag::TagStyleKey;
 pub use crate::toggle::ToggleStyleKey;
@@ -265,6 +266,7 @@ built_in!(InputStyleKey: crate::input_styles::Bordered, crate::input_styles::Inl
 built_in!(MenuStyleKey: crate::menu_styles::Standard);
 built_in!(PickerStyleKey: crate::picker_styles::Cards, crate::picker_styles::Menu, crate::picker_styles::PictureCards, crate::picker_styles::Radio, crate::picker_styles::Segmented, crate::picker_styles::Tiles);
 built_in!(ProgressStyleKey: crate::progress_styles::Automatic, crate::progress_styles::Bars, crate::progress_styles::Circular, crate::progress_styles::Dots, crate::progress_styles::Linear, crate::progress_styles::Orbit, crate::progress_styles::Ring);
+built_in!(TableStyleKey: crate::table_styles::Standard);
 built_in!(TagStyleKey: crate::tag_styles::Filled, crate::tag_styles::Outline);
 built_in!(TabBarStyleKey: crate::tab_bar_styles::Standard, crate::tab_bar_styles::Outline, crate::tab_bar_styles::Pill, crate::tab_bar_styles::Segmented, crate::tab_bar_styles::Underline);
 built_in!(ToggleStyleKey: crate::toggle_styles::Button, crate::toggle_styles::Checkbox, crate::toggle_styles::OutlineButton, crate::toggle_styles::Switch);
@@ -452,6 +454,14 @@ pub trait UiExt {
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R;
 
+    /// Draws every [`Table`](crate::Table) inside `add_contents` that
+    /// does not choose a style of its own with `style`.
+    fn table_style<R>(
+        &mut self,
+        style: impl crate::TableStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R;
+
     /// Draws every [`TabBar`](crate::TabBar) inside `add_contents` that
     /// does not choose a style of its own with `style`, like SwiftUI's
     /// `.tabViewStyle(_:)`.
@@ -589,6 +599,14 @@ impl UiExt for Ui {
         add_contents: impl FnOnce(&mut Ui) -> R,
     ) -> R {
         with::<crate::group_box::GroupBoxStyleKey, R>(self, Arc::new(style), add_contents)
+    }
+
+    fn table_style<R>(
+        &mut self,
+        style: impl crate::TableStyle + 'static,
+        add_contents: impl FnOnce(&mut Ui) -> R,
+    ) -> R {
+        with::<crate::table::TableStyleKey, R>(self, Arc::new(style), add_contents)
     }
 
     fn tab_bar_style<R>(

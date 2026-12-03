@@ -24,9 +24,16 @@ mod interaction_tests;
 mod layout;
 mod presets;
 mod sort;
+mod style;
+#[cfg(test)]
+mod style_tests;
 
 pub use presets::{ColumnPreset, ColumnPresets, PresetNameProblem};
 pub use sort::{SortKey, StableOrder, sort_rows};
+pub use style::{
+    RowState, TableHeaderConfiguration, TableRowConfiguration, TableStyle, TableStyleKey,
+    table_styles,
+};
 
 /// Which way a column orders the rows.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -192,6 +199,14 @@ pub trait TableDelegate {
     /// index by default.
     fn row_key(&self, row: usize) -> u64 {
         row as u64
+    }
+
+    /// Whether row `row` is the current one, such as the song playing or
+    /// the track loaded: the table's style marks it whether or not it is
+    /// selected ([`RowState::current`]). No row is, by default.
+    fn is_current(&self, row: usize) -> bool {
+        let _ = row;
+        false
     }
 
     /// Whether the table has a footer row.
@@ -459,24 +474,25 @@ pub struct TableRows {
     pub keys: Vec<u64>,
 }
 
-/// A row's background: selected, else hovered, else striped, else none.
-pub(crate) fn row_fill(
-    theme: &Tokens,
-    selected: bool,
-    hovered: bool,
-    odd: bool,
-    stripe: bool,
-) -> Color32 {
-    if selected {
+/// A row's background in the built-in style: selected, else current,
+/// else hovered, else striped, else none.
+pub(crate) fn row_fill(theme: &Tokens, state: RowState) -> Color32 {
+    if state.selected {
         theme.table.active
-    } else if hovered {
+    } else if state.current {
+        with_opacity(theme.primary.background, CURRENT_OPACITY)
+    } else if state.hovered {
         theme.table.hover
-    } else if stripe && odd {
+    } else if state.striped {
         theme.table.even
     } else {
         Color32::TRANSPARENT
     }
 }
+
+/// How strongly the built-in style washes the current row with the
+/// primary colour.
+const CURRENT_OPACITY: f32 = 0.08;
 
 /// A data table, as gpui-kit's `DataTable`: a sticky header with sortable,
 /// resizable columns, columns fixed at the left, striped rows, row
@@ -519,7 +535,6 @@ pub(crate) fn row_fill(
 /// # }
 /// ```
 #[must_use = "show it with `.show(ui, delegate)`"]
-#[derive(Debug)]
 pub struct Table<'a> {
     // Always `Some` until `show` takes it, so `show` can hold the state
     // while it calls the table's own helpers.
@@ -543,6 +558,16 @@ pub struct Table<'a> {
     reorder_columns: bool,
     drag_rows: bool,
     drop_rows: bool,
+    style: Option<&'a (dyn TableStyle + 'static)>,
+}
+
+impl std::fmt::Debug for Table<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Table")
+            .field("columns", &self.columns)
+            .field("size", &self.size)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<'a> Table<'a> {
@@ -570,7 +595,15 @@ impl<'a> Table<'a> {
             reorder_columns: false,
             drag_rows: false,
             drop_rows: false,
+            style: None,
         }
+    }
+
+    /// Draws it with `style` instead of the style set around it
+    /// ([`UiExt::table_style`](crate::UiExt::table_style)) or the look's.
+    pub fn style(mut self, style: &'a (dyn TableStyle + 'static)) -> Self {
+        self.style = Some(style);
+        self
     }
 
     /// Row height, padding and text size (gpui-kit's: 26, 30, 32 and 40
@@ -731,6 +764,11 @@ impl<'a> Table<'a> {
     pub fn show(mut self, ui: &mut Ui, delegate: &mut impl TableDelegate) -> TableResponse {
         let state = self.state.take().expect("a table is shown once");
         let theme = tokens(ui.ctx());
+        let style = crate::environment::style::<TableStyleKey>(
+            ui.ctx(),
+            self.style,
+            &table_styles::Standard,
+        );
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
         let (row_height, padding) = (
@@ -912,6 +950,7 @@ impl<'a> Table<'a> {
             rows_top,
             rows_height: body_bottom - rows_top,
             events: &mut events,
+            style: &*style,
             row_clicks: Vec::new(),
             header_click: None,
             resize: None,
@@ -922,9 +961,8 @@ impl<'a> Table<'a> {
             row_drag: None,
             last_row: None,
             fixed_pass: false,
-            fill: Color32::TRANSPARENT,
+            row_state: RowState::default(),
             key: 0,
-            selected: false,
         };
         table.show(&mut body_ui, &mut body);
         let body::Body {
@@ -974,12 +1012,9 @@ impl<'a> Table<'a> {
         }
 
         if self.fixed_border && fixed_count > 0 {
-            let x = (inner.left() + fixed_width).round() - 0.5;
-            ui.painter_at(clip).vline(
-                x,
-                inner.top()..=inner.bottom(),
-                Stroke::new(1.0, theme.border),
-            );
+            let fixed =
+                Rect::from_min_max(inner.min, pos2(inner.left() + fixed_width, inner.bottom()));
+            style.paint_fixed_divider(&ui.painter_at(clip), &theme, fixed);
         }
 
         // A header dragged sideways: where it would land, and the new
@@ -1015,11 +1050,7 @@ impl<'a> Table<'a> {
                     (None, Some(&at)) => left_of(at) + widths[at],
                     (None, None) => left_of(position),
                 };
-                ui.painter_at(clip).vline(
-                    x.round(),
-                    inner.y_range(),
-                    Stroke::new(2.0, theme.primary.background),
-                );
+                style.paint_column_drop(&ui.painter_at(clip), &theme, inner, x);
             }
         }
 
@@ -1046,7 +1077,7 @@ impl<'a> Table<'a> {
                 rows_clip.top() + 1.0,
                 (rows_clip.bottom() - 1.0).max(rows_clip.top() + 1.0),
             );
-            crate::drag::paint_drop_line(&ui.painter_at(rows_clip), &theme, rows_clip, y);
+            style.paint_row_drop(&ui.painter_at(rows_clip), &theme, rows_clip, y);
             if ui.input(|input| input.pointer.any_released()) {
                 events.dropped = Some(index);
             }
@@ -1690,15 +1721,31 @@ mod tests {
     #[test]
     fn row_colours_follow_the_theme() {
         let theme = Tokens::light();
-        assert_eq!(row_fill(&theme, true, true, true, true), theme.table.active);
-        assert_eq!(row_fill(&theme, false, true, true, true), theme.table.hover);
-        assert_eq!(row_fill(&theme, false, false, true, true), theme.table.even);
+        let state = |selected, current, hovered, striped| RowState {
+            selected,
+            current,
+            hovered,
+            striped,
+            cursor: false,
+        };
         assert_eq!(
-            row_fill(&theme, false, false, true, false),
-            Color32::TRANSPARENT
+            row_fill(&theme, state(true, true, true, true)),
+            theme.table.active
         );
         assert_eq!(
-            row_fill(&theme, false, false, false, true),
+            row_fill(&theme, state(false, true, true, true)),
+            with_opacity(theme.primary.background, CURRENT_OPACITY)
+        );
+        assert_eq!(
+            row_fill(&theme, state(false, false, true, true)),
+            theme.table.hover
+        );
+        assert_eq!(
+            row_fill(&theme, state(false, false, false, true)),
+            theme.table.even
+        );
+        assert_eq!(
+            row_fill(&theme, state(false, false, false, false)),
             Color32::TRANSPARENT
         );
     }

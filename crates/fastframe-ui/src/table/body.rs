@@ -8,14 +8,16 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use egui::{
-    Align, Color32, CornerRadius, CursorIcon, FontId, Id, Rect, Role, Sense, Stroke, StrokeKind,
-    Style, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    Align, CornerRadius, CursorIcon, FontId, Id, Rect, Role, Sense, Stroke, Style, Ui, UiBuilder,
+    Vec2, WidgetInfo, pos2,
 };
 
-use super::{ColumnSort, Events, Pick, Table, TableCell, TableDelegate, TableState, row_fill};
-use crate::color::with_opacity;
+use super::style::{HeaderParts, TableHeaderConfiguration, TableRowConfiguration};
+use super::{
+    ColumnSort, Events, Pick, RowState, Table, TableCell, TableDelegate, TableState, TableStyle,
+};
 use crate::list::glyphs;
-use crate::{Skeleton, Tokens};
+use crate::{ControlState, Skeleton, Tokens};
 
 /// A click on a row: the row, how it picks, and whether it was a double
 /// or a secondary click.
@@ -55,6 +57,8 @@ pub(super) struct Body<'b, 'c, D> {
     /// How tall the room for rows is, clipped or not.
     pub(super) rows_height: f32,
     pub(super) events: &'b mut Events,
+    /// What paints the rows, the header cells and the marks over them.
+    pub(super) style: &'b dyn TableStyle,
     pub(super) row_clicks: Vec<RowClick>,
     pub(super) header_click: Option<usize>,
     pub(super) resize: Option<(usize, f32)>,
@@ -72,10 +76,9 @@ pub(super) struct Body<'b, 'c, D> {
     /// ones: the last row seen, to tell the second pass from the first.
     pub(super) last_row: Option<u64>,
     pub(super) fixed_pass: bool,
-    /// The fill of the row being drawn, for its fixed cells.
-    pub(super) fill: Color32,
+    /// What the row being drawn is doing, for its fixed cells.
+    pub(super) row_state: RowState,
     pub(super) key: u64,
-    pub(super) selected: bool,
 }
 
 impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
@@ -110,18 +113,20 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         };
         let row_rect = Rect::from_x_y_ranges(self.view.x_range(), ui.max_rect().y_range());
         self.key = self.delegate.row_key(row);
-        self.selected = self.state.selection.contains(self.key);
         let shown_rect = row_rect.intersect(self.rows_clip);
         // The whole row, fixed and scrolling parts alike, not just the
         // part egui_table draws in this pass.
         let hovered = self.enabled && ui.ctx().rect_contains_pointer(ui.layer_id(), shown_rect);
-        self.fill = row_fill(
-            self.theme,
-            self.selected,
+        self.row_state = RowState {
+            selected: self.state.selection.contains(self.key),
             hovered,
-            row % 2 == 1,
-            self.table.stripe,
-        );
+            striped: self.table.stripe && row % 2 == 1,
+            current: self.delegate.is_current(row),
+            cursor: self.focused
+                && self.table.multi_select
+                && self.state.selection.cursor() == Some(self.key),
+        };
+        let divider = row + 1 < self.rows || self.rows as f32 * self.row_height < self.rows_height;
         if self.fixed_pass {
             return;
         }
@@ -136,29 +141,17 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         let response = ui.interact(shown_rect, self.id.with(("row", self.key)), sense);
         let mut painter = ui.painter().clone();
         painter.set_clip_rect(self.rows_clip);
-        // Most rows have no fill: nothing to tessellate.
-        if self.fill != Color32::TRANSPARENT {
-            painter.rect_filled(row_rect, CornerRadius::ZERO, self.fill);
-        }
-        if row + 1 < self.rows || self.rows as f32 * self.row_height < self.rows_height {
-            painter.hline(
-                row_rect.x_range(),
-                row_rect.bottom() - 0.5,
-                Stroke::new(1.0, self.theme.table.row_border),
-            );
-        }
-        if self.focused
-            && self.table.multi_select
-            && self.state.selection.cursor() == Some(self.key)
-        {
-            painter.rect_stroke(
-                row_rect.shrink(0.5),
-                CornerRadius::ZERO,
-                Stroke::new(1.0, self.theme.table.active_border),
-                StrokeKind::Inside,
-            );
-        }
-        let selected = self.selected;
+        self.style.paint_row(&TableRowConfiguration::new(
+            &painter,
+            self.theme,
+            row_rect,
+            row_rect,
+            false,
+            row,
+            self.row_state,
+            divider,
+        ));
+        let selected = self.row_state.selected;
         response.widget_info(|| {
             let mut info = WidgetInfo::new(Role::Row);
             info.selected = Some(selected);
@@ -266,16 +259,22 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             return;
         };
         if position < self.fixed_count {
-            // As the fixed cells always have: the table's colour, the row's
-            // fill and its line, cell by cell.
+            // The row again under each fixed cell, over what scrolled
+            // under it.
             let mut painter = ui.painter().clone();
             painter.set_clip_rect(self.rows_clip);
-            crate::paint::fill_layers(&painter, rect, self.theme.table.background, self.fill);
-            painter.hline(
-                rect.x_range(),
-                rect.bottom() - 0.5,
-                Stroke::new(1.0, self.theme.table.row_border),
-            );
+            let row_rect = Rect::from_x_y_ranges(self.view.x_range(), rect.y_range());
+            self.style.paint_row(&TableRowConfiguration::new(
+                &painter,
+                self.theme,
+                rect,
+                row_rect,
+                true,
+                row,
+                self.row_state,
+                // The fixed cells have always kept their line, the last row's too.
+                true,
+            ));
         }
         self.cell(ui, rect, clip, row, column);
     }
@@ -297,10 +296,14 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             column,
             key: &spec.key,
             align: spec.align,
-            selected: self.selected,
+            selected: self.row_state.selected,
             editing,
         };
         self.delegate.cell(&mut cell_ui, &cell);
+        if editing {
+            self.style
+                .paint_edited_cell(&ui.painter_at(clip.intersect(rect)), self.theme, rect);
+        }
         if spec.editable && !editing && self.enabled {
             let double = ui.input(|input| {
                 input
@@ -319,7 +322,8 @@ impl<D: TableDelegate> Body<'_, '_, D> {
     }
 
     /// Draws the header cell of the column shown at `position`: its title
-    /// (or the delegate's content), its sort arrow and its resize handle.
+    /// (or the delegate's content) and sort indicator through the style,
+    /// **Sort again**, and its resize handle.
     #[allow(
         clippy::too_many_lines,
         reason = "one header cell's parts, in drawing order"
@@ -370,6 +374,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         let mut text_right = rect.right() - padding.x;
         let stale = self.table.stale_sort && sort != ColumnSort::None;
         if spec.sortable {
+            // The room the built-in style's arrow takes at the right edge.
             let icon = Rect::from_center_size(
                 pos2(
                     rect.right() - padding.x - icon_size / 2.0 - 2.0,
@@ -377,26 +382,6 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 ),
                 Vec2::splat(icon_size + 4.0),
             );
-            if response.hovered() && !stale {
-                painter.rect_filled(
-                    icon,
-                    CornerRadius::from(theme.shape.radius / 2.0),
-                    theme.secondary.background,
-                );
-            }
-            match sort {
-                ColumnSort::None => glyphs::chevrons_up_down(
-                    &painter,
-                    icon.shrink(2.0),
-                    with_opacity(theme.secondary.foreground, 0.5),
-                ),
-                ColumnSort::Ascending | ColumnSort::Descending => glyphs::sort_arrow(
-                    &painter,
-                    icon.center(),
-                    sort == ColumnSort::Ascending,
-                    theme.secondary.foreground,
-                ),
-            }
             text_right = icon.left() - 4.0;
             if stale {
                 let again = Rect::from_center_size(
@@ -422,9 +407,27 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 text_right = again.left() - 4.0;
             }
         }
-        if !self.custom_header(ui, rect, clip, text_right, column) {
-            self.title(ui, &painter, rect, text_right, column);
-        }
+        let title = if self.custom_header(ui, rect, clip, text_right, column) {
+            None
+        } else {
+            Some(self.title(ui, &painter, rect, text_right, column))
+        };
+        self.style.paint_header(&TableHeaderConfiguration::new(
+            &painter,
+            theme,
+            HeaderParts {
+                rect,
+                column,
+                key: &spec.key,
+                align: spec.align,
+                sortable: spec.sortable,
+                sort,
+                stale,
+                state: ControlState::of(&response, enabled, sort != ColumnSort::None),
+                padding,
+                title,
+            },
+        ));
         if response.clicked() && spec.sortable {
             self.header_click = Some(column);
         }
@@ -465,15 +468,14 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 if handle_response.double_clicked() {
                     self.reset_width = Some(column);
                 }
-                let active = handle_response.hovered() || handle_response.dragged();
-                let color = if active {
-                    theme.border
-                } else {
-                    theme.table.row_border
+                let state = ControlState {
+                    hovered: handle_response.hovered(),
+                    pressed: handle_response.dragged(),
+                    enabled,
+                    ..ControlState::default()
                 };
-                let x = rect.right().round() - 0.5;
-                ui.painter_at(clip)
-                    .vline(x, rect.y_range(), Stroke::new(1.0, color));
+                self.style
+                    .paint_resize_handle(&ui.painter_at(clip), theme, rect, state);
             }
         }
     }
@@ -512,9 +514,16 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         self.delegate.header(&mut header_ui, column, &spec.key)
     }
 
-    /// Draws the column's title, cut short with an ellipsis when it does
-    /// not fit before `text_right`.
-    fn title(&self, ui: &Ui, painter: &egui::Painter, rect: Rect, text_right: f32, column: usize) {
+    /// Lays out the column's title, cut short with an ellipsis when it
+    /// does not fit before `text_right`: where it goes, and the text.
+    fn title(
+        &self,
+        ui: &Ui,
+        painter: &egui::Painter,
+        rect: Rect,
+        text_right: f32,
+        column: usize,
+    ) -> (egui::Pos2, Arc<egui::Galley>) {
         let theme = self.theme;
         let spec = &self.table.columns[column];
         let font = self.font;
@@ -542,13 +551,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             Align::Center => (rect.left() + text_right - galley.size().x) / 2.0 + padding.x / 2.0,
             Align::Max => text_right - galley.size().x,
         };
-        painter.galley(
-            pos2(
-                x,
-                crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
-            ),
-            galley,
-            theme.table.head_foreground,
-        );
+        let top = crate::paint::text_top(ui.ctx(), rect.center().y, &galley);
+        (pos2(x, top), galley)
     }
 }

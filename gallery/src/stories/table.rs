@@ -1,9 +1,9 @@
 //! Table: a data table with sortable, resizable and fixed columns.
 use eframe::egui;
 use fastframe_ui::{
-    Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Icon, ResponseExt, Size, SortKey,
-    StableOrder, Table, TableCell, TableDelegate, TableRows, TableState, Toggle, Toolbar,
-    sort_rows, tokens,
+    Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Icon, Menu, MenuItem, ResponseExt,
+    Size, SortKey, StableOrder, Table, TableCell, TableDelegate, TableHeaderConfiguration,
+    TableRowConfiguration, TableRows, TableState, TableStyle, Toggle, Toolbar, sort_rows, tokens,
 };
 
 use super::{Story, section};
@@ -100,6 +100,9 @@ pub(crate) struct State {
     queue: Vec<Song>,
     queue_table: TableState,
     playlist: Vec<u64>,
+    tones_table: TableState,
+    playing: Option<u64>,
+    amp_shown: bool,
 }
 
 /// One song of the queue: its key, title, artist and whether it is loved.
@@ -224,6 +227,9 @@ impl Default for State {
             queue: queue(),
             queue_table: TableState::default(),
             playlist: Vec::new(),
+            tones_table: TableState::default(),
+            playing: Some(2),
+            amp_shown: true,
         }
     }
 }
@@ -446,6 +452,162 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     state.playlist.extend(&rows.keys);
                 }
             });
+        });
+        // docs:end
+    });
+
+    section(ui, "A style of the app's own", |ui| {
+        // docs:begin style
+        /// TonePush's library, as a table style: a chevron after a sorted
+        /// column's title and a rounded wash behind a header under the pointer,
+        /// the tone playing filled and outlined in amber, and a translucent wash
+        /// under the pointer.
+        struct Amp;
+
+        /// The amber TonePush keeps for the tone playing.
+        const AMBER: egui::Color32 = egui::Color32::from_rgb(0xe0, 0x9a, 0x2c);
+
+        impl TableStyle for Amp {
+            fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+                let theme = row.theme;
+                let fill = if row.state.current {
+                    AMBER.gamma_multiply(0.16)
+                } else if row.state.selected {
+                    theme.table.hover
+                } else if row.state.hovered {
+                    theme.table.hover.gamma_multiply(0.45)
+                } else {
+                    egui::Color32::TRANSPARENT
+                };
+                row.paint_fill(fill);
+                row.paint_divider(theme.table.row_border);
+                if row.state.current {
+                    row.paint_outline(egui::Stroke::new(1.0, AMBER.gamma_multiply(0.7)));
+                }
+            }
+
+            fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+                let theme = header.theme;
+                if header.sortable && header.state.hovered {
+                    header.painter().rect_filled(
+                        header.rect.shrink2(egui::vec2(2.0, 4.0)),
+                        6.0,
+                        theme.table.hover.gamma_multiply(0.6),
+                    );
+                }
+                let sorted = header.sort != ColumnSort::None;
+                let color = if sorted {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                };
+                header.paint_title(Some(color));
+                if let Some(title) = header.title
+                    && sorted
+                {
+                    let icon = if header.sort == ColumnSort::Ascending {
+                        Icon::ChevronUp
+                    } else {
+                        Icon::ChevronDown
+                    };
+                    let center = egui::pos2(title.right() + 9.0, header.rect.center().y);
+                    icon.paint(
+                        header.painter(),
+                        egui::Rect::from_center_size(center, egui::Vec2::splat(12.0)),
+                        color,
+                    );
+                }
+            }
+        }
+
+        /// The tones in the order shown, one of them playing.
+        struct Tones<'a> {
+            playing: Option<u64>,
+            names: &'a [(&'static str, &'static str)],
+            order: &'a [usize],
+        }
+
+        impl TableDelegate for Tones<'_> {
+            fn row_count(&self) -> usize {
+                self.order.len()
+            }
+
+            fn row_key(&self, row: usize) -> u64 {
+                self.order[row] as u64
+            }
+
+            fn cell(&mut self, ui: &mut egui::Ui, cell: &TableCell<'_>) {
+                let (name, amp) = self.names[self.order[cell.row]];
+                match cell.key {
+                    "number" => cell.label(ui, (self.order[cell.row] + 1).to_string()),
+                    "name" => cell.label(ui, name),
+                    _ => cell.label(ui, amp),
+                };
+            }
+
+            fn is_current(&self, row: usize) -> bool {
+                self.playing == Some(self.row_key(row))
+            }
+        }
+        ui.vertical(|ui| {
+            ui.set_width(420.0);
+            ui.label("Double-click a tone to play it. Right-click a header to choose the columns.");
+            let mut columns = vec![
+                Column::new("number", "#")
+                    .width(36.0)
+                    .fixed()
+                    .resizable(false),
+                Column::new("name", "Name").width(180.0).fill().sortable(),
+            ];
+            if state.amp_shown {
+                columns.push(Column::new("amp", "Amp").width(160.0).sortable());
+            }
+            let names = [
+                ("Clean Chime", "Twin Reverb"),
+                ("Edge of Breakup", "Deluxe"),
+                ("Plexi Crunch", "1959 Super Lead"),
+                ("Brown Sound", "5150"),
+                ("Fuzz Wall", "Big Muff"),
+            ];
+            let mut order: Vec<usize> = (0..names.len()).collect();
+            if let Some(sort) = &state.tones_table.sort {
+                sort_rows(&mut order, sort.sort, |row| {
+                    let (name, amp) = names[row];
+                    SortKey::text(if sort.column == "amp" { amp } else { name })
+                });
+            }
+            let mut tones = Tones {
+                playing: state.playing,
+                names: &names,
+                order: &order,
+            };
+            // The look would set it for every table: `.replace(table_styles::Standard, Amp)`.
+            let shown = Table::new(&mut state.tones_table, &columns)
+                .id_salt("tones")
+                .style(&Amp)
+                .show(ui, &mut tones);
+            if let Some(row) = shown.activated {
+                state.playing = Some(order[row] as u64);
+            }
+            // The column chooser: a menu at the pointer, on a right-click
+            // on any header.
+            let chooser = ui.scope_id().with("tone columns");
+            if shown.header_secondary_clicked.is_some()
+                && let Some(at) = ui.input(|input| input.pointer.interact_pos())
+            {
+                Menu::open_at(ui.ctx(), chooser, at);
+            }
+            Menu::new()
+                .id(chooser)
+                .show_context(&shown.response, |menu| {
+                    menu.label("Columns");
+                    if menu
+                        .add(MenuItem::new("Amp").checked(state.amp_shown))
+                        .clicked()
+                    {
+                        state.amp_shown = !state.amp_shown;
+                    }
+                });
         });
         // docs:end
     });

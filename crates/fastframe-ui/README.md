@@ -224,6 +224,52 @@ fn queue(ui: &mut egui::Ui, state: &mut TableState, songs: &mut Vec<(u64, String
 }
 ```
 
+`TableDelegate::is_current(row)` names the current row (the song playing,
+the track loaded), which the table marks whether or not it is selected.
+How a table draws is a `TableStyle`, like every component's: it paints
+each row (a `TableRowConfiguration` with a `RowState` of selected,
+hovered, striped, current and the keyboard's cursor) and each header cell
+(a `TableHeaderConfiguration` with the column's sort, the pointer's
+`ControlState` and where its title is laid out, so an indicator can sit
+after the title), and can restyle or drop the marks the table puts over
+them: the line beside the fixed columns, the resize handles, where a
+dragged column or row would land, and the cell being edited. The built-in
+`table_styles::Standard` is gpui-kit's, with the current row in a wash of
+the primary colour; set another for one table with `.style(&MyStyle)`, for
+everything inside a closure with `ui.table_style(MyStyle, |ui| ...)`, or
+for the whole app with `look.replace(table_styles::Standard, MyStyle)`.
+`TableResponse::header_secondary_clicked` names a header right-clicked,
+for a column chooser opened with `Menu::open_at`.
+
+```rust
+use fastframe_ui::{TableHeaderConfiguration, TableRowConfiguration, TableStyle};
+
+/// The playing row outlined, and a wash under the pointer.
+struct Library;
+
+impl TableStyle for Library {
+    fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+        let theme = row.theme;
+        let fill = if row.state.current || row.state.selected {
+            theme.table.active
+        } else if row.state.hovered {
+            theme.table.hover.gamma_multiply(0.45)
+        } else {
+            egui::Color32::TRANSPARENT
+        };
+        row.paint_fill(fill);
+        row.paint_divider(theme.table.row_border);
+        if row.state.current {
+            row.paint_outline(egui::Stroke::new(1.0, theme.primary.background));
+        }
+    }
+
+    fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+        header.paint_title(None);
+    }
+}
+```
+
 `fastframe_ui::paint` holds the painters the components draw with, for an
 app painting its own surfaces the same way in its own colours: Apple's
 Messages balloon (`messages_balloon`, filled with `fill_outline`), a
