@@ -83,7 +83,7 @@ impl ProgressStyle for Progress {
 fn paint_meter(ui: &Ui, progress: &ProgressConfiguration<'_>) {
     let theme = theme(ui.ctx());
     let rect = progress.rect;
-    let color = progress.color_or(theme.progress_bar);
+    let color = progress.color_or(theme.controls.progress_bar);
     let painter = progress.painter();
     let width = segment_width(rect.height());
     let pitch = width + GAP;
@@ -154,7 +154,7 @@ fn paint_dial(ui: &Ui, progress: &ProgressConfiguration<'_>) {
 fn paint_ring(ui: &Ui, progress: &ProgressConfiguration<'_>) {
     let theme = theme(ui.ctx());
     let side = progress.rect.width();
-    let color = progress.color_or(theme.progress_bar);
+    let color = progress.color_or(theme.controls.progress_bar);
     let length = (side * 0.16).clamp(3.0, 7.0);
     let thickness = (side * 0.05).clamp(1.5, 2.5);
     let outer = side / 2.0 - thickness / 2.0;

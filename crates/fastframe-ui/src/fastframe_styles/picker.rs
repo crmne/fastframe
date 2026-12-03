@@ -273,7 +273,7 @@ fn segment_font(ui: &Ui, theme: &Tokens, size: Size) -> FontId {
 /// The sunken track: darker than the page in dark themes, a step under
 /// paper in light ones.
 fn track(theme: &Tokens) -> Color32 {
-    theme.tab_bar_segmented
+    theme.tab.bar_segmented
 }
 
 fn track_edge(theme: &Tokens) -> Color32 {
@@ -342,7 +342,7 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
         );
     } else if t > 0.0 {
         let surface = if theme.dark {
-            theme.tab_active
+            theme.tab.active
         } else {
             theme.popover
         };

@@ -167,7 +167,7 @@ impl BaseColors {
         let colors = theme.colors(dark);
         Self {
             window: colors.background,
-            panel: colors.sidebar,
+            panel: colors.sidebar.background,
             surface: colors.secondary.background,
             surface_hover: colors.secondary.hover,
             surface_active: colors.secondary.active,
@@ -241,60 +241,103 @@ pub struct Colors {
     /// Button fills by variant.
     pub button: ButtonFills,
 
-    /// Links.
-    pub link: Color32,
-    /// Links under the pointer.
-    pub link_hover: Color32,
-    /// Links while pressed.
-    pub link_active: Color32,
+    /// Links at rest, under the pointer and pressed.
+    pub link: LinkColors,
 
     /// Accordion panels.
     pub accordion: Color32,
-    /// Group box backgrounds.
-    pub group_box: Color32,
-    /// Text in group boxes.
-    pub group_box_foreground: Color32,
+    /// Group boxes.
+    pub group_box: SurfaceColors,
     /// Description list label cells.
-    pub description_list_label: Color32,
-    /// Description list label text.
-    pub description_list_label_foreground: Color32,
+    pub description_list_label: SurfaceColors,
 
-    /// List backgrounds.
-    pub list: Color32,
-    /// A hovered list row.
-    pub list_hover: Color32,
-    /// The selected list row.
-    pub list_active: Color32,
-    /// The selected list row's border.
-    pub list_active_border: Color32,
-    /// Even list rows, for striping.
-    pub list_even: Color32,
-    /// List headers.
-    pub list_head: Color32,
+    /// Lists' rows.
+    pub list: RowColors,
+    /// Tables' rows, header and footer. A theme that sets no table
+    /// colours gets its list's, as gpui-kit's do.
+    pub table: RowColors,
+    /// Progress bars, skeletons, sliders and switches.
+    pub controls: ControlColors,
+    /// Tabs and the bars behind them.
+    pub tab: TabColors,
+    /// The sidebar.
+    pub sidebar: SidebarColors,
+    /// The title bar, status bar and toolbars.
+    pub bars: BarColors,
+    /// Scrollbars.
+    pub scrollbar: ScrollbarColors,
+    /// The window's own border, where the app draws one.
+    pub window_border: Color32,
+    /// Charts.
+    pub chart: ChartColors,
+
+    /// The base hues the status colours and charts derive from.
+    pub hues: Hues,
+
+    /// How dark each surface's shadow is, in this appearance; the look's
+    /// [`Elevation`] says how far each casts it.
+    pub shadows: ShadowColors,
+}
+
+/// A link's colours: at rest, under the pointer and pressed. A theme
+/// file sets them as `link.foreground`, `link.hover.foreground` and
+/// `link.active.foreground`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LinkColors {
+    /// At rest.
+    pub rest: Color32,
+    /// Under the pointer.
+    pub hover: Color32,
+    /// While pressed.
+    pub active: Color32,
+}
+
+/// A surface and the text on it: a group box, a description list's
+/// labels.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SurfaceColors {
+    /// The surface.
+    pub background: Color32,
+    /// Text on it.
+    pub foreground: Color32,
+}
+
+/// The colours of a list's or a table's rows. A theme file sets them
+/// under `list.*` and `table.*` (`table.head.background`,
+/// `list.active.border`); a list draws no footer or row lines, and a
+/// table no matched text, so those are for a component that does.
+///
+/// One struct for both, so an app that wants its lists to look like its
+/// tables writes `colors.list.background = colors.table.background`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RowColors {
+    /// Behind the rows.
+    pub background: Color32,
+    /// A hovered row.
+    pub hover: Color32,
+    /// The selected row.
+    pub active: Color32,
+    /// The selected row's border.
+    pub active_border: Color32,
+    /// Even rows, for striping.
+    pub even: Color32,
+    /// The header.
+    pub head: Color32,
+    /// Text in the header.
+    pub head_foreground: Color32,
+    /// The footer.
+    pub foot: Color32,
+    /// Text in the footer.
+    pub foot_foreground: Color32,
+    /// The lines between rows.
+    pub row_border: Color32,
     /// Matched text in a filtered list.
-    pub list_highlight_foreground: Color32,
+    pub highlight_foreground: Color32,
+}
 
-    /// Table backgrounds.
-    pub table: Color32,
-    /// The selected table row.
-    pub table_active: Color32,
-    /// The selected table row's border.
-    pub table_active_border: Color32,
-    /// Even table rows, for striping.
-    pub table_even: Color32,
-    /// The table header.
-    pub table_head: Color32,
-    /// Text in the table header.
-    pub table_head_foreground: Color32,
-    /// The table footer.
-    pub table_foot: Color32,
-    /// Text in the table footer.
-    pub table_foot_foreground: Color32,
-    /// A hovered table row.
-    pub table_hover: Color32,
-    /// The lines between table rows.
-    pub table_row_border: Color32,
-
+/// The colours of the small controls that draw a level or a state.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ControlColors {
     /// The filled part of a progress bar.
     pub progress_bar: Color32,
     /// Skeleton placeholders.
@@ -307,71 +350,83 @@ pub struct Colors {
     pub switch: Color32,
     /// A switch's thumb.
     pub switch_thumb: Color32,
+}
 
-    /// Tab backgrounds.
-    pub tab: Color32,
+/// Tabs and the bars behind them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TabColors {
+    /// A tab.
+    pub background: Color32,
     /// The selected tab.
-    pub tab_active: Color32,
-    /// Tab labels.
-    pub tab_foreground: Color32,
+    pub active: Color32,
+    /// A tab's label.
+    pub foreground: Color32,
     /// The selected tab's label.
-    pub tab_active_foreground: Color32,
+    pub active_foreground: Color32,
     /// The bar behind tabs.
-    pub tab_bar: Color32,
+    pub bar: Color32,
     /// The bar behind segmented tabs.
-    pub tab_bar_segmented: Color32,
+    pub bar_segmented: Color32,
+}
 
-    /// Sidebar background.
-    pub sidebar: Color32,
-    /// Sidebar text.
-    pub sidebar_foreground: Color32,
-    /// Sidebar border.
-    pub sidebar_border: Color32,
-    /// A hovered or selected sidebar item.
-    pub sidebar_accent: Color32,
-    /// Text on [`Colors::sidebar_accent`].
-    pub sidebar_accent_foreground: Color32,
-    /// Sidebar primary items.
-    pub sidebar_primary: Color32,
-    /// Text on [`Colors::sidebar_primary`].
-    pub sidebar_primary_foreground: Color32,
+/// The sidebar's colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SidebarColors {
+    /// The sidebar.
+    pub background: Color32,
+    /// Its text.
+    pub foreground: Color32,
+    /// Its border.
+    pub border: Color32,
+    /// A hovered or selected item.
+    pub accent: Color32,
+    /// Text on [`accent`](Self::accent).
+    pub accent_foreground: Color32,
+    /// Primary items.
+    pub primary: Color32,
+    /// Text on [`primary`](Self::primary).
+    pub primary_foreground: Color32,
+}
 
-    /// Title bar background.
-    pub title_bar: Color32,
-    /// Title bar bottom border.
-    pub title_bar_border: Color32,
-    /// Status bar background.
-    pub status_bar: Color32,
-    /// Status bar top border.
-    pub status_bar_border: Color32,
+/// The window's bars: its title bar, status bar and toolbars.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BarColors {
+    /// The title bar.
+    pub title: Color32,
+    /// The title bar's bottom border.
+    pub title_border: Color32,
+    /// The status bar.
+    pub status: Color32,
+    /// The status bar's top border.
+    pub status_border: Color32,
     /// The fill of a [`Toolbar`](crate::Toolbar) across a pane, so a
     /// pane's header reads as a region of its own: transparent unless the
     /// theme sets `toolbar.background`, as Studio's do.
     pub toolbar: Color32,
-    /// Scrollbar track.
-    pub scrollbar: Color32,
-    /// Scrollbar thumb.
-    pub scrollbar_thumb: Color32,
-    /// Scrollbar thumb under the pointer.
-    pub scrollbar_thumb_hover: Color32,
-    /// The window's own border, where the app draws one.
-    pub window_border: Color32,
+}
 
-    /// Chart series colours, in order.
-    pub chart: [Color32; 5],
-    /// Rising values in a chart.
-    pub chart_bullish: Color32,
-    /// Falling values in a chart.
-    pub chart_bearish: Color32,
-    /// Chart grid lines.
-    pub chart_grid: Color32,
+/// A scrollbar's colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ScrollbarColors {
+    /// The track.
+    pub track: Color32,
+    /// The thumb.
+    pub thumb: Color32,
+    /// The thumb under the pointer.
+    pub thumb_hover: Color32,
+}
 
-    /// The base hues the status colours and charts derive from.
-    pub hues: Hues,
-
-    /// How dark each surface's shadow is, in this appearance; the look's
-    /// [`Elevation`] says how far each casts it.
-    pub shadows: ShadowColors,
+/// A chart's colours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ChartColors {
+    /// The series colours, in order.
+    pub series: [Color32; 5],
+    /// Rising values.
+    pub bullish: Color32,
+    /// Falling values.
+    pub bearish: Color32,
+    /// Grid lines.
+    pub grid: Color32,
 }
 
 /// The colour of each surface's shadow, in one appearance. A theme file
@@ -998,7 +1053,7 @@ impl Colors {
                 "list_highlight_foreground",
             ],
         );
-        map(base.accent_hover, &["primary_hover"]);
+        map(base.accent_hover, &["primary_hover", "link_hover"]);
         map(base.on_accent, &["primary_foreground"]);
         map(base.danger, &["danger"]);
         map(base.warning, &["warning"]);
@@ -1006,6 +1061,9 @@ impl Colors {
         // dialogs sit on, and `shadow` the dark wash under them: the scrim.
         map(base.overlay, &["popover"]);
         map(base.shadow, &["overlay"]);
+        // A switch's thumb is white on every track, as on macOS and iOS:
+        // every app that set its own colours chose it.
+        map(Color32::WHITE, &["switch_thumb"]);
         let mode = if dark { Mode::Dark } else { Mode::Light };
         resolve(name.into(), mode, &colors, base_colors(mode))
     }
@@ -1034,10 +1092,10 @@ impl Tokens {
         visuals.window_stroke = stroke(self.border);
         visuals.window_corner_radius = egui::CornerRadius::from(self.shape.radius_lg);
         visuals.menu_corner_radius = radius;
-        visuals.faint_bg_color = self.list_even;
+        visuals.faint_bg_color = self.list.even;
         visuals.extreme_bg_color = self.background;
         visuals.code.bg_color = self.muted;
-        visuals.hyperlink_color = self.link;
+        visuals.hyperlink_color = self.link.rest;
         visuals.warn_fg_color = self.warning.background;
         visuals.error_fg_color = self.danger.background;
         visuals.selection.bg_fill = self.selection;
@@ -1400,6 +1458,23 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
             color
         }
     };
+    let list_head = or("list_head", list);
+    let list_rows = RowColors {
+        background: list,
+        hover: or("list_hover", with_opacity(accent, 0.6)),
+        active: cap_alpha(list_active, 0.2),
+        active_border: or(
+            "list_active_border",
+            blend(background, with_opacity(primary.background, 0.6)),
+        ),
+        even: or("list_even", list),
+        head: list_head,
+        head_foreground: or("list_head_foreground", muted_foreground),
+        foot: or("list_foot", list_head),
+        foot_foreground: or("list_foot_foreground", muted_foreground),
+        row_border: or("list_row_border", border),
+        highlight_foreground: or("list_highlight_foreground", blue),
+    };
 
     Colors {
         name,
@@ -1425,92 +1500,95 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
         warning,
         info,
         button,
-        link,
-        link_hover: or("link_hover", link),
-        link_active: or("link_active", link),
+        link: LinkColors {
+            rest: link,
+            hover: or("link_hover", link),
+            active: or("link_active", link),
+        },
         accordion: or("accordion", background),
-        group_box: or(
-            "group_box",
-            blend(
-                background,
-                with_opacity(secondary.background, if dark { 0.3 } else { 0.4 }),
+        group_box: SurfaceColors {
+            background: or(
+                "group_box",
+                blend(
+                    background,
+                    with_opacity(secondary.background, if dark { 0.3 } else { 0.4 }),
+                ),
             ),
-        ),
-        group_box_foreground: or("group_box_foreground", foreground),
-        description_list_label: or(
-            "description_list_label",
-            blend(background, with_opacity(border, 0.2)),
-        ),
-        description_list_label_foreground: or(
-            "description_list_label_foreground",
-            muted_foreground,
-        ),
-        list,
-        list_hover: or("list_hover", with_opacity(accent, 0.6)),
-        list_active: cap_alpha(list_active, 0.2),
-        list_active_border: or(
-            "list_active_border",
-            blend(background, with_opacity(primary.background, 0.6)),
-        ),
-        list_even: or("list_even", list),
-        list_head: or("list_head", list),
-        list_highlight_foreground: or("list_highlight_foreground", blue),
+            foreground: or("group_box_foreground", foreground),
+        },
+        description_list_label: SurfaceColors {
+            background: or(
+                "description_list_label",
+                blend(background, with_opacity(border, 0.2)),
+            ),
+            foreground: or("description_list_label_foreground", muted_foreground),
+        },
+        list: list_rows,
         // gpui-kit's tables follow the list colours unless a theme sets
         // its own.
-        table: or("table", list),
-        table_active: cap_alpha(or("table_active", list_active), 0.2),
-        table_active_border: or(
-            "table_active_border",
-            or(
-                "list_active_border",
-                blend(background, with_opacity(primary.background, 0.6)),
-            ),
-        ),
-        table_even: or("table_even", or("list_even", list)),
-        table_head: or("table_head", or("list_head", list)),
-        table_head_foreground: or("table_head_foreground", muted_foreground),
-        table_foot: or("table_foot", or("list_head", list)),
-        table_foot_foreground: or("table_foot_foreground", muted_foreground),
-        table_hover: or("table_hover", or("list_hover", with_opacity(accent, 0.6))),
-        table_row_border: or("table_row_border", border),
-        progress_bar: or("progress_bar", primary.background),
-        skeleton: or("skeleton", secondary.background),
-        slider_bar: or("slider_bar", primary.background),
-        slider_thumb: or("slider_thumb", primary.foreground),
-        switch: or("switch", secondary.active),
-        switch_thumb: or("switch_thumb", background),
-        tab: or("tab", background),
-        tab_active: or("tab_active", background),
-        tab_foreground: or("tab_foreground", foreground),
-        tab_active_foreground: or("tab_active_foreground", foreground),
-        tab_bar: or("tab_bar", background),
-        tab_bar_segmented: or("tab_bar_segmented", secondary.background),
-        sidebar: or("sidebar", blend(background, with_opacity(border, 0.15))),
-        sidebar_foreground: or("sidebar_foreground", foreground),
-        sidebar_border: or("sidebar_border", border),
-        sidebar_accent: or("sidebar_accent", accent),
-        sidebar_accent_foreground: or("sidebar_accent_foreground", foreground),
-        sidebar_primary: or("sidebar_primary", primary.background),
-        sidebar_primary_foreground: or("sidebar_primary_foreground", primary.foreground),
-        title_bar,
-        title_bar_border,
-        status_bar: or("status_bar", title_bar),
-        status_bar_border: or("status_bar_border", title_bar_border),
-        toolbar: or("toolbar", Color32::TRANSPARENT),
-        scrollbar: or("scrollbar", background),
-        scrollbar_thumb,
-        scrollbar_thumb_hover: or("scrollbar_thumb_hover", scrollbar_thumb),
+        table: RowColors {
+            background: or("table", list),
+            hover: or("table_hover", list_rows.hover),
+            active: cap_alpha(or("table_active", list_active), 0.2),
+            active_border: or("table_active_border", list_rows.active_border),
+            even: or("table_even", list_rows.even),
+            head: or("table_head", list_rows.head),
+            head_foreground: or("table_head_foreground", muted_foreground),
+            foot: or("table_foot", list_rows.head),
+            foot_foreground: or("table_foot_foreground", muted_foreground),
+            row_border: or("table_row_border", border),
+            highlight_foreground: or("table_highlight_foreground", list_rows.highlight_foreground),
+        },
+        controls: ControlColors {
+            progress_bar: or("progress_bar", primary.background),
+            skeleton: or("skeleton", secondary.background),
+            slider_bar: or("slider_bar", primary.background),
+            slider_thumb: or("slider_thumb", primary.foreground),
+            switch: or("switch", secondary.active),
+            switch_thumb: or("switch_thumb", background),
+        },
+        tab: TabColors {
+            background: or("tab", background),
+            active: or("tab_active", background),
+            foreground: or("tab_foreground", foreground),
+            active_foreground: or("tab_active_foreground", foreground),
+            bar: or("tab_bar", background),
+            bar_segmented: or("tab_bar_segmented", secondary.background),
+        },
+        sidebar: SidebarColors {
+            background: or("sidebar", blend(background, with_opacity(border, 0.15))),
+            foreground: or("sidebar_foreground", foreground),
+            border: or("sidebar_border", border),
+            accent: or("sidebar_accent", accent),
+            accent_foreground: or("sidebar_accent_foreground", foreground),
+            primary: or("sidebar_primary", primary.background),
+            primary_foreground: or("sidebar_primary_foreground", primary.foreground),
+        },
+        bars: BarColors {
+            title: title_bar,
+            title_border: title_bar_border,
+            status: or("status_bar", title_bar),
+            status_border: or("status_bar_border", title_bar_border),
+            toolbar: or("toolbar", Color32::TRANSPARENT),
+        },
+        scrollbar: ScrollbarColors {
+            track: or("scrollbar", background),
+            thumb: scrollbar_thumb,
+            thumb_hover: or("scrollbar_thumb_hover", scrollbar_thumb),
+        },
         window_border: or("window_border", border),
-        chart: [
-            or("chart_1", lighten(blue, 0.4)),
-            or("chart_2", lighten(blue, 0.2)),
-            or("chart_3", blue),
-            or("chart_4", darken(blue, 0.2)),
-            or("chart_5", darken(blue, 0.4)),
-        ],
-        chart_bullish: or("chart_bullish", green),
-        chart_bearish: or("chart_bearish", red),
-        chart_grid: or("chart_grid", with_opacity(border, 0.6)),
+        chart: ChartColors {
+            series: [
+                or("chart_1", lighten(blue, 0.4)),
+                or("chart_2", lighten(blue, 0.2)),
+                or("chart_3", blue),
+                or("chart_4", darken(blue, 0.2)),
+                or("chart_5", darken(blue, 0.4)),
+            ],
+            bullish: or("chart_bullish", green),
+            bearish: or("chart_bearish", red),
+            grid: or("chart_grid", with_opacity(border, 0.6)),
+        },
         hues,
         shadows: {
             let gpui = ShadowColors::GPUI_KIT;
@@ -1639,7 +1717,7 @@ mod tests {
         assert_eq!(plum.primary.active, darken(from_rgb(0x7c3aed), 0.2));
         // A colour that does not parse is left out, so the link follows
         // the primary colour.
-        assert_eq!(plum.link, plum.primary.background);
+        assert_eq!(plum.link.rest, plum.primary.background);
         // No rule: from the default dark theme.
         assert_eq!(plum.border, Tokens::dark().border);
     }
@@ -1697,6 +1775,34 @@ mod tests {
         assert_eq!(theme.overlay, Tokens::dark().overlay);
     }
 
+    /// What every app that set its colours from base colours wrote after
+    /// them: links under the pointer in the accent's hover, white switch
+    /// thumbs.
+    #[test]
+    fn base_colours_give_links_their_hover_and_switches_white_thumbs() {
+        let hover = from_rgb(0x1ed760);
+        let theme = Colors::from_base(
+            "Spotifast",
+            true,
+            &BaseColors {
+                accent_hover: hover,
+                ..BaseColors::neutral(true)
+            },
+        );
+        assert_eq!(theme.link.hover, hover);
+        assert_eq!(theme.link.active, theme.link.rest);
+        assert_eq!(theme.controls.switch_thumb, Color32::WHITE);
+    }
+
+    /// A list can take a table's colours in one assignment.
+    #[test]
+    fn lists_and_tables_share_their_row_colours() {
+        let mut colors = Tokens::light().colors.clone();
+        colors.table.hover = from_rgb(0x123456);
+        colors.list = colors.table;
+        assert_eq!(colors.list.hover, from_rgb(0x123456));
+    }
+
     /// The Neutral theme's own colours under the base names give back
     /// the Neutral theme where it maps them.
     #[test]
@@ -1709,7 +1815,7 @@ mod tests {
             };
             let theme = Colors::from_base("Neutral", dark, &BaseColors::neutral(dark));
             assert_eq!(theme.background, neutral.background);
-            assert_eq!(theme.sidebar, neutral.sidebar);
+            assert_eq!(theme.sidebar.background, neutral.sidebar.background);
             assert_eq!(theme.secondary.background, neutral.secondary.background);
             assert_eq!(theme.border, neutral.border);
             assert_eq!(theme.foreground, neutral.foreground);
@@ -1748,24 +1854,24 @@ mod tests {
         assert!(visuals.dark_mode);
         assert_eq!(visuals.panel_fill, theme.background);
         assert_eq!(visuals.widgets.inactive.bg_stroke.color, theme.input);
-        assert_eq!(visuals.hyperlink_color, theme.link);
+        assert_eq!(visuals.hyperlink_color, theme.link.rest);
     }
 
     #[test]
     fn tables_follow_the_list_colours_unless_set() {
         let light = Tokens::light();
-        assert_eq!(light.table_head_foreground, from_rgb(0x737373));
-        assert_eq!(light.table_hover, from_rgb(0xf5f5f5));
+        assert_eq!(light.table.head_foreground, from_rgb(0x737373));
+        assert_eq!(light.table.hover, from_rgb(0xf5f5f5));
         let dark = Tokens::dark();
-        assert_eq!(dark.table_head, dark.list_head);
-        assert_eq!(dark.table_head_foreground, from_rgb(0xa3a3a3));
-        assert!(dark.table_active.a() <= 52);
+        assert_eq!(dark.table.head, dark.list.head);
+        assert_eq!(dark.table.head_foreground, from_rgb(0xa3a3a3));
+        assert!(dark.table.active.a() <= 52);
     }
 
     #[test]
     fn selections_stay_see_through() {
         let theme = Tokens::light();
-        assert!(theme.list_active.a() <= 52);
+        assert!(theme.list.active.a() <= 52);
         assert!(theme.selection.a() <= 77);
     }
 }

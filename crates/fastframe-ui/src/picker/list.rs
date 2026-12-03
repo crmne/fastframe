@@ -489,7 +489,7 @@ fn paint_row(
         if row.disabled {
             look.foreground
         } else {
-            theme.list_highlight_foreground
+            theme.list.highlight_foreground
         },
         (right - left).max(0.0),
     );

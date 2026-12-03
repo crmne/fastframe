@@ -41,7 +41,7 @@ struct Blocks;
 impl ProgressStyle for Blocks {
     fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
         let theme = theme(ui.ctx());
-        let color = progress.color_or(theme.progress_bar);
+        let color = progress.color_or(theme.controls.progress_bar);
         let lit = |block: usize| match progress.fraction {
             Some(fraction) => (block as f32) < (fraction * 10.0).round(),
             None => block == (progress.phase(1.0) * 10.0) as usize,

@@ -362,11 +362,11 @@ impl StatusBar {
         let label = self.label.unwrap_or_default();
         response.widget_info(|| WidgetInfo::labeled(Role::Status, ui.is_enabled(), &label));
         let painter = ui.painter();
-        painter.rect_filled(rect, 0.0, theme.status_bar);
+        painter.rect_filled(rect, 0.0, theme.bars.status);
         painter.hline(
             rect.x_range(),
             rect.top() + 0.5,
-            Stroke::new(1.0, theme.status_bar_border),
+            Stroke::new(1.0, theme.bars.status_border),
         );
         let content = rect.shrink2(Vec2::new(theme.shape.metrics.bar_inset, padding_y));
         let slots = SlotBar::new(ui, id, content, bar.gap)
@@ -378,7 +378,7 @@ impl StatusBar {
         // What is in the bar cuts itself out of the bar's colour.
         let inner = crate::environment::with::<crate::environment::BackdropKey, _>(
             ui,
-            theme.status_bar,
+            theme.bars.status,
             |ui| {
                 let mut bar = StatusBarUi { ui, slots };
                 let inner = add(&mut bar);

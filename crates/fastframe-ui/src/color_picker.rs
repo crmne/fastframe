@@ -783,7 +783,7 @@ fn panel_tabs(ui: &mut Ui, theme: &Tokens, panel: &mut Panel, width: f32) {
     painter.rect_filled(
         bar,
         CornerRadius::from(theme.shape.radius),
-        theme.tab_bar_segmented,
+        theme.tab.bar_segmented,
     );
     let inner = bar.shrink(3.0);
     let half = inner.width() / 2.0;
@@ -811,15 +811,15 @@ fn panel_tabs(ui: &mut Ui, theme: &Tokens, panel: &mut Panel, width: f32) {
             painter.rect_filled(
                 rect,
                 CornerRadius::from((theme.shape.radius - 2.0).max(0.0)),
-                theme.tab_active,
+                theme.tab.active,
             );
         }
         let color = if selected {
-            theme.tab_active_foreground
+            theme.tab.active_foreground
         } else if response.hovered() {
             theme.foreground
         } else {
-            theme.tab_foreground
+            theme.tab.foreground
         };
         crate::paint::text(
             painter,

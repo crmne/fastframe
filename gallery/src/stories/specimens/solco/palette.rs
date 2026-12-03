@@ -51,14 +51,14 @@ impl Pal {
         Self {
             dark: theme.dark,
             background,
-            panel: theme.sidebar,
+            panel: theme.sidebar.background,
             surface: theme.secondary.background,
             well: if theme.dark {
                 mix(background, Color32::BLACK, 0.35)
             } else {
                 mix(background, theme.muted, 0.7)
             },
-            hover: theme.list_hover,
+            hover: theme.list.hover,
             active: theme.secondary.active,
             line: theme.border,
             line_strong: mix(theme.border, theme.foreground, 0.22),

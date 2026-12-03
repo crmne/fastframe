@@ -67,11 +67,19 @@ impl AlertStyle for Alert {
             // Opaque, over the panel colour, so the wash stays clean on a
             // grey page rather than muddying it.
             Some(color) => (
-                super::blend(theme.group_box, color, if theme.dark { 0.12 } else { 0.08 }),
+                super::blend(
+                    theme.group_box.background,
+                    color,
+                    if theme.dark { 0.12 } else { 0.08 },
+                ),
                 with_opacity(color, if theme.dark { 0.45 } else { 0.4 }),
                 color,
             ),
-            None => (theme.group_box, theme.border, theme.muted_foreground),
+            None => (
+                theme.group_box.background,
+                theme.border,
+                theme.muted_foreground,
+            ),
         };
         let radius = match self {
             Self::Banner => 0.0,

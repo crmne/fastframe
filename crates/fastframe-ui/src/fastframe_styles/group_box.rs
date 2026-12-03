@@ -30,11 +30,11 @@ impl GroupBoxStyle for GroupBox {
         let theme = theme(ui.ctx());
         let (fill, edge) = match self {
             Self::Plain => return,
-            Self::Card => (theme.group_box, Some(card_edge(&theme))),
+            Self::Card => (theme.group_box.background, Some(card_edge(&theme))),
             // A step off the page, which white on paper would not be.
             Self::Fill => (
                 if theme.dark {
-                    theme.group_box
+                    theme.group_box.background
                 } else {
                     theme.muted
                 },

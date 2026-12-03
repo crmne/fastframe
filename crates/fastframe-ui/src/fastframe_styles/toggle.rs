@@ -228,14 +228,14 @@ pub(crate) fn indicator_colors(theme: &Tokens) -> IndicatorColors {
         theme.popover
     };
     let thumb_line = if theme.dark {
-        super::blend(theme.switch_thumb, Color32::WHITE, 0.09)
+        super::blend(theme.controls.switch_thumb, Color32::WHITE, 0.09)
     } else {
         super::edge(theme)
     };
     IndicatorColors {
         unchecked: Part::outlined(well, super::blend(theme.input, theme.foreground, 0.1)),
-        track: Part::outlined(theme.switch, with_opacity(theme.foreground, 0.06)),
-        thumb: Part::outlined(theme.switch_thumb, thumb_line),
+        track: Part::outlined(theme.controls.switch, with_opacity(theme.foreground, 0.06)),
+        thumb: Part::outlined(theme.controls.switch_thumb, thumb_line),
     }
 }
 

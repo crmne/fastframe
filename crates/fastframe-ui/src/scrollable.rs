@@ -575,9 +575,9 @@ pub(crate) fn wants_bar(
 /// while dragged.
 pub(crate) fn thumb_color(theme: &Tokens, active: bool) -> Color32 {
     if active {
-        theme.scrollbar_thumb_hover
+        theme.scrollbar.thumb_hover
     } else {
-        theme.scrollbar_thumb
+        theme.scrollbar.thumb
     }
 }
 
@@ -774,7 +774,7 @@ pub(crate) fn paint_bars_at(
             continue;
         }
         let painter = ui.painter_at(inner);
-        let track_color = crate::color::with_opacity(theme.scrollbar, opacity);
+        let track_color = crate::color::with_opacity(theme.scrollbar.track, opacity);
         if track_color.a() > 0 {
             painter.rect_filled(bar, CornerRadius::ZERO, track_color);
         }
@@ -952,8 +952,8 @@ mod tests {
     #[test]
     fn the_thumb_brightens_when_active() {
         let theme = Tokens::light();
-        assert_eq!(thumb_color(&theme, false), theme.scrollbar_thumb);
-        assert_eq!(thumb_color(&theme, true), theme.scrollbar_thumb_hover);
+        assert_eq!(thumb_color(&theme, false), theme.scrollbar.thumb);
+        assert_eq!(thumb_color(&theme, true), theme.scrollbar.thumb_hover);
     }
 
     #[test]

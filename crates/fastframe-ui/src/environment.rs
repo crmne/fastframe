@@ -710,9 +710,9 @@ mod tests {
                 .unwrap_or_else(|| panic!("{name} was drawn"))
         };
         assert_eq!(colour("page"), theme.background);
-        assert_eq!(colour("status bar"), theme.status_bar);
-        assert_eq!(colour("attached toolbar"), theme.table);
-        assert_eq!(colour("sidebar"), theme.sidebar);
+        assert_eq!(colour("status bar"), theme.bars.status);
+        assert_eq!(colour("attached toolbar"), theme.table.background);
+        assert_eq!(colour("sidebar"), theme.sidebar.background);
         assert_eq!(colour("popover"), theme.popover);
         assert_eq!(colour("dialog"), theme.popover);
         assert_eq!(colour("page after"), theme.background);

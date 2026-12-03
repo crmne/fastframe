@@ -67,11 +67,19 @@ impl AlertStyle for Alert {
         let tone = tone(&theme, alert.tint, *self == Self::Callout);
         let (fill, edge, icon) = match tone {
             Some(color) => (
-                super::blend(theme.group_box, color, if theme.dark { 0.09 } else { 0.06 }),
+                super::blend(
+                    theme.group_box.background,
+                    color,
+                    if theme.dark { 0.09 } else { 0.06 },
+                ),
                 with_opacity(color, if theme.dark { 0.38 } else { 0.34 }),
                 color,
             ),
-            None => (theme.group_box, theme.border, theme.muted_foreground),
+            None => (
+                theme.group_box.background,
+                theme.border,
+                theme.muted_foreground,
+            ),
         };
         let radius = match self {
             Self::Banner => 0.0,

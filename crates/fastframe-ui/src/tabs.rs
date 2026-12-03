@@ -654,15 +654,15 @@ pub(crate) fn tab_look(theme: &crate::Colors, variant: TabVariant, state: TabSta
     }
     if state.selected {
         return match variant {
-            V::Tab => look(theme.tab_active, theme.tab_active_foreground, theme.border),
+            V::Tab => look(theme.tab.active, theme.tab.active_foreground, theme.border),
             V::Outline => look(clear, theme.primary.background, theme.primary.background),
             V::Pill => look(clear, theme.primary.foreground, clear),
-            V::Segmented | V::Underline => look(clear, theme.tab_active_foreground, clear),
+            V::Segmented | V::Underline => look(clear, theme.tab.active_foreground, clear),
         };
     }
     if state.hovered {
         return match variant {
-            V::Tab | V::Segmented | V::Underline => look(clear, theme.tab_active_foreground, clear),
+            V::Tab | V::Segmented | V::Underline => look(clear, theme.tab.active_foreground, clear),
             V::Outline => look(
                 theme.secondary.hover,
                 theme.secondary.foreground,
@@ -676,8 +676,8 @@ pub(crate) fn tab_look(theme: &crate::Colors, variant: TabVariant, state: TabSta
         };
     }
     match variant {
-        V::Tab | V::Segmented | V::Underline => look(clear, theme.tab_foreground, clear),
-        V::Outline => look(clear, theme.tab_foreground, theme.border),
+        V::Tab | V::Segmented | V::Underline => look(clear, theme.tab.foreground, clear),
+        V::Outline => look(clear, theme.tab.foreground, theme.border),
         V::Pill => look(clear, theme.foreground, clear),
     }
 }
@@ -685,8 +685,8 @@ pub(crate) fn tab_look(theme: &crate::Colors, variant: TabVariant, state: TabSta
 /// The bar behind the tabs: its fill and whether a line runs under it.
 pub(crate) fn bar_fill(theme: &Tokens, variant: TabVariant) -> (Color32, bool) {
     match variant {
-        TabVariant::Tab => (theme.tab_bar, true),
-        TabVariant::Segmented => (theme.tab_bar_segmented, false),
+        TabVariant::Tab => (theme.tab.bar, true),
+        TabVariant::Segmented => (theme.tab.bar_segmented, false),
         TabVariant::Underline => (Color32::TRANSPARENT, true),
         TabVariant::Outline | TabVariant::Pill => (Color32::TRANSPARENT, false),
     }
@@ -1407,7 +1407,7 @@ mod tests {
             ..TabState::default()
         };
         let tab = tab_look(&theme, TabVariant::Tab, chosen);
-        assert_eq!(tab.background, theme.tab_active);
+        assert_eq!(tab.background, theme.tab.active);
         assert_eq!(tab.border, theme.border);
         assert!(tab.sides_only);
         let outline = tab_look(&theme, TabVariant::Outline, chosen);
@@ -1442,10 +1442,10 @@ mod tests {
     #[test]
     fn the_bars_fill_as_their_variant() {
         let theme = Tokens::dark();
-        assert_eq!(bar_fill(&theme, TabVariant::Tab), (theme.tab_bar, true));
+        assert_eq!(bar_fill(&theme, TabVariant::Tab), (theme.tab.bar, true));
         assert_eq!(
             bar_fill(&theme, TabVariant::Segmented),
-            (theme.tab_bar_segmented, false)
+            (theme.tab.bar_segmented, false)
         );
         assert_eq!(
             bar_fill(&theme, TabVariant::Underline),

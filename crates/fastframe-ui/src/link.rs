@@ -74,7 +74,7 @@ pub(crate) enum State {
 /// link colour with a half-strength underline, 80 percent under the
 /// pointer and 60 percent pressed, both with a full underline.
 pub(crate) fn colors(theme: &Tokens, state: State) -> (Color32, Color32) {
-    let link = theme.link;
+    let link = theme.link.rest;
     match state {
         State::Normal => (link, with_opacity(link, 0.5)),
         State::Hovered => (with_opacity(link, 0.8), link),
@@ -162,14 +162,14 @@ mod tests {
     fn the_underline_firms_up_under_the_pointer() {
         let theme = Tokens::light();
         let (text, underline) = colors(&theme, State::Normal);
-        assert_eq!(text, theme.link);
-        assert_eq!(underline, with_opacity(theme.link, 0.5));
+        assert_eq!(text, theme.link.rest);
+        assert_eq!(underline, with_opacity(theme.link.rest, 0.5));
         let (text, underline) = colors(&theme, State::Hovered);
-        assert_eq!(text, with_opacity(theme.link, 0.8));
-        assert_eq!(underline, theme.link);
+        assert_eq!(text, with_opacity(theme.link.rest, 0.8));
+        assert_eq!(underline, theme.link.rest);
         assert_eq!(
             colors(&theme, State::Pressed).0,
-            with_opacity(theme.link, 0.6)
+            with_opacity(theme.link.rest, 0.6)
         );
     }
 

@@ -395,7 +395,7 @@ impl Inspector {
                         .max_rect(inner)
                         .layout(Layout::top_down(Align::Min)),
                 );
-                content.visuals_mut().override_text_color = Some(theme.sidebar_foreground);
+                content.visuals_mut().override_text_color = Some(theme.sidebar.foreground);
                 add(InspectorPane::Inspector(&mut content));
             });
         let edge = panel.response.rect.left();

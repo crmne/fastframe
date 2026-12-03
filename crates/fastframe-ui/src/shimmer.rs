@@ -290,7 +290,7 @@ impl egui::Widget for Shimmer {
 
         let base = self.color.unwrap_or(match self.content {
             Content::Text(_) => ui.visuals().text_color(),
-            Content::Block { .. } => theme.skeleton,
+            Content::Block { .. } => theme.controls.skeleton,
         });
         let painter = ui.painter();
         let radius = match self.content {

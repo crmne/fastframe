@@ -119,9 +119,9 @@ impl egui::Widget for Skeleton {
         }
         let theme = theme(ui.ctx());
         let base = if self.secondary {
-            with_opacity(theme.skeleton, 0.5)
+            with_opacity(theme.controls.skeleton, 0.5)
         } else {
-            theme.skeleton
+            theme.controls.skeleton
         };
         let opacity = if self.still || reduced_motion(ui) {
             1.0

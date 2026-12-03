@@ -141,7 +141,7 @@ pub mod group_box_styles {
 
     impl GroupBoxStyle for Fill {
         fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
-            group.paint_surface(ui, theme(ui.ctx()).group_box, None);
+            group.paint_surface(ui, theme(ui.ctx()).group_box.background, None);
         }
     }
 
@@ -306,7 +306,7 @@ impl<'a> GroupBox<'a> {
                     ui.set_width(ui.available_width());
                     let space = crate::theme::spacing(ui.ctx());
                     ui.spacing_mut().item_spacing = egui::vec2(item_spacing.x, space.large);
-                    ui.visuals_mut().override_text_color = Some(theme.group_box_foreground);
+                    ui.visuals_mut().override_text_color = Some(theme.group_box.foreground);
                     add_contents(ui)
                 });
             let rect = frame.response.rect;

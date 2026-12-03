@@ -144,7 +144,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             painter.hline(
                 row_rect.x_range(),
                 row_rect.bottom() - 0.5,
-                Stroke::new(1.0, self.theme.table_row_border),
+                Stroke::new(1.0, self.theme.table.row_border),
             );
         }
         if self.focused
@@ -154,7 +154,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             painter.rect_stroke(
                 row_rect.shrink(0.5),
                 CornerRadius::ZERO,
-                Stroke::new(1.0, self.theme.table_active_border),
+                Stroke::new(1.0, self.theme.table.active_border),
                 StrokeKind::Inside,
             );
         }
@@ -270,11 +270,11 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             // fill and its line, cell by cell.
             let mut painter = ui.painter().clone();
             painter.set_clip_rect(self.rows_clip);
-            crate::paint::fill_layers(&painter, rect, self.theme.table, self.fill);
+            crate::paint::fill_layers(&painter, rect, self.theme.table.background, self.fill);
             painter.hline(
                 rect.x_range(),
                 rect.bottom() - 0.5,
-                Stroke::new(1.0, self.theme.table_row_border),
+                Stroke::new(1.0, self.theme.table.row_border),
             );
         }
         self.cell(ui, rect, clip, row, column);
@@ -335,11 +335,11 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         }
         if position < self.fixed_count {
             let painter = ui.painter_at(clip);
-            crate::paint::fill_layers(&painter, rect, theme.table, theme.table_head);
+            crate::paint::fill_layers(&painter, rect, theme.table.background, theme.table.head);
             painter.hline(
                 rect.x_range(),
                 rect.bottom() - 0.5,
-                Stroke::new(1.0, theme.table_row_border),
+                Stroke::new(1.0, theme.table.row_border),
             );
         }
         let enabled = self.enabled;
@@ -469,7 +469,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 let color = if active {
                     theme.border
                 } else {
-                    theme.table_row_border
+                    theme.table.row_border
                 };
                 let x = rect.right().round() - 0.5;
                 ui.painter_at(clip)
@@ -504,7 +504,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 .style(Arc::clone(&self.cell_style)),
         );
         header_ui.set_clip_rect(clip.intersect(rect));
-        header_ui.visuals_mut().override_text_color = Some(self.theme.table_head_foreground);
+        header_ui.visuals_mut().override_text_color = Some(self.theme.table.head_foreground);
         self.delegate.header(&mut header_ui, column, &spec.key)
     }
 
@@ -518,7 +518,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         let galley = crate::bidi::reorder(painter.layout(
             spec.title.clone(),
             font.clone(),
-            theme.table_head_foreground,
+            theme.table.head_foreground,
             f32::INFINITY,
         ));
         let text_width = (text_right - rect.left() - padding.x).max(0.0);
@@ -526,7 +526,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             let mut job = egui::text::LayoutJob::simple_singleline(
                 spec.title.clone(),
                 font.clone(),
-                theme.table_head_foreground,
+                theme.table.head_foreground,
             );
             job.wrap = egui::text::TextWrapping::truncate_at_width(text_width);
             crate::bidi::reorder(painter.layout_job(job))
@@ -544,7 +544,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
             ),
             galley,
-            theme.table_head_foreground,
+            theme.table.head_foreground,
         );
     }
 }

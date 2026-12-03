@@ -470,7 +470,7 @@ fn tiles(ui: &mut egui::Ui, tier: &Tier) {
         .into_iter()
         .enumerate()
         {
-            let tint = theme.chart[index % theme.chart.len()];
+            let tint = theme.chart.series[index % theme.chart.series.len()];
             let (rect, _) = ui.allocate_exact_size(tier.tile, egui::Sense::hover());
             let painter = ui.painter();
             painter.rect(

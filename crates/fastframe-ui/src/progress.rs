@@ -49,7 +49,7 @@ const TURN_SECONDS: f64 = 0.8;
 /// impl ProgressStyle for Blocks {
 ///     fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
 ///         let theme = fastframe_ui::theme(ui.ctx());
-///         let color = progress.color_or(theme.progress_bar);
+///         let color = progress.color_or(theme.controls.progress_bar);
 ///         let lit = |block: usize| match progress.fraction {
 ///             Some(fraction) => (block as f32) < fraction * 10.0,
 ///             None => block == (progress.phase(1.0) * 10.0) as usize,
@@ -244,7 +244,7 @@ pub mod progress_styles {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
             let theme = crate::theme(ui.ctx());
             let rect = progress.rect;
-            let color = progress.color_or(theme.progress_bar);
+            let color = progress.color_or(theme.controls.progress_bar);
             // A pill of half its height, squared off when the theme is.
             let radius = if theme.shape.radius == 0.0 {
                 0.0
@@ -295,7 +295,7 @@ pub mod progress_styles {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
             let theme = crate::theme(ui.ctx());
             let side = progress.rect.width();
-            let color = progress.color_or(theme.progress_bar);
+            let color = progress.color_or(theme.controls.progress_bar);
             let thickness = (side * 0.15).min(5.0);
             let radius = (side - thickness) / 2.0;
             let center = progress.rect.center();
@@ -343,7 +343,7 @@ pub mod progress_styles {
             let width = (1.5 + (side - 13.0) / 22.0).max(1.0);
             let radius = (side - width) / 2.0;
             let center = progress.rect.center();
-            let color = progress.color_or(theme.progress_bar);
+            let color = progress.color_or(theme.controls.progress_bar);
             let painter = progress.painter();
             painter.circle_stroke(center, radius, Stroke::new(width, theme.border));
             match progress.fraction {

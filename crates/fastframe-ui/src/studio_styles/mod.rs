@@ -334,7 +334,7 @@ pub(crate) fn edge(theme: &Tokens) -> Color32 {
 /// The sunken well under fields, tracks and checkboxes: darker than the
 /// panel in dark themes, white in light ones.
 pub(crate) fn well(theme: &Tokens) -> Color32 {
-    theme.tab_bar_segmented
+    theme.tab.bar_segmented
 }
 
 /// The rim round a sunken well: the field edge, a little lighter in dark
@@ -504,16 +504,16 @@ mod tests {
         let luma = |c: Color32| u32::from(c.r()) + u32::from(c.g()) + u32::from(c.b());
         for dark in [false, true] {
             let tokens = Look::studio().tokens(dark);
-            let chrome = tokens.sidebar;
-            for tone in [tokens.title_bar, tokens.toolbar, tokens.status_bar] {
+            let chrome = tokens.sidebar.background;
+            for tone in [tokens.bars.title, tokens.bars.toolbar, tokens.bars.status] {
                 assert_eq!(tone, chrome, "dark: {dark}");
             }
             let step = luma(tokens.background).abs_diff(luma(chrome));
             assert!((3 * 4..=3 * 12).contains(&step), "dark: {dark}, {step}");
         }
         let dark = Look::studio().tokens(true);
-        assert!(luma(dark.border) < luma(dark.toolbar));
-        assert_eq!(crate::Tokens::light().toolbar, Color32::TRANSPARENT);
+        assert!(luma(dark.border) < luma(dark.bars.toolbar));
+        assert_eq!(crate::Tokens::light().bars.toolbar, Color32::TRANSPARENT);
     }
 
     #[test]

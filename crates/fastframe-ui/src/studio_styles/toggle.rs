@@ -242,7 +242,7 @@ pub(crate) fn indicator_colors(theme: &Tokens) -> IndicatorColors {
     IndicatorColors {
         unchecked: sunken,
         track: sunken,
-        thumb: Part::outlined(theme.switch_thumb, edge(theme)),
+        thumb: Part::outlined(theme.controls.switch_thumb, edge(theme)),
     }
 }
 

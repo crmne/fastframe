@@ -378,8 +378,8 @@ impl JobBuilder<'_> {
         }
         let font = self.font;
         let color = match span.link {
-            Some(index) if self.hovered == Some(index) => self.theme.link_hover,
-            Some(_) => self.theme.link,
+            Some(index) if self.hovered == Some(index) => self.theme.link.hover,
+            Some(_) => self.theme.link.rest,
             None => font.color,
         };
         let line = |color: Color32, on: bool| {
@@ -828,7 +828,7 @@ impl View<'_> {
                 let rect =
                     Rect::from_min_size(pos2(left, (middle - BOX / 2.0).round()), Vec2::splat(BOX));
                 if done {
-                    painter.rect_filled(rect, 4.0, theme.link);
+                    painter.rect_filled(rect, 4.0, theme.link.rest);
                     crate::alert::icons::check(painter, rect.shrink(1.5), theme.background);
                 } else {
                     painter.rect_stroke(rect, 4.0, Stroke::new(1.5, muted), StrokeKind::Inside);

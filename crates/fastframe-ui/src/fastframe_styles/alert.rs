@@ -71,7 +71,11 @@ impl AlertStyle for Alert {
                 with_opacity(color, if theme.dark { 0.4 } else { 0.32 }),
                 color,
             ),
-            None => (theme.group_box, theme.border, theme.muted_foreground),
+            None => (
+                theme.group_box.background,
+                theme.border,
+                theme.muted_foreground,
+            ),
         };
         let radius = match self {
             Self::Banner => 0.0,

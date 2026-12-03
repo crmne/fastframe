@@ -229,11 +229,11 @@ pub mod drag_styles {
                 let radius = CornerRadius::from(theme.shape.radius / 2.0);
                 target
                     .painter()
-                    .rect_filled(target.rect, radius, theme.list_active);
+                    .rect_filled(target.rect, radius, theme.list.active);
                 target.painter().rect_stroke(
                     target.rect,
                     radius,
-                    Stroke::new(1.0, theme.list_active_border),
+                    Stroke::new(1.0, theme.list.active_border),
                     StrokeKind::Inside,
                 );
             }

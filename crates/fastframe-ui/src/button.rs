@@ -1271,7 +1271,7 @@ pub(crate) fn look(theme: &crate::Colors, variant: Scheme, outline: bool, state:
             fill.map_or(theme.foreground, |fill| fill.foreground)
         }
         V::Ghost => theme.secondary.foreground,
-        V::Link => theme.link,
+        V::Link => theme.link.rest,
         V::Text => with_opacity(theme.foreground, 0.9),
     };
     let border = match variant {
@@ -1319,7 +1319,7 @@ pub(crate) fn look(theme: &crate::Colors, variant: Scheme, outline: bool, state:
             },
             border,
             foreground: match variant {
-                V::Link => theme.link_hover,
+                V::Link => theme.link.hover,
                 V::Text => theme.foreground,
                 V::Ghost => theme.accent_foreground,
                 _ => text,
@@ -1338,7 +1338,7 @@ pub(crate) fn look(theme: &crate::Colors, variant: Scheme, outline: bool, state:
             },
             border,
             foreground: match variant {
-                V::Link => theme.link_active,
+                V::Link => theme.link.active,
                 V::Text => with_opacity(theme.foreground, 0.7),
                 _ => text,
             },
@@ -1375,7 +1375,7 @@ pub(crate) fn look(theme: &crate::Colors, variant: Scheme, outline: bool, state:
                         background: transparent,
                         border,
                         foreground: match variant {
-                            V::Link => theme.link_active,
+                            V::Link => theme.link.active,
                             _ => with_opacity(theme.foreground, 0.7),
                         },
                         underline,

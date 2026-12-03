@@ -330,12 +330,12 @@ pub(crate) fn look(
     thumb: Option<Color32>,
     pressed: bool,
 ) -> Look {
-    let bar = bar.unwrap_or(theme.slider_bar);
+    let bar = bar.unwrap_or(theme.controls.slider_bar);
     Look {
         track: with_opacity(bar, if pressed { 0.4 } else { 0.2 }),
         fill: bar,
         thumb_edge: with_opacity(bar, 0.5),
-        thumb: thumb.unwrap_or(theme.slider_thumb),
+        thumb: thumb.unwrap_or(theme.controls.slider_thumb),
         ring: with_opacity(theme.ring, 0.5),
     }
 }
@@ -628,13 +628,16 @@ mod tests {
     fn the_track_is_the_bar_colour_at_a_fifth() {
         let theme = Tokens::light();
         let resting = look(&theme, None, None, false);
-        assert_eq!(resting.track, with_opacity(theme.slider_bar, 0.2));
-        assert_eq!(resting.fill, theme.slider_bar);
-        assert_eq!(resting.thumb, theme.slider_thumb);
-        assert_eq!(resting.thumb_edge, with_opacity(theme.slider_bar, 0.5));
+        assert_eq!(resting.track, with_opacity(theme.controls.slider_bar, 0.2));
+        assert_eq!(resting.fill, theme.controls.slider_bar);
+        assert_eq!(resting.thumb, theme.controls.slider_thumb);
+        assert_eq!(
+            resting.thumb_edge,
+            with_opacity(theme.controls.slider_bar, 0.5)
+        );
         assert_eq!(
             look(&theme, None, None, true).track,
-            with_opacity(theme.slider_bar, 0.4)
+            with_opacity(theme.controls.slider_bar, 0.4)
         );
     }
 

@@ -318,7 +318,7 @@ impl egui::Widget for Image<'_> {
                     ui.painter().rect_filled(
                         rect,
                         corner_radius,
-                        with_opacity(theme.skeleton, opacity),
+                        with_opacity(theme.controls.skeleton, opacity),
                     );
                 }
             }

@@ -101,7 +101,7 @@ impl Tokens {
             bg_deep: if dark {
                 mix(bg, Color32::BLACK, 0.4)
             } else {
-                theme.group_box
+                theme.group_box.background
             },
             bg,
             panel: theme.popover,

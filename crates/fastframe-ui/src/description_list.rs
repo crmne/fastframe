@@ -243,7 +243,7 @@ impl egui::Widget for DescriptionList {
                     });
                     continue;
                 };
-                let label = label.color(theme.description_list_label_foreground);
+                let label = label.color(theme.description_list_label.foreground);
                 let lead = if self.bordered && column > 0 {
                     1.0
                 } else {
@@ -318,7 +318,7 @@ impl egui::Widget for DescriptionList {
         } else {
             0.0
         };
-        let shade = theme.description_list_label;
+        let shade = theme.description_list_label.background;
         let line = Stroke::new(1.0, theme.border);
         let mut labels: Vec<(Rect, Arc<Galley>)> = Vec::new();
         let mut y = inner.top();

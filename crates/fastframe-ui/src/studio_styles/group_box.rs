@@ -32,8 +32,8 @@ impl GroupBoxStyle for GroupBox {
         let theme = theme(ui.ctx());
         let (fill, edge) = match self {
             Self::Plain => return,
-            Self::Panel => (theme.group_box, None),
-            Self::Fill => (theme.group_box, None),
+            Self::Panel => (theme.group_box.background, None),
+            Self::Fill => (theme.group_box.background, None),
             Self::Outline => (Color32::TRANSPARENT, Some(theme.border)),
         };
         let rect = super::snap(group.painter(), group.rect);

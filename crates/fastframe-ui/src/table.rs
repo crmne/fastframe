@@ -456,11 +456,11 @@ pub(crate) fn row_fill(
     stripe: bool,
 ) -> Color32 {
     if selected {
-        theme.table_active
+        theme.table.active
     } else if hovered {
-        theme.table_hover
+        theme.table.hover
     } else if stripe && odd {
-        theme.table_even
+        theme.table.even
     } else {
         Color32::TRANSPARENT
     }
@@ -791,7 +791,8 @@ impl<'a> Table<'a> {
             0.0
         };
         let corners = corners(radius, self.attached_top);
-        ui.painter().rect_filled(outer, corners, theme.table);
+        ui.painter()
+            .rect_filled(outer, corners, theme.table.background);
         let inner = outer.shrink(border);
         let clip = inner.intersect(ui.clip_rect());
         let rows_top = inner.top() + header_height;
@@ -808,11 +809,11 @@ impl<'a> Table<'a> {
         // The header's background, under egui_table's header cells.
         let header = Rect::from_min_size(inner.min, vec2(inner.width(), header_height));
         let painter = ui.painter_at(header.intersect(clip));
-        crate::paint::fill_layers(&painter, header, theme.table, theme.table_head);
+        crate::paint::fill_layers(&painter, header, theme.table.background, theme.table.head);
         painter.hline(
             header.x_range(),
             header.bottom() - 0.5,
-            Stroke::new(1.0, theme.table_row_border),
+            Stroke::new(1.0, theme.table.row_border),
         );
 
         // Only a key that moved the cursor looks for its row.
@@ -1164,11 +1165,11 @@ impl<'a> Table<'a> {
         let fixed_width: f32 = widths[..fixed_count].iter().sum();
         let footer = Rect::from_min_max(pos2(view.left(), view.bottom() - height), view.max);
         let painter = ui.painter_at(footer.intersect(ui.clip_rect()));
-        crate::paint::fill_layers(&painter, footer, theme.table, theme.table_foot);
+        crate::paint::fill_layers(&painter, footer, theme.table.background, theme.table.foot);
         painter.hline(
             footer.x_range(),
             footer.top() + 0.5,
-            Stroke::new(1.0, theme.table_row_border),
+            Stroke::new(1.0, theme.table.row_border),
         );
         let footer_scroll_clip =
             Rect::from_min_max(pos2(view.left() + fixed_width, footer.top()), footer.max)
@@ -1186,7 +1187,7 @@ impl<'a> Table<'a> {
         let mut x = view.left();
         for (&column, &width) in shown.iter().zip(widths).take(fixed_count) {
             let rect = Rect::from_min_size(pos2(x, footer.top()), vec2(width, height));
-            crate::paint::fill_layers(&painter, rect, theme.table, theme.table_foot);
+            crate::paint::fill_layers(&painter, rect, theme.table.background, theme.table.foot);
             cells.push((column, rect, footer.intersect(ui.clip_rect())));
             x += width;
         }
@@ -1202,7 +1203,7 @@ impl<'a> Table<'a> {
             );
             cell_ui.set_clip_rect(clip.intersect(rect));
             cell_ui.style_mut().override_font_id = Some(font.clone());
-            cell_ui.visuals_mut().override_text_color = Some(theme.table_foot_foreground);
+            cell_ui.visuals_mut().override_text_color = Some(theme.table.foot_foreground);
             delegate.footer(&mut cell_ui, column, &self.columns[column].key);
         }
     }
@@ -1639,9 +1640,9 @@ mod tests {
     #[test]
     fn row_colours_follow_the_theme() {
         let theme = Tokens::light();
-        assert_eq!(row_fill(&theme, true, true, true, true), theme.table_active);
-        assert_eq!(row_fill(&theme, false, true, true, true), theme.table_hover);
-        assert_eq!(row_fill(&theme, false, false, true, true), theme.table_even);
+        assert_eq!(row_fill(&theme, true, true, true, true), theme.table.active);
+        assert_eq!(row_fill(&theme, false, true, true, true), theme.table.hover);
+        assert_eq!(row_fill(&theme, false, false, true, true), theme.table.even);
         assert_eq!(
             row_fill(&theme, false, false, true, false),
             Color32::TRANSPARENT

@@ -165,7 +165,7 @@ impl TabBarStyle for TabBar {
                     painter,
                     bar.rect,
                     CornerRadius::from(TRACK_RADIUS),
-                    theme.tab_bar_segmented,
+                    theme.tab.bar_segmented,
                     with_opacity(theme.foreground, 0.07),
                     &theme,
                 );

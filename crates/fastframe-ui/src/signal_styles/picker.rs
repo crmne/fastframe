@@ -263,7 +263,7 @@ fn segment_font(ui: &Ui, theme: &Tokens, size: Size) -> FontId {
 /// The sunken tray: darker than the page in dark themes, a step under
 /// bone in light ones.
 fn track(theme: &Tokens) -> Color32 {
-    theme.tab_bar_segmented
+    theme.tab.bar_segmented
 }
 
 fn track_edge(theme: &Tokens) -> Color32 {

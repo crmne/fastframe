@@ -37,7 +37,7 @@ impl Palette {
         Self {
             dark: theme.dark,
             window: theme.background,
-            panel: theme.sidebar,
+            panel: theme.sidebar.background,
             surface: theme.secondary.background,
             surface_hover: theme.secondary.hover,
             surface_active: theme.secondary.active,

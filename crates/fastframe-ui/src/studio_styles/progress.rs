@@ -101,7 +101,7 @@ impl ProgressStyle for Progress {
 fn paint_linear(ui: &Ui, progress: &ProgressConfiguration<'_>) {
     let theme = theme(ui.ctx());
     let rect = progress.rect;
-    let color = progress.color_or(theme.progress_bar);
+    let color = progress.color_or(theme.controls.progress_bar);
     let radius = CornerRadius::from(1.0_f32.min(rect.height() / 2.0));
     let painter = progress.painter();
     painter.rect_filled(rect, radius, track(&theme));
@@ -157,7 +157,7 @@ fn paint_spinner(ui: &Ui, progress: &ProgressConfiguration<'_>) {
 fn paint_gauge(ui: &Ui, progress: &ProgressConfiguration<'_>) {
     let theme = theme(ui.ctx());
     let side = progress.rect.width();
-    let color = progress.color_or(theme.progress_bar);
+    let color = progress.color_or(theme.controls.progress_bar);
     let thickness = (side * 0.09).clamp(2.0, 4.0);
     let radius = (side - thickness) / 2.0 - 0.5;
     let centre = progress.rect.center();

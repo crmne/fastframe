@@ -365,22 +365,22 @@ impl Sidebar {
             child.set_invisible();
         }
         let painter = child.painter();
-        painter.rect_filled(rect, 0.0, theme.sidebar);
+        painter.rect_filled(rect, 0.0, theme.sidebar.background);
         if self.bordered {
             let x = match self.side {
                 SidebarSide::Left => rect.right() - 0.5,
                 SidebarSide::Right => rect.left() + 0.5,
             };
-            painter.vline(x, rect.y_range(), Stroke::new(1.0, theme.sidebar_border));
+            painter.vline(x, rect.y_range(), Stroke::new(1.0, theme.sidebar.border));
         }
-        child.visuals_mut().override_text_color = Some(theme.sidebar_foreground);
+        child.visuals_mut().override_text_color = Some(theme.sidebar.foreground);
 
         let icons_id = id.with("icons");
         let icons = ui
             .ctx()
             .data(|data| data.get_temp::<bool>(icons_id))
             .unwrap_or(false);
-        let sidebar_fill = theme.sidebar;
+        let sidebar_fill = theme.sidebar.background;
         let mut shared = Shared {
             id,
             collapsed: layout.icon_collapsed,
@@ -569,7 +569,7 @@ impl SidebarUi<'_> {
                             .layout(Layout::left_to_right(Align::Center)),
                     );
                     let label: WidgetText = label.into();
-                    let color = with_opacity(theme.sidebar_foreground, 0.7);
+                    let color = with_opacity(theme.sidebar.foreground, 0.7);
                     let section = theme.shape.text_styles.section;
                     if section.uppercase {
                         // A look that sets its section captions in
@@ -700,7 +700,7 @@ impl SidebarUi<'_> {
             self.ui.painter().vline(
                 inner.1 + 0.5,
                 top..=bottom,
-                Stroke::new(1.0, theme.sidebar_border),
+                Stroke::new(1.0, theme.sidebar.border),
             );
             Some(inner.0)
         } else {
@@ -924,7 +924,7 @@ impl<'a> SidebarMenuItem<'a> {
                     icon_rect.center(),
                     badge,
                     badge_color,
-                    theme.sidebar,
+                    theme.sidebar.background,
                 );
             }
             let mut tooltip = Tooltip::new(text.clone()).placement(TooltipPlacement::Right);
@@ -1046,7 +1046,7 @@ pub(crate) fn item_look(
     if !enabled {
         ItemLook {
             background: if active {
-                theme.sidebar_accent
+                theme.sidebar.accent
             } else {
                 Color32::TRANSPARENT
             },
@@ -1054,18 +1054,18 @@ pub(crate) fn item_look(
         }
     } else if active {
         ItemLook {
-            background: theme.sidebar_accent,
-            foreground: theme.sidebar_accent_foreground,
+            background: theme.sidebar.accent,
+            foreground: theme.sidebar.accent_foreground,
         }
     } else if hovered {
         ItemLook {
-            background: with_opacity(theme.sidebar_accent, 0.8),
-            foreground: theme.sidebar_accent_foreground,
+            background: with_opacity(theme.sidebar.accent, 0.8),
+            foreground: theme.sidebar.accent_foreground,
         }
     } else {
         ItemLook {
             background: Color32::TRANSPARENT,
-            foreground: theme.sidebar_foreground,
+            foreground: theme.sidebar.foreground,
         }
     }
 }
@@ -1221,16 +1221,16 @@ impl<'a> SidebarHeader<'a> {
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &title));
         let lit = enabled && (self.selected || response.hovered());
         let foreground = if lit {
-            theme.sidebar_accent_foreground
+            theme.sidebar.accent_foreground
         } else {
-            theme.sidebar_foreground
+            theme.sidebar.foreground
         };
         let painter = ui.painter();
         if lit {
             painter.rect_filled(
                 rect,
                 CornerRadius::from(theme.shape.radius),
-                theme.sidebar_accent,
+                theme.sidebar.accent,
             );
         }
         if crate::keyboard_focused(&response) {
@@ -1535,10 +1535,10 @@ mod tests {
     fn items_follow_gpui_kits_colours() {
         let theme = Tokens::light();
         let active = item_look(&theme, true, true, false);
-        assert_eq!(active.background, theme.sidebar_accent);
-        assert_eq!(active.foreground, theme.sidebar_accent_foreground);
+        assert_eq!(active.background, theme.sidebar.accent);
+        assert_eq!(active.foreground, theme.sidebar.accent_foreground);
         let hovered = item_look(&theme, false, true, true);
-        assert_eq!(hovered.background, with_opacity(theme.sidebar_accent, 0.8));
+        assert_eq!(hovered.background, with_opacity(theme.sidebar.accent, 0.8));
         let disabled = item_look(&theme, false, false, true);
         assert_eq!(disabled.background, Color32::TRANSPARENT);
         assert_eq!(disabled.foreground, theme.muted_foreground);

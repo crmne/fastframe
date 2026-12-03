@@ -394,7 +394,7 @@ pub(crate) fn switch_look(
     let track = if on {
         tint.unwrap_or(theme.primary.background)
     } else {
-        theme.switch
+        theme.controls.switch
     };
     SwitchLook {
         track: if disabled {
@@ -402,7 +402,7 @@ pub(crate) fn switch_look(
         } else {
             track
         },
-        thumb: theme.switch_thumb,
+        thumb: theme.controls.switch_thumb,
         label: if disabled {
             theme.muted_foreground
         } else {
@@ -866,14 +866,17 @@ mod tests {
     #[test]
     fn an_off_switch_uses_the_switch_colour_and_an_on_one_the_primary() {
         let theme = Tokens::light();
-        assert_eq!(switch_look(&theme, false, None, false).track, theme.switch);
+        assert_eq!(
+            switch_look(&theme, false, None, false).track,
+            theme.controls.switch
+        );
         assert_eq!(
             switch_look(&theme, true, None, false).track,
             theme.primary.background
         );
         assert_eq!(
             switch_look(&theme, true, None, false).thumb,
-            theme.switch_thumb
+            theme.controls.switch_thumb
         );
     }
 
@@ -935,7 +938,7 @@ mod tests {
         assert_eq!(switch_look(&theme, true, Some(green), false).track, green);
         assert_eq!(
             switch_look(&theme, false, Some(green), false).track,
-            theme.switch
+            theme.controls.switch
         );
     }
 
@@ -944,7 +947,7 @@ mod tests {
         let theme = Tokens::light();
         let disabled = switch_look(&theme, true, None, true);
         assert_eq!(disabled.track, with_opacity(theme.primary.background, 0.5));
-        assert_eq!(disabled.thumb, theme.switch_thumb);
+        assert_eq!(disabled.thumb, theme.controls.switch_thumb);
         assert_eq!(disabled.label, theme.muted_foreground);
     }
 

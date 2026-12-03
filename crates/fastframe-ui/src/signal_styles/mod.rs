@@ -475,7 +475,7 @@ pub(crate) fn signal_ink(theme: &Tokens, accent: Color32) -> Color32 {
     if theme.dark || accent != theme.primary.background {
         accent
     } else {
-        theme.link
+        theme.link.rest
     }
 }
 

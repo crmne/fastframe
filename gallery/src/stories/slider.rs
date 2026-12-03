@@ -195,7 +195,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ),
             ("S", egui::Color32::from(color)),
             ("L", theme.foreground),
-            ("A", theme.slider_bar),
+            ("A", theme.controls.slider_bar),
         ];
         for (value, (name, bar)) in state.hsla.iter_mut().zip(channels) {
             ui.vertical(|ui| {

@@ -181,7 +181,7 @@ pub mod dock_styles {
                 ..SeparatorStyle::default()
             },
             tab_bar: TabBarStyle {
-                bg_fill: theme.tab_bar,
+                bg_fill: theme.tab.bar,
                 height: theme.shape.controls.heights[size],
                 // The first tab starts where the panel's content does.
                 inner_margin: Margin::symmetric(inset(theme), 0),
@@ -265,19 +265,19 @@ pub mod dock_styles {
                 text_color,
             };
             let clear = egui::Color32::TRANSPARENT;
-            let chosen = tab(theme.tab_active, theme.tab_active_foreground, theme.border);
-            let other = tab(clear, theme.tab_foreground, clear);
+            let chosen = tab(theme.tab.active, theme.tab.active_foreground, theme.border);
+            let other = tab(clear, theme.tab.foreground, clear);
             style.tab = TabStyle {
                 active: chosen.clone(),
                 focused: chosen,
                 active_with_kb_focus: tab(
-                    theme.tab_active,
-                    theme.tab_active_foreground,
+                    theme.tab.active,
+                    theme.tab.active_foreground,
                     theme.ring,
                 ),
                 focused_with_kb_focus: tab(
-                    theme.tab_active,
-                    theme.tab_active_foreground,
+                    theme.tab.active,
+                    theme.tab.active_foreground,
                     theme.ring,
                 ),
                 inactive: other,
@@ -296,7 +296,7 @@ pub mod dock_styles {
         fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
             style.tab_bar.height = rounded_tab_height(theme, size);
-            style.tab_bar.bg_fill = theme.sidebar;
+            style.tab_bar.bg_fill = theme.sidebar.background;
             style.tab_bar.hline_color = theme.border;
             let round = CornerRadius {
                 nw: radius(theme.shape.radius),
@@ -333,7 +333,7 @@ pub mod dock_styles {
         fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
             style.tab_bar.height = rounded_tab_height(theme, size);
-            style.tab_bar.bg_fill = theme.tab_bar_segmented;
+            style.tab_bar.bg_fill = theme.tab.bar_segmented;
             style.tab_bar.hline_color = theme.border;
             let round = CornerRadius {
                 nw: radius(theme.shape.radius),
@@ -370,7 +370,7 @@ pub mod dock_styles {
         fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
             style.tab_bar.height = theme.shape.controls.heights[size] + 2.0;
-            style.tab_bar.bg_fill = theme.sidebar;
+            style.tab_bar.bg_fill = theme.sidebar.background;
             style.tab_bar.hline_color = theme.border;
             style.tab_bar.corner_radius = CornerRadius::ZERO;
             let tab = |bg_fill, text_color, outline_color| TabInteractionStyle {
@@ -695,8 +695,8 @@ mod tests {
             standard.tab_bar.height,
             theme.shape.controls.heights[Size::Small]
         );
-        assert_eq!(standard.tab_bar.bg_fill, theme.tab_bar);
-        assert_eq!(standard.tab.active.bg_fill, theme.tab_active);
+        assert_eq!(standard.tab_bar.bg_fill, theme.tab.bar);
+        assert_eq!(standard.tab.active.bg_fill, theme.tab.active);
         assert_eq!(standard.tab.tab_body.bg_fill, theme.background);
         let inset = theme.shape.metrics.content_inset;
         assert_eq!(f32::from(standard.tab_bar.inner_margin.left), inset);

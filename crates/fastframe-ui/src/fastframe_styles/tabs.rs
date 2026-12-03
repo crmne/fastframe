@@ -163,7 +163,7 @@ impl TabBarStyle for TabBar {
                 painter.rect(
                     bar.rect,
                     CornerRadius::from(TRACK_RADIUS),
-                    theme.tab_bar_segmented,
+                    theme.tab.bar_segmented,
                     Stroke::new(1.0, with_opacity(theme.foreground, 0.07)),
                     StrokeKind::Inside,
                 );
@@ -193,7 +193,7 @@ impl TabBarStyle for TabBar {
                     egui::vec2(rect.width(), bar.metrics.inner_height),
                 );
                 let fill = if theme.dark {
-                    theme.tab_active
+                    theme.tab.active
                 } else {
                     theme.popover
                 };

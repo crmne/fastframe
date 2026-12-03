@@ -88,7 +88,7 @@ impl Palette {
         Self {
             dark: theme.dark,
             window,
-            panel: theme.sidebar,
+            panel: theme.sidebar.background,
             surface: theme.secondary.background,
             surface_hover: theme.accent,
             outline: theme.border,
@@ -105,7 +105,7 @@ impl Palette {
             chat: window,
             bubble_in: theme.secondary.background,
             bubble_out: theme.primary.background.lerp_to_gamma(window, 0.45),
-            link: theme.link,
+            link: theme.link.rest,
         }
     }
 

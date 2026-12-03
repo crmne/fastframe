@@ -270,7 +270,8 @@ fn now_playing(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
     let theme = theme(ui.ctx());
     let spacing = theme.shape.spacing;
     let rect = ui.max_rect();
-    ui.painter().rect_filled(rect, 0.0, theme.sidebar);
+    ui.painter()
+        .rect_filled(rect, 0.0, theme.sidebar.background);
     ui.painter().hline(
         rect.x_range(),
         rect.top() + 0.5,

@@ -1052,9 +1052,9 @@ pub(crate) fn row_background(theme: &crate::Colors, look: ListItemLook, hovered:
     if look.disabled {
         Color32::TRANSPARENT
     } else if look.selected {
-        theme.list_active
+        theme.list.active
     } else if hovered {
-        theme.list_hover
+        theme.list.hover
     } else {
         Color32::TRANSPARENT
     }
@@ -1710,10 +1710,10 @@ mod tests {
             selected: true,
             ..ListItemLook::default()
         };
-        assert_eq!(row_background(&theme, selected, true), theme.list_active);
+        assert_eq!(row_background(&theme, selected, true), theme.list.active);
         assert_eq!(
             row_background(&theme, ListItemLook::default(), true),
-            theme.list_hover
+            theme.list.hover
         );
         assert_eq!(
             row_background(&theme, ListItemLook::default(), false),

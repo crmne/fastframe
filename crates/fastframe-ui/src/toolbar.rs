@@ -213,9 +213,9 @@ impl Toolbar {
         let label = self.label.unwrap_or_default();
         response.widget_info(|| WidgetInfo::labeled(Role::Toolbar, enabled, &label));
         match self.frame {
-            Frame::Pane if theme.toolbar.a() > 0 => {
+            Frame::Pane if theme.bars.toolbar.a() > 0 => {
                 // A pane header in its own tone, where the theme gives one.
-                ui.painter().rect_filled(rect, 0.0, theme.toolbar);
+                ui.painter().rect_filled(rect, 0.0, theme.bars.toolbar);
             }
             Frame::Pane => {}
             Frame::Bordered => {
@@ -244,8 +244,8 @@ impl Toolbar {
             .text_style(FontId::proportional(metrics.text_size), theme.foreground);
         // What is in the bar cuts itself out of the colour behind it.
         let backdrop = match self.frame {
-            Frame::Pane if theme.toolbar.a() > 0 => theme.toolbar,
-            Frame::Attached => theme.table,
+            Frame::Pane if theme.bars.toolbar.a() > 0 => theme.bars.toolbar,
+            Frame::Attached => theme.table.background,
             Frame::Pane | Frame::Bordered => crate::environment::backdrop(ui.ctx()),
         };
         let size = self.size;
@@ -293,7 +293,8 @@ fn attached_corners(theme: &crate::Tokens, height: f32) -> CornerRadius {
 /// table under it draws the line between them, so it is not drawn twice.
 fn paint_attached(ui: &Ui, theme: &crate::Tokens, rect: Rect) {
     let corners = attached_corners(theme, rect.height());
-    ui.painter().rect_filled(rect, corners, theme.table);
+    ui.painter()
+        .rect_filled(rect, corners, theme.table.background);
     // The border of a box reaching past the bottom, cut off there.
     let open = rect.with_max_y(rect.bottom() + 1.0 + f32::from(corners.nw));
     ui.painter().with_clip_rect(rect).rect_stroke(
@@ -542,9 +543,11 @@ mod tests {
                 assert!(top.nw > 0, "{name}: tables here are round");
                 assert_eq!((top.sw, top.se), (0, 0), "{name}: square below");
                 assert!(
-                    rects.iter().any(|(rect, _)| rect.fill == theme.table
-                        && rect.rect == bar
-                        && rect.corner_radius == top),
+                    rects
+                        .iter()
+                        .any(|(rect, _)| rect.fill == theme.table.background
+                            && rect.rect == bar
+                            && rect.corner_radius == top),
                     "{name}: no fill in the table's colour, round on top"
                 );
                 let (border, clip) = rects

@@ -219,7 +219,7 @@ impl<'a> TitleBar<'a> {
             )
         });
 
-        let (top, bottom) = gradient(theme.title_bar, theme.background);
+        let (top, bottom) = gradient(theme.bars.title, theme.background);
         let mut mesh = Mesh::default();
         mesh.colored_vertex(rect.left_top(), top);
         mesh.colored_vertex(rect.right_top(), top);
@@ -232,7 +232,7 @@ impl<'a> TitleBar<'a> {
             ui.painter().hline(
                 rect.x_range(),
                 rect.bottom() - 0.5,
-                Stroke::new(1.0, theme.title_bar_border),
+                Stroke::new(1.0, theme.bars.title_border),
             );
         }
         if let Some(under) = self.under_content {
@@ -305,8 +305,8 @@ mod tests {
         assert_eq!(bottom, Color32::from_rgb(200, 100, 0));
         let theme = Tokens::dark();
         assert_eq!(
-            gradient(theme.title_bar, theme.background).1,
-            theme.title_bar
+            gradient(theme.bars.title, theme.background).1,
+            theme.bars.title
         );
     }
 

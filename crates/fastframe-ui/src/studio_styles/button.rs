@@ -225,11 +225,11 @@ fn paint_text(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, link: b
     let tint = tinted(button.tint);
     let mut ink = match (tint, link) {
         (Some(tint), _) => tint.fill(theme).background,
-        (None, true) => theme.link,
+        (None, true) => theme.link.rest,
         (None, false) => theme.foreground,
     };
     if link && s.hovered && tint.is_none() {
-        ink = theme.link_hover;
+        ink = theme.link.hover;
     }
     if s.pressed {
         ink = with_opacity(ink, 0.7);

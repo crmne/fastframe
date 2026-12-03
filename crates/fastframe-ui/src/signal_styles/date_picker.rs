@@ -56,7 +56,7 @@ impl DatePickerStyle for DatePicker {
                 picker.painter().rect(
                     rect,
                     CornerRadius::from(theme.shape.radius_lg),
-                    theme.group_box,
+                    theme.group_box.background,
                     Stroke::new(super::hairline(picker.painter()), theme.border),
                     StrokeKind::Inside,
                 );

@@ -470,15 +470,15 @@ impl AccentColors {
             ring: colors.ring,
             caret: colors.caret,
             selection: colors.selection,
-            link: colors.link,
-            link_hover: colors.link_hover,
-            link_active: colors.link_active,
-            highlight: colors.list_highlight_foreground,
-            wash: colors.list_active,
-            wash_border: colors.list_active_border,
-            progress_bar: colors.progress_bar,
-            slider_bar: colors.slider_bar,
-            chart: colors.chart,
+            link: colors.link.rest,
+            link_hover: colors.link.hover,
+            link_active: colors.link.active,
+            highlight: colors.list.highlight_foreground,
+            wash: colors.list.active,
+            wash_border: colors.list.active_border,
+            progress_bar: colors.controls.progress_bar,
+            slider_bar: colors.controls.slider_bar,
+            chart: colors.chart.series,
         }
     }
 
@@ -487,22 +487,22 @@ impl AccentColors {
     fn apply(&self, colors: &mut Colors) {
         colors.primary = self.primary;
         colors.button.primary = self.primary;
-        colors.sidebar_primary = self.primary.background;
-        colors.sidebar_primary_foreground = self.primary.foreground;
+        colors.sidebar.primary = self.primary.background;
+        colors.sidebar.primary_foreground = self.primary.foreground;
         colors.ring = self.ring;
         colors.caret = self.caret;
         colors.selection = self.selection;
-        colors.link = self.link;
-        colors.link_hover = self.link_hover;
-        colors.link_active = self.link_active;
-        colors.list_highlight_foreground = self.highlight;
-        colors.list_active = self.wash;
-        colors.table_active = self.wash;
-        colors.list_active_border = self.wash_border;
-        colors.table_active_border = self.wash_border;
-        colors.progress_bar = self.progress_bar;
-        colors.slider_bar = self.slider_bar;
-        colors.chart = self.chart;
+        colors.link.rest = self.link;
+        colors.link.hover = self.link_hover;
+        colors.link.active = self.link_active;
+        colors.list.highlight_foreground = self.highlight;
+        colors.list.active = self.wash;
+        colors.table.active = self.wash;
+        colors.list.active_border = self.wash_border;
+        colors.table.active_border = self.wash_border;
+        colors.controls.progress_bar = self.progress_bar;
+        colors.controls.slider_bar = self.slider_bar;
+        colors.chart.series = self.chart;
     }
 }
 
@@ -640,7 +640,7 @@ mod tests {
         assert_eq!(blue.light.foreground, neutral.light.foreground);
         assert_eq!(blue.light.secondary, neutral.light.secondary);
         assert_eq!(blue.dark.danger, neutral.dark.danger);
-        assert_eq!(blue.dark.switch, neutral.dark.switch);
+        assert_eq!(blue.dark.controls.switch, neutral.dark.controls.switch);
     }
 
     #[test]

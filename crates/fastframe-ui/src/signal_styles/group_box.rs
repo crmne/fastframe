@@ -29,7 +29,7 @@ impl GroupBoxStyle for GroupBox {
         let theme = theme(ui.ctx());
         let (fill, edge) = match self {
             Self::Plain => return,
-            Self::Plate => (theme.group_box, Some(theme.border)),
+            Self::Plate => (theme.group_box.background, Some(theme.border)),
             Self::Fill => (theme.muted, None),
             Self::Outline => (Color32::TRANSPARENT, Some(theme.border)),
         };

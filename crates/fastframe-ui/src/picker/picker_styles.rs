@@ -599,9 +599,9 @@ impl PickerStyle for Cards {
             if selected {
                 accent.gamma_multiply(0.10)
             } else if option.state.hovered && option.state.enabled {
-                theme.list_hover
+                theme.list.hover
             } else {
-                theme.sidebar
+                theme.sidebar.background
             },
             Stroke::new(
                 if selected { 1.5 } else { 1.0 },

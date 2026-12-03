@@ -128,7 +128,7 @@ pub mod editable_text_styles {
                 );
             } else {
                 if field.state.hovered && field.state.enabled {
-                    painter.rect_filled(field.rect, radius, theme.list_hover);
+                    painter.rect_filled(field.rect, radius, theme.list.hover);
                 }
                 if field.state.focused {
                     paint::focus_ring(painter, field.rect, theme.shape.radius / 2.0, &theme);

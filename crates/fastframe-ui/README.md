@@ -321,10 +321,17 @@ look's own keeps its focus ring at 3:1 against the page.
   [fastframe-theme](../fastframe-theme)), so an app's own palette drives the
   components; `..BaseColors::neutral(dark)` fills the ones it leaves out.
   The palette's `overlay`, its raised surface, fills popovers, menus and
-  dialogs, and its `shadow` dims the page under a dialog.
+  dialogs, and its `shadow` dims the page under a dialog. Links take the
+  accent's hover under the pointer, and switches white thumbs.
 
 Every colour is a public field, so an app can adjust a theme after loading
-it. Components read the result, `Tokens` (the theme's `Colors` and the
+it. The page's own colours (`background`, `foreground`, `border`,
+`accent`, the `primary` to `info` fills and the rest) sit at the top;
+each component's sit in a group: `link`, `group_box`, `list` and `table`
+(both `RowColors`, so `colors.list = colors.table` gives lists a table's
+rows), `controls`, `tab`, `sidebar`, `bars`, `scrollbar`, `chart`,
+`hues` and `shadows`. A theme file still names them as gpui-kit does
+(`table.head.background`, `sidebar.accent.foreground`). Components read the result, `Tokens` (the theme's `Colors` and the
 look's `Shape` for one appearance), with `fastframe_ui::theme(ctx)`.
 
 ## Right-to-left text

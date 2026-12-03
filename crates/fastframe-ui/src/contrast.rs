@@ -176,12 +176,12 @@ impl Pairs<'_> {
     fn check(&mut self) {
         let c = self.colors;
         let page = c.background;
-        let card = opaque(blend(page, c.group_box));
+        let card = opaque(blend(page, c.group_box.background));
 
         // Text, muted text and links on the page, cards and popovers.
         for (surface, name, text) in [
             (page, "the page", c.foreground),
-            (card, "cards", c.group_box_foreground),
+            (card, "cards", c.group_box.foreground),
             (c.popover, "popovers", c.popover_foreground),
         ] {
             self.text(|| format!("text on {name}"), text, surface, page);
@@ -191,7 +191,7 @@ impl Pairs<'_> {
                 surface,
                 page,
             );
-            for (link, state) in [(c.link, ""), (c.link_hover, ", hovered")] {
+            for (link, state) in [(c.link.rest, ""), (c.link.hover, ", hovered")] {
                 self.text(|| format!("links on {name}{state}"), link, surface, page);
             }
         }
@@ -322,37 +322,37 @@ impl Pairs<'_> {
             || "text on a selected list row".to_owned(),
             c.foreground,
             row,
-            c.list,
+            c.list.background,
         );
         let hovered = crate::list::row_background(c, Default::default(), true);
         self.text(
             || "text on a hovered list row".to_owned(),
             c.foreground,
             hovered,
-            c.list,
+            c.list.background,
         );
         self.text(
             || "matched text in a list".to_owned(),
-            c.list_highlight_foreground,
-            c.list,
+            c.list.highlight_foreground,
+            c.list.background,
             page,
         );
         self.text(
             || "text on a selected table row".to_owned(),
             c.foreground,
-            c.table_active,
-            c.table,
+            c.table.active,
+            c.table.background,
         );
         self.text(
             || "table header text".to_owned(),
-            c.table_head_foreground,
-            c.table_head,
-            c.table,
+            c.table.head_foreground,
+            c.table.head,
+            c.table.background,
         );
         self.text(
             || "description list labels".to_owned(),
-            c.description_list_label_foreground,
-            c.description_list_label,
+            c.description_list_label.foreground,
+            c.description_list_label.background,
             page,
         );
         self.text(
@@ -369,10 +369,10 @@ impl Pairs<'_> {
         );
 
         // The sidebar.
-        let sidebar = opaque(blend(page, c.sidebar));
+        let sidebar = opaque(blend(page, c.sidebar.background));
         self.text(
             || "text in the sidebar".to_owned(),
-            c.sidebar_foreground,
+            c.sidebar.foreground,
             sidebar,
             page,
         );
@@ -385,7 +385,7 @@ impl Pairs<'_> {
         );
 
         // Tabs.
-        let tab_bar = opaque(blend(page, c.tab_bar));
+        let tab_bar = opaque(blend(page, c.tab.bar));
         for (selected, words) in [(false, "tab text"), (true, "selected tab text")] {
             let look = crate::tabs::tab_look(
                 c,
@@ -496,7 +496,7 @@ mod tests {
     #[test]
     fn a_pale_off_switch_on_the_page_is_an_edge_issue() {
         let mut colors = Theme::neutral().light;
-        colors.switch = Color32::from_rgb(0xe5, 0xe5, 0xe5);
+        colors.controls.switch = Color32::from_rgb(0xe5, 0xe5, 0xe5);
         let issues = colors.contrast_issues();
         let track = issue(&issues, "shadcn switch track, off, on the page").unwrap();
         assert_eq!(track.floor, ContrastIssue::EDGE);
@@ -508,7 +508,7 @@ mod tests {
     #[test]
     fn a_thumb_the_colour_of_the_on_track_is_an_edge_issue() {
         let mut colors = Theme::neutral().dark;
-        colors.switch_thumb = colors.primary.background;
+        colors.controls.switch_thumb = colors.primary.background;
         let issues = colors.contrast_issues();
         let thumb = issue(&issues, "shadcn switch thumb on the track, on").unwrap();
         assert!(thumb.ratio < 1.1, "{thumb}");

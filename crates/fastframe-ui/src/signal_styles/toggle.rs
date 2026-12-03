@@ -253,7 +253,7 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
 /// colour.
 fn thumb_key(theme: &Tokens) -> KeyColors {
     let mut colors = neutral_key(theme, false);
-    colors.face = theme.switch_thumb;
+    colors.face = theme.controls.switch_thumb;
     if theme.dark {
         colors.lip = Color32::from_rgb(120, 118, 112);
     }
@@ -270,7 +270,7 @@ pub(crate) fn indicator_colors(theme: &Tokens) -> IndicatorColors {
             well_fill(theme),
             super::blend(theme.input, theme.foreground, 0.15),
         ),
-        track: Part::outlined(theme.switch, with_opacity(theme.foreground, 0.08)),
+        track: Part::outlined(theme.controls.switch, with_opacity(theme.foreground, 0.08)),
         thumb: Part {
             fill: thumb.face,
             lines: [thumb.lip, thumb.edge.unwrap_or(Color32::TRANSPARENT)],
