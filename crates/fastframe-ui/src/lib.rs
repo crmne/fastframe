@@ -141,7 +141,8 @@ mod modifiers;
 mod split_view;
 
 pub use button::{
-    Button, ButtonConfiguration, ButtonRole, ButtonState, ButtonStyle, Rounded, Tint, button_styles,
+    Button, ButtonColors, ButtonConfiguration, ButtonRole, ButtonState, ButtonStyle, Rounded, Tint,
+    button_styles,
 };
 pub use environment::UiExt;
 pub use focus::keyboard_focused;

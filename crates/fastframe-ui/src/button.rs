@@ -109,6 +109,63 @@ pub enum Rounded {
     Points(f32),
 }
 
+/// The colours to draw one button in, instead of its style's, with
+/// [`Button::colors`]: for a button whose colours are its own, such as an
+/// icon on a call screen or a header over album art.
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui, play: egui::Image<'static>) {
+/// use egui::Color32;
+/// use fastframe_ui::{Button, ButtonColors, Rounded};
+///
+/// // A 56-point round play button, white on green.
+/// let green = Color32::from_rgb(30, 215, 96);
+/// ui.add(
+///     Button::icon_only(play)
+///         .tooltip("Play")
+///         .height(56.0)
+///         .icon_size(24.0)
+///         .rounded(Rounded::Full)
+///         .colors(ButtonColors {
+///             fill: green,
+///             text: Color32::BLACK,
+///             hover_fill: green.gamma_multiply(0.9),
+///             hover_text: Color32::BLACK,
+///         }),
+/// );
+/// # }
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ButtonColors {
+    /// The fill at rest. Transparent for a frameless button.
+    pub fill: Color32,
+    /// The text and icon at rest.
+    pub text: Color32,
+    /// The fill while hovered, pressed or selected.
+    pub hover_fill: Color32,
+    /// The text and icon while hovered, pressed or selected.
+    pub hover_text: Color32,
+}
+
+impl ButtonColors {
+    /// The fill and text for a button in `state`: the hover pair while it
+    /// is hovered, pressed or selected, both at half strength while
+    /// disabled.
+    #[must_use]
+    pub fn for_state(&self, state: ButtonState) -> (Color32, Color32) {
+        let (fill, text) = if state.enabled && (state.hovered || state.pressed || state.selected) {
+            (self.hover_fill, self.hover_text)
+        } else {
+            (self.fill, self.text)
+        };
+        if state.enabled {
+            (fill, text)
+        } else {
+            (with_opacity(fill, 0.5), with_opacity(text, 0.5))
+        }
+    }
+}
+
 /// Draws a [`Button`], like SwiftUI's `ButtonStyle`.
 ///
 /// The button does everything else: it measures its label, takes its
@@ -234,6 +291,10 @@ pub struct ButtonConfiguration<'a> {
     pub state: ButtonState,
     /// The radius its corners ask for, from [`Button::rounded`].
     pub corner_radius: f32,
+    /// The colours it asks to be drawn in, from [`Button::colors`]; the
+    /// style's own when `None`. [`paint_colors`](Self::paint_colors) draws
+    /// them.
+    pub colors: Option<ButtonColors>,
     painter: Painter,
     label: Option<Arc<Galley>>,
     icon: Option<Image<'a>>,
@@ -244,6 +305,7 @@ pub struct ButtonConfiguration<'a> {
     corners: Corners,
     edges: Edges,
     chevron: bool,
+    icon_size: f32,
 }
 
 impl ButtonConfiguration<'_> {
@@ -307,6 +369,35 @@ impl ButtonConfiguration<'_> {
         }
     }
 
+    /// Paints the button in the colours it asks for with
+    /// [`Button::colors`], if it asks: its fill with `radius` corners and
+    /// no border, its content, and its focus ring. Returns whether it did,
+    /// so a style draws its own look otherwise:
+    ///
+    /// ```
+    /// # use fastframe_ui::{ButtonConfiguration, ButtonStyle};
+    /// # struct Mine;
+    /// impl ButtonStyle for Mine {
+    ///     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+    ///         let theme = fastframe_ui::theme(ui.ctx());
+    ///         if button.paint_colors(ui, &theme, button.corner_radius) {
+    ///             return;
+    ///         }
+    ///         // ...the style's own look.
+    ///     }
+    /// }
+    /// ```
+    pub fn paint_colors(&self, ui: &Ui, theme: &Tokens, radius: f32) -> bool {
+        let Some(colors) = self.colors else {
+            return false;
+        };
+        let (fill, text) = colors.for_state(self.state);
+        self.paint_frame(radius, fill, None);
+        self.paint_content(ui, text, false);
+        self.paint_focus_ring(theme, radius);
+        true
+    }
+
     /// Paints the icon (or spinner) and label where they go, in `color`,
     /// the label underlined when `underline`.
     pub fn paint_content(&self, ui: &Ui, color: Color32, underline: bool) {
@@ -318,7 +409,7 @@ impl ButtonConfiguration<'_> {
     pub fn paint_content_offset(&self, ui: &Ui, color: Color32, underline: bool, offset: Vec2) {
         let rect = self.rect.translate(offset);
         let painter = &self.painter;
-        let icon_size = Vec2::splat(crate::theme(ui.ctx()).shape.controls.icon_size(self.size));
+        let icon_size = Vec2::splat(self.icon_size);
         let start = rect.center().x - self.content_width / 2.0 + self.shift;
         let mut x = start;
         if self.chevron {
@@ -507,6 +598,9 @@ impl From<Tint> for Scheme {
 /// Paints `button` in gpui-kit's `scheme`, outlined when `outline`.
 fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outline: bool) {
     let theme = theme(ui.ctx());
+    if button.paint_colors(ui, &theme, button.corner_radius) {
+        return;
+    }
     let s = button.state;
     let state = if !s.enabled {
         State::Disabled
@@ -628,6 +722,9 @@ pub struct Button<'a> {
     accessibility_label: Option<String>,
     tooltip: Option<WidgetText>,
     chevron: bool,
+    height: Option<f32>,
+    icon_size: Option<f32>,
+    colors: Option<ButtonColors>,
 }
 
 /// Which corners of a button are rounded, for a button inside a group.
@@ -758,6 +855,9 @@ impl<'a> Button<'a> {
             accessibility_label: None,
             tooltip: None,
             chevron: false,
+            height: None,
+            icon_size: None,
+            colors: None,
         }
     }
 
@@ -812,6 +912,30 @@ impl<'a> Button<'a> {
     /// [`UiExt::control_size`](crate::UiExt::control_size).
     pub fn size(mut self, size: Size) -> Self {
         self.size = Some(size);
+        self
+    }
+
+    /// This many points tall, instead of its size's height: a circle of any
+    /// size with [`Rounded::Full`] and [`icon_only`](Self::icon_only). Its
+    /// text, padding and gaps stay its [`Size`]'s.
+    pub fn height(mut self, height: f32) -> Self {
+        self.height = Some(height);
+        self
+    }
+
+    /// Draws its icon (and chevron) this many points across, instead of
+    /// its size's icon size.
+    pub fn icon_size(mut self, size: f32) -> Self {
+        self.icon_size = Some(size);
+        self
+    }
+
+    /// Draws it in these colours instead of its style's: its fill and text,
+    /// and the pair it takes while hovered, pressed or selected. The
+    /// built-in styles then draw a plain shape with no border, in the
+    /// style's corners and font; disabled, it fades to half.
+    pub fn colors(mut self, colors: ButtonColors) -> Self {
+        self.colors = Some(colors);
         self
     }
 
@@ -945,6 +1069,14 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Its height and icon size: its own, or its size's.
+    fn measures(&self, controls: &ControlSizes, size: Size) -> (f32, f32) {
+        (
+            self.height.unwrap_or_else(|| controls.height(size)),
+            self.icon_size.unwrap_or_else(|| controls.icon_size(size)),
+        )
+    }
+
     fn resolved_tint(&self) -> Option<Tint> {
         self.tint.or_else(|| self.role.tint())
     }
@@ -977,7 +1109,7 @@ impl<'a> Button<'a> {
                 .x
         });
         let layout = self.layout(&*style, &controls, size, width);
-        Vec2::new(layout.width, controls.height(size))
+        Vec2::new(layout.width, self.measures(&controls, size).0)
     }
 
     /// The configuration a style would draw this button with in `rect`,
@@ -998,7 +1130,8 @@ impl<'a> Button<'a> {
             },
             corner_radius: {
                 let theme = theme(ui.ctx());
-                corner_radius(&theme, self.rounded, theme.shape.controls.height(size))
+                let height = self.measures(&theme.shape.controls, size).0;
+                corner_radius(&theme, self.rounded, height)
             },
             painter: ui.painter().clone(),
             label: None,
@@ -1010,6 +1143,8 @@ impl<'a> Button<'a> {
             corners: self.corners,
             edges: self.edges,
             chevron: self.chevron,
+            icon_size: self.measures(&theme(ui.ctx()).shape.controls, size).1,
+            colors: self.colors,
         }
     }
 
@@ -1020,7 +1155,7 @@ impl<'a> Button<'a> {
         size: Size,
         text_width: Option<f32>,
     ) -> ButtonLayout {
-        let height = controls.height(size);
+        let (height, icon_size) = self.measures(controls, size);
         let has_label = text_width.is_some();
         let has_icon = self.icon.is_some() || self.glyph.is_some() || self.loading;
         let sided = self.leading.is_some() || self.trailing.is_some() || self.chevron;
@@ -1034,7 +1169,6 @@ impl<'a> Button<'a> {
             (0.0, 0.0)
         };
         let gap = controls.gap(size);
-        let icon_size = controls.icon_size(size);
         let chevron = match (self.chevron, has_icon || has_label) {
             (false, _) => 0.0,
             (true, true) => gap + icon_size,
@@ -1341,7 +1475,7 @@ impl egui::Widget for Button<'_> {
         let theme = theme(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let style = self.resolved_style(ui.ctx());
-        let height = theme.shape.controls.height(size);
+        let (height, icon_size) = self.measures(&theme.shape.controls, size);
         let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
 
         let galley = self.label.as_ref().map(|label| {
@@ -1416,6 +1550,8 @@ impl egui::Widget for Button<'_> {
             corners: self.corners,
             edges: self.edges,
             chevron: self.chevron,
+            icon_size,
+            colors: self.colors,
         };
         style.paint(ui, &configuration);
 
@@ -1761,6 +1897,78 @@ mod tests {
             let padding = controls.padding(Size::Medium);
             assert_eq!(alone, (2.0 * icon + gap + 2.0 * padding).ceil());
         });
+    }
+
+    /// Round icon buttons at the sizes the apps draw them, outside the
+    /// look's four heights.
+    #[test]
+    fn a_button_takes_a_height_of_its_own() {
+        crate::test_ui(|ui| {
+            for side in [32.0, 36.0, 40.0, 44.0, 48.0, 56.0, 72.0] {
+                let rect = ui
+                    .add(
+                        Button::icon_only(egui::Image::new("bytes://play.svg"))
+                            .height(side)
+                            .icon_size(side / 2.0)
+                            .rounded(Rounded::Full),
+                    )
+                    .rect;
+                assert_eq!(rect.size(), Vec2::splat(side));
+            }
+            let labelled = ui.add(Button::new("Play").height(44.0)).rect;
+            assert_eq!(labelled.height(), 44.0);
+        });
+    }
+
+    /// The colours a button asks for are what every look's built-in
+    /// styles fill it with, at rest and hovered.
+    #[test]
+    fn a_button_drawn_in_its_own_colours() {
+        let colors = ButtonColors {
+            fill: Color32::from_rgb(1, 2, 3),
+            text: Color32::from_rgb(4, 5, 6),
+            hover_fill: Color32::from_rgb(7, 8, 9),
+            hover_text: Color32::from_rgb(10, 11, 12),
+        };
+        for look in [
+            crate::Look::shadcn(),
+            crate::Look::fastframe(),
+            crate::Look::studio(),
+            crate::Look::signal(),
+        ] {
+            for style in [
+                &button_styles::Standard as &'static dyn ButtonStyle,
+                &button_styles::Ghost,
+                &button_styles::Link,
+            ] {
+                let ctx = egui::Context::default();
+                crate::set_look(&ctx, look.clone());
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    ui.add(Button::primary("Play").style(style).colors(colors));
+                });
+                output.textures_delta.clear();
+                let filled = output.shapes.iter().any(|clipped| {
+                    matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.fill == colors.fill && rect.stroke.width == 0.0)
+                });
+                assert!(filled, "{}", look.name);
+            }
+        }
+        let hovered = ButtonState {
+            enabled: true,
+            hovered: true,
+            ..ButtonState::default()
+        };
+        assert_eq!(
+            colors.for_state(hovered),
+            (colors.hover_fill, colors.hover_text)
+        );
+        assert_eq!(
+            colors.for_state(ButtonState::default()),
+            (
+                with_opacity(colors.fill, 0.5),
+                with_opacity(colors.text, 0.5)
+            )
+        );
     }
 
     #[test]

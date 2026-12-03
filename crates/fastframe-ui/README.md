@@ -44,6 +44,11 @@ does the same for sizes. `.tooltip("Search")` shows a tooltip and, on a
 button with no label (`Button::icon_only`), is the name screen readers
 announce; `.accessibility_label(...)` names it when the tooltip says
 more, and `.chevron()` adds a menu button's chevron after the content.
+One button can also leave the look's table: `.height(56.0)` and
+`.icon_size(24.0)` size it (a round icon button of any size with
+`Rounded::Full`), and `.colors(ButtonColors { .. })` draws it in its own
+fill and text, at rest and hovered, in whichever look, so a button with
+colours of its own needs no style of its own.
 An `Input` given an `.id(id)` takes the keyboard from anywhere with
 `Input::focus(ctx, id)`, as a shortcut that jumps to search does.
 Status bars, toolbars, sidebars, popovers and dialogs hand down the

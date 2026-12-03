@@ -37,6 +37,9 @@ impl ButtonStyle for Button {
     fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>) {
         let theme = theme(ui.ctx());
         let radius = radius(button);
+        if button.paint_colors(ui, &theme, radius) {
+            return;
+        }
         match self {
             Self::Standard => match tinted(button.tint) {
                 Some(tint) => paint_filled(ui, &theme, button, tint, radius),
