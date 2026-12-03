@@ -63,6 +63,8 @@ pub(super) struct Body<'b, 'c, D> {
     /// The shown column whose header is being dragged, and whether the
     /// drag ended this frame.
     pub(super) column_drag: Option<(usize, bool)>,
+    /// The row a drag started on this frame.
+    pub(super) row_drag: Option<usize>,
     /// egui_table draws the scrolling columns of every row, then the fixed
     /// ones: the last row seen, to tell the second pass from the first.
     pub(super) last_row: Option<u64>,
@@ -79,6 +81,9 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         let end = usize::try_from(info.visible_rows.end).unwrap_or(usize::MAX);
         self.visible = start.min(self.rows)..end.min(self.rows);
         self.scroll = Vec2::ZERO;
+        if !self.table.loading && !self.visible.is_empty() {
+            self.delegate.prefetch(self.visible.clone());
+        }
     }
 
     fn header_cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::HeaderCellInfo) {
@@ -119,10 +124,10 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         // egui_table does not say how far it scrolled: the rows tell, by
         // how far they moved from where they start.
         self.scroll.y = self.rows_top + row as f32 * self.row_height - row_rect.top();
-        let sense = if self.enabled {
-            Sense::click()
-        } else {
-            Sense::hover()
+        let sense = match (self.enabled, self.table.drag_rows) {
+            (false, _) => Sense::hover(),
+            (true, false) => Sense::click(),
+            (true, true) => Sense::click_and_drag(),
         };
         let response = ui.interact(shown_rect, self.id.with(("row", self.key)), sense);
         let mut painter = ui.painter().clone();
@@ -152,6 +157,9 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             info.selected = Some(selected);
             info
         });
+        if response.drag_started() {
+            self.row_drag = Some(row);
+        }
         if response.clicked() || response.double_clicked() || response.secondary_clicked() {
             let modifiers = ui.input(|input| input.modifiers);
             let pick = if self.table.multi_select && modifiers.shift {

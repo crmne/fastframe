@@ -122,6 +122,15 @@ pub(super) fn column_slot(lefts: &[f32], widths: &[f32], x: f32) -> usize {
         .count()
 }
 
+/// The gap between rows a drop at `y` lands in, the first row's top at
+/// `top`: 0 above the first row, `rows` below the last.
+pub(super) fn insertion_index(y: f32, top: f32, row_height: f32, rows: usize) -> usize {
+    if row_height <= 0.0 {
+        return 0;
+    }
+    (((y - top) / row_height).round().max(0.0) as usize).min(rows)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,5 +245,15 @@ mod tests {
         assert_eq!(column_slot(&lefts, &widths, 49.0), 0);
         assert_eq!(column_slot(&lefts, &widths, 51.0), 1);
         assert_eq!(column_slot(&lefts, &widths, 260.0), 3);
+    }
+
+    #[test]
+    fn a_drop_lands_in_the_nearest_gap_between_rows() {
+        assert_eq!(insertion_index(-30.0, 0.0, 30.0, 10), 0);
+        assert_eq!(insertion_index(14.0, 0.0, 30.0, 10), 0);
+        assert_eq!(insertion_index(16.0, 0.0, 30.0, 10), 1);
+        assert_eq!(insertion_index(100.0, 40.0, 30.0, 10), 2);
+        assert_eq!(insertion_index(10_000.0, 0.0, 30.0, 10), 10);
+        assert_eq!(insertion_index(10.0, 0.0, 30.0, 0), 0);
     }
 }

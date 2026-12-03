@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
+use std::ops::Range;
 use std::sync::Arc;
 
 use egui::{
@@ -15,6 +16,7 @@ use crate::keys::{consume_exact_key, consume_plain_key};
 use crate::list::glyphs;
 use crate::scrollable::{Bars, Insets, paint_bars_at};
 use crate::{ScrollbarMode, Size, Tokens, theme};
+use egui::DragAndDrop;
 
 mod body;
 #[cfg(test)]
@@ -210,6 +212,14 @@ pub trait TableDelegate {
     fn header(&mut self, ui: &mut Ui, column: usize, key: &str) -> bool {
         let _ = (ui, column, key);
         false
+    }
+
+    /// Told the rows about to be drawn this frame, in the order shown,
+    /// before any of their cells: load or decode what they need (a page
+    /// of rows, artwork, waveforms). Not called while the table is
+    /// [loading](Table::loading) or empty.
+    fn prefetch(&mut self, rows: Range<usize>) {
+        let _ = rows;
     }
 }
 
@@ -412,6 +422,28 @@ pub struct TableResponse {
     /// Whether the table scrolled near its end while more rows are to
     /// come: load the next page.
     pub load_more: bool,
+    /// Where something dragged was dropped between rows this frame
+    /// ([`Table::drop_between_rows`]): the index of the row it goes
+    /// before, in the order shown, or the row count for after the last.
+    /// Take the payload from egui's [`DragAndDrop`], such as the
+    /// [`TableRows`] of a row drag.
+    pub dropped: Option<usize>,
+}
+
+/// The rows a drag out of a [`Table`] carries ([`Table::drag_rows`]), as
+/// egui's [`DragAndDrop`] payload: the selection when the drag starts on
+/// a selected row, else the row dragged, by their keys
+/// ([`TableDelegate::row_key`]), in the order shown. Take it where it is
+/// dropped, with `DragAndDrop::take_payload::<TableRows>` or
+/// [`ResponseExt::drop_target`](crate::ResponseExt::drop_target).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TableRows {
+    /// The id of the table they came from (its
+    /// [`TableResponse::response`]'s), to tell a reorder from a drop
+    /// from elsewhere.
+    pub table: egui::Id,
+    /// The rows' keys.
+    pub keys: Vec<u64>,
 }
 
 /// A row's background: selected, else hovered, else striped, else none.
@@ -438,8 +470,10 @@ pub(crate) fn row_fill(
 /// selection (Shift and Ctrl or Cmd for several), a footer and cell
 /// editing, laid out by egui_table, which builds only the rows and columns
 /// in view. Off until asked for: columns the person drags into a new order
-/// ([`reorder_columns`](Self::reorder_columns)) and columns that leave a
-/// narrow table ([`Column::hide_below`]).
+/// ([`reorder_columns`](Self::reorder_columns)), rows dragged out
+/// ([`drag_rows`](Self::drag_rows)) or dropped between
+/// ([`drop_between_rows`](Self::drop_between_rows)), and columns that
+/// leave a narrow table ([`Column::hide_below`]).
 ///
 /// The table owns the sort, selection, widths and column order (in a
 /// [`TableState`]);
@@ -490,6 +524,8 @@ pub struct Table<'a> {
     accessible_label: String,
     salt: egui::IdSalt,
     reorder_columns: bool,
+    drag_rows: bool,
+    drop_rows: bool,
 }
 
 impl<'a> Table<'a> {
@@ -513,6 +549,8 @@ impl<'a> Table<'a> {
             accessible_label: String::new(),
             salt: egui::IdSalt::new("fastframe_table"),
             reorder_columns: false,
+            drag_rows: false,
+            drop_rows: false,
         }
     }
 
@@ -614,6 +652,27 @@ impl<'a> Table<'a> {
     /// others among themselves.
     pub fn reorder_columns(mut self, reorder: bool) -> Self {
         self.reorder_columns = reorder;
+        self
+    }
+
+    /// Lets the person drag rows out of the table (`false`): the selection
+    /// when the drag starts on a selected row, else the row under the
+    /// pointer. egui's [`DragAndDrop`] carries their keys as
+    /// [`TableRows`], with the row's first cell beside the pointer, for
+    /// the app to take where they are dropped (a playlist, the queue, a
+    /// folder).
+    pub fn drag_rows(mut self, drag: bool) -> Self {
+        self.drag_rows = drag;
+        self
+    }
+
+    /// Takes drops between rows (`false`): while anything is dragged with
+    /// egui's [`DragAndDrop`] over the rows, a line shows the gap it would
+    /// land in and the table scrolls near its edges, and a drop reports
+    /// the gap in [`TableResponse::dropped`]. With
+    /// [`drag_rows`](Self::drag_rows), the person reorders rows.
+    pub fn drop_between_rows(mut self, drop: bool) -> Self {
+        self.drop_rows = drop;
         self
     }
 
@@ -833,6 +892,7 @@ impl<'a> Table<'a> {
             visible: 0..0,
             scroll: Vec2::ZERO,
             column_drag: None,
+            row_drag: None,
             last_row: None,
             fixed_pass: false,
             fill: Color32::TRANSPARENT,
@@ -848,6 +908,7 @@ impl<'a> Table<'a> {
             visible,
             scroll,
             column_drag,
+            row_drag,
             ..
         } = body;
         let max_scroll = vec2(
@@ -936,6 +997,39 @@ impl<'a> Table<'a> {
         }
 
         let mut scroll_by = Vec2::ZERO;
+        if self.drag_rows {
+            let ghost = Ghost {
+                shown: &shown,
+                widths: &widths,
+                padding,
+                row_height,
+                font: &font,
+            };
+            self.drag_out(ui, delegate, state, id, row_drag, rows, &ghost);
+        }
+        if self.drop_rows
+            && enabled
+            && DragAndDrop::has_any_payload(ui.ctx())
+            && ui.rect_contains_pointer(rows_clip)
+            && let Some(pointer) = ui.ctx().pointer_latest_pos()
+        {
+            let first_top = rows_top - scroll.y;
+            let index = layout::insertion_index(pointer.y, first_top, row_height, rows);
+            let y = (first_top + index as f32 * row_height).clamp(
+                rows_clip.top() + 1.0,
+                (rows_clip.bottom() - 1.0).max(rows_clip.top() + 1.0),
+            );
+            crate::drag::paint_drop_line(&ui.painter_at(rows_clip), &theme, rows_clip, y);
+            if ui.input(|input| input.pointer.any_released()) {
+                events.dropped = Some(index);
+            }
+            let speed =
+                crate::scrollable::autoscroll_speed(pointer.y, rows_clip.top(), rows_clip.bottom());
+            if speed != 0.0 {
+                let dt = ui.input(|input| input.stable_dt).min(0.1);
+                scroll_by.y -= speed * dt;
+            }
+        }
 
         let bars = Bars {
             id: id.with("scroll"),
@@ -1107,6 +1201,78 @@ impl<'a> Table<'a> {
         }
     }
 
+    /// Starts a drag of rows from `started`, the row a drag began on this
+    /// frame, and draws the ghost of the rows this table is dragging.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "the drag's rows and the table's state"
+    )]
+    fn drag_out(
+        &self,
+        ui: &Ui,
+        delegate: &mut impl TableDelegate,
+        state: &TableState,
+        id: egui::Id,
+        started: Option<usize>,
+        rows: usize,
+        ghost: &Ghost<'_>,
+    ) {
+        let ghost_id = id.with("row_drag");
+        if let Some(row) = started {
+            let key = delegate.row_key(row);
+            let keys = if state.selection.contains(key) {
+                (0..rows)
+                    .map(|row| delegate.row_key(row))
+                    .filter(|key| state.selection.contains(*key))
+                    .collect()
+            } else {
+                vec![key]
+            };
+            DragAndDrop::set_payload(ui.ctx(), TableRows { table: id, keys });
+            ui.data_mut(|data| data.insert_temp(ghost_id, row));
+        }
+        let Some(payload) =
+            DragAndDrop::payload::<TableRows>(ui.ctx()).filter(|payload| payload.table == id)
+        else {
+            return;
+        };
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        let (Some(row), Some(&column), Some(&width)) = (
+            ui.data(|data| data.get_temp::<usize>(ghost_id)),
+            ghost.shown.first(),
+            ghost.widths.first(),
+        ) else {
+            return;
+        };
+        if row >= rows {
+            return;
+        }
+        let spec = &self.columns[column];
+        crate::drag::ghost_at_pointer(ui.ctx(), None, |ui| {
+            ui.horizontal(|ui| {
+                let size = vec2(
+                    (width - 2.0 * ghost.padding.x).max(0.0),
+                    (ghost.row_height - 2.0 * ghost.padding.y).max(0.0),
+                );
+                ui.allocate_ui_with_layout(size, cell_layout(spec.align), |ui| {
+                    ui.style_mut().override_font_id = Some(ghost.font.clone());
+                    let cell = TableCell {
+                        row,
+                        column,
+                        key: &spec.key,
+                        align: spec.align,
+                        selected: false,
+                        editing: false,
+                    };
+                    delegate.cell(ui, &cell);
+                });
+                if payload.keys.len() > 1 {
+                    ui.label(format!("+{}", payload.keys.len() - 1));
+                }
+            });
+        });
+    }
+
     /// Handles the keys while the table has focus.
     fn keys(
         &self,
@@ -1265,6 +1431,15 @@ struct Footer<'a> {
     scroll_x: f32,
 }
 
+/// What the ghost of a row drag draws: the row's first shown cell.
+struct Ghost<'a> {
+    shown: &'a [usize],
+    widths: &'a [f32],
+    padding: Vec2,
+    row_height: f32,
+    font: &'a egui::FontId,
+}
+
 /// What a table gathers while it is drawn.
 #[derive(Default)]
 struct Events {
@@ -1278,6 +1453,7 @@ struct Events {
     edit_started: Option<(usize, usize)>,
     edit_cancelled: bool,
     load_more: bool,
+    dropped: Option<usize>,
 }
 
 impl Events {
@@ -1294,6 +1470,7 @@ impl Events {
             edit_started: self.edit_started,
             edit_cancelled: self.edit_cancelled,
             load_more: self.load_more,
+            dropped: self.dropped,
         }
     }
 }

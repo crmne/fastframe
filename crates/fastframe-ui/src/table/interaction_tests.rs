@@ -161,12 +161,135 @@ fn a_narrow_table_leaves_out_the_columns_hidden_below_its_width() {
     }
 }
 
+// Dragging rows out and dropping between them.
+
+#[test]
+fn a_row_drag_carries_the_selection_or_the_row_under_the_pointer() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let key_of = |row: usize| row as u64 * 10;
+    state.selection.pick(3, Pick::Only, None, key_of);
+    state.selection.pick(1, Pick::Toggle, Some(3), key_of);
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    struct Rows;
+    impl TableDelegate for Rows {
+        fn row_count(&self) -> usize {
+            6
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            cell.label(ui, format!("Row {}", cell.row));
+        }
+        fn row_key(&self, row: usize) -> u64 {
+            row as u64 * 10
+        }
+    }
+    let show = |ui: &mut Ui, state: &mut TableState| {
+        Table::new(&columns)
+            .multi_select(true)
+            .drag_rows(true)
+            .show(ui, state, &mut Rows)
+            .response
+    };
+    let response = window.frame(Vec::new(), |ui| show(ui, &mut state));
+    let row_y = |index: usize| response.rect.top() + 1.0 + header + (index as f32 + 0.5) * row;
+    let x = response.rect.left() + 150.0;
+    let mut payload = None;
+    // A selected row takes the selection along, in the order shown.
+    window.frame(
+        vec![moved(pos2(x, row_y(1))), button(pos2(x, row_y(1)), true)],
+        |ui| {
+            show(ui, &mut state);
+        },
+    );
+    for step in 1..4 {
+        window.frame(vec![moved(pos2(x, row_y(1) + 15.0 * step as f32))], |ui| {
+            show(ui, &mut state);
+            payload = DragAndDrop::payload::<TableRows>(ui.ctx());
+        });
+    }
+    let payload = payload.expect("the drag carries the rows");
+    assert_eq!(payload.table, response.id);
+    assert_eq!(payload.keys, vec![10, 30]);
+    window.frame(vec![button(pos2(x, row_y(4)), false)], |ui| {
+        show(ui, &mut state);
+    });
+    window.frame(Vec::new(), |ui| {
+        show(ui, &mut state);
+    });
+
+    // Any other row goes alone, and the selection stays.
+    let mut payload = None;
+    window.frame(
+        vec![moved(pos2(x, row_y(4))), button(pos2(x, row_y(4)), true)],
+        |ui| {
+            show(ui, &mut state);
+        },
+    );
+    for step in 1..4 {
+        window.frame(vec![moved(pos2(x, row_y(4) - 15.0 * step as f32))], |ui| {
+            show(ui, &mut state);
+            payload = DragAndDrop::payload::<TableRows>(ui.ctx());
+        });
+    }
+    assert_eq!(payload.expect("the drag carries the row").keys, vec![40]);
+    assert_eq!(state.selection.keys().collect::<Vec<_>>(), vec![10, 30]);
+}
+
+#[test]
+fn a_drop_between_rows_reports_the_gap() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let show = |ui: &mut Ui, state: &mut TableState| {
+        DragAndDrop::set_payload(ui.ctx(), "a song");
+        Table::new(&columns)
+            .drop_between_rows(true)
+            .show_cells(ui, state, 8, |ui, cell| {
+                cell.label(ui, "x");
+            })
+    };
+    let rect = window.frame(Vec::new(), |ui| show(ui, &mut state).response.rect);
+    // Just under the line between the second and third rows.
+    let at = pos2(
+        rect.left() + 150.0,
+        rect.top() + 1.0 + header + 2.0 * row + 3.0,
+    );
+    let hovering = window.frame(vec![moved(at)], |ui| show(ui, &mut state));
+    assert_eq!(hovering.dropped, None);
+    window.frame(vec![button(at, true)], |ui| show(ui, &mut state));
+    let dropped = window.frame(vec![button(at, false)], |ui| show(ui, &mut state));
+    assert_eq!(dropped.dropped, Some(2));
+}
+
+#[test]
+fn a_table_without_drops_ignores_them() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let show = |ui: &mut Ui, state: &mut TableState| {
+        DragAndDrop::set_payload(ui.ctx(), "a song");
+        Table::new(&columns).show_cells(ui, state, 8, |_, _| {})
+    };
+    let rect = window.frame(Vec::new(), |ui| show(ui, &mut state).response.rect);
+    let at = rect.center();
+    window.frame(vec![moved(at), button(at, true)], |ui| show(ui, &mut state));
+    let out = window.frame(vec![button(at, false)], |ui| show(ui, &mut state));
+    assert_eq!(out.dropped, None);
+}
+
 // The delegate's hooks.
 
-/// Draws its own content in column `b`'s header and plain text elsewhere.
+/// Draws an icon in column `b`'s header and plain text elsewhere,
+/// noting the rows it is told about.
 #[derive(Default)]
 struct Hooks {
     headers: Vec<String>,
+    prefetched: Vec<std::ops::Range<usize>>,
+    /// How many cells were drawn when each prefetch came.
+    prefetched_after: Vec<usize>,
+    cells: Vec<usize>,
 }
 
 impl TableDelegate for Hooks {
@@ -174,6 +297,7 @@ impl TableDelegate for Hooks {
         1000
     }
     fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        self.cells.push(cell.row);
         cell.label(ui, "x");
     }
     fn header(&mut self, ui: &mut Ui, _column: usize, key: &str) -> bool {
@@ -184,6 +308,10 @@ impl TableDelegate for Hooks {
         } else {
             false
         }
+    }
+    fn prefetch(&mut self, rows: std::ops::Range<usize>) {
+        self.prefetched_after.push(self.cells.len());
+        self.prefetched.push(rows);
     }
 }
 
@@ -217,4 +345,33 @@ fn a_delegate_can_draw_a_header_cell() {
     assert!(texts.iter().any(|text| text == "Custom"), "{texts:?}");
     assert!(texts.iter().any(|text| text == "A"), "{texts:?}");
     assert!(!texts.iter().any(|text| text == "B"), "{texts:?}");
+}
+
+#[test]
+fn the_delegate_hears_of_the_rows_about_to_show() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let mut hooks = Hooks::default();
+    window.frame(Vec::new(), |ui| {
+        Table::new(&columns)
+            .max_height(header + 4.0 * row + 2.0)
+            .show(ui, &mut state, &mut hooks);
+    });
+    // Once, before any cell.
+    assert_eq!(hooks.prefetched_after, vec![0]);
+    let rows = hooks.prefetched[0].clone();
+    assert_eq!(rows.start, 0);
+    assert!((4..=6).contains(&rows.end), "{rows:?}");
+    assert!(hooks.cells.iter().all(|cell| rows.contains(cell)));
+
+    // Not while loading.
+    let mut hooks = Hooks::default();
+    window.frame(Vec::new(), |ui| {
+        Table::new(&columns)
+            .loading(true)
+            .show(ui, &mut state, &mut hooks);
+    });
+    assert!(hooks.prefetched.is_empty());
 }

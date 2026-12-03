@@ -218,7 +218,8 @@ pub use list::{List, ListIndex, ListResponse, ListRow, ListSection, ListState};
 pub use scrollable::{Scrollable, ScrollbarMode, wheel_notches};
 pub use table::{
     Column, ColumnPreset, ColumnPresets, ColumnSort, PresetNameProblem, Selection, SortKey,
-    StableOrder, Table, TableCell, TableDelegate, TableResponse, TableSort, TableState, sort_rows,
+    StableOrder, Table, TableCell, TableDelegate, TableResponse, TableRows, TableSort, TableState,
+    sort_rows,
 };
 pub use tree::{Tree, TreeItem, TreeResponse, TreeState};
 pub use virtual_list::{VirtualList, VirtualListResponse};
