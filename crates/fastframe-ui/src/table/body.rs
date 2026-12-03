@@ -60,6 +60,9 @@ pub(super) struct Body<'b, 'c, D> {
     pub(super) visible: Range<usize>,
     /// How far the rows are scrolled.
     pub(super) scroll: Vec2,
+    /// The shown column whose header is being dragged, and whether the
+    /// drag ended this frame.
+    pub(super) column_drag: Option<(usize, bool)>,
     /// egui_table draws the scrolling columns of every row, then the fixed
     /// ones: the last row seen, to tell the second pass from the first.
     pub(super) last_row: Option<u64>,
@@ -266,7 +269,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
     }
 
     /// Draws the header cell of the column shown at `position`: its title
-    /// its sort arrow and its resize handle.
+    /// (or the delegate's content), its sort arrow and its resize handle.
     #[allow(
         clippy::too_many_lines,
         reason = "one header cell's parts, in drawing order"
@@ -295,10 +298,11 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         let enabled = self.enabled;
         let id = self.id;
         let padding = self.padding;
-        let sense = if enabled && spec.sortable {
-            Sense::click()
-        } else {
-            Sense::hover()
+        let sense = match (enabled, spec.sortable, self.table.reorder_columns) {
+            (false, ..) => Sense::hover(),
+            (true, _, true) => Sense::click_and_drag(),
+            (true, true, false) => Sense::click(),
+            (true, false, false) => Sense::hover(),
         };
         let response = ui.interact(visible, id.with(("header", &spec.key)), sense);
         let sort = self.state.sort_of(&spec.key);
@@ -309,6 +313,10 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         });
         if response.secondary_clicked() {
             self.events.header_secondary_clicked = Some(column);
+        }
+        if response.dragged() || response.drag_stopped() {
+            self.column_drag = Some((position, response.drag_stopped()));
+            ui.ctx().set_cursor_icon(CursorIcon::Grabbing);
         }
         let painter = ui.painter_at(visible);
         let icon_size = 12.0;
@@ -367,7 +375,9 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 text_right = again.left() - 4.0;
             }
         }
-        self.title(ui, &painter, rect, text_right, column);
+        if !self.custom_header(ui, rect, clip, text_right, column) {
+            self.title(ui, &painter, rect, text_right, column);
+        }
         if response.clicked() && spec.sortable {
             self.header_click = Some(column);
         }
@@ -419,6 +429,36 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                     .vline(x, rect.y_range(), Stroke::new(1.0, color));
             }
         }
+    }
+
+    /// Lets the delegate draw the header's content left of `text_right`;
+    /// whether it did.
+    fn custom_header(
+        &mut self,
+        ui: &mut Ui,
+        rect: Rect,
+        clip: Rect,
+        text_right: f32,
+        column: usize,
+    ) -> bool {
+        let spec = &self.table.columns[column];
+        let content = Rect::from_min_max(
+            pos2(rect.left() + self.padding.x, rect.top() + self.padding.y),
+            pos2(
+                text_right.max(rect.left() + self.padding.x),
+                rect.bottom() - self.padding.y,
+            ),
+        );
+        let mut header_ui = ui.new_child(
+            UiBuilder::new()
+                .max_rect(content)
+                .scope_id(self.id.with(("header_content", column)))
+                .layout(super::cell_layout(spec.align))
+                .style(Arc::clone(&self.cell_style)),
+        );
+        header_ui.set_clip_rect(clip.intersect(rect));
+        header_ui.visuals_mut().override_text_color = Some(self.theme.table_head_foreground);
+        self.delegate.header(&mut header_ui, column, &spec.key)
     }
 
     /// Draws the column's title, cut short with an ellipsis when it does

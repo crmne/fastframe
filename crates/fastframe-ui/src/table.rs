@@ -1,5 +1,5 @@
-//! Data tables: sortable, resizable columns over virtualised rows, laid
-//! out by egui_table.
+//! Data tables: sortable, resizable, movable columns over virtualised
+//! rows, laid out by egui_table.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
@@ -17,6 +17,8 @@ use crate::scrollable::{Bars, Insets, paint_bars_at};
 use crate::{ScrollbarMode, Size, Tokens, theme};
 
 mod body;
+#[cfg(test)]
+mod interaction_tests;
 mod layout;
 mod presets;
 mod sort;
@@ -64,6 +66,7 @@ pub struct Column {
     resizable: bool,
     editable: bool,
     fill: bool,
+    hide_below: Option<f32>,
 }
 
 impl Column {
@@ -82,6 +85,7 @@ impl Column {
             resizable: true,
             editable: false,
             fill: false,
+            hide_below: None,
         }
     }
 
@@ -151,6 +155,14 @@ impl Column {
         self
     }
 
+    /// Hides it while the table is narrower than `width` points, so a
+    /// narrow window keeps the columns that matter. Give the less
+    /// important columns the larger widths: they go first.
+    pub fn hide_below(mut self, width: f32) -> Self {
+        self.hide_below = Some(width);
+        self
+    }
+
     /// Lets a double click on one of its cells start editing it.
     pub fn editable(mut self) -> Self {
         self.editable = true;
@@ -187,6 +199,17 @@ pub trait TableDelegate {
     /// Draws the footer cell of column `column`, known as `key`.
     fn footer(&mut self, ui: &mut Ui, column: usize, key: &str) {
         let _ = (ui, column, key);
+    }
+
+    /// Draws the content of column `column`'s header cell, known as
+    /// `key`, in place of its title: an icon, a checkbox, a title with a
+    /// count. `ui` is the room left of the sort arrow, laid out as the
+    /// column's cells; the header still sorts, resizes and drags. Returns
+    /// whether it drew anything; the title shows when it did not, as it
+    /// does by default.
+    fn header(&mut self, ui: &mut Ui, column: usize, key: &str) -> bool {
+        let _ = (ui, column, key);
+        false
     }
 }
 
@@ -327,8 +350,9 @@ pub struct TableSort {
 }
 
 /// What a [`Table`] keeps between frames: the sort, the selection, the
-/// cell being edited and the widths the user dragged. Keep one per table,
-/// in your state; persist [`TableState::widths`] to keep dragged widths.
+/// cell being edited, and the widths and order the user dragged the
+/// columns to. Keep one per table, in your state; persist
+/// [`TableState::widths`] and [`TableState::order`] to keep them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TableState {
     /// The active sort, if any.
@@ -340,6 +364,11 @@ pub struct TableState {
     pub editing: Option<(usize, usize)>,
     /// Widths the user dragged, by column key.
     pub widths: BTreeMap<String, f32>,
+    /// The order the user dragged the columns into, by key
+    /// ([`Table::reorder_columns`]); empty for the order they were given.
+    /// Persist it beside [`widths`](Self::widths). Columns it does not name
+    /// follow the ones it does, and fixed columns stay first.
+    pub order: Vec<String>,
     reveal: bool,
 }
 
@@ -408,9 +437,12 @@ pub(crate) fn row_fill(
 /// resizable columns, columns fixed at the left, striped rows, row
 /// selection (Shift and Ctrl or Cmd for several), a footer and cell
 /// editing, laid out by egui_table, which builds only the rows and columns
-/// in view.
+/// in view. Off until asked for: columns the person drags into a new order
+/// ([`reorder_columns`](Self::reorder_columns)) and columns that leave a
+/// narrow table ([`Column::hide_below`]).
 ///
-/// The table owns the sort, selection and widths (in a [`TableState`]);
+/// The table owns the sort, selection, widths and column order (in a
+/// [`TableState`]);
 /// the rows come from a [`TableDelegate`] or a closure. When
 /// [`TableResponse::sort_changed`] says the sort changed, put your rows in
 /// the new order; [`sort_rows`] and [`SortKey`] help, and [`StableOrder`]
@@ -457,6 +489,7 @@ pub struct Table<'a> {
     threshold: usize,
     accessible_label: String,
     salt: egui::IdSalt,
+    reorder_columns: bool,
 }
 
 impl<'a> Table<'a> {
@@ -479,6 +512,7 @@ impl<'a> Table<'a> {
             threshold: 20,
             accessible_label: String::new(),
             salt: egui::IdSalt::new("fastframe_table"),
+            reorder_columns: false,
         }
     }
 
@@ -574,6 +608,15 @@ impl<'a> Table<'a> {
         self
     }
 
+    /// Lets the person drag a column's header sideways to move the column
+    /// (`false`). A line shows where it would land; the new order goes in
+    /// [`TableState::order`]. Fixed columns move among themselves, the
+    /// others among themselves.
+    pub fn reorder_columns(mut self, reorder: bool) -> Self {
+        self.reorder_columns = reorder;
+        self
+    }
+
     /// A salt for the table's id, when several share a parent.
     pub fn id_salt(mut self, salt: impl Hash + std::fmt::Debug) -> Self {
         self.salt = egui::IdSalt::new(salt);
@@ -642,11 +685,12 @@ impl<'a> Table<'a> {
         );
         let mut events = Events::default();
 
-        // Columns: fixed ones first, at the widths the user left them, and
-        // the filling ones sharing what the table has left.
+        // Columns: the ones shown at this width, fixed ones first, at the
+        // widths the user left them, and the filling ones sharing what
+        // the table has left.
         let border = if self.bordered { 1.0 } else { 0.0 };
         let width = ui.available_width();
-        let shown = layout::display_order(self.columns);
+        let shown = layout::shown_columns(self.columns, &state.order, width);
         let fixed_count = shown
             .iter()
             .take_while(|&&index| self.columns[index].fixed)
@@ -788,6 +832,7 @@ impl<'a> Table<'a> {
             reset_width: None,
             visible: 0..0,
             scroll: Vec2::ZERO,
+            column_drag: None,
             last_row: None,
             fixed_pass: false,
             fill: Color32::TRANSPARENT,
@@ -802,6 +847,7 @@ impl<'a> Table<'a> {
             reset_width,
             visible,
             scroll,
+            column_drag,
             ..
         } = body;
         let max_scroll = vec2(
@@ -846,6 +892,47 @@ impl<'a> Table<'a> {
                 inner.top()..=inner.bottom(),
                 Stroke::new(1.0, theme.border),
             );
+        }
+
+        // A header dragged sideways: where it would land, and the new
+        // order once it is let go.
+        if let Some((position, dropped)) = column_drag
+            && let Some(pointer) = ui.ctx().pointer_latest_pos()
+        {
+            let column = shown[position];
+            let fixed = self.columns[column].fixed;
+            let left_of = |at: usize| {
+                if at < fixed_count {
+                    inner.left() + lefts[at]
+                } else {
+                    inner.left() + lefts[at] - scroll.x
+                }
+            };
+            let group: Vec<usize> = (0..shown.len())
+                .filter(|&at| at != position && (at < fixed_count) == fixed)
+                .collect();
+            let group_lefts: Vec<f32> = group.iter().map(|&at| left_of(at)).collect();
+            let group_widths: Vec<f32> = group.iter().map(|&at| widths[at]).collect();
+            let slot = layout::column_slot(&group_lefts, &group_widths, pointer.x);
+            if dropped {
+                let order = layout::moved_order(self.columns, &state.order, &shown, column, slot);
+                if layout::display_order(self.columns, &order)
+                    != layout::display_order(self.columns, &state.order)
+                {
+                    state.order = order;
+                }
+            } else {
+                let x = match (group.get(slot), group.last()) {
+                    (Some(&at), _) => left_of(at),
+                    (None, Some(&at)) => left_of(at) + widths[at],
+                    (None, None) => left_of(position),
+                };
+                ui.painter_at(clip).vline(
+                    x.round(),
+                    inner.y_range(),
+                    Stroke::new(2.0, theme.primary.background),
+                );
+            }
         }
 
         let mut scroll_by = Vec2::ZERO;

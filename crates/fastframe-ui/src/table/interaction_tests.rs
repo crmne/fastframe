@@ -1,0 +1,220 @@
+//! The table's drags, drops and delegate hooks, driven by pointer events
+//! in a headless context.
+
+use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
+
+use super::*;
+
+/// A headless window that runs frames of a table.
+struct Window {
+    ctx: egui::Context,
+    time: f64,
+}
+
+impl Window {
+    fn new() -> Self {
+        Self {
+            ctx: egui::Context::default(),
+            time: 0.0,
+        }
+    }
+
+    /// One frame with `events`; returns what `add` returned.
+    fn frame<R>(&mut self, events: Vec<Event>, mut add: impl FnMut(&mut Ui) -> R) -> R {
+        self.time += 1.0 / 60.0;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            time: Some(self.time),
+            events,
+            ..RawInput::default()
+        };
+        let mut out = None;
+        let mut output = self.ctx.run_ui(input, |ui| out = Some(add(ui)));
+        output.textures_delta.clear();
+        out.expect("the frame ran")
+    }
+
+    /// The header's and the rows' heights at the default size.
+    fn heights(&self) -> (f32, f32) {
+        let table = crate::theme(&self.ctx).shape.metrics.table;
+        (table.header_height(Size::Medium), table.at(Size::Medium).0)
+    }
+}
+
+fn moved(pos: Pos2) -> Event {
+    Event::PointerMoved(pos)
+}
+
+fn button(pos: Pos2, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// Presses at `from`, drags through `through` and lets go at the last.
+fn drag(window: &mut Window, from: Pos2, through: &[Pos2], mut add: impl FnMut(&mut Ui)) {
+    window.frame(vec![moved(from), button(from, true)], &mut add);
+    for &pos in through {
+        window.frame(vec![moved(pos)], &mut add);
+    }
+    let end = *through.last().unwrap_or(&from);
+    window.frame(vec![button(end, false)], &mut add);
+}
+
+fn three_columns() -> [Column; 3] {
+    [
+        Column::new("a", "A").width(100.0),
+        Column::new("b", "B").width(100.0),
+        Column::new("c", "C").width(100.0),
+    ]
+}
+
+#[test]
+fn dragging_a_header_moves_its_column() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, _) = window.heights();
+    let show = |ui: &mut Ui, state: &mut TableState| {
+        Table::new(&columns)
+            .reorder_columns(true)
+            .show_cells(ui, state, 3, |ui, cell| {
+                cell.label(ui, "x");
+            })
+    };
+    let rect = window.frame(Vec::new(), |ui| show(ui, &mut state).response.rect);
+    let y = rect.top() + 1.0 + header / 2.0;
+    let x = |at: f32| rect.left() + 1.0 + at;
+    // A past the middle of C lands after it.
+    drag(
+        &mut window,
+        pos2(x(50.0), y),
+        &[pos2(x(120.0), y), pos2(x(260.0), y)],
+        |ui| {
+            show(ui, &mut state);
+        },
+    );
+    assert_eq!(state.order, vec!["b", "c", "a"]);
+    // The cells follow the new order.
+    let mut drawn = Vec::new();
+    window.frame(Vec::new(), |ui| {
+        Table::new(&columns).show_cells(ui, &mut state, 1, |ui, cell| {
+            drawn.push((ui.max_rect().left(), cell.key.to_owned()));
+        });
+    });
+    drawn.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let keys: Vec<&str> = drawn.iter().map(|(_, key)| key.as_str()).collect();
+    assert_eq!(keys, vec!["b", "c", "a"]);
+}
+
+#[test]
+fn a_header_without_reordering_does_not_move() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, _) = window.heights();
+    let rect = window.frame(Vec::new(), |ui| {
+        Table::new(&columns)
+            .show_cells(ui, &mut state, 3, |_, _| {})
+            .response
+            .rect
+    });
+    let y = rect.top() + 1.0 + header / 2.0;
+    drag(
+        &mut window,
+        pos2(rect.left() + 50.0, y),
+        &[pos2(rect.left() + 260.0, y)],
+        |ui| {
+            Table::new(&columns).show_cells(ui, &mut state, 3, |_, _| {});
+        },
+    );
+    assert!(state.order.is_empty());
+}
+
+#[test]
+fn a_narrow_table_leaves_out_the_columns_hidden_below_its_width() {
+    let columns = [
+        Column::new("title", "Title").width(120.0),
+        Column::new("album", "Album").width(120.0).hide_below(600.0),
+    ];
+    let mut state = TableState::default();
+    for (width, expected) in [(800.0, vec![0, 1]), (400.0, vec![0])] {
+        let ctx = egui::Context::default();
+        let mut drawn = BTreeSet::new();
+        for _ in 0..2 {
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 600.0))),
+                ..RawInput::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                Table::new(&columns).show_cells(ui, &mut state, 3, |ui, cell| {
+                    drawn.insert(cell.column);
+                    cell.label(ui, "x");
+                });
+            });
+            output.textures_delta.clear();
+        }
+        assert_eq!(drawn.into_iter().collect::<Vec<_>>(), expected, "{width}");
+    }
+}
+
+// The delegate's hooks.
+
+/// Draws its own content in column `b`'s header and plain text elsewhere.
+#[derive(Default)]
+struct Hooks {
+    headers: Vec<String>,
+}
+
+impl TableDelegate for Hooks {
+    fn row_count(&self) -> usize {
+        1000
+    }
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        cell.label(ui, "x");
+    }
+    fn header(&mut self, ui: &mut Ui, _column: usize, key: &str) -> bool {
+        self.headers.push(key.to_owned());
+        if key == "b" {
+            ui.label("Custom");
+            true
+        } else {
+            false
+        }
+    }
+}
+
+fn texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+    shapes
+        .iter()
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_delegate_can_draw_a_header_cell() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let ctx = egui::Context::default();
+    let mut hooks = Hooks::default();
+    let mut shapes = Vec::new();
+    for _ in 0..2 {
+        hooks.headers.clear();
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            Table::new(&columns).show(ui, &mut state, &mut hooks);
+        });
+        output.textures_delta.clear();
+        shapes = output.shapes;
+    }
+    assert_eq!(hooks.headers, vec!["a", "b", "c"]);
+    let texts = texts(&shapes);
+    assert!(texts.iter().any(|text| text == "Custom"), "{texts:?}");
+    assert!(texts.iter().any(|text| text == "A"), "{texts:?}");
+    assert!(!texts.iter().any(|text| text == "B"), "{texts:?}");
+}

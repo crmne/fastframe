@@ -1,16 +1,36 @@
-//! Where a table's columns go: in which order and how wide. Pure, so it is
-//! tested on every platform without a window.
+//! Where a table's columns and rows go: which columns show, in which
+//! order and how wide, and where a drag between them would land. Pure, so
+//! it is tested on every platform without a window.
 
 use std::collections::BTreeMap;
 
 use super::Column;
 
-/// Every column, in the order shown: the fixed ones first, then the
-/// others, each in the order they were given.
-pub(super) fn display_order(columns: &[Column]) -> Vec<usize> {
+/// Every column, in the order shown: the fixed ones first, each group in
+/// `order` (keys the user dragged into place), and columns `order` does
+/// not name after those it does, in the order they were given.
+pub(super) fn display_order(columns: &[Column], order: &[String]) -> Vec<usize> {
+    let rank = |index: usize| {
+        order
+            .iter()
+            .position(|key| *key == columns[index].key)
+            .unwrap_or(order.len() + index)
+    };
     let mut display: Vec<usize> = (0..columns.len()).collect();
+    if !order.is_empty() {
+        display.sort_by_key(|&index| rank(index));
+    }
     display.sort_by_key(|&index| !columns[index].fixed);
     display
+}
+
+/// The columns shown in a table `width` points wide, in the order shown:
+/// [`display_order`] without the columns
+/// [hidden below](Column::hide_below) a wider table.
+pub(super) fn shown_columns(columns: &[Column], order: &[String], width: f32) -> Vec<usize> {
+    let mut shown = display_order(columns, order);
+    shown.retain(|&index| columns[index].hide_below.is_none_or(|below| width >= below));
+    shown
 }
 
 /// The width of each column in `shown`, in that order: the one the user
@@ -53,9 +73,65 @@ pub(super) fn column_widths(
     widths
 }
 
+/// The keys of every column after the one at `from` (an index into the
+/// columns given) is dropped before the shown column at `slot` of its
+/// group, or after the group's last shown one when `slot` is past it.
+/// `shown` is in the order shown; a column moves only among the fixed
+/// columns or among the others.
+pub(super) fn moved_order(
+    columns: &[Column],
+    order: &[String],
+    shown: &[usize],
+    from: usize,
+    slot: usize,
+) -> Vec<String> {
+    let fixed = columns[from].fixed;
+    let group: Vec<usize> = shown
+        .iter()
+        .copied()
+        .filter(|&index| columns[index].fixed == fixed && index != from)
+        .collect();
+    let mut display = display_order(columns, order);
+    display.retain(|&index| index != from);
+    let at = match (group.get(slot), group.last()) {
+        (Some(&before), _) => display.iter().position(|&index| index == before),
+        (None, Some(&after)) => display
+            .iter()
+            .position(|&index| index == after)
+            .map(|position| position + 1),
+        (None, None) => display
+            .iter()
+            .position(|&index| columns[index].fixed != fixed),
+    }
+    .unwrap_or(display.len());
+    display.insert(at, from);
+    display
+        .into_iter()
+        .map(|index| columns[index].key.clone())
+        .collect()
+}
+
+/// Which slot of a group of columns, `lefts` and `widths` across, a
+/// column dragged to `x` would take: how many of the others it is past
+/// the middle of. `lefts` and `widths` leave out the dragged column.
+pub(super) fn column_slot(lefts: &[f32], widths: &[f32], x: f32) -> usize {
+    lefts
+        .iter()
+        .zip(widths)
+        .filter(|(left, width)| x > **left + **width / 2.0)
+        .count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn keys(columns: &[Column], indices: &[usize]) -> Vec<String> {
+        indices
+            .iter()
+            .map(|&index| columns[index].key.clone())
+            .collect()
+    }
 
     #[test]
     fn a_fill_column_takes_what_the_table_has_left() {
@@ -89,12 +165,76 @@ mod tests {
     }
 
     #[test]
-    fn fixed_columns_come_first() {
+    fn fixed_columns_come_first_and_the_rest_follow_the_users_order() {
         let columns = [
             Column::new("a", "A"),
             Column::new("b", "B").fixed(),
             Column::new("c", "C"),
+            Column::new("d", "D"),
         ];
-        assert_eq!(display_order(&columns), vec![1, 0, 2]);
+        assert_eq!(display_order(&columns, &[]), vec![1, 0, 2, 3]);
+        let order = ["d".to_owned(), "a".to_owned()];
+        // Named columns first, then the rest as given.
+        assert_eq!(display_order(&columns, &order), vec![1, 3, 0, 2]);
+        // Keys of columns no longer there are ignored.
+        let order = ["gone".to_owned(), "c".to_owned()];
+        assert_eq!(display_order(&columns, &order), vec![1, 2, 0, 3]);
+    }
+
+    #[test]
+    fn columns_hide_in_a_table_narrower_than_they_ask() {
+        let columns = [
+            Column::new("title", "Title"),
+            Column::new("album", "Album").hide_below(700.0),
+            Column::new("year", "Year").hide_below(500.0),
+        ];
+        assert_eq!(shown_columns(&columns, &[], 800.0), vec![0, 1, 2]);
+        assert_eq!(shown_columns(&columns, &[], 700.0), vec![0, 1, 2]);
+        assert_eq!(shown_columns(&columns, &[], 600.0), vec![0, 2]);
+        assert_eq!(shown_columns(&columns, &[], 400.0), vec![0]);
+    }
+
+    #[test]
+    fn a_dragged_column_moves_within_its_group() {
+        let columns = [
+            Column::new("n", "#").fixed(),
+            Column::new("a", "A"),
+            Column::new("b", "B"),
+            Column::new("c", "C"),
+        ];
+        let shown = [0, 1, 2, 3];
+        // A dropped before C: B, A, C.
+        assert_eq!(
+            moved_order(&columns, &[], &shown, 1, 1),
+            vec!["n", "b", "a", "c"]
+        );
+        // C dropped past the end of its group stays last; dropped first,
+        // it goes before A but after the fixed column.
+        assert_eq!(
+            moved_order(&columns, &[], &shown, 3, 2),
+            vec!["n", "a", "b", "c"]
+        );
+        assert_eq!(
+            moved_order(&columns, &[], &shown, 3, 0),
+            vec!["n", "c", "a", "b"]
+        );
+        // A hidden column keeps its place among the others.
+        let shown = [0, 1, 3];
+        let order = moved_order(&columns, &[], &shown, 3, 0);
+        assert_eq!(order, vec!["n", "c", "a", "b"]);
+        assert_eq!(
+            keys(&columns, &display_order(&columns, &order)),
+            vec!["n", "c", "a", "b"]
+        );
+    }
+
+    #[test]
+    fn a_column_takes_the_slot_whose_middle_it_passed() {
+        let lefts = [0.0, 100.0, 200.0];
+        let widths = [100.0, 100.0, 100.0];
+        assert_eq!(column_slot(&lefts, &widths, -10.0), 0);
+        assert_eq!(column_slot(&lefts, &widths, 49.0), 0);
+        assert_eq!(column_slot(&lefts, &widths, 51.0), 1);
+        assert_eq!(column_slot(&lefts, &widths, 260.0), 3);
     }
 }
