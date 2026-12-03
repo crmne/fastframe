@@ -11,7 +11,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{Button, Progress, Size, Tokens, progress_styles, theme};
+use crate::{Button, Progress, Size, Tokens, progress_styles, tokens};
 
 /// Where an attachment is in its upload.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -425,7 +425,7 @@ impl<'a> Attachment<'a> {
         ui: &mut Ui,
         actions: Option<impl FnOnce(&mut Ui) -> A>,
     ) -> AttachmentResponse<A> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         // The automatic id is the one the space allocated below takes, so
         // the card's own is derived from it: sharing it, the card would
         // lose the keyboard focus every frame.
@@ -1016,7 +1016,7 @@ impl AttachmentGroup {
     /// Shows the attachments `add` lays out, side by side, and returns
     /// what `add` returned with the row's response.
     pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let output = egui::ScrollArea::horizontal()
             .id_salt(self.id_salt)
             .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)

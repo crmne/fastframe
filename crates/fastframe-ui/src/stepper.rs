@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::alert::icons;
-use crate::{Size, Tokens, paint, theme};
+use crate::{Size, Tokens, paint, tokens};
 
 /// The space under each step of a vertical stepper, in points, as
 /// gpui-kit's story pads them.
@@ -253,7 +253,7 @@ struct Step<'a> {
 
 impl egui::Widget for Stepper<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let count = self.items.len();
         let current = *self.current;
         let icon = indicator_size(self.size);

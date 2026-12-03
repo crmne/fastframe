@@ -14,7 +14,7 @@ use egui::{
 use crate::keys::consume_plain_key;
 use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
 use crate::picker::{Options, PickerOption};
-use crate::{Size, theme};
+use crate::{Size, tokens};
 
 /// Turns typed text into a new value.
 type Create<'a, T> = Box<dyn FnMut(&str) -> T + 'a>;
@@ -375,7 +375,7 @@ fn apply<T: PartialEq + Clone>(
 
 impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
     fn ui(mut self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.make_persistent_id(self.id_salt);
         let field_id = id.with("field");
         let popup_id = id.with("popup");

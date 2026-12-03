@@ -3,7 +3,7 @@
 use egui::{Color32, CornerRadius, Frame, Stroke, Ui};
 
 use crate::color::with_opacity;
-use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, theme};
+use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, tokens};
 
 /// fastframe's menu, for what [`menu_styles::Standard`](crate::menu_styles::Standard)
 /// asks for: the popover surface with macOS's 8-point corners, the look's
@@ -15,7 +15,7 @@ pub struct Menu;
 
 impl MenuStyle for Menu {
     fn paint(&self, ui: &Ui, item: &MenuItemConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = item.state;
         if s.enabled && (item.highlighted || item.open) {
             item.paint_highlight(highlight(&theme, item.role == ButtonRole::Destructive));

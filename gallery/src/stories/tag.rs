@@ -1,6 +1,6 @@
 use eframe::egui;
 use fastframe_ui::{
-    Size, Tag, TagColor, TagConfiguration, TagStyle, Tint, UiExt, tag_styles, theme,
+    Size, Tag, TagColor, TagConfiguration, TagStyle, Tint, UiExt, tag_styles, tokens,
 };
 
 use super::avatar::size_toolbar;
@@ -120,7 +120,7 @@ struct Dot;
 
 impl TagStyle for Dot {
     fn paint(&self, ui: &egui::Ui, tag: &TagConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let colors = tag.colors(&theme, true);
         let centre = egui::pos2(tag.rect.left() + 4.0, tag.rect.center().y);
         tag.painter().circle_filled(centre, 3.0, colors.foreground);

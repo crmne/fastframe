@@ -5,7 +5,7 @@ use egui::{
     Vec2, WidgetInfo, os::OperatingSystem,
 };
 
-use crate::{Weight, theme};
+use crate::{Weight, tokens};
 
 /// How a look draws its keycaps: a [`Kbd`] and the shortcut of a menu row
 /// shown with [`MenuItem::keycap`](crate::MenuItem::keycap). A look sets it
@@ -225,7 +225,7 @@ pub(crate) fn paint_keycap(
 
 impl egui::Widget for Kbd {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let text = match &self.keys {
             Keys::Text(text) => text.clone(),
             Keys::Shortcut(shortcut) => {
@@ -412,7 +412,7 @@ mod tests {
                 _ => {}
             }
         }
-        (boxes, (*theme(&ctx)).clone())
+        (boxes, (*tokens(&ctx)).clone())
     }
 
     #[test]

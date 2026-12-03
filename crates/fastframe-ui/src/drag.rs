@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use egui::{Color32, Frame, Id, Painter, Rect, Response, Shadow, Stroke, Ui, Vec2, vec2};
 
-use crate::{Tokens, environment, theme};
+use crate::{Tokens, environment, tokens};
 
 /// Draws the ghost of a drag and the highlight on its drop targets.
 ///
@@ -38,7 +38,7 @@ use crate::{Tokens, environment, theme};
 ///
 ///     fn paint_drop(&self, ui: &egui::Ui, target: &DropConfiguration) {
 ///         if target.state.hovered && !target.state.refused {
-///             let theme = fastframe_ui::theme(ui.ctx());
+///             let theme = fastframe_ui::tokens(ui.ctx());
 ///             target.painter().rect_stroke(
 ///                 target.rect,
 ///                 theme.shape.radius,
@@ -154,7 +154,7 @@ pub mod drag_styles {
         }
 
         fn paint_drop(&self, ui: &Ui, target: &DropConfiguration) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let accent = theme.primary.background;
             if target.state.refused {
                 return;
@@ -191,7 +191,7 @@ pub mod drag_styles {
         }
 
         fn paint_drop(&self, ui: &Ui, target: &DropConfiguration) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             if target.state.refused {
                 return;
             }
@@ -224,7 +224,7 @@ pub mod drag_styles {
         }
 
         fn paint_drop(&self, ui: &Ui, target: &DropConfiguration) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             if target.state.hovered && !target.state.refused {
                 let radius = CornerRadius::from(theme.shape.radius / 2.0);
                 target
@@ -326,7 +326,7 @@ impl<'a> DragGhost<'a> {
 }
 
 fn ghost(ui: &mut Ui, style: &dyn DragStyle, add: impl FnOnce(&mut Ui)) -> Response {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     ui.scope(|ui| {
         ui.set_opacity(style.ghost_opacity());
         ui.visuals_mut().override_text_color = Some(theme.popover_foreground);

@@ -16,7 +16,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{ControlSizes, ControlState, Size, Tokens, environment, paint, theme};
+use crate::{ControlSizes, ControlState, Size, Tokens, environment, paint, tokens};
 
 /// A button's padding, `padding`, or three quarters of it in whole points
 /// when `compact`, so its label lands on the pixel grid.
@@ -186,7 +186,7 @@ impl ButtonColors {
 ///
 /// impl ButtonStyle for Pill {
 ///     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let hovered = button.state.hovered || button.state.pressed;
 ///         let (fill, text) = if hovered {
 ///             (theme.primary.background, theme.primary.foreground)
@@ -371,7 +371,7 @@ impl ButtonConfiguration<'_> {
     /// # struct Mine;
     /// impl ButtonStyle for Mine {
     ///     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
-    ///         let theme = fastframe_ui::theme(ui.ctx());
+    ///         let theme = fastframe_ui::tokens(ui.ctx());
     ///         if button.paint_colors(ui, &theme, button.corner_radius) {
     ///             return;
     ///         }
@@ -589,7 +589,7 @@ impl From<Tint> for Scheme {
 
 /// Paints `button` in gpui-kit's `scheme`, outlined when `outline`.
 fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outline: bool) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     if button.paint_colors(ui, &theme, button.corner_radius) {
         return;
     }
@@ -1095,7 +1095,7 @@ impl<'a> Button<'a> {
     /// group adds.
     pub(crate) fn desired_size(&self, ui: &Ui) -> Vec2 {
         let size = self.resolved_size(ui.ctx());
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let controls = theme.shape.controls;
         let style = self.resolved_style(ui.ctx());
         let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
@@ -1127,7 +1127,7 @@ impl<'a> Button<'a> {
             },
             loading: self.loading,
             corner_radius: {
-                let theme = theme(ui.ctx());
+                let theme = tokens(ui.ctx());
                 let height = self.measures(&theme.shape.controls, size).0;
                 corner_radius(&theme, self.rounded, height)
             },
@@ -1141,7 +1141,7 @@ impl<'a> Button<'a> {
             corners: self.corners,
             edges: self.edges,
             chevron: self.chevron,
-            icon_size: self.measures(&theme(ui.ctx()).shape.controls, size).1,
+            icon_size: self.measures(&tokens(ui.ctx()).shape.controls, size).1,
             colors: self.colors,
         }
     }
@@ -1470,7 +1470,7 @@ fn corner_radius(theme: &Tokens, rounded: Rounded, height: f32) -> f32 {
 
 impl egui::Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let style = self.resolved_style(ui.ctx());
         let (height, icon_size) = self.measures(&theme.shape.controls, size);
@@ -1871,7 +1871,7 @@ mod tests {
     #[test]
     fn a_chevron_follows_the_content() {
         crate::test_ui(|ui| {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let controls = theme.shape.controls;
             let (gap, icon) = (
                 controls.gaps[Size::Medium],

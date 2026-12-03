@@ -7,7 +7,7 @@ use egui::{
     CornerRadius, Galley, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetText, pos2, vec2,
 };
 
-use crate::{Size, Tokens, theme};
+use crate::{Size, Tokens, tokens};
 
 /// Labels and values in a grid of rows and columns: each item takes one
 /// or more of the row's columns, and starts a new row when it does not
@@ -211,7 +211,7 @@ struct Cell {
 
 impl egui::Widget for DescriptionList {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let (padding, gap) = metrics(&theme, self.size, self.bordered);
         let border = if self.bordered { 1.0 } else { 0.0 };
         let width = ui.available_width();

@@ -1,6 +1,6 @@
 use eframe::egui;
 use fastframe_ui::{
-    Button, ButtonGroup, Label, Size, Slider, TextRole, ViewThatFits, button_styles, theme,
+    Button, ButtonGroup, Label, Size, Slider, TextRole, ViewThatFits, button_styles, tokens,
 };
 
 use super::empty::glyph;
@@ -34,7 +34,7 @@ impl Default for State {
 /// Lays `add` out `width` points wide, inside a hairline that shows the
 /// width.
 fn bounded<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> R) -> R {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, theme.border))
         .corner_radius(theme.shape.radius)
@@ -47,7 +47,7 @@ fn bounded<R>(ui: &mut egui::Ui, width: f32, add: impl FnOnce(&mut egui::Ui) -> 
 }
 
 fn width_slider(ui: &mut egui::Ui, width: &mut f32, range: std::ops::RangeInclusive<f32>) {
-    let muted = theme(ui.ctx()).muted_foreground;
+    let muted = tokens(ui.ctx()).muted_foreground;
     ui.horizontal(|ui| {
         ui.set_width(320.0);
         ui.add(Slider::new(width, range).step(10.0));
@@ -96,7 +96,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             width_slider(ui, &mut state.toolbar_width, 300.0..=1000.0);
-            let muted = theme(ui.ctx()).muted_foreground;
+            let muted = tokens(ui.ctx()).muted_foreground;
             let width = state.toolbar_width.min(ui.available_width() - 16.0);
             let open = &mut state.toolbar_open;
             let step = bounded(ui, width, |ui| {
@@ -127,7 +127,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
             width_slider(ui, &mut state.tiles_width, 200.0..=520.0);
-            let muted = theme(ui.ctx()).muted_foreground;
+            let muted = tokens(ui.ctx()).muted_foreground;
             let tier = bounded(ui, state.tiles_width, |ui| {
                 ViewThatFits::new(TIERS.len())
                     .show(ui, |ui, index| {
@@ -376,7 +376,7 @@ fn first_row(ui: &mut egui::Ui, plan: Plan, open: &mut bool) {
                 .allocate_ui_with_layout(
                     egui::vec2(
                         known,
-                        fastframe_ui::theme(ui.ctx()).shape.controls.heights[size],
+                        fastframe_ui::tokens(ui.ctx()).shape.controls.heights[size],
                     ),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {
@@ -460,7 +460,7 @@ const TIERS: [Tier; 3] = [
 ];
 
 fn tiles(ui: &mut egui::Ui, tier: &Tier) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     ui.horizontal(|ui| {
         for (index, (long, short)) in [
             ("Analog Chorus", "Chorus"),

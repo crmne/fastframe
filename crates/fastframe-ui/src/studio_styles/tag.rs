@@ -2,7 +2,7 @@
 
 use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{TagConfiguration, TagStyle, theme};
+use crate::{TagConfiguration, TagStyle, tokens};
 
 /// Studio's tags, for what the [`tag_styles`](crate::tag_styles) style of
 /// the same name asks for: labels with 2-point corners (square when a
@@ -19,7 +19,7 @@ pub enum Tag {
 
 impl TagStyle for Tag {
     fn paint(&self, ui: &Ui, tag: &TagConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let outline = tag.outline(*self == Self::Outline);
         let colors = tag.colors(&theme, outline);
         let radius = if tag.corner_radius < 1.0 {

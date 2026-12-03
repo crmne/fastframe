@@ -17,7 +17,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{paint, theme};
+use crate::{paint, tokens};
 
 /// The direction a group lays its panels out in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -298,7 +298,7 @@ impl ResizeHandle {
     /// Read the pointer's move from [`Response::drag_delta`], and the
     /// arrow keys' from [`ResizeHandle::key_delta`].
     pub fn show(self, ui: &mut Ui, line: Rect) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let band = match self.axis {
             ResizableAxis::Horizontal => line.expand2(vec2(BAND, 0.0)),
             ResizableAxis::Vertical => line.expand2(vec2(0.0, BAND)),

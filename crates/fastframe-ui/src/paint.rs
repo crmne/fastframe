@@ -97,7 +97,7 @@ pub fn raised_rect(
 /// # fn ui(ui: &mut egui::Ui) {
 /// let response = ui.allocate_response(egui::vec2(32.0, 32.0), egui::Sense::click());
 /// if fastframe_ui::keyboard_focused(&response) {
-///     let theme = fastframe_ui::theme(ui.ctx());
+///     let theme = fastframe_ui::tokens(ui.ctx());
 ///     fastframe_ui::paint::focus_ring(ui.painter(), response.rect, 16.0, &theme);
 /// }
 /// # }

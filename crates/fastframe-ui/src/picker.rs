@@ -250,7 +250,7 @@ pub type PicturePainter<'a> = &'a dyn Fn(&Ui, usize, Rect) -> PickerPicture;
 ///     }
 ///
 ///     fn paint(&self, ui: &egui::Ui, option: &PickerConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let (fill, text) = if option.state.selected || option.state.hovered {
 ///             (theme.accent, theme.accent_foreground)
 ///         } else {
@@ -391,7 +391,7 @@ impl PickerConfiguration<'_> {
     /// The theme's focus ring around the option, while it has focus from the keyboard.
     pub fn paint_focus_ring(&self, ui: &Ui, radius: f32) {
         if self.state.keyboard_focused {
-            paint::focus_ring(ui.painter(), self.rect, radius, &crate::theme(ui.ctx()));
+            paint::focus_ring(ui.painter(), self.rect, radius, &crate::tokens(ui.ctx()));
         }
     }
 }

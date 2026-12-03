@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, GridArea, GridAxis, GridLayout, theme};
+use fastframe_ui::{Button, GridArea, GridAxis, GridLayout, tokens};
 
 use super::{Story, section};
 
@@ -73,7 +73,7 @@ fn dashboard() -> Vec<GridArea> {
 /// A tile's card: gpui-kit's story card, bordered on the background with
 /// the large radius, a big value and a muted note.
 fn card(ui: &mut egui::Ui, area: &GridArea) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = ui.max_rect();
     ui.painter().rect(
         rect,
@@ -147,7 +147,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             }
             state.selected = shown.selected;
             // docs:end
-            let muted = theme(ui.ctx()).muted_foreground;
+            let muted = tokens(ui.ctx()).muted_foreground;
             ui.label(
                 egui::RichText::new(format!(
                     "Saved {} times. Selected: {}. Tab into the grid, then use the arrows to \

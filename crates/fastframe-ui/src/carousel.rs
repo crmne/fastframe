@@ -11,7 +11,7 @@ use egui::{
 
 use crate::button::GlyphFn;
 use crate::spinner::reduced_motion;
-use crate::{Button, Icon, Rounded, Size, paint, theme};
+use crate::{Button, Icon, Rounded, Size, paint, tokens};
 
 /// The gap between the slides and the buttons beside them, and between the
 /// slides and the indicators (gpui-kit's `mr_4`, `ml_4` and `gap_4`).
@@ -298,7 +298,7 @@ impl<'a> Carousel<'a> {
     /// Shows the carousel, calling `add_slide` with a [`Ui`] the size of
     /// each slide on screen and its index.
     pub fn show(self, ui: &mut Ui, mut add_slide: impl FnMut(&mut Ui, usize)) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let count = self.count;
         let enabled = ui.is_enabled();
         let button = theme.shape.controls.heights[self.size];

@@ -5,7 +5,7 @@
 use egui::emath::GuiRounding as _;
 use egui::{Color32, Painter, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, WidgetText};
 
-use crate::{Fill, paint, theme};
+use crate::{Fill, paint, tokens};
 
 /// What a control is doing, for whoever paints it. Every component hands
 /// its style this one reading (a button, a toggle, a picker's option, a
@@ -77,7 +77,7 @@ impl ControlState {
 ///     .tooltip("Shuffle")
 ///     .corner_radius(14.0)
 ///     .show(ui, |painter, rect, state| {
-///         let theme = fastframe_ui::theme(painter.ctx());
+///         let theme = fastframe_ui::tokens(painter.ctx());
 ///         let fill = state.fill(&theme.secondary);
 ///         painter.circle_filled(rect.center(), 14.0, fill);
 ///     });
@@ -194,7 +194,7 @@ impl Control {
             let painter = ui.painter_at(rect.expand(4.0));
             paint(&painter, rect, &state);
             if self.focus_ring && state.keyboard_focused {
-                let theme = theme(ui.ctx());
+                let theme = tokens(ui.ctx());
                 let radius = self.corner_radius.unwrap_or(theme.shape.radius);
                 paint::focus_ring(&painter, rect, radius, &theme);
             }

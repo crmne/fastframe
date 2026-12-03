@@ -6,7 +6,7 @@ use egui::{Color32, CornerRadius, Rect, Role, Shape, Stroke, StrokeKind, Ui, Vec
 use super::{edge, face, focus_ring, well};
 use crate::checkbox::{IndicatorColors, Part};
 use crate::color::with_opacity;
-use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens, theme};
+use crate::{Size, ToggleConfiguration, ToggleLayout, ToggleStyle, Tokens, tokens};
 
 /// Studio's toggles. Each variant draws what the
 /// [`toggle_styles`](crate::toggle_styles) style of the same name asks
@@ -98,11 +98,11 @@ fn fade(toggle: &ToggleConfiguration<'_>) -> f32 {
 }
 
 fn label_color(ui: &Ui, toggle: &ToggleConfiguration<'_>) -> Color32 {
-    with_opacity(theme(ui.ctx()).foreground, fade(toggle))
+    with_opacity(tokens(ui.ctx()).foreground, fade(toggle))
 }
 
 fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let painter = toggle.painter();
     let rect = toggle.indicator;
     let t = toggle.progress.clamp(0.0, 1.0);
@@ -181,7 +181,7 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
 }
 
 fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let painter = toggle.painter();
     let rect = toggle.indicator;
     let filled = toggle.is_on || toggle.mixed;
@@ -247,7 +247,7 @@ pub(crate) fn indicator_colors(theme: &Tokens) -> IndicatorColors {
 }
 
 fn paint_button(ui: &Ui, toggle: &ToggleConfiguration<'_>, outline: bool) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let painter = toggle.painter();
     let rect = toggle.rect;
     let radius = CornerRadius::from(theme.shape.radius);

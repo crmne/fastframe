@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::color::{darken, lighten, with_opacity};
-use crate::{Icon, Size, Slider, Tokens, Tooltip, paint, theme};
+use crate::{Icon, Size, Slider, Tokens, Tooltip, paint, tokens};
 
 /// The popover's width, in points (gpui-kit's `w_72`).
 const POPOVER_WIDTH: f32 = 288.0;
@@ -385,7 +385,7 @@ impl<'a> ColorPicker<'a> {
 
 impl egui::Widget for ColorPicker<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let enabled = ui.is_enabled() && !self.disabled;
         let value = self.value.get();
         let (trigger, mut response) = if self.field {

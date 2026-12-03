@@ -12,7 +12,7 @@ use super::list::{self, Mark, Metrics, Trailing};
 use super::{Picker, PickerConfiguration, PickerStyle};
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{ControlState, Size, Tokens, paint, theme};
+use crate::{ControlState, Size, Tokens, paint, tokens};
 
 /// What only a menu needs: the settings for its trigger and list.
 pub(super) struct Settings<'a, T> {
@@ -171,7 +171,7 @@ fn paint_clear(ui: &Ui, response: &Response, center: egui::Pos2, color: Color32,
 /// option or the placeholder, and the chevron (or the icon given in its
 /// place) unless the clear button shows.
 pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = trigger.rect;
     let size = trigger.size;
     let state = trigger.state;
@@ -251,7 +251,7 @@ pub(crate) fn search_field(
     size: Size,
     focus: bool,
 ) -> Response {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let height = list::input_height(ui.ctx(), size);
     let padding = if size == Size::Small { 6.0 } else { 8.0 };
     let text_size = list::text_size(ui.ctx(), size);
@@ -324,7 +324,7 @@ pub(super) fn show<T: PartialEq + Clone>(
     style: &dyn PickerStyle,
 ) -> Response {
     {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.make_persistent_id(picker.id_salt);
         let popup_id = id.with("popup");
         let search_id = id.with("search");

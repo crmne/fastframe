@@ -7,7 +7,7 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 
-use crate::{Badge, Button, Rounded, theme};
+use crate::{Badge, Button, Rounded, tokens};
 
 /// What a [`MessageScroller`] keeps between frames. The app owns it, beside
 /// its messages, and tells it when messages arrive or load.
@@ -234,7 +234,7 @@ impl<'s> MessageScroller<'s> {
         count: usize,
         mut row: impl FnMut(&mut Ui, usize),
     ) -> MessageScrollerResponse {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.make_persistent_id(
             self.id_salt
                 .unwrap_or_else(|| egui::IdSalt::new("message_scroller")),
@@ -494,7 +494,7 @@ mod tests {
     #[test]
     fn messages_under_the_top_edge_fade_out() {
         let ctx = egui::Context::default();
-        let background = theme(&ctx).background;
+        let background = tokens(&ctx).background;
         let mut state = MessageScrollerState::new();
         let mut faded = false;
         for _ in 0..3 {

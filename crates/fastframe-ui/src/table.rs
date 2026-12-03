@@ -15,7 +15,7 @@ use crate::color::with_opacity;
 use crate::keys::{consume_exact_key, consume_plain_key};
 use crate::list::glyphs;
 use crate::scrollable::{Bars, Insets, paint_bars_at};
-use crate::{ScrollbarMode, Size, Tokens, theme};
+use crate::{ScrollbarMode, Size, Tokens, tokens};
 use egui::DragAndDrop;
 
 mod body;
@@ -718,7 +718,7 @@ impl<'a> Table<'a> {
     )]
     pub fn show(mut self, ui: &mut Ui, delegate: &mut impl TableDelegate) -> TableResponse {
         let state = self.state.take().expect("a table is shown once");
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
         let (row_height, padding) = (
@@ -1521,7 +1521,7 @@ mod tests {
             output.textures_delta.clear();
             shapes = output.shapes;
         }
-        let theme = crate::theme(&ctx);
+        let theme = crate::tokens(&ctx);
         let borders = shapes
             .into_iter()
             .filter_map(|clipped| match clipped.shape {

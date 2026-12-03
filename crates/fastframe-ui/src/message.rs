@@ -8,7 +8,7 @@ use egui::{
 };
 
 use crate::alert::weighted_font;
-use crate::{Avatar, theme};
+use crate::{Avatar, tokens};
 
 /// Which side of the row a message sits on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -439,7 +439,7 @@ impl<'a> Message<'a> {
         add: impl FnOnce(&mut Ui) -> R,
         actions: Option<impl FnOnce(&mut Ui) -> A>,
     ) -> MessageResponse<R, A> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = self
             .id_salt
             .map_or_else(|| ui.next_auto_id(), |salt| ui.make_persistent_id(salt));

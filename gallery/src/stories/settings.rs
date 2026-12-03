@@ -1,6 +1,6 @@
 use eframe::egui;
 use fastframe_ui::{
-    Button, SettingItem, Settings, Slider, Toggle, UiExt, group_box_styles, theme, toggle_styles,
+    Button, SettingItem, Settings, Slider, Toggle, UiExt, group_box_styles, toggle_styles, tokens,
 };
 
 use super::empty::glyph;
@@ -51,7 +51,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     }
 
     section(ui, "Settings", |ui| {
-        let border = theme(ui.ctx()).border;
+        let border = tokens(ui.ctx()).border;
         egui::Frame::new()
             .stroke(egui::Stroke::new(1.0, border))
             .show(ui, |ui| {

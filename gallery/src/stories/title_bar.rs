@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Badge, Button, TitleBar, theme};
+use fastframe_ui::{Badge, Button, TitleBar, tokens};
 
 use super::empty::glyph;
 use super::{Story, section};
@@ -56,12 +56,12 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                      leaves their room. Here the room on the right is a stand-in for the \
                      caption buttons.",
                 )
-                .color(theme(ui.ctx()).muted_foreground),
+                .color(tokens(ui.ctx()).muted_foreground),
             );
             ui.add_space(8.0);
             // docs:begin titlebar
             // In an app:
-            // let height = theme(ui.ctx()).shape.metrics.title_bar.height;
+            // let height = tokens(ui.ctx()).shape.metrics.title_bar.height;
             // let room = fastframe_titlebar::footprint(ui.ctx(), height);
             let (left, right) = (12.0, 108.0); // room.left, room.right
             let shown = TitleBar::new()
@@ -85,7 +85,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 shown.inner.right_bottom(),
             );
             // Stand-ins for the caption buttons: minimise, maximise, close.
-            let ink = egui::Stroke::new(1.0, theme(ui.ctx()).muted_foreground);
+            let ink = egui::Stroke::new(1.0, tokens(ui.ctx()).muted_foreground);
             let painter = ui.painter();
             for (n, x) in [-36.0_f32, 0.0, 36.0].into_iter().enumerate() {
                 let c = caption.center() + egui::vec2(x, 0.0);

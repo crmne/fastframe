@@ -17,7 +17,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{paint, theme};
+use crate::{paint, tokens};
 use layout::LayoutRules;
 
 /// An axis a grid compacts along.
@@ -519,7 +519,7 @@ impl<'a> GridLayout<'a> {
     /// Shows the grid across the available width, with `add` drawing each
     /// item's content into its cell.
     pub fn show(self, ui: &mut Ui, mut add: impl FnMut(&mut Ui, &GridArea)) -> GridLayoutResponse {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.make_persistent_id(self.id_salt).with("fastframe-grid");
         let rules = self.rules();
         layout::normalize(self.areas, rules);

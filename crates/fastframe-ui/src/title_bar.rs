@@ -8,7 +8,7 @@
 //! on Windows and Linux and lines the traffic lights up on macOS:
 //!
 //! ```ignore
-//! let height = fastframe_ui::theme(ui.ctx()).shape.metrics.title_bar.height;
+//! let height = fastframe_ui::tokens(ui.ctx()).shape.metrics.title_bar.height;
 //! let room = fastframe_titlebar::footprint(ui.ctx(), height);
 //! TitleBar::new()
 //!     .title("Solco")
@@ -27,7 +27,7 @@ use egui::{
 };
 
 use crate::status_bar::{Slot, SlotBar};
-use crate::theme;
+use crate::tokens;
 
 /// The room gpui-kit leaves before the title on macOS, for the traffic
 /// lights. Elsewhere the title starts at the look's content inset.
@@ -203,7 +203,7 @@ impl<'a> TitleBar<'a> {
         ui: &mut Ui,
         add: impl FnOnce(&mut TitleBarUi<'_>) -> R,
     ) -> InnerResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.next_auto_id().with("fastframe-title-bar");
         let measures = theme.shape.metrics.title_bar;
         let height = self.height.unwrap_or(measures.height);

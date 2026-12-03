@@ -6,7 +6,7 @@ use egui::{
 };
 use std::sync::Arc;
 
-use crate::theme;
+use crate::tokens;
 
 /// The dash and the gap of a dashed rule, in points (gpui-kit's 4 and 2).
 const DASH: f32 = 4.0;
@@ -104,7 +104,7 @@ pub(crate) fn segments(start: f32, length: f32, gap: f32) -> Vec<(f32, f32)> {
 
 impl egui::Widget for Separator {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let color = self.color.unwrap_or(theme.border);
         let galley: Option<Arc<Galley>> = self.label.as_ref().map(|label| {
             crate::bidi::reorder(ui.painter().layout_no_wrap(

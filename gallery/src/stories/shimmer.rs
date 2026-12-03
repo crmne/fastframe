@@ -32,7 +32,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Color", |ui| {
         ui.vertical(|ui| {
             // docs:begin color
-            let theme = fastframe_ui::theme(ui.ctx());
+            let theme = fastframe_ui::tokens(ui.ctx());
             ui.add(Shimmer::new("Automatic theme-aware highlight"));
             ui.add(
                 Shimmer::new("Primary highlight")

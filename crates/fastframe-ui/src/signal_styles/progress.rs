@@ -4,7 +4,7 @@ use egui::{CornerRadius, Rect, Stroke, Ui, Vec2, pos2, vec2};
 
 use crate::color::with_opacity;
 use crate::progress::{LOADING_SECONDS, STILL_LOADING, chasing_arc, sliding_segment};
-use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, progress_styles, theme};
+use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, progress_styles, tokens};
 
 /// Signal's progress indicators, for what the
 /// [`progress_styles`](crate::progress_styles) style of the same name asks
@@ -81,7 +81,7 @@ impl ProgressStyle for Progress {
 }
 
 fn paint_meter(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = progress.rect;
     let color = progress.color_or(theme.controls.progress_bar);
     let painter = progress.painter();
@@ -124,7 +124,7 @@ fn paint_meter(ui: &Ui, progress: &ProgressConfiguration<'_>) {
 }
 
 fn paint_dial(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = progress.rect;
     let side = rect.width().min(rect.height());
     let thickness = (side * 0.13).clamp(1.5, 2.5);
@@ -152,7 +152,7 @@ fn paint_dial(ui: &Ui, progress: &ProgressConfiguration<'_>) {
 }
 
 fn paint_ring(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let side = progress.rect.width();
     let color = progress.color_or(theme.controls.progress_bar);
     let length = (side * 0.16).clamp(3.0, 7.0);

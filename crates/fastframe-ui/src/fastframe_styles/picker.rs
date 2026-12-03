@@ -10,7 +10,7 @@ use crate::picker::{list, menu};
 use crate::typography::Weight;
 use crate::{
     PickerConfiguration, PickerGroupConfiguration, PickerLayout, PickerStyle, Size, Tokens, paint,
-    picker_styles, theme,
+    picker_styles, tokens,
 };
 
 /// fastframe's pickers, for what the
@@ -61,7 +61,7 @@ impl PickerStyle for Picker {
 
     fn paint_group(&self, ui: &Ui, group: &PickerGroupConfiguration<'_>) {
         if *self == Self::Segmented {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             ui.painter().rect_stroke(
                 group.rect,
                 CornerRadius::from(TRACK_RADIUS),
@@ -78,7 +78,7 @@ impl PickerStyle for Picker {
 // The pop-up button ----------------------------------------------------------
 
 fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = trigger.rect;
     let state = trigger.state;
     let size = trigger.size;
@@ -190,7 +190,7 @@ fn chevrons(painter: &egui::Painter, rect: Rect, color: Color32) {
 // Radios ---------------------------------------------------------------------
 
 fn paint_radio(ui: &Ui, option: &PickerConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = option.rect;
     let row = picker_styles::radio_row(ui, option);
     let painter = ui.painter_at(rect.expand(4.0));
@@ -281,7 +281,7 @@ fn track_edge(theme: &Tokens) -> Color32 {
 }
 
 fn segment_size(ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let (icon_side, icon_gap) = (
         theme.shape.controls.icon_sizes[option.size],
         theme.shape.controls.gaps[option.size],
@@ -315,7 +315,7 @@ fn segment_size(ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
 }
 
 fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let (icon_side, icon_gap) = (
         theme.shape.controls.icon_sizes[option.size],
         theme.shape.controls.gaps[option.size],

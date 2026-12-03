@@ -4,7 +4,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Field, Form, GroupBox, Input, Label, Picker, SettingItem, Settings, Slider, TextRole,
-    TitleBar, Toggle, picker_styles, theme, toggle_styles,
+    TitleBar, Toggle, picker_styles, toggle_styles, tokens,
 };
 
 use super::super::Story;
@@ -68,7 +68,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         })
     });
     probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
-    let spacing = theme(ui.ctx()).shape.spacing;
+    let spacing = tokens(ui.ctx()).shape.spacing;
     let ctx = ui.ctx().clone();
     Settings::new("test-settings")
         .sidebar_width(220.0)
@@ -132,7 +132,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                             // slider ends at the edge the switches and
                             // pickers above end at, its value before it.
                             ui.spacing_mut().item_spacing.x = spacing.small;
-                            let track = theme(ui.ctx()).shape.metrics.slider.track;
+                            let track = tokens(ui.ctx()).shape.metrics.slider.track;
                             let slider = ui.add_sized(
                                 [160.0, track],
                                 Slider::new(&mut state.text_size, 11.0..=18.0).step(1.0),

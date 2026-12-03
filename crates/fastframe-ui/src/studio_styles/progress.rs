@@ -4,7 +4,7 @@ use egui::{CornerRadius, Rect, Stroke, StrokeKind, Ui, Vec2, vec2};
 
 use crate::color::with_opacity;
 use crate::progress::{LOADING_SECONDS, STILL_LOADING, arc, chasing_arc, sliding_segment};
-use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, theme};
+use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, tokens};
 
 /// Studio's progress indicators, for what the
 /// [`progress_styles`](crate::progress_styles) style of the same name asks
@@ -99,7 +99,7 @@ impl ProgressStyle for Progress {
 }
 
 fn paint_linear(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = progress.rect;
     let color = progress.color_or(theme.controls.progress_bar);
     let radius = CornerRadius::from(1.0_f32.min(rect.height() / 2.0));
@@ -127,7 +127,7 @@ fn paint_linear(ui: &Ui, progress: &ProgressConfiguration<'_>) {
 }
 
 fn paint_spinner(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = progress.rect;
     let side = rect.width().min(rect.height());
     let thickness = (side * 0.12).clamp(1.25, 2.5);
@@ -155,7 +155,7 @@ fn paint_spinner(ui: &Ui, progress: &ProgressConfiguration<'_>) {
 }
 
 fn paint_gauge(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let side = progress.rect.width();
     let color = progress.color_or(theme.controls.progress_bar);
     let thickness = (side * 0.09).clamp(2.0, 4.0);

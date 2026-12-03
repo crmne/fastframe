@@ -10,7 +10,7 @@ use egui::{
 
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
-use crate::{Size, Tokens, paint, theme};
+use crate::{Size, Tokens, paint, tokens};
 
 /// A time of day, to the second.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -440,7 +440,7 @@ fn widest(ui: &Ui, font: &FontId, texts: &[&str]) -> f32 {
 
 impl egui::Widget for TimeField<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let enabled = ui.is_enabled() && !self.disabled;
         let font = FontId::proportional(field_text_size(&theme, self.size));
         let height = field_height(&theme, self.size);

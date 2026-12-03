@@ -313,7 +313,7 @@ impl egui::Widget for IconWidget {
     fn ui(self, ui: &mut Ui) -> Response {
         let side = self
             .size
-            .unwrap_or_else(|| crate::theme(ui.ctx()).shape.controls.icon_sizes[Size::Medium]);
+            .unwrap_or_else(|| crate::tokens(ui.ctx()).shape.controls.icon_sizes[Size::Medium]);
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
         let label = self.label;
         response.widget_info(|| match &label {

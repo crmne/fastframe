@@ -10,7 +10,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::spinner::{reduced_motion, request_frame};
-use crate::theme;
+use crate::tokens;
 
 /// How many soft-edged bands stack into the highlight (gpui-kit's 12).
 const LAYERS: usize = 12;
@@ -262,7 +262,7 @@ pub(crate) fn sweep_phase(elapsed: f64, duration: f64, once: bool, reverse: bool
 
 impl egui::Widget for Shimmer {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let (rect, response, galley, label) = match &self.content {
             Content::Text(text) => {
                 let galley = crate::bidi::reorder(text.clone().into_galley(

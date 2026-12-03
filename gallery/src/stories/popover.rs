@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, Popover, PopoverPlacement, Separator, Toggle, theme, toggle_styles};
+use fastframe_ui::{Button, Popover, PopoverPlacement, Separator, Toggle, toggle_styles, tokens};
 
 use super::{Story, section};
 
@@ -105,7 +105,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Custom style", |ui| {
         // docs:begin custom-style
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let trigger =
             ui.add(Button::new("Style popover").style(&fastframe_ui::button_styles::Outline));
         Popover::new().plain().show(&trigger, |ui| {

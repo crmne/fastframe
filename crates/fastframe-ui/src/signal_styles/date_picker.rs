@@ -4,7 +4,7 @@ use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
 use super::{glow, well, well_fill};
 use crate::color::with_opacity;
-use crate::{DatePickerConfiguration, DatePickerStyle, theme};
+use crate::{DatePickerConfiguration, DatePickerStyle, tokens};
 
 /// Signal's date pickers, for what the
 /// [`date_picker_styles`](crate::date_picker_styles) style of the same
@@ -21,7 +21,7 @@ pub enum DatePicker {
 
 impl DatePickerStyle for DatePicker {
     fn paint(&self, ui: &Ui, picker: &DatePickerConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         match self {
             Self::Field => {
                 if picker.state.appearance {

@@ -1,6 +1,6 @@
 use eframe::egui;
 use fastframe_ui::{
-    Button, GroupBox, GroupBoxConfiguration, GroupBoxStyle, UiExt, group_box_styles, theme,
+    Button, GroupBox, GroupBoxConfiguration, GroupBoxStyle, UiExt, group_box_styles, tokens,
 };
 
 use super::{Story, section};
@@ -183,7 +183,7 @@ struct Card;
 
 impl GroupBoxStyle for Card {
     fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         group.paint_behind(egui::epaint::RectShape::new(
             group.rect,
             12.0,

@@ -4,7 +4,7 @@ use egui::{CornerRadius, Pos2, Rect, Stroke, Ui, Vec2, vec2};
 
 use crate::color::with_opacity;
 use crate::progress::{LOADING_SECONDS, STILL_LOADING, arc, chasing_arc, sliding_segment};
-use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, progress_styles, theme};
+use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, progress_styles, tokens};
 
 /// fastframe's progress indicators, for what the
 /// [`progress_styles`](crate::progress_styles) style of the same name asks
@@ -74,7 +74,7 @@ impl ProgressStyle for Progress {
 }
 
 fn paint_linear(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = progress.rect;
     let color = progress.color_or(theme.controls.progress_bar);
     let radius = CornerRadius::from(rect.height() / 2.0);
@@ -118,7 +118,7 @@ fn round_arc(
 }
 
 fn paint_spinner(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let rect = progress.rect;
     let side = rect.width().min(rect.height());
     let thickness = (side * 0.13).clamp(1.5, 3.0);
@@ -137,7 +137,7 @@ fn paint_spinner(ui: &Ui, progress: &ProgressConfiguration<'_>) {
 }
 
 fn paint_ring(ui: &Ui, progress: &ProgressConfiguration<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let side = progress.rect.width();
     let color = progress.color_or(theme.controls.progress_bar);
     let thickness = (side * 0.14).clamp(1.5, 4.0);

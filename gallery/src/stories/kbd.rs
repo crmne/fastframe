@@ -1,6 +1,6 @@
 use eframe::egui;
 use egui::{Key, KeyboardShortcut, Modifiers};
-use fastframe_ui::{Kbd, KeycapStyle, Shape, Weight, theme};
+use fastframe_ui::{Kbd, KeycapStyle, Shape, Weight, tokens};
 
 use super::{Story, section};
 
@@ -60,7 +60,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 ..Shape::default()
             };
             // docs:end
-            let current = theme(ui.ctx()).shape.keycap;
+            let current = tokens(ui.ctx()).shape.keycap;
             ui.horizontal(|ui| {
                 ui.label(if current.outline {
                     "This look outlines its keycaps"

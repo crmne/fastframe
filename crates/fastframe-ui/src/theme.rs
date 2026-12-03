@@ -593,7 +593,7 @@ impl Default for FocusRing {
 /// The current look's spacing scale, for a component laying out its
 /// items.
 pub(crate) fn spacing(ctx: &egui::Context) -> Spacing {
-    theme(ctx).shape.spacing
+    tokens(ctx).shape.spacing
 }
 
 /// A look's spacing scale: the room components leave between the items
@@ -689,7 +689,7 @@ impl Default for Shape {
 
 /// Everything components read to draw themselves: a theme's [`Colors`]
 /// and a look's [`Shape`] for one appearance, resolved once when the look
-/// or theme is set. [`theme`] returns the current one.
+/// or theme is set. [`tokens`] returns the current one.
 ///
 /// It dereferences to its colours, so `tokens.primary` reads a colour and
 /// `tokens.shape.radius` a corner:
@@ -1152,7 +1152,7 @@ impl Default for Tokens {
 /// Neutral, for egui's current appearance. Cheap enough for every
 /// component to call every frame: it clones an [`Arc`].
 #[must_use]
-pub fn theme(ctx: &Context) -> Arc<Tokens> {
+pub fn tokens(ctx: &Context) -> Arc<Tokens> {
     let dark = ctx.global_style().visuals.dark_mode;
     let resolved = ctx
         .data(|data| data.get_temp::<Arc<Resolved>>(theme_id()))
@@ -1187,7 +1187,7 @@ pub(crate) fn set_tokens(ctx: &Context, tokens: Tokens) {
 }
 
 fn theme_id() -> Id {
-    Id::unique("fastframe_ui::theme")
+    Id::unique("fastframe_ui::tokens")
 }
 
 /// The default tokens, the shadcn look in Neutral, built once.

@@ -2,7 +2,7 @@
 
 use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{TagConfiguration, TagStyle, theme};
+use crate::{TagConfiguration, TagStyle, tokens};
 
 /// Signal's tags, for what the [`tag_styles`](crate::tag_styles) style
 /// of the same name asks for: small labels with three-point corners
@@ -19,7 +19,7 @@ pub enum Tag {
 
 impl TagStyle for Tag {
     fn paint(&self, ui: &Ui, tag: &TagConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let outline = tag.outline(*self == Self::Outline);
         let colors = tag.colors(&theme, outline);
         // A pill, unless the tag asks for square corners.

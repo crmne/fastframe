@@ -4,7 +4,7 @@ use egui::{CornerRadius, Shape, Stroke, StrokeKind, Ui};
 
 use super::{glow_shape, well_fill, well_shapes};
 use crate::color::with_opacity;
-use crate::{InputConfiguration, InputStyle, Size, theme};
+use crate::{InputConfiguration, InputStyle, Size, tokens};
 
 /// Signal's text field frame, for what
 /// [`input_styles::Bordered`](crate::input_styles::Bordered) asks for: a
@@ -21,7 +21,7 @@ pub enum Input {
 
 impl InputStyle for Input {
     fn paint(&self, ui: &Ui, field: &InputConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = field.state;
         let background = if s.enabled {
             well_fill(&theme)

@@ -6,7 +6,7 @@
 //! example is written once and always compiles.
 
 use eframe::egui;
-use fastframe_ui::theme;
+use fastframe_ui::tokens;
 
 mod alert;
 mod attachment;
@@ -291,7 +291,7 @@ pub(crate) struct State {
 const ONE_ROW: f32 = 50.0;
 
 pub(crate) fn section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     ui.add_space(8.0);
     ui.label(
         egui::RichText::new(title)

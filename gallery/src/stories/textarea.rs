@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Textarea, theme};
+use fastframe_ui::{Textarea, tokens};
 
 use super::{Story, section};
 
@@ -84,7 +84,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Submit on Enter (chat)", |ui| {
         ui.vertical(|ui| {
             ui.set_width(460.0);
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             for message in &state.messages {
                 egui::Frame::new()
                     .fill(theme.muted)

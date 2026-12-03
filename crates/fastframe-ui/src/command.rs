@@ -9,7 +9,7 @@ use egui::{
 };
 
 use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
-use crate::{Kbd, Tokens, theme};
+use crate::{Kbd, Tokens, tokens};
 
 /// A command in a [`Command`] palette.
 #[must_use = "add it to a palette with `.item(item)` or to a group"]
@@ -453,7 +453,7 @@ impl<'a> Command<'a> {
     }
 
     fn show_top_down(self, ui: &mut Ui) -> CommandResponse {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let width = self.width.unwrap_or_else(|| ui.available_width());
         let corner = theme.shape.metrics.command_row.radius.resolve(&theme, 0.0);
         // Without its border the palette sits in a frame of its own (a
@@ -479,7 +479,7 @@ impl<'a> Command<'a> {
     }
 
     fn contents(self, ui: &mut Ui) -> CommandResponse {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = self
             .id
             .unwrap_or_else(|| ui.make_persistent_id(self.id_salt));
@@ -837,7 +837,7 @@ impl<'a> CommandDialog<'a> {
             // A fresh palette each time it opens.
             ctx.data_mut(|data| data.remove::<Memory>(palette_id));
         }
-        let theme = theme(ctx);
+        let theme = tokens(ctx);
         let animation_time = crate::Speed::Quick.seconds_in(ctx);
         let progress = ctx.animate_bool_with_time(id.with("enter"), true, animation_time);
         if progress < 1.0 {
@@ -1033,7 +1033,7 @@ mod tests {
     fn the_palette_dialog_paints_no_square_corners() {
         let ctx = egui::Context::default();
         ctx.global_style_mut(|style| style.animation_time = 0.0);
-        let theme = theme(&ctx);
+        let theme = tokens(&ctx);
         let mut open = true;
         let mut fills = Vec::new();
         for _ in 0..3 {

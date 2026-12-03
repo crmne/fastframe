@@ -16,7 +16,7 @@ use egui::{
 
 use crate::button::{GlyphFn, Tint};
 use crate::color::with_opacity;
-use crate::{Size, Tokens, environment, paint, theme};
+use crate::{Size, Tokens, environment, paint, tokens};
 
 /// Draws an [`Alert`], like the styles SwiftUI's views take.
 ///
@@ -34,7 +34,7 @@ use crate::{Size, Tokens, environment, paint, theme};
 ///
 /// impl AlertStyle for Rule {
 ///     fn layout(&self, ui: &egui::Ui, tint: Option<Tint>, size: Size) -> AlertLayout {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         AlertLayout {
 ///             padding: egui::vec2(14.0, 8.0),
 ///             ..AlertLayout::standard(ui, tint, size)
@@ -43,7 +43,7 @@ use crate::{Size, Tokens, environment, paint, theme};
 ///     }
 ///
 ///     fn paint(&self, ui: &egui::Ui, alert: &AlertConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let color = alert.tint.map_or(theme.border, |tint| tint.fill(&theme).background);
 ///         let rule = egui::Rect::from_min_size(alert.rect.min, egui::vec2(3.0, alert.rect.height()));
 ///         alert.paint_behind(egui::Shape::rect_filled(rule, 0.0, color));
@@ -96,7 +96,7 @@ impl AlertLayout {
     /// gap and colours of `size` and `tint`.
     #[must_use]
     pub fn standard(ui: &Ui, tint: Option<Tint>, size: Size) -> Self {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let look = look(&theme, tint);
         let metrics = metrics(&theme, size);
         Self {
@@ -229,7 +229,7 @@ pub mod alert_styles {
     use super::{AlertConfiguration, AlertLayout, AlertStyle, look, metrics};
     use crate::button::Tint;
     use crate::color::with_opacity;
-    use crate::{Size, theme};
+    use crate::{Size, tokens};
 
     /// gpui-kit's card, and the default: a faint wash of the tint, a
     /// border in it, and its colour for the text and icon.
@@ -249,7 +249,7 @@ pub mod alert_styles {
     pub struct Callout;
 
     fn paint_card(ui: &Ui, alert: &AlertConfiguration<'_>, radius: f32) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let look = look(&theme, alert.tint);
         alert.paint_behind(egui::epaint::RectShape::new(
             alert.rect,
@@ -268,7 +268,7 @@ pub mod alert_styles {
         }
 
         fn paint(&self, ui: &Ui, alert: &AlertConfiguration<'_>) {
-            let radius = metrics(&theme(ui.ctx()), alert.size).radius;
+            let radius = metrics(&tokens(ui.ctx()), alert.size).radius;
             paint_card(ui, alert, radius);
         }
     }
@@ -297,7 +297,7 @@ pub mod alert_styles {
 
     impl AlertStyle for Callout {
         fn layout(&self, ui: &Ui, _: Option<Tint>, _: Size) -> AlertLayout {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let soft = theme.foreground.lerp_to_gamma(theme.muted_foreground, 0.3);
             AlertLayout {
                 padding: egui::vec2(11.0, 10.0),
@@ -318,7 +318,7 @@ pub mod alert_styles {
         }
 
         fn paint(&self, ui: &Ui, alert: &AlertConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let color = callout_color(&theme, alert.tint);
             let fill = with_opacity(color, 0.12);
             alert.paint_behind(Shape::Rect(egui::epaint::RectShape::new(

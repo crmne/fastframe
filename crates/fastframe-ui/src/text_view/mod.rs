@@ -16,7 +16,7 @@ use egui::{
     Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
 };
 
-use crate::{Tokens, theme};
+use crate::{Tokens, tokens};
 use markdown::{Block, ColumnAlign, Inline, Item, List, Table};
 
 const SEMIBOLD: &str = "inter-semibold";
@@ -118,7 +118,7 @@ impl<'a> TextView<'a> {
 
     /// Shows the text.
     pub fn show(self, ui: &mut Ui) -> TextViewResponse {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let body = self.text_size.unwrap_or(theme.shape.font_size());
         let blocks = if self.markdown {
             parsed(ui.ctx(), self.source)
@@ -1095,7 +1095,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut found = None;
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let view = View {
                 theme: &theme,
                 body: 14.0,

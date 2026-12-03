@@ -17,7 +17,7 @@ use egui::{
 
 use crate::checkbox::{RowLayout, allocate_row, indicator_size, toggled};
 use crate::environment;
-use crate::{ControlState, Size, Tint, Tokens, paint, theme};
+use crate::{ControlState, Size, Tint, Tokens, paint, tokens};
 
 /// Draws a [`Toggle`], like SwiftUI's `ToggleStyle`.
 ///
@@ -36,7 +36,7 @@ use crate::{ControlState, Size, Tint, Tokens, paint, theme};
 ///
 /// impl ToggleStyle for Dot {
 ///     fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let centre = toggle.indicator.center();
 ///         let radius = toggle.indicator.width() / 2.0;
 ///         let painter = toggle.painter();
@@ -170,7 +170,7 @@ impl ToggleConfiguration<'_> {
                 .galley_with_override_text_color(*pos + offset, galley.clone(), color);
         }
         if let Some((pos, galley)) = &self.description {
-            let muted = theme(ui.ctx()).muted_foreground;
+            let muted = tokens(ui.ctx()).muted_foreground;
             self.painter
                 .galley_with_override_text_color(*pos, galley.clone(), muted);
         }
@@ -191,7 +191,7 @@ pub mod toggle_styles {
     use super::{ToggleConfiguration, ToggleLayout, ToggleStyle, button_look, switch_look};
     use crate::checkbox::{Mark, indicator_size, mark_size, paint_mark};
     use crate::color::with_opacity;
-    use crate::{Size, theme};
+    use crate::{Size, tokens};
 
     /// gpui-kit's switch, and the default: a pill track whose thumb slides
     /// across when it turns on, in the primary colour or the toggle's
@@ -218,7 +218,7 @@ pub mod toggle_styles {
 
     impl ToggleStyle for Switch {
         fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let (track, thumb) = super::switch_metrics(toggle.size);
             let tint = toggle.tint.map(|tint| tint.fill(&theme).background);
             let look = switch_look(&theme, toggle.is_on, tint, !toggle.state.enabled);
@@ -263,7 +263,7 @@ pub mod toggle_styles {
 
     impl ToggleStyle for Checkbox {
         fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let filled = toggle.is_on || toggle.mixed;
             let look =
                 crate::checkbox::look(&theme, toggle.fill(&theme), filled, !toggle.state.enabled);
@@ -307,7 +307,7 @@ pub mod toggle_styles {
 
     /// Paints [`Button`] or, when `outline`, [`OutlineButton`].
     fn paint_button(ui: &egui::Ui, toggle: &ToggleConfiguration<'_>, outline: bool) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let look = button_look(
             &theme,
             outline,
@@ -721,7 +721,7 @@ impl<'a> Toggle<'a> {
             } => {
                 let row_layout = RowLayout {
                     indicator,
-                    text_size: theme(ui.ctx()).shape.controls.text_sizes[size],
+                    text_size: tokens(ui.ctx()).shape.controls.text_sizes[size],
                     gap: 8.0,
                     label_first,
                     line_height,
@@ -736,7 +736,7 @@ impl<'a> Toggle<'a> {
                 }
             }
             ToggleLayout::Button { padding } => {
-                let controls = theme(ui.ctx()).shape.controls;
+                let controls = tokens(ui.ctx()).shape.controls;
                 let height = controls.heights[size];
                 let icon_size = controls.icon_sizes[size];
                 let icon_gap = controls.gaps[size];

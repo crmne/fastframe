@@ -11,7 +11,7 @@ use egui::{
     pos2,
 };
 
-use crate::theme;
+use crate::tokens;
 
 /// One of a bar's three slots.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -345,7 +345,7 @@ impl StatusBar {
         ui: &mut Ui,
         add: impl FnOnce(&mut StatusBarUi<'_>) -> R,
     ) -> egui::InnerResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = self
             .id_salt
             .map_or_else(|| ui.next_auto_id(), |salt| ui.make_persistent_id(salt))

@@ -6,7 +6,7 @@ use egui::{Color32, Painter, Rect, Response, Role, Stroke, Ui, WidgetInfo};
 use crate::alert::icons;
 use crate::button::{Corners, Edges};
 use crate::color::with_opacity;
-use crate::{Button, Menu, MenuUi, theme};
+use crate::{Button, Menu, MenuUi, tokens};
 
 /// A button that opens a [`Menu`]. [`DropdownButton::new`] adds a caret
 /// after the button's label and opens the menu from the whole button;
@@ -146,7 +146,7 @@ impl<'a> DropdownButton<'a> {
             .or_else(|| crate::environment::control_size(ui.ctx()))
             .unwrap_or_default();
         let seamless = button.resolved_style(ui.ctx()).seamless_split();
-        let gap = theme(ui.ctx()).shape.controls.gaps[size];
+        let gap = tokens(ui.ctx()).shape.controls.gaps[size];
         let before = (gap / 2.0).floor();
         let (main_trailing, caret_leading) = if seamless {
             (Some(before), Some(gap - before))
@@ -182,7 +182,7 @@ impl<'a> DropdownButton<'a> {
                 right: true,
                 bottom: true,
             });
-        let height = theme(ui.ctx()).shape.controls.heights[size];
+        let height = tokens(ui.ctx()).shape.controls.heights[size];
         let (response, caret_response) = crate::paint::row(ui, height, |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             (ui.add(main), ui.add(caret_button))
@@ -198,7 +198,7 @@ impl<'a> DropdownButton<'a> {
             .disabled(self.disabled);
         let style = probe.resolved_style(ui.ctx());
         let configuration = probe.configuration(ui, caret_response.rect);
-        if let Some(color) = style.split_divider(&theme(ui.ctx()), &configuration) {
+        if let Some(color) = style.split_divider(&tokens(ui.ctx()), &configuration) {
             let rect = caret_response.rect;
             let inset = (rect.height() / 4.0).round();
             ui.painter().vline(

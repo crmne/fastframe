@@ -4,7 +4,7 @@
 use egui::{FontId, Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
 
 use crate::picker::list::{self, Entry, Metrics, Row, Trailing};
-use crate::{Size, paint, theme};
+use crate::{Size, paint, tokens};
 
 /// One level of a [`Breadcrumb`].
 #[must_use = "add it to a breadcrumb with `.item(item)`"]
@@ -170,7 +170,7 @@ impl Breadcrumb {
 
     /// Shows the trail on one line.
     pub fn show(self, ui: &mut Ui) -> BreadcrumbResponse {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = match self.id_salt {
             Some(salt) => ui.make_persistent_id(salt),
             None => ui.next_auto_id(),
@@ -264,7 +264,7 @@ impl Breadcrumb {
     /// The ellipsis and, while open, the list of the levels it hides.
     /// Returns the level chosen from the list.
     fn ellipsis(&self, ui: &mut Ui, id: Id, hidden: std::ops::Range<usize>) -> Option<usize> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let popup_id = id.with("popup");
         let list_id = id.with("list");
         let mut memory: Memory = ui.data(|data| data.get_temp(id)).unwrap_or_default();

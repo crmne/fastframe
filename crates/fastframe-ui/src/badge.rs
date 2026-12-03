@@ -10,7 +10,7 @@ use egui::{
     Vec2, WidgetInfo, pos2, vec2,
 };
 
-use crate::{Size, environment, theme};
+use crate::{Size, environment, tokens};
 
 /// What a badge shows.
 enum Mark<'a> {
@@ -354,7 +354,7 @@ impl<'a> Badge<'a> {
     /// What the badge shows and how big it is, before it is placed; `None`
     /// for a count of zero.
     fn prepare(self, ui: &Ui) -> Option<Prepared<'a>> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let fill = self.color.unwrap_or(theme.hues.red);
         let size = self
             .size

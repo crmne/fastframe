@@ -4,7 +4,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Breadcrumb, Button, DropdownButton, Label, List, ListState, Separator, Size, StatusBar,
-    TextRole, TitleBar, Toolbar, Tree, TreeItem, TreeState, theme,
+    TextRole, TitleBar, Toolbar, Tree, TreeItem, TreeState, tokens,
 };
 use fastframe_ui_diff::{Diff, DiffDocument};
 use fastframe_ui_dock::{Dock, DockState, NodeIndex, TabViewer};
@@ -143,7 +143,7 @@ impl TabViewer for Panes<'_> {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Pane) {
-        let spacing = theme(ui.ctx()).shape.spacing;
+        let spacing = tokens(ui.ctx()).shape.spacing;
         match tab {
             // The dock pads each pane by the look's content inset.
             Pane::Files => {
@@ -166,7 +166,7 @@ impl TabViewer for Panes<'_> {
                     .show(ui);
             }
             Pane::Problems => {
-                let muted = theme(ui.ctx()).muted_foreground;
+                let muted = tokens(ui.ctx()).muted_foreground;
                 List::new(self.problems, PROBLEMS.len())
                     .id_salt("test-code-problems")
                     .accessibility_label("Problems")
@@ -175,7 +175,7 @@ impl TabViewer for Panes<'_> {
                         ui.spacing_mut().item_spacing.x = spacing.small;
                         // The severities share one column, as wide as the
                         // widest, so the messages start in one line.
-                        let caption = theme(ui.ctx()).shape.text_styles.caption.font_id(ui.ctx());
+                        let caption = tokens(ui.ctx()).shape.text_styles.caption.font_id(ui.ctx());
                         let column = PROBLEMS
                             .iter()
                             .map(|(kind, _)| {
@@ -227,7 +227,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     });
     probe.bar_edges("toolbar", toolbar.response.rect, &toolbar.inner);
     let body = ui.available_rect_before_wrap();
-    let status_height = theme(ui.ctx()).shape.metrics.status_bar.height;
+    let status_height = tokens(ui.ctx()).shape.metrics.status_bar.height;
     let dock =
         egui::Rect::from_min_max(body.min, egui::pos2(body.max.x, body.max.y - status_height));
     let mut dock_ui = ui.new_child(egui::UiBuilder::new().max_rect(dock));

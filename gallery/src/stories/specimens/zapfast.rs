@@ -13,7 +13,7 @@ mod text;
 use eframe::egui;
 use egui::{Color32, CornerRadius, Rect, Response, Sense, Stroke, Vec2, pos2, vec2};
 use fastframe_fonts::Weight;
-use fastframe_ui::{Icon, theme};
+use fastframe_ui::{Icon, tokens};
 
 use super::super::Story;
 
@@ -83,7 +83,7 @@ pub(super) struct Palette {
 
 impl Palette {
     pub(super) fn of(ui: &egui::Ui) -> Self {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let window = theme.background;
         Self {
             dark: theme.dark,

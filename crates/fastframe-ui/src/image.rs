@@ -12,7 +12,7 @@ use egui::{
 use crate::color::with_opacity;
 use crate::skeleton::pulse_opacity;
 use crate::spinner::{reduced_motion, request_frame};
-use crate::{Icon, theme};
+use crate::{Icon, tokens};
 
 /// The box an unsized image takes while it loads or after it fails, in
 /// points.
@@ -291,7 +291,7 @@ impl egui::Widget for Image<'_> {
             }
         });
 
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let corner_radius = corner(self.radius, rect);
         match pick(status, previous_texture.is_some()) {
             Pick::Current => {

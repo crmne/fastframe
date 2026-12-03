@@ -6,7 +6,7 @@ use egui::{Color32, Event, Key, Rect, Response, Role, Sense, Stroke, Ui, Vec2, W
 
 use crate::keys::consume_plain_key;
 use crate::list::{ListItemLook, glyphs, list_item_with};
-use crate::{Tokens, VirtualList, theme};
+use crate::{Tokens, VirtualList, tokens};
 
 /// The size of a row's chevron and icon, in points.
 const ICON: f32 = 16.0;
@@ -388,7 +388,7 @@ impl<'a> Tree<'a> {
         ui: &mut Ui,
         mut content: impl FnMut(&mut Ui, &TreeItem),
     ) -> TreeResponse {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
         let state = self.state;

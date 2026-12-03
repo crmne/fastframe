@@ -5,7 +5,7 @@ use egui::{CornerRadius, Shape, Stroke, StrokeKind, Ui};
 
 use super::well;
 use crate::color::with_opacity;
-use crate::{InputConfiguration, InputStyle, Size, Tokens, theme};
+use crate::{InputConfiguration, InputStyle, Size, Tokens, tokens};
 
 /// Studio's text field frame, for what
 /// [`input_styles::Bordered`](crate::input_styles::Bordered) asks for: a
@@ -51,7 +51,7 @@ pub(super) fn halo(rect: egui::Rect, radius: f32, color: egui::Color32, theme: &
 
 impl InputStyle for Input {
     fn paint(&self, ui: &Ui, field: &InputConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = field.state;
         let background = if s.enabled {
             well(&theme)

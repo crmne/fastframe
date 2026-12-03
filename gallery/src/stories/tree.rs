@@ -1,6 +1,6 @@
 //! Tree: expandable items with indent guides, icons and lazy children.
 use eframe::egui;
-use fastframe_ui::{Button, Toggle, Tree, TreeItem, TreeState, theme};
+use fastframe_ui::{Button, Toggle, Tree, TreeItem, TreeState, tokens};
 
 use super::{Story, section};
 
@@ -72,7 +72,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     state.files.reveal(&state.items, "src/ui/tree.rs");
                 }
             });
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let response = egui::Frame::new()
                 .stroke(egui::Stroke::new(1.0, theme.border))
                 .corner_radius(theme.shape.radius)

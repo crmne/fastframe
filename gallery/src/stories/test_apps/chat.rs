@@ -7,7 +7,7 @@ use fastframe_ui::{
     Attachment, AttachmentGroup, Avatar, Bubble, BubbleVariant, Button, DescriptionList, Label,
     Marker, MarkerVariant, Message, MessageAlignment, MessageScroller, MessageScrollerState,
     MessageStatus, Popover, SidebarMenuItem, Tag, TextRole, Textarea, TitleBar, button_styles,
-    theme,
+    tokens,
 };
 
 use super::super::Story;
@@ -86,7 +86,7 @@ impl Default for State {
 
 fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let state = &mut state.chat;
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     TitleBar::new().title("Chat").show(ui, |_| {});
@@ -227,7 +227,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
 }
 
 fn header(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     let top = ui.cursor().top();
     padded(

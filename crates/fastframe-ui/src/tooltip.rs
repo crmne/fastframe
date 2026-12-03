@@ -9,7 +9,7 @@ use egui::{
     WidgetText, vec2,
 };
 
-use crate::{Tokens, theme};
+use crate::{Tokens, tokens};
 
 /// How long the pointer rests on a control before its tooltip shows,
 /// unless another tooltip showed moments ago (500 ms, as gpui-kit).
@@ -188,7 +188,7 @@ impl Tooltip {
             return response;
         }
 
-        let theme = theme(&ctx);
+        let theme = tokens(&ctx);
         let mut tooltip = egui::Tooltip::for_widget(&response);
         tooltip.popup = tooltip
             .popup

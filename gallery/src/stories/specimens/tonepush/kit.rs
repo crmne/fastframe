@@ -89,7 +89,7 @@ pub(super) struct Tokens {
 impl Tokens {
     /// The roles for the theme `ui` draws with this frame.
     pub(super) fn of(ui: &Ui) -> Self {
-        let theme = fastframe_ui::theme(ui.ctx());
+        let theme = fastframe_ui::tokens(ui.ctx());
         let dark = theme.dark;
         let bg = theme.background;
         let fg = theme.foreground;

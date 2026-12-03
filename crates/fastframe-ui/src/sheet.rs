@@ -8,7 +8,7 @@ use egui::{
 
 use crate::alert::icons;
 use crate::dialog::{ModalOptions, ModalPass, move_focus_in, show_modal, surface_shadow};
-use crate::{Button, Tokens, theme};
+use crate::{Button, Tokens, tokens};
 
 /// How far a sheet travels as it slides in, in points (gpui-kit's 100).
 const SLIDE: f32 = 100.0;
@@ -174,7 +174,7 @@ impl<'a> Sheet<'a> {
         open: &mut bool,
         add_body: impl FnOnce(&mut Ui) -> R,
     ) -> SheetResponse<R> {
-        let theme = theme(ctx);
+        let theme = tokens(ctx);
         let options = ModalOptions {
             keyboard: self.keyboard,
             backdrop_closes: self.overlay && self.overlay_closable,
@@ -276,7 +276,7 @@ impl<'a> Sheet<'a> {
                 let row = Rect::from_min_size(rect.min, vec2(rect.width(), 40.0));
                 ui.allocate_rect(row, Sense::hover());
                 if let Some(title) = title {
-                    let font = crate::theme(&ctx).shape.text_styles.title3.font_id(&ctx);
+                    let font = crate::tokens(&ctx).shape.text_styles.title3.font_id(&ctx);
                     let galley = crate::bidi::reorder(title.into_galley(
                         ui,
                         Some(egui::TextWrapMode::Truncate),

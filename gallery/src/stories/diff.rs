@@ -1,6 +1,6 @@
 //! Diff: two texts compared line by line, from fastframe-ui-diff.
 use eframe::egui;
-use fastframe_ui::{Button, theme};
+use fastframe_ui::{Button, tokens};
 use fastframe_ui_diff::{
     Diff, DiffDocument, DiffLayout, DiffRowConfiguration, DiffRowKind, DiffStyle, DiffUiExt,
     diff_styles,
@@ -147,7 +147,7 @@ struct Ink;
 
 impl DiffStyle for Ink {
     fn paint(&self, ui: &egui::Ui, row: &DiffRowConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let colour = match row.kind {
             DiffRowKind::Inserted => theme.success.background,
             DiffRowKind::Deleted => theme.danger.background,
@@ -169,7 +169,7 @@ impl DiffStyle for Ink {
 // docs:end
 
 fn summary(ui: &mut egui::Ui, document: &DiffDocument) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(format!("+{}", document.insertions()))

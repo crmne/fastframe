@@ -6,7 +6,8 @@ use eframe::egui;
 use fastframe_ui::{
     Avatar, AvatarGroup, Breadcrumb, Button, Column, Command, CommandDialog, CommandGroup,
     CommandItem, Dialog, Field, Form, Input, Kbd, Label, Pagination, Picker, Size, Tab, TabBar,
-    Table, TableState, Tag, TagColor, TextRole, Textarea, TitleBar, Toolbar, tab_bar_styles, theme,
+    Table, TableState, Tag, TagColor, TextRole, Textarea, TitleBar, Toolbar, tab_bar_styles,
+    tokens,
 };
 
 use super::super::Story;
@@ -182,7 +183,7 @@ impl Default for State {
 
 fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let state = &mut state.tracker;
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let ctx = ui.ctx().clone();

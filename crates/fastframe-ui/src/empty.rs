@@ -8,7 +8,7 @@ use egui::{
     Pos2, Rect, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
-use crate::theme;
+use crate::tokens;
 
 /// The widest the header and the actions grow (gpui-kit's 24 rem).
 const MAX_WIDTH: f32 = 384.0;
@@ -135,7 +135,7 @@ impl<'a> Empty<'a> {
         ui: &mut Ui,
         add_actions: Option<impl FnOnce(&mut Ui) -> R>,
     ) -> InnerResponse<Option<R>> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.next_auto_id().with("fastframe_empty");
         let width = ui.available_width();
         let padding = theme.shape.metrics.empty.padding;

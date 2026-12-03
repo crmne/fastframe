@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Picker, PickerConfiguration, PickerLayout, PickerOption, PickerPicture, PickerStyle, Size,
-    UiExt, picker_styles, theme,
+    UiExt, picker_styles, tokens,
 };
 
 use super::specimens::solco::choices::{WAVEFORM_LOOKS, families, halves, waveform_preview};
@@ -132,7 +132,7 @@ impl PickerStyle for Chips {
     }
 
     fn paint(&self, ui: &egui::Ui, option: &PickerConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let lit = option.state.selected || option.state.hovered;
         let (fill, text) = if lit {
             (theme.accent, theme.accent_foreground)
@@ -445,7 +445,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     });
 
     let surface = |ui: &mut egui::Ui, width: f32, add: &mut dyn FnMut(&mut egui::Ui)| {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         egui::Frame::new()
             .fill(theme.secondary.background)
             .corner_radius(egui::CornerRadius::same(8))

@@ -30,20 +30,20 @@ const ENTER_SLIDE: f32 = 8.0;
 /// The height of an input-like trigger: the look's control height (20,
 /// 24, 32 and 32 points in gpui-kit's).
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).shape.controls.heights[size]
+    crate::tokens(ctx).shape.controls.heights[size]
 }
 
 /// The horizontal padding inside an input-like trigger: the theme's
 /// [`field_paddings`](crate::Metrics::field_paddings) (4, 8, 10 and 12
 /// points in gpui-kit's).
 pub(crate) fn input_padding(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).shape.metrics.field_paddings[size]
+    crate::tokens(ctx).shape.metrics.field_paddings[size]
 }
 
 /// The text size of an input and its rows: the look's control text size
 /// (12, 14, 14 and 16 points in gpui-kit's).
 pub(crate) fn text_size(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).shape.controls.text_sizes[size]
+    crate::tokens(ctx).shape.controls.text_sizes[size]
 }
 
 /// Tailwind's line height for a text size: 16 for 12, 20 for 14, 24 for 16.
@@ -147,7 +147,7 @@ pub(crate) fn pressed_outside(ctx: &egui::Context, id: Id, keep: Rect) -> bool {
 /// fit below, sliding and fading in over 150 ms unless the app asked for
 /// reduced motion. The caller decides when it is open and closes it.
 pub(crate) fn show<R>(ui: &Ui, dropdown: &Dropdown, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
-    let theme = crate::theme(ui.ctx());
+    let theme = crate::tokens(ui.ctx());
     let ctx = ui.ctx().clone();
     let enter_id = dropdown.id.with("enter");
     // Quick, gpui-kit's 150 ms.
@@ -308,7 +308,7 @@ pub(crate) fn rows(
 
 /// A group's heading: small muted text, as gpui-kit's section header.
 fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
-    let theme = crate::theme(ui.ctx());
+    let theme = crate::tokens(ui.ctx());
     let font = if metrics.heading_medium {
         crate::alert::weighted_font(ui.ctx(), metrics.heading_text, "inter-medium")
     } else {
@@ -343,7 +343,7 @@ fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
 
 /// A dividing line with 4 points above and below it.
 fn separator(ui: &mut Ui) {
-    let theme = crate::theme(ui.ctx());
+    let theme = crate::tokens(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 9.0), Sense::hover());
     let y = rect.center().y.round() - 0.5;
     ui.painter()
@@ -403,7 +403,7 @@ fn paint_row(
     lit: bool,
     icon_column: bool,
 ) -> Response {
-    let theme = crate::theme(ui.ctx());
+    let theme = crate::tokens(ui.ctx());
     let width = ui.available_width();
     let id = row_id(list, row.key);
     // Not focusable: the trigger or the search field keeps focus and the
@@ -573,7 +573,7 @@ pub(crate) fn label_galley(
 /// The empty state: Lucide's inbox, 28 points, in the muted colour at
 /// 60 %, with 24 points above and below, as gpui-kit's searchable list.
 pub(crate) fn empty(ui: &mut Ui, text: Option<&str>) {
-    let theme = crate::theme(ui.ctx());
+    let theme = crate::tokens(ui.ctx());
     let color = with_opacity(theme.muted_foreground, 0.6);
     let galley = text.map(|text| {
         crate::bidi::reorder(ui.painter().layout(

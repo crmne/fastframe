@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, ButtonGroup, Size, Tint, Toggle, ToggleConfiguration, ToggleLayout, ToggleStyle, UiExt,
-    button_styles, theme, toggle_styles,
+    button_styles, toggle_styles, tokens,
 };
 
 use super::{Story, section};
@@ -77,7 +77,7 @@ struct Dot;
 
 impl ToggleStyle for Dot {
     fn paint(&self, ui: &egui::Ui, toggle: &ToggleConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let fill = toggle.fill(&theme);
         let centre = toggle.indicator.center();
         let radius = toggle.indicator.width() / 2.0;
@@ -116,7 +116,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
 /// The switch, the default style.
 fn switch_sections(ui: &mut egui::Ui, state: &mut State) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
 
     section(ui, "Default", |ui| {
         // docs:begin default

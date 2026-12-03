@@ -3,7 +3,7 @@
 
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Tokens, theme};
+use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Tokens, tokens};
 
 /// Studio's group boxes. The look draws [`GroupBox::Plain`] by default,
 /// so settings and panels are grouped by space and hairlines, not boxes;
@@ -29,7 +29,7 @@ pub enum GroupBox {
 
 impl GroupBoxStyle for GroupBox {
     fn paint(&self, ui: &Ui, group: &GroupBoxConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let (fill, edge) = match self {
             Self::Plain => return,
             Self::Panel => (theme.group_box.background, None),

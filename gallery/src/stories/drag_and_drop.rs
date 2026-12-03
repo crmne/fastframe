@@ -5,7 +5,7 @@ use eframe::egui;
 use egui::{Frame, Sense, Stroke, StrokeKind, vec2};
 use fastframe_ui::{
     DragGhost, DragStyle, DropConfiguration, DropState, List, ListState, ResponseExt, Tokens,
-    UiExt, drag_styles, theme,
+    UiExt, drag_styles, tokens,
 };
 
 use super::{Story, section};
@@ -72,8 +72,8 @@ fn tones_and_slots(ui: &mut egui::Ui, slots: &mut [Option<&'static str>; 3]) {
         ui.horizontal(|ui| {
             for tone in TONES {
                 let chip = Frame::new()
-                    .stroke(Stroke::new(1.0, theme(ui.ctx()).border))
-                    .corner_radius(theme(ui.ctx()).shape.radius)
+                    .stroke(Stroke::new(1.0, tokens(ui.ctx()).border))
+                    .corner_radius(tokens(ui.ctx()).shape.radius)
                     .inner_margin(egui::Margin::symmetric(10, 4))
                     .show(ui, |ui| ui.label(tone))
                     .response
@@ -93,7 +93,7 @@ fn tones_and_slots(ui: &mut egui::Ui, slots: &mut [Option<&'static str>; 3]) {
                 egui::Align2::LEFT_CENTER,
                 format!("{slot}   {shown}"),
                 egui::FontId::proportional(14.0),
-                theme(ui.ctx()).foreground,
+                tokens(ui.ctx()).foreground,
             );
             if let Some(tone) = target.drop_target_if::<Tone>(ui, |_| !locked) {
                 slots[index] = Some(tone.0);
@@ -115,7 +115,7 @@ impl DragStyle for Ring {
     }
 
     fn paint_drop(&self, ui: &egui::Ui, target: &DropConfiguration) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         if target.state.hovered && !target.state.refused {
             target.painter().rect_stroke(
                 target.rect,
@@ -148,8 +148,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ui.horizontal(|ui| {
                 for tone in TONES {
                     let chip = Frame::new()
-                        .stroke(Stroke::new(1.0, theme(ui.ctx()).border))
-                        .corner_radius(theme(ui.ctx()).shape.radius)
+                        .stroke(Stroke::new(1.0, tokens(ui.ctx()).border))
+                        .corner_radius(tokens(ui.ctx()).shape.radius)
                         .inner_margin(egui::Margin::symmetric(10, 4))
                         .show(ui, |ui| ui.label(tone))
                         .response
@@ -171,7 +171,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     egui::Align2::LEFT_CENTER,
                     format!("{slot}   {shown}"),
                     egui::FontId::proportional(14.0),
-                    theme(ui.ctx()).foreground,
+                    tokens(ui.ctx()).foreground,
                 );
                 if let Some(tone) = target.drop_target_if::<Tone>(ui, |_| !locked) {
                     slots[index] = Some(tone.0);

@@ -10,7 +10,7 @@ use egui::{
 
 use crate::keys::consume_plain_key;
 use crate::status_bar::{Slot, SlotBar};
-use crate::{Button, Separator, Size, theme};
+use crate::{Button, Separator, Size, tokens};
 
 /// A toolbar: commands left, centre and right, each slot a row.
 ///
@@ -192,7 +192,7 @@ impl Toolbar {
         ui: &mut Ui,
         add: impl FnOnce(&mut ToolbarUi<'_>) -> R,
     ) -> InnerResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let metrics = metrics(&theme.shape, self.size);
         let id = self
             .id_salt
@@ -516,7 +516,7 @@ mod tests {
             let name = look.name().to_owned();
             let ctx = egui::Context::default();
             crate::set_look(&ctx, look);
-            let theme = crate::theme(&ctx);
+            let theme = crate::tokens(&ctx);
             let mut seen = None;
             for _ in 0..3 {
                 let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
@@ -599,7 +599,7 @@ mod tests {
     fn a_toolbar_follows_the_looks_controls_and_spacing() {
         let ctx = egui::Context::default();
         crate::set_look(&ctx, crate::Look::studio());
-        let shape = crate::theme(&ctx).shape.clone();
+        let shape = crate::tokens(&ctx).shape.clone();
         let mut sizes = (0.0, 0.0);
         for _ in 0..3 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {

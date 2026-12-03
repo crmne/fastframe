@@ -19,7 +19,7 @@ use crate::alert::icons;
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
 use crate::progress::cubic_bezier;
-use crate::{Button, ButtonRole, Tokens, theme};
+use crate::{Button, ButtonRole, Tokens, tokens};
 
 /// How far a dialog keeps from the window's edges, in points (gpui-kit's
 /// `spacing.lg`).
@@ -294,7 +294,7 @@ impl<'a> Dialog<'a> {
             exit_time: entrance.duration(),
             easing: entrance.easing(),
         };
-        let theme = theme(ctx);
+        let theme = tokens(ctx);
         let output = show_modal(ctx, id, open, &options, |ui, pass| {
             self.surface(ui, pass, &theme, add_body)
         });
@@ -1142,7 +1142,7 @@ pub(crate) fn show_modal<R>(
     // The newest open overlay dims the window; one closing with none open
     // above it keeps the dim as it fades.
     let draw_scrim = options.scrim && (top.is_none() || is_top);
-    let theme = theme(ctx);
+    let theme = tokens(ctx);
     let pass = ModalPass {
         eased,
         active: !closing && is_top,

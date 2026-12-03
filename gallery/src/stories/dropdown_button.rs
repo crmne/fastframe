@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, DropdownButton, Menu, PopoverPlacement, theme};
+use fastframe_ui::{Button, DropdownButton, Menu, PopoverPlacement, tokens};
 
 use super::{Story, section};
 
@@ -45,7 +45,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // docs:end
             ui.label(
                 egui::RichText::new(format!("Last action: {}", state.last_action))
-                    .color(theme(ui.ctx()).muted_foreground),
+                    .color(tokens(ui.ctx()).muted_foreground),
             );
         });
     });

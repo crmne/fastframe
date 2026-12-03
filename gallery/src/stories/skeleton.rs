@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Avatar, Button, Skeleton, theme};
+use fastframe_ui::{Avatar, Button, Skeleton, tokens};
 
 use super::{Story, section};
 
@@ -17,7 +17,7 @@ pub(crate) struct State {
 
 fn show(ui: &mut egui::Ui, state: &mut super::State) {
     let state = &mut state.skeleton;
-    let radius = theme(ui.ctx()).shape.radius;
+    let radius = tokens(ui.ctx()).shape.radius;
 
     section(ui, "Text", |ui| {
         ui.set_max_width(360.0);

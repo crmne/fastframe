@@ -18,7 +18,7 @@ pub use date::{Date, Weekday, days_in_month, is_leap_year};
 pub(crate) use date::{add_months, month_weeks};
 
 use crate::color::with_opacity;
-use crate::{Icon, Size, Tokens, paint, theme};
+use crate::{Icon, Size, Tokens, paint, tokens};
 
 /// A range of dates, either end still open while it is being picked.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -494,7 +494,7 @@ struct Layout {
 
 impl egui::Widget for Calendar<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let m = metrics(&theme, self.size);
         let labels = self.labels.unwrap_or_else(|| english());
         let id = self.fixed_id.unwrap_or_else(|| match self.id_salt {

@@ -4,7 +4,7 @@ use egui::{CornerRadius, Stroke, StrokeKind, Ui, vec2};
 
 use crate::color::with_opacity;
 use crate::typography::Weight;
-use crate::{AlertConfiguration, AlertLayout, AlertStyle, Size, Tint, Tokens, theme};
+use crate::{AlertConfiguration, AlertLayout, AlertStyle, Size, Tint, Tokens, tokens};
 
 /// Signal's alerts, for what the [`alert_styles`](crate::alert_styles)
 /// style of the same name asks for. A tinted alert is a plate faintly
@@ -34,7 +34,7 @@ fn tone(theme: &Tokens, tint: Option<Tint>, callout: bool) -> Option<egui::Color
 
 impl AlertStyle for Alert {
     fn layout(&self, ui: &Ui, tint: Option<Tint>, size: Size) -> AlertLayout {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let callout = *self == Self::Callout;
         let text = if callout {
             12.0
@@ -63,7 +63,7 @@ impl AlertStyle for Alert {
     }
 
     fn paint(&self, ui: &Ui, alert: &AlertConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let tone = tone(&theme, alert.tint, *self == Self::Callout);
         let (fill, edge, icon) = match tone {
             Some(color) => (

@@ -14,7 +14,7 @@ use egui::{
 
 use crate::{
     Empty, GroupBox, ResizablePanel, ResizablePanelGroup, Sidebar, SidebarCollapsible,
-    SidebarMenuItem, theme,
+    SidebarMenuItem, tokens,
 };
 
 /// A page narrower than this stacks every row's control under its text.
@@ -245,7 +245,7 @@ impl<'u> SettingsUi<'u> {
                 });
                 // The page's margin under its last group.
                 if let Some(ui) = self.ui.as_deref_mut() {
-                    ui.add_space(theme(ui.ctx()).shape.metrics.settings.page.y);
+                    ui.add_space(tokens(ui.ctx()).shape.metrics.settings.page.y);
                 }
             }
             Pass::Draw { .. } => {}
@@ -309,7 +309,7 @@ impl SettingPageUi<'_, '_> {
                     return;
                 }
                 let title: String = title.into();
-                let metrics = theme(ui.ctx()).shape.metrics.settings;
+                let metrics = tokens(ui.ctx()).shape.metrics.settings;
                 // The page's margin above the first group, the gap
                 // between groups above the rest.
                 let above = if self.drawn == 0 {
@@ -404,7 +404,7 @@ fn setting_row(
     first: bool,
     control: Option<Control<'_>>,
 ) -> Response {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let metrics = theme.shape.metrics.settings;
     if metrics.row_gap <= 0.0 && !first {
         let y = ui.cursor().top();
@@ -593,7 +593,7 @@ fn page_margin(theme: &crate::Tokens) -> egui::Margin {
 }
 
 fn page_header(ui: &mut Ui, page: &PageInfo) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let shown = egui::Frame::new()
         .inner_margin(page_margin(&theme))
         .show(ui, |ui| {
@@ -882,7 +882,7 @@ fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeh
 /// gpui-kit's search input: a bordered 32-point field with a search icon.
 /// Escape clears a query; on an empty one it lets go of the field.
 fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let height = theme.shape.controls.heights[crate::Size::Medium];
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let id = ui.scope_id().with("settings-search");

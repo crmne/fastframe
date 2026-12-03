@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Avatar, AvatarGroup, Button, Size, theme};
+use fastframe_ui::{Avatar, AvatarGroup, Button, Size, tokens};
 
 use super::{Story, section};
 
@@ -96,7 +96,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Custom style", |ui| {
         // docs:begin style
-        let border = egui::Stroke::new(3.0, theme(ui.ctx()).foreground);
+        let border = egui::Stroke::new(3.0, tokens(ui.ctx()).foreground);
         ui.add(
             Avatar::new()
                 .image(portrait(ui.ctx(), 2))

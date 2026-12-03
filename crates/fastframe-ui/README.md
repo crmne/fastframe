@@ -240,7 +240,7 @@ fn setup(ctx: &egui::Context) {
 
 With nothing set, components draw the shadcn look in the Neutral theme.
 Either way they follow egui's appearance by themselves: `set_look` builds
-the look's tokens for light and dark once, and `fastframe_ui::theme(ctx)`
+the look's tokens for light and dark once, and `fastframe_ui::tokens(ctx)`
 picks the one egui is in (the system's, or one the app chose with
 `ctx.set_theme`). egui's own `Style` stays the app's; a look built with
 `.egui_visuals(true)` also gives egui's widgets the theme's colours in
@@ -332,7 +332,7 @@ each component's sit in a group: `link`, `group_box`, `list` and `table`
 rows), `controls`, `tab`, `sidebar`, `bars`, `scrollbar`, `chart`,
 `hues` and `shadows`. A theme file still names them as gpui-kit does
 (`table.head.background`, `sidebar.accent.foreground`). Components read the result, `Tokens` (the theme's `Colors` and the
-look's `Shape` for one appearance), with `fastframe_ui::theme(ctx)`.
+look's `Shape` for one appearance), with `fastframe_ui::tokens(ctx)`.
 
 ## Right-to-left text
 

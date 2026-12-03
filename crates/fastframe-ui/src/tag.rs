@@ -10,7 +10,7 @@ use egui::{
 
 use crate::button::Tint;
 use crate::color::{from_rgb, with_opacity};
-use crate::{Size, Tokens, environment, tailwind, theme};
+use crate::{Size, Tokens, environment, tailwind, tokens};
 
 /// A colour family for [`Tag::color`], from the Tailwind palette gpui-kit's
 /// colour names use.
@@ -136,7 +136,7 @@ pub struct TagColors {
 ///
 /// impl TagStyle for Dot {
 ///     fn paint(&self, ui: &egui::Ui, tag: &TagConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let colors = tag.colors(&theme, false);
 ///         let centre = egui::pos2(tag.rect.left() + 5.0, tag.rect.center().y);
 ///         tag.painter().circle_filled(centre, 3.0, colors.fill);
@@ -241,7 +241,7 @@ impl TagConfiguration<'_> {
 /// gpui-kit's tags.
 pub mod tag_styles {
     use super::{TagConfiguration, TagStyle};
-    use crate::theme;
+    use crate::tokens;
 
     /// A tag filled with its colour, and the default.
     #[derive(Clone, Copy, Debug, Default)]
@@ -252,7 +252,7 @@ pub mod tag_styles {
     pub struct Outline;
 
     fn paint(ui: &egui::Ui, tag: &TagConfiguration<'_>, outline: bool) {
-        let colors = tag.colors(&theme(ui.ctx()), tag.outline(outline));
+        let colors = tag.colors(&tokens(ui.ctx()), tag.outline(outline));
         tag.paint_box(colors.fill, colors.border);
         tag.paint_text(colors.foreground);
     }
@@ -532,7 +532,7 @@ fn metrics(size: Size) -> (f32, f32, f32) {
 
 impl egui::Widget for Tag<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let size = self
             .size
             .or_else(|| environment::control_size(ui.ctx()))

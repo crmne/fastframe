@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Avatar, AvatarGroup, Button, Empty, theme};
+use fastframe_ui::{Avatar, AvatarGroup, Button, Empty, tokens};
 
 use super::avatar::portrait;
 use super::{Story, section};
@@ -62,7 +62,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Background", |ui| {
         // docs:begin background
-        let muted = theme(ui.ctx()).muted.gamma_multiply(0.3);
+        let muted = tokens(ui.ctx()).muted.gamma_multiply(0.3);
         Empty::new()
             .fill(muted)
             .min_height(256.0)

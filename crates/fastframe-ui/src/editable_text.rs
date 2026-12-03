@@ -9,7 +9,7 @@ use egui::{
     Ui, UiBuilder, Vec2, WidgetInfo, vec2,
 };
 
-use crate::{environment, theme};
+use crate::{environment, tokens};
 
 /// What starts renaming an [`EditableText`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -35,7 +35,7 @@ pub enum EditableTextActivation {
 ///
 /// impl EditableTextStyle for Dotted {
 ///     fn paint(&self, ui: &egui::Ui, field: &EditableTextConfiguration) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let y = field.rect.bottom();
 ///         let line = Stroke::new(1.0, theme.ring);
 ///         if field.state.editing {
@@ -115,7 +115,7 @@ pub mod editable_text_styles {
 
     impl EditableTextStyle for Field {
         fn paint(&self, ui: &egui::Ui, field: &EditableTextConfiguration) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let radius = CornerRadius::from(theme.shape.radius / 2.0);
             let painter = field.painter();
             if field.state.editing {
@@ -139,7 +139,7 @@ pub mod editable_text_styles {
 
     impl EditableTextStyle for Underline {
         fn paint(&self, ui: &egui::Ui, field: &EditableTextConfiguration) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let color = if field.state.editing || field.state.focused {
                 theme.ring
             } else if field.state.hovered && field.state.enabled {
@@ -316,7 +316,7 @@ impl<'a> EditableText<'a> {
             None => ui.next_auto_id(),
         }
         .with("fastframe-editable-text");
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let font = self
             .font
             .clone()

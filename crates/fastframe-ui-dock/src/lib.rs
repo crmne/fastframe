@@ -53,7 +53,7 @@ use std::sync::Arc;
 
 use egui::Ui;
 use fastframe_ui::environment::{self, Key};
-use fastframe_ui::{Size, Tokens, theme};
+use fastframe_ui::{Size, Tokens, tokens};
 
 pub use egui_dock;
 pub use egui_dock::{DockArea, DockState, NodeIndex, SurfaceIndex, TabIndex, TabViewer};
@@ -609,7 +609,7 @@ impl<'a, Tab> Dock<'a, Tab> {
             size,
             salt,
         } = self;
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let size = size
             .or_else(|| fastframe_ui::environment::control_size(ui.ctx()))
             .unwrap_or_default();

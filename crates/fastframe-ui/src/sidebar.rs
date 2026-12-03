@@ -21,7 +21,7 @@ use crate::alert::{icons, weighted_font};
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
 use crate::resizable::yield_width;
-use crate::{Button, Tokens, Tooltip, TooltipPlacement, paint, theme};
+use crate::{Button, Tokens, Tooltip, TooltipPlacement, paint, tokens};
 
 /// Something an item draws into its own row, such as a suffix.
 type AddContents<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
@@ -308,7 +308,7 @@ impl Sidebar {
         ui: &mut Ui,
         add: impl FnOnce(&mut SidebarUi<'_>) -> R,
     ) -> SidebarResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui
             .make_persistent_id(self.id_salt)
             .with("fastframe-sidebar");
@@ -980,7 +980,7 @@ impl<'a> SidebarMenuItem<'a> {
             );
             right -= width + 8.0;
         }
-        let body = crate::theme(ui.ctx()).shape.text_styles.body.size;
+        let body = crate::tokens(ui.ctx()).shape.text_styles.body.size;
         let font = if active {
             weighted_font(ui.ctx(), body, "inter-medium")
         } else {
@@ -1017,7 +1017,7 @@ fn truncated(
     color: Color32,
     medium: bool,
 ) -> std::sync::Arc<egui::Galley> {
-    let body = crate::theme(ui.ctx()).shape.text_styles.body.size;
+    let body = crate::tokens(ui.ctx()).shape.text_styles.body.size;
     let font = if medium {
         weighted_font(ui.ctx(), body, "inter-medium")
     } else {

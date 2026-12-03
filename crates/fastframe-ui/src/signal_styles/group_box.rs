@@ -2,7 +2,7 @@
 
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Tokens, theme};
+use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Tokens, tokens};
 
 /// Signal's group boxes. [`GroupBox::Plate`] is the look's default; the
 /// rest draw what the [`group_box_styles`](crate::group_box_styles) style
@@ -26,7 +26,7 @@ pub enum GroupBox {
 
 impl GroupBoxStyle for GroupBox {
     fn paint(&self, ui: &Ui, group: &GroupBoxConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let (fill, edge) = match self {
             Self::Plain => return,
             Self::Plate => (theme.group_box.background, Some(theme.border)),

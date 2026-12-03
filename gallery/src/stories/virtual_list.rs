@@ -1,6 +1,6 @@
 //! Virtual list: rows laid out only while in view.
 use eframe::egui;
-use fastframe_ui::{Button, VirtualList, theme};
+use fastframe_ui::{Button, VirtualList, tokens};
 
 use super::{Story, section};
 
@@ -120,7 +120,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin grid
         ui.vertical(|ui| {
             ui.set_width(520.0);
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             VirtualList::grid(5_000, egui::vec2(96.0, 72.0), 8.0)
                 .id_salt("grid")
                 .max_height(240.0)

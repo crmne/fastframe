@@ -3,7 +3,7 @@
 use egui::{CornerRadius, Frame, Margin, Stroke, Ui, Vec2};
 
 use crate::color::with_opacity;
-use crate::{DragStyle, DropConfiguration, Tokens, drag_styles, theme};
+use crate::{DragStyle, DropConfiguration, Tokens, drag_styles, tokens};
 
 /// Signal's drag and drop, for what the
 /// [`drag_styles`](crate::drag_styles) style of the same name asks for.
@@ -45,7 +45,7 @@ impl DragStyle for Drag {
     }
 
     fn paint_drop(&self, ui: &Ui, target: &DropConfiguration) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         if target.state.refused {
             return;
         }

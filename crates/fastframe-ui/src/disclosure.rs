@@ -21,7 +21,7 @@ use egui::{
 };
 
 use crate::environment;
-use crate::{ControlState, Size, Tokens, paint, theme};
+use crate::{ControlState, Size, Tokens, paint, tokens};
 
 /// Draws a [`Disclosure`]'s header, like SwiftUI's `DisclosureGroupStyle`.
 ///
@@ -39,7 +39,7 @@ use crate::{ControlState, Size, Tokens, paint, theme};
 ///
 /// impl DisclosureStyle for Trailing {
 ///     fn paint(&self, ui: &egui::Ui, disclosure: &DisclosureConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         disclosure.paint_title(ui, theme.foreground);
 ///         let rect = disclosure.rect;
 ///         let chevron = egui::Rect::from_center_size(
@@ -54,7 +54,7 @@ use crate::{ControlState, Size, Tokens, paint, theme};
 ///         DisclosureHeader {
 ///             trailing: 20.0,
 ///             ..DisclosureHeader::new(egui::FontId::proportional(
-///                 fastframe_ui::theme(ctx).shape.controls.text_sizes[size],
+///                 fastframe_ui::tokens(ctx).shape.controls.text_sizes[size],
 ///             ))
 ///         }
 ///     }
@@ -70,7 +70,7 @@ pub trait DisclosureStyle: Send + Sync + std::any::Any {
     /// beside the title. A plain title in the body size by default.
     fn header(&self, ctx: &Context, size: Size) -> DisclosureHeader {
         let _ = size;
-        DisclosureHeader::new(crate::theme(ctx).shape.text_styles.body.font_id(ctx))
+        DisclosureHeader::new(crate::tokens(ctx).shape.text_styles.body.font_id(ctx))
     }
 
     /// How the content is inset under the header. Not at all by default.
@@ -197,7 +197,7 @@ pub mod disclosure_styles {
 
     use super::{DisclosureBody, DisclosureConfiguration, DisclosureHeader, DisclosureStyle};
     use crate::alert::{icons, weighted_font};
-    use crate::{Size, theme};
+    use crate::{Size, tokens};
 
     /// gpui-kit's collapsible trigger, and the default: a 28 point row with
     /// a chevron pointing right when closed and down when open, then the
@@ -221,7 +221,7 @@ pub mod disclosure_styles {
 
     impl DisclosureStyle for Row {
         fn paint(&self, ui: &egui::Ui, disclosure: &DisclosureConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let rect = disclosure.rect;
             let painter = disclosure.painter();
             let enabled = disclosure.state.enabled;
@@ -248,7 +248,7 @@ pub mod disclosure_styles {
                 min_height: 28.0,
                 wrap: TextWrapMode::Truncate,
                 leading: CHEVRON + ROW_GAP,
-                ..DisclosureHeader::new(crate::theme(ctx).shape.text_styles.body.font_id(ctx))
+                ..DisclosureHeader::new(crate::tokens(ctx).shape.text_styles.body.font_id(ctx))
             }
         }
     }
@@ -278,7 +278,7 @@ pub mod disclosure_styles {
 
     impl DisclosureStyle for Accordion {
         fn paint(&self, ui: &egui::Ui, disclosure: &DisclosureConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let rect = disclosure.rect;
             let enabled = disclosure.state.enabled;
             disclosure.paint_focus_ring(&theme, rect.shrink(3.0), theme.shape.radius);
@@ -682,7 +682,7 @@ impl<'a> Header<'a> {
     ) -> Self {
         let layout = style.header(ui.ctx(), size);
         let width = ui.available_width();
-        let icon_size = crate::theme(ui.ctx()).shape.controls.icon_sizes[size];
+        let icon_size = crate::tokens(ui.ctx()).shape.controls.icon_sizes[size];
         let icon_room = if icon.is_some() {
             icon_size + layout.icon_gap
         } else {
@@ -867,7 +867,7 @@ impl<'a> DisclosureGroup<'a> {
         ui: &mut Ui,
         add_items: impl FnOnce(&mut DisclosureGroupUi<'_, 'a>) -> R,
     ) -> InnerResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.make_persistent_id(self.id_salt);
         let open = match &self.open {
             Some(open) => (*open).clone(),

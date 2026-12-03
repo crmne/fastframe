@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Separator, theme};
+use fastframe_ui::{Separator, tokens};
 
 use super::{Story, section};
 
@@ -52,7 +52,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ui.set_width(ui.available_width().min(520.0));
             ui.spacing_mut().item_spacing.y = 16.0;
             // docs:begin context
-            let muted = theme(ui.ctx()).muted_foreground;
+            let muted = tokens(ui.ctx()).muted_foreground;
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 ui.label("Hello fastframe");

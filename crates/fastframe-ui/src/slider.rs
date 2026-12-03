@@ -10,7 +10,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{Tokens, theme};
+use crate::{Tokens, tokens};
 
 /// What a slider is bound to.
 enum Value<'a> {
@@ -359,7 +359,7 @@ pub(crate) fn grabs_start(fraction: f32, start: f32, end: f32) -> bool {
 
 impl egui::Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         // The track's thickness across the bar (gpui-kit's `h_6`), the bar's
         // and the thumb's diameter, from the look's slider metrics.
         let crate::metrics::SliderMetrics {

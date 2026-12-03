@@ -38,7 +38,7 @@ use crate::popover::{
     area_size, forget_overlay, mark_expanded, note_overlay, place, pressed_outside, show_area,
     surface_frame,
 };
-use crate::{ControlState, Kbd, PopoverPlacement, Size, Tokens, environment, theme};
+use crate::{ControlState, Kbd, PopoverPlacement, Size, Tokens, environment, tokens};
 
 /// Draws a [`Menu`]: its frame and its rows, as SwiftUI's `MenuStyle`
 /// draws a menu.
@@ -55,7 +55,7 @@ use crate::{ControlState, Kbd, PopoverPlacement, Size, Tokens, environment, them
 ///
 /// impl MenuStyle for Bold {
 ///     fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         if item.highlighted && item.state.enabled {
 ///             item.paint_highlight(theme.primary.background);
 ///         }
@@ -193,7 +193,7 @@ impl MenuItemConfiguration<'_> {
         };
         let rect = self.rect;
         let painter = self.painter;
-        let menu = theme(ui.ctx()).shape.metrics.menu;
+        let menu = tokens(ui.ctx()).shape.metrics.menu;
         let icon = menu.icon;
         let mut x = rect.left() + menu.inset;
         if content.slot {
@@ -230,7 +230,7 @@ impl MenuItemConfiguration<'_> {
         }
         if let Some(hint) = &content.hint {
             if content.keycap {
-                let theme = theme(ui.ctx());
+                let theme = tokens(ui.ctx());
                 let style = theme.shape.keycap;
                 let size = crate::kbd::keycap_size(
                     hint.size(),
@@ -265,7 +265,7 @@ impl MenuItemConfiguration<'_> {
 pub mod menu_styles {
     use super::{ButtonRole, MenuItemConfiguration, MenuStyle, row_look};
     use crate::color::with_opacity;
-    use crate::theme;
+    use crate::tokens;
 
     /// gpui-kit's `PopupMenu`, and the default: the popup surface, rows
     /// that highlight in the accent colour, and destructive rows in the
@@ -275,7 +275,7 @@ pub mod menu_styles {
 
     impl MenuStyle for Standard {
         fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let s = item.state;
             let (background, foreground) = row_look(
                 &theme,
@@ -646,7 +646,7 @@ impl Menu {
                     || consume_plain_key(input, Key::Menu)
             })
         {
-            let gap = theme(&ctx).shape.metrics.popover_offset;
+            let gap = tokens(&ctx).shape.metrics.popover_offset;
             let at = Anchor::Point(response.rect.left_bottom() + vec2(0.0, gap));
             let by = OpenedBy::Keyboard { last: false };
             open(&ctx, id, &mut state, Some(response.id), at, by);
@@ -1065,7 +1065,7 @@ impl MenuUi<'_> {
     pub fn label(&mut self, text: impl Into<String>) {
         self.flush_separator();
         let text = text.into();
-        let theme = theme(self.ui.ctx());
+        let theme = tokens(self.ui.ctx());
         let menu = theme.shape.metrics.menu;
         let indent = if self.slot {
             menu.icon + menu.icon_gap
@@ -1110,7 +1110,7 @@ impl MenuUi<'_> {
         self.flush_separator();
         let title = title.into();
         let ctx = self.ui.ctx().clone();
-        let theme = theme(&ctx);
+        let theme = tokens(&ctx);
         let menu = theme.shape.metrics.menu;
         let indent = if self.slot {
             menu.icon + menu.icon_gap
@@ -1173,7 +1173,7 @@ impl MenuUi<'_> {
     pub fn scroll_area<R>(&mut self, max_height: f32, add: impl FnOnce(&mut MenuUi<'_>) -> R) -> R {
         self.flush_separator();
         let salt = self.next_id("\u{0}scroll");
-        let row_gap = theme(self.ui.ctx()).shape.metrics.menu.row_gap;
+        let row_gap = tokens(self.ui.ctx()).shape.metrics.menu.row_gap;
         let mut labels = std::mem::take(&mut self.labels);
         let mut slot = self.slot;
         let mut separator = false;
@@ -1254,7 +1254,11 @@ impl MenuUi<'_> {
             .get(depth)
             .map(|level| level.rect)
             .filter(|rect| rect.is_positive())
-            .unwrap_or_else(|| response.rect.expand(theme(&ctx).shape.metrics.menu.padding));
+            .unwrap_or_else(|| {
+                response
+                    .rect
+                    .expand(tokens(&ctx).shape.metrics.menu.padding)
+            });
         let row = response.rect;
         let screen = ctx.content_rect();
         let config = &self.build.config;
@@ -1270,7 +1274,7 @@ impl MenuUi<'_> {
             id.with("submenu"),
             widths,
             |size| {
-                let edge = theme(&ctx).shape.metrics.menu.padding;
+                let edge = tokens(&ctx).shape.metrics.menu.padding;
                 place_submenu(parent, row, size, screen, edge)
             },
             add,
@@ -1283,7 +1287,7 @@ impl MenuUi<'_> {
     pub fn custom<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> Response {
         self.flush_separator();
         let id = self.next_id("\u{0}custom");
-        let theme = theme(self.ui.ctx());
+        let theme = tokens(self.ui.ctx());
         let enabled = self.ui.is_enabled();
         let last = self.ui.ctx().read_response(id);
         let focused = self.ui.ctx().memory(|memory| memory.has_focus(id));
@@ -1371,7 +1375,7 @@ impl MenuUi<'_> {
         if level.rows.is_empty() && !level.drawn {
             return;
         }
-        let theme = theme(self.ui.ctx());
+        let theme = tokens(self.ui.ctx());
         let menu = theme.shape.metrics.menu;
         let width = self.row_width(0.0);
         let (rect, _) = self
@@ -1469,7 +1473,7 @@ impl MenuUi<'_> {
 
     fn row(&mut self, item: MenuItem<'_>) -> Response {
         self.flush_separator();
-        let theme = theme(self.ui.ctx());
+        let theme = tokens(self.ui.ctx());
         let config = self.build.config.clone();
         let enabled = !item.disabled && self.ui.is_enabled();
         let usable = self.usable();
@@ -1945,7 +1949,7 @@ fn run<R>(
         widths,
         |size| match anchor {
             Anchor::Rect(rect) => {
-                let gap = theme(ctx).shape.metrics.popover_offset;
+                let gap = tokens(ctx).shape.metrics.popover_offset;
                 place(rect, size, screen, placement, gap).0.min
             }
             Anchor::Point(point) => place_at_point(point, size, screen),
@@ -2001,7 +2005,7 @@ fn level<R>(
     add: impl FnOnce(&mut MenuUi<'_>) -> R,
 ) -> Option<R> {
     note_overlay(ctx, id, None);
-    let theme = theme(ctx);
+    let theme = tokens(ctx);
     let measuring = crate::popover::measuring(ctx, id);
     let pos = place(area_size(ctx, id));
     let slot = build
@@ -2406,7 +2410,7 @@ mod tests {
             let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
             output.textures_delta.clear();
         }
-        let mut tokens = (*theme(&ctx)).clone();
+        let mut tokens = (*tokens(&ctx)).clone();
         tokens.shape.text_styles.body.weight = crate::Weight::Medium;
         let size = tokens.shape.text_styles.body.size;
         assert_eq!(label_font(&tokens, &ctx), FontId::new(size, medium));

@@ -3,7 +3,7 @@ use std::f32::consts::FRAC_PI_2;
 use eframe::egui;
 use fastframe_ui::{
     Button, Disclosure, DisclosureConfiguration, DisclosureGroup, DisclosureHeader,
-    DisclosureStyle, GroupBox, Size, UiExt, disclosure_styles, theme,
+    DisclosureStyle, GroupBox, Size, UiExt, disclosure_styles, tokens,
 };
 
 use super::{Story, section};
@@ -54,7 +54,7 @@ struct Trailing;
 
 impl DisclosureStyle for Trailing {
     fn paint(&self, ui: &egui::Ui, disclosure: &DisclosureConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let rect = disclosure.rect;
         disclosure.paint_title(ui, theme.primary.background);
         let chevron = egui::Rect::from_center_size(
@@ -71,7 +71,7 @@ impl DisclosureStyle for Trailing {
             padding: egui::vec2(0.0, 6.0),
             trailing: 20.0,
             ..DisclosureHeader::new(egui::FontId::proportional(
-                theme(ctx).shape.controls.text_sizes[size],
+                tokens(ctx).shape.controls.text_sizes[size],
             ))
         }
     }
@@ -164,7 +164,7 @@ fn accordion_sections(ui: &mut egui::Ui, state: &mut State) {
 
 /// One disclosure at a time.
 fn single_sections(ui: &mut egui::Ui, state: &mut State) {
-    let muted = theme(ui.ctx()).muted_foreground;
+    let muted = tokens(ui.ctx()).muted_foreground;
 
     section(ui, "Header of your own", |ui| {
         column(ui, |ui| {

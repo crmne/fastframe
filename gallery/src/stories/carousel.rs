@@ -26,7 +26,7 @@ pub(crate) struct State {
 /// number in the middle.
 fn slide(ui: &mut egui::Ui, index: usize, text_size: f32) {
     let rect = ui.max_rect();
-    let theme = fastframe_ui::theme(ui.ctx());
+    let theme = fastframe_ui::tokens(ui.ctx());
     ui.painter().rect(
         rect,
         12.0,

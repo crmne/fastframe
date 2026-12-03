@@ -3,7 +3,7 @@ use eframe::egui;
 use fastframe_ui::{
     Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Icon, ResponseExt, Size, SortKey,
     StableOrder, Table, TableCell, TableDelegate, TableRows, TableState, Toggle, Toolbar,
-    sort_rows, theme,
+    sort_rows, tokens,
 };
 
 use super::{Story, section};
@@ -165,9 +165,9 @@ impl TableDelegate for Queue<'_> {
         match cell.key {
             "loved" => {
                 let color = if song.loved {
-                    theme(ui.ctx()).danger.background
+                    tokens(ui.ctx()).danger.background
                 } else {
-                    theme(ui.ctx()).muted_foreground
+                    tokens(ui.ctx()).muted_foreground
                 };
                 if ui
                     .add(Icon::Heart.size(14.0).color(color))
@@ -428,7 +428,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 });
                 let (rect, target) =
                     ui.allocate_exact_size(egui::vec2(180.0, 120.0), egui::Sense::hover());
-                let theme = theme(ui.ctx());
+                let theme = tokens(ui.ctx());
                 ui.painter().rect_stroke(
                     rect,
                     theme.shape.radius,

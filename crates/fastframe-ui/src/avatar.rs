@@ -6,7 +6,7 @@ use egui::{
     Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, vec2,
 };
 
-use crate::{Size, Tokens, theme};
+use crate::{Size, Tokens, tokens};
 
 /// How many hues the initials' colours are picked from.
 const HUES: u64 = 12;
@@ -312,7 +312,7 @@ fn shown_initials(initials: &str, size: Size, diameter: Option<f32>) -> String {
 /// smaller than a medium avatar's, in the weight the look gives its
 /// titles (semibold in the built-in looks).
 fn large_initials_style(ctx: &egui::Context, side: f32) -> crate::TextStyle {
-    let styles = &crate::theme(ctx).shape.text_styles;
+    let styles = &crate::tokens(ctx).shape.text_styles;
     let size = (side * 0.375).round().max(styles.body.size);
     crate::TextStyle::new(size, styles.title.weight)
 }
@@ -325,14 +325,14 @@ fn large_initials_style(ctx: &egui::Context, side: f32) -> crate::TextStyle {
 /// small avatar's would be, so an avatar sized to a control beside it
 /// keeps legible initials.
 fn initials_font(ui: &Ui, size: Size, diameter: Option<f32>, side: f32) -> FontId {
-    let caption = crate::theme(ui.ctx()).shape.text_styles.caption.size;
+    let caption = crate::tokens(ui.ctx()).shape.text_styles.caption.size;
     if diameter.is_some() {
         let small = (side * 0.4).round().min(caption);
         return FontId::proportional((side * 0.3).round().max(small));
     }
     match size {
         Size::Large => large_initials_style(ui.ctx(), side).font_id(ui.ctx()),
-        Size::Medium => FontId::proportional(crate::theme(ui.ctx()).shape.text_styles.body.size),
+        Size::Medium => FontId::proportional(crate::tokens(ui.ctx()).shape.text_styles.body.size),
         Size::Small => FontId::proportional((side * 0.4).round().min(caption)),
         Size::XSmall => FontId::proportional((side * 0.5).round().min(caption)),
     }
@@ -479,7 +479,7 @@ impl egui::Widget for Avatar<'_> {
         };
         response.widget_info(|| WidgetInfo::labeled(role, ui.is_enabled(), &spoken));
         if ui.is_rect_visible(rect) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             self.paint(ui, &theme, rect);
             if crate::keyboard_focused(&response) {
                 let radius = self.radius.unwrap_or(side / 2.0).min(side / 2.0);
@@ -624,7 +624,7 @@ pub(crate) fn group_layout(
 
 impl egui::Widget for AvatarGroup<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let side = avatar_size(self.size);
         let shown = self.avatars.len().min(self.limit);
         let hidden = self.avatars.len() - shown;
@@ -701,7 +701,7 @@ mod tests {
     #[test]
     fn a_groups_rings_match_the_surface_behind_it() {
         let ctx = egui::Context::default();
-        let theme = crate::theme(&ctx);
+        let theme = crate::tokens(&ctx);
         let bar = egui::Color32::from_rgb(1, 2, 3);
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             crate::environment::with::<crate::environment::BackdropKey, _>(ui, bar, |ui| {
@@ -883,7 +883,7 @@ mod tests {
     #[test]
     fn a_set_diameter_keeps_legible_initials() {
         crate::test_ui(|ui| {
-            let caption = crate::theme(ui.ctx()).shape.text_styles.caption.size;
+            let caption = crate::tokens(ui.ctx()).shape.text_styles.caption.size;
             let size = |side: f32| initials_font(ui, Size::Medium, Some(side), side).size;
             assert_eq!(size(32.0), 13.0_f32.min(caption).max(10.0));
             assert_eq!(size(100.0), 30.0);
@@ -940,7 +940,7 @@ mod tests {
         }
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let ctx = ui.ctx().clone();
-            let mut tokens = (*crate::theme(&ctx)).clone();
+            let mut tokens = (*crate::tokens(&ctx)).clone();
             tokens.shape.text_styles.title.weight = crate::Weight::Regular;
             crate::theme::set_tokens(&ctx, tokens.clone());
             let large = (40.0_f32 * 0.375)
@@ -1190,7 +1190,7 @@ mod tests {
             let mut room = Vec::new();
             let mut width = 0.0;
             crate::test_ui(|ui| {
-                let dark = theme(ui.ctx()).dark;
+                let dark = tokens(ui.ctx()).dark;
                 room = names
                     .iter()
                     .skip(1)

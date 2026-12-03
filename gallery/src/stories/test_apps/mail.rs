@@ -6,7 +6,7 @@ use eframe::egui;
 use fastframe_ui::{
     Attachment, Avatar, Button, Input, Label, List, ListState, SidebarHeader, SidebarMenuItem,
     Size, SplitColumn, SplitView, SplitViewState, StatusBar, Tag, TagColor, TextRole, Textarea,
-    TitleBar, Toolbar, button_styles, theme,
+    TitleBar, Toolbar, button_styles, tokens,
 };
 
 use super::super::Story;
@@ -135,7 +135,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     });
     probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
     // The status bar goes along the bottom, so the columns stop above it.
-    let status_height = theme(ui.ctx()).shape.metrics.status_bar.height;
+    let status_height = tokens(ui.ctx()).shape.metrics.status_bar.height;
     let body = ui.available_rect_before_wrap();
     let columns =
         egui::Rect::from_min_max(body.min, egui::pos2(body.max.x, body.max.y - status_height));
@@ -155,7 +155,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         .show(&mut columns_ui, |column| match column {
             SplitColumn::Sidebar(nav) => {
                 nav.header(|nav| {
-                    let tile = theme(nav.ui().ctx()).hues.blue;
+                    let tile = tokens(nav.ui().ctx()).hues.blue;
                     let icon = glyph(nav.ui().ctx(), "inbox");
                     nav.add_header(
                         SidebarHeader::new("Fern Post")
@@ -205,8 +205,8 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
 }
 
 fn message_list(ui: &mut egui::Ui, probe: &mut Probe, list: &mut ListState, search: &mut String) {
-    let spacing = theme(ui.ctx()).shape.spacing;
-    let row_padding = theme(ui.ctx()).shape.metrics.list_row.padding;
+    let spacing = tokens(ui.ctx()).shape.spacing;
+    let row_padding = tokens(ui.ctx()).shape.metrics.list_row.padding;
     let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {
         let field = bar.add(Input::search(search).placeholder("Search mail").small());
         bar.right(|bar| {
@@ -221,7 +221,7 @@ fn message_list(ui: &mut egui::Ui, probe: &mut Probe, list: &mut ListState, sear
         .iter()
         .filter(|message| message.subject.to_lowercase().contains(&query))
         .collect();
-    let muted = theme(ui.ctx()).muted_foreground;
+    let muted = tokens(ui.ctx()).muted_foreground;
     let mut rows = Vec::new();
     List::new(list, shown.len())
         .id_salt("messages")
@@ -266,7 +266,7 @@ fn message_list(ui: &mut egui::Ui, probe: &mut Probe, list: &mut ListState, sear
 }
 
 fn message_view(ui: &mut egui::Ui, probe: &mut Probe, list: &ListState, reply: &mut String) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     let message = &MESSAGES[list.selected.map_or(0, |index| index.row)];
     let toolbar = Toolbar::new().size(Size::Small).show(ui, |bar| {

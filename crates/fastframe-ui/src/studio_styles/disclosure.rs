@@ -11,7 +11,7 @@ use super::{font, triangle};
 use crate::color::with_opacity;
 use crate::typography::Weight;
 use crate::{
-    DisclosureBody, DisclosureConfiguration, DisclosureHeader, DisclosureStyle, Size, theme,
+    DisclosureBody, DisclosureConfiguration, DisclosureHeader, DisclosureStyle, Size, tokens,
 };
 
 /// Studio's disclosures, for what the
@@ -32,12 +32,12 @@ pub enum Disclosure {
 const MARK: f32 = 10.0;
 
 fn header_font(ctx: &Context, size: Size, weight: Weight) -> FontId {
-    font(ctx, theme(ctx).shape.controls.text_sizes[size], weight)
+    font(ctx, tokens(ctx).shape.controls.text_sizes[size], weight)
 }
 
 impl DisclosureStyle for Disclosure {
     fn paint(&self, ui: &Ui, disclosure: &DisclosureConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let rect = disclosure.rect;
         let painter = disclosure.painter();
         let s = disclosure.state;

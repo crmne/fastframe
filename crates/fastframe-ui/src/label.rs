@@ -8,7 +8,7 @@ use egui::{Align, Color32, FontId, Response, Role, Sense, Ui, WidgetInfo};
 
 use crate::bidi::base_rtl;
 use crate::typography::{line_height, text_role};
-use crate::{TextRole, Tokens, theme};
+use crate::{TextRole, Tokens, tokens};
 
 /// The character a masked label shows for each of its own.
 const MASK: char = '•';
@@ -262,7 +262,7 @@ impl Label {
 
 impl egui::Widget for Label {
     fn ui(mut self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         // A role or size of its own, else the role set around it, else the
         // font the surrounding bar gives its text (a status bar's caption),
         // else body text.

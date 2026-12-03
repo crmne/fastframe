@@ -1,6 +1,6 @@
 //! List: selectable rows with sections, search, loading and empty states.
 use eframe::egui;
-use fastframe_ui::{List, ListSection, ListState, Toggle, theme};
+use fastframe_ui::{List, ListSection, ListState, Toggle, tokens};
 
 use super::{Story, section};
 
@@ -72,7 +72,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         .footer(format!("{} companies", rows.len()))
                 })
                 .collect();
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let response = egui::Frame::new()
                 .stroke(egui::Stroke::new(1.0, theme.border))
                 .corner_radius(theme.shape.radius)

@@ -7,7 +7,7 @@ use egui::{
 };
 
 use crate::input::input_height;
-use crate::{Size, alert, theme};
+use crate::{Size, alert, tokens};
 
 /// The gap between a form's rows in `theme`'s look, in points (its
 /// [`form_row_gaps`](crate::Metrics::form_row_gaps)); its columns are
@@ -239,14 +239,14 @@ impl<'u> std::fmt::Debug for FormUi<'u> {
 impl FormUi<'_> {
     fn column_width(&self) -> f32 {
         let columns = self.form.columns as f32;
-        let gap = 3.0 * form_gap(&theme(self.ui.ctx()), self.form.size);
+        let gap = 3.0 * form_gap(&tokens(self.ui.ctx()), self.form.size);
         (self.width - gap * (columns - 1.0)) / columns
     }
 
     /// The rect for the next item spanning `span` columns, starting a new
     /// row when it does not fit.
     fn next_rect(&mut self, span: usize) -> Rect {
-        let gap_y = form_gap(&theme(self.ui.ctx()), self.form.size);
+        let gap_y = form_gap(&tokens(self.ui.ctx()), self.form.size);
         let gap_x = 3.0 * gap_y;
         let cell = place(self.column, span, self.form.columns);
         if self.any && (cell.new_row || self.column == 0) {
@@ -265,7 +265,7 @@ impl FormUi<'_> {
     /// Adds a field whose control `add` draws.
     pub fn field<R>(&mut self, field: Field, add: impl FnOnce(&mut Ui) -> R) -> R {
         let rect = self.next_rect(field.col_span);
-        let theme = theme(self.ui.ctx());
+        let theme = tokens(self.ui.ctx());
         let size = self.form.size;
         let horizontal = self.form.horizontal;
         let inner_gap = field_gap(size, horizontal);

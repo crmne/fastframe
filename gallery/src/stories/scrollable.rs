@@ -1,6 +1,6 @@
 //! Scrollable: scroll areas with gpui-kit's overlay scrollbars.
 use eframe::egui;
-use fastframe_ui::{Scrollable, ScrollbarMode, Tag, theme};
+use fastframe_ui::{Scrollable, ScrollbarMode, Tag, tokens};
 
 use super::{Story, section};
 
@@ -133,7 +133,7 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
                             egui::Sense::hover(),
                         );
                         let color = if index % 2 == 0 {
-                            theme(ui.ctx()).muted
+                            tokens(ui.ctx()).muted
                         } else {
                             egui::Color32::TRANSPARENT
                         };
@@ -143,7 +143,7 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
                             egui::Align2::LEFT_CENTER,
                             format!("Row {index}"),
                             egui::FontId::proportional(14.0),
-                            theme(ui.ctx()).foreground,
+                            tokens(ui.ctx()).foreground,
                         );
                     }
                 });

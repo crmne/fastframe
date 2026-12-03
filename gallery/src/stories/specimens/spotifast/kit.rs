@@ -7,7 +7,7 @@ use egui::{
     Color32, ColorImage, Context, CornerRadius, Id, Rect, Response, Sense, Stroke, TextureHandle,
     TextureOptions, Ui, Vec2, pos2, vec2,
 };
-use fastframe_ui::{Icon, theme};
+use fastframe_ui::{Icon, tokens};
 
 /// Spotifast's palette names (`theme::Palette`, theme.rs:17), each read
 /// from the theme field `Colors::from_base` maps it onto.
@@ -33,7 +33,7 @@ pub(super) struct Palette {
 
 impl Palette {
     pub(super) fn of(ui: &Ui) -> Self {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         Self {
             dark: theme.dark,
             window: theme.background,
@@ -93,7 +93,7 @@ pub(super) fn text(
 /// when it gains focus (theme.rs:559).
 pub(super) fn focus_ring(ui: &Ui, response: &Response) {
     if response.has_focus() {
-        let ring = theme(ui.ctx()).ring;
+        let ring = tokens(ui.ctx()).ring;
         ui.painter().rect_stroke(
             response.rect.expand(2.0),
             4.0,

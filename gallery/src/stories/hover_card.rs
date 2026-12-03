@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use eframe::egui;
-use fastframe_ui::{Avatar, Button, HoverCard, PopoverPlacement, theme};
+use fastframe_ui::{Avatar, Button, HoverCard, PopoverPlacement, tokens};
 
 use super::{Story, section};
 
@@ -15,7 +15,7 @@ pub(crate) const STORY: Story = Story {
 fn show(ui: &mut egui::Ui, _state: &mut super::State) {
     section(ui, "Default", |ui| {
         // docs:begin default
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let trigger = ui.add(
             egui::Label::new(egui::RichText::new("Hover over me").color(theme.primary.background))
                 .sense(egui::Sense::hover()),
@@ -40,7 +40,7 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
                 ui.add(Avatar::new().name("Jason Lee"));
                 ui.vertical(|ui| {
                     ui.strong("Jason Lee");
-                    ui.colored_label(theme(ui.ctx()).muted_foreground, "@huacnlee");
+                    ui.colored_label(tokens(ui.ctx()).muted_foreground, "@huacnlee");
                     ui.label("The author of GPUI Component.");
                 });
             });

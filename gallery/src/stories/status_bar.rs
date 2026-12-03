@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, Progress, Separator, StatusBar, progress_styles, theme};
+use fastframe_ui::{Button, Progress, Separator, StatusBar, progress_styles, tokens};
 
 use super::empty::glyph;
 use super::{Story, section};
@@ -29,7 +29,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         state.clicks.push("Switch branch");
                     }
                     ui.add(Separator::vertical().length(12.0));
-                    let hues = theme(ui.ctx()).hues;
+                    let hues = tokens(ui.ctx()).hues;
                     ui.add(
                         glyph(ui.ctx(), "check")
                             .tint(hues.green)

@@ -388,7 +388,7 @@ impl Inspector {
             .collapsed(!self.shown)
             .width(width)
             .show(&mut row, |nav| {
-                let theme = crate::theme(nav.ui().ctx());
+                let theme = crate::tokens(nav.ui().ctx());
                 let inner = nav.ui().max_rect().shrink(12.0);
                 let mut content = nav.ui().new_child(
                     UiBuilder::new()

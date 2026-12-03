@@ -127,7 +127,7 @@ fn check(
     paddings: &mut BTreeMap<String, BTreeSet<String>>,
 ) {
     let ppp = case.ppp;
-    let tokens = fastframe_ui::theme(&drawn.ctx);
+    let tokens = fastframe_ui::tokens(&drawn.ctx);
     let scale = tokens.shape.spacing.scale();
     let on_scale = |gap: f32| scale.iter().any(|step| near(*step, gap, HALF));
     let metrics = tokens.shape.metrics;

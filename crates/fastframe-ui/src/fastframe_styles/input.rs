@@ -4,7 +4,7 @@ use egui::epaint::RectShape;
 use egui::{Color32, CornerRadius, Shape, Stroke, StrokeKind, Ui};
 
 use crate::color::with_opacity;
-use crate::{InputConfiguration, InputStyle, Size, theme};
+use crate::{InputConfiguration, InputStyle, Size, tokens};
 
 /// fastframe's text field frame, for what
 /// [`input_styles::Bordered`](crate::input_styles::Bordered) asks for. The
@@ -21,7 +21,7 @@ pub enum Input {
 
 impl InputStyle for Input {
     fn paint(&self, ui: &Ui, field: &InputConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = field.state;
         let well = if theme.dark {
             super::blend(theme.background, Color32::BLACK, 0.3)

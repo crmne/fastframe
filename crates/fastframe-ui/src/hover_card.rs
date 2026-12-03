@@ -10,7 +10,7 @@ use crate::popover::{
     area_size, forget_overlay, is_topmost, mark_expanded, note_overlay, place, show_area,
     surface_frame,
 };
-use crate::{PopoverPlacement, theme};
+use crate::{PopoverPlacement, tokens};
 
 /// How long the pointer rests on the trigger before the card opens
 /// (600 ms, as gpui-kit).
@@ -147,7 +147,7 @@ impl HoverCard {
         let mut shown = None;
         if open {
             note_overlay(&ctx, id, None);
-            let theme = theme(&ctx);
+            let theme = tokens(&ctx);
             let (rect, _) = place(
                 trigger.rect,
                 area_size(&ctx, id),

@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Progress, ProgressConfiguration, ProgressStyle, Size, Tint, UiExt, progress_styles,
-    theme,
+    tokens,
 };
 
 use super::avatar::size_toolbar;
@@ -40,7 +40,7 @@ struct Blocks;
 
 impl ProgressStyle for Blocks {
     fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let color = progress.color_or(theme.controls.progress_bar);
         let lit = |block: usize| match progress.fraction {
             Some(fraction) => (block as f32) < (fraction * 10.0).round(),
@@ -88,7 +88,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         }
     });
     let size = state.size;
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let muted = theme.muted_foreground;
     let hues = theme.hues;
     // No value while loading: the indicator loops.

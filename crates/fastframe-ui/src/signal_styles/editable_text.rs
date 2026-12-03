@@ -2,7 +2,7 @@
 
 use egui::{CornerRadius, Stroke, StrokeKind, Ui, Vec2};
 
-use crate::{EditableTextConfiguration, EditableTextStyle, editable_text_styles, theme};
+use crate::{EditableTextConfiguration, EditableTextStyle, editable_text_styles, tokens};
 
 /// Signal's editable text, for what the
 /// [`editable_text_styles`](crate::editable_text_styles) style of the
@@ -20,7 +20,7 @@ pub enum EditableText {
 
 impl EditableTextStyle for EditableText {
     fn paint(&self, ui: &Ui, field: &EditableTextConfiguration) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let painter = field.painter();
         let s = field.state;
         match self {

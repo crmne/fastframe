@@ -66,7 +66,7 @@ pub(crate) fn draw(app: &TestApp, look: &str, dark: bool, ppp: f32, label: Optio
             ..egui::RawInput::default()
         };
         let output = ctx.run_ui(input, |ui| {
-            let theme = fastframe_ui::theme(ui.ctx());
+            let theme = fastframe_ui::tokens(ui.ctx());
             ui.painter().rect_filled(screen, 0.0, theme.background);
             if let Some(label) = label {
                 let strip =

@@ -11,7 +11,7 @@ use egui::{
 use crate::alert::icons;
 use crate::button::GlyphFn;
 use crate::progress::cubic_bezier;
-use crate::{Button, Tokens, theme};
+use crate::{Button, Tokens, tokens};
 
 /// How long a toast takes to come in, in seconds (gpui-kit's 400 ms).
 const ENTER_TIME: f32 = 0.4;
@@ -414,7 +414,7 @@ impl Notifications {
             // Leaving is standard, gpui-kit's 200 ms.
             (
                 ENTER_TIME,
-                theme(ctx).shape.motion.seconds(crate::Speed::Standard),
+                tokens(ctx).shape.motion.seconds(crate::Speed::Standard),
             )
         } else {
             (0.0, 0.0)
@@ -432,7 +432,7 @@ impl Notifications {
             });
         }
 
-        let theme = theme(ctx);
+        let theme = tokens(ctx);
         let settings = store.settings.clone();
         let visible = store.queue.visible(settings.max_items);
         let mut placements: Vec<NotificationPlacement> = Vec::new();
@@ -789,7 +789,7 @@ struct Laid {
 }
 
 fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
-    let theme = crate::theme(ctx);
+    let theme = crate::tokens(ctx);
     let padding = theme.shape.metrics.notification.padding;
     let styles = theme.shape.text_styles;
     let title_font = styles.headline.font_id(ctx);

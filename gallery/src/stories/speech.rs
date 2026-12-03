@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     AudioWaveform, Button, Size, SpeechButton, SpeechIndicator, SpeechLevels, SpeechStatus,
-    SpeechWaveform, theme, waveform_peaks,
+    SpeechWaveform, tokens, waveform_peaks,
 };
 
 use super::{Story, section};
@@ -139,7 +139,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Indicator", |ui| {
         // docs:begin indicator
-        let primary = theme(ui.ctx()).primary.background;
+        let primary = tokens(ui.ctx()).primary.background;
         ui.add(SpeechIndicator::new(&state.levels).size(Size::Small));
         ui.add(SpeechIndicator::new(&state.levels));
         ui.add(SpeechIndicator::new(&state.levels).color(primary));

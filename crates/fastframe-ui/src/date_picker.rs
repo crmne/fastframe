@@ -18,7 +18,7 @@ use egui::{
 
 use crate::calendar::{Calendar, CalendarLabels, Date, DateRange, Value, Weekday};
 use crate::time_field::{FieldState, field_height, field_look, field_text_size, paint_field};
-use crate::{Button, Icon, Size, Tokens, environment, theme};
+use crate::{Button, Icon, Size, Tokens, environment, tokens};
 
 /// Shows a [`DatePicker`], like SwiftUI's `DatePickerStyle`.
 ///
@@ -36,7 +36,7 @@ use crate::{Button, Icon, Size, Tokens, environment, theme};
 ///
 /// impl DatePickerStyle for Underlined {
 ///     fn paint(&self, ui: &egui::Ui, picker: &DatePickerConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let line = if picker.state.focused { theme.ring } else { theme.border };
 ///         let bottom = picker.rect.bottom() - 0.5;
 ///         picker
@@ -194,7 +194,7 @@ pub mod date_picker_styles {
 
     impl DatePickerStyle for Field {
         fn paint(&self, ui: &egui::Ui, picker: &DatePickerConfiguration<'_>) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             if picker.state.appearance {
                 picker.paint_field(&theme);
             }
@@ -205,7 +205,7 @@ pub mod date_picker_styles {
 
     impl DatePickerStyle for Graphical {
         fn paint(&self, ui: &egui::Ui, picker: &DatePickerConfiguration<'_>) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             picker.painter().rect(
                 picker.rect,
                 CornerRadius::from(theme.shape.radius_lg),
@@ -699,7 +699,7 @@ impl<'a> DatePicker<'a> {
 
     /// The field, with the calendar in a popover, painted by `style`.
     fn show_field(mut self, ui: &mut Ui, style: &dyn DatePickerStyle, size: Size) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let enabled = ui.is_enabled() && !self.disabled;
         let height = field_height(&theme, size);
         let width = self.width.unwrap_or_else(|| ui.available_width());

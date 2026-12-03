@@ -5,7 +5,7 @@ use egui::{Color32, CornerRadius, Rect, Stroke, StrokeKind, Ui, pos2, vec2};
 
 use super::{focus_ring, key, lit_bar, neutral_key, selection_wash, signal_ink, tinted_key, well};
 use crate::color::with_opacity;
-use crate::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, Tokens, theme};
+use crate::{Size, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, Tokens, tokens};
 
 /// Signal's tab bars, for what the
 /// [`tab_bar_styles`](crate::tab_bar_styles) style of the same name asks
@@ -82,7 +82,7 @@ impl TabBarStyle for TabBar {
     }
 
     fn paint(&self, ui: &Ui, tab: &TabConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = tab.state;
         let rect = tab.rect;
         let painter = tab.painter();
@@ -148,7 +148,7 @@ impl TabBarStyle for TabBar {
     }
 
     fn paint_bar(&self, ui: &Ui, bar: &TabBarConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let painter = bar.painter();
         match self {
             Self::Standard | Self::Underline => {
@@ -179,7 +179,7 @@ impl TabBarStyle for TabBar {
     }
 
     fn paint_indicator(&self, ui: &Ui, bar: &TabBarConfiguration<'_>, rect: Rect) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let painter = bar.strip_painter();
         match self {
             Self::Standard | Self::Underline => {

@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Separator, Sidebar, SidebarCollapsible, SidebarFold, SidebarHeader, SidebarMenuItem,
-    SidebarSide, SidebarToggleButton, Toggle, theme,
+    SidebarSide, SidebarToggleButton, Toggle, tokens,
 };
 
 use super::empty::glyph;
@@ -105,7 +105,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     }
 
     section(ui, "Sidebar", |ui| {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let height = 560.0;
         egui::Frame::new()
             .stroke(egui::Stroke::new(1.0, theme.border))
@@ -142,7 +142,7 @@ fn sidebar(ui: &mut egui::Ui, state: &mut State) {
         .show(ui, |nav| {
             nav.header(|nav| {
                 let logo = glyph(nav.ui().ctx(), "building");
-                let green = theme(nav.ui().ctx()).success.background;
+                let green = tokens(nav.ui().ctx()).success.background;
                 let header = SidebarHeader::new("Company Name")
                     .subtitle("Enterprise")
                     .icon(logo)
@@ -233,7 +233,7 @@ fn page(ui: &mut egui::Ui, state: &mut State) {
             ui.label("/");
             ui.label(state.active);
         });
-        let muted = theme(ui.ctx()).muted_foreground;
+        let muted = tokens(ui.ctx()).muted_foreground;
         ui.label(
             egui::RichText::new(
                 "Fold the sidebar with the button above. On the icon rail, each item's \

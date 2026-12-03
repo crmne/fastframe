@@ -95,7 +95,7 @@ impl TextRole {
     /// The role's style in the theme `ctx` draws with.
     #[must_use]
     pub fn style(self, ctx: &Context) -> TextStyle {
-        crate::theme(ctx).shape.text_styles.get(self)
+        crate::tokens(ctx).shape.text_styles.get(self)
     }
 
     /// The font the role draws with in `ctx`'s theme, for egui's own text:

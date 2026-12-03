@@ -35,7 +35,7 @@
 //! ```
 //!
 //! Components read the result, the [`Tokens`] for the current appearance,
-//! with [`theme`]. With nothing set they draw the shadcn look in the
+//! with [`tokens`]. With nothing set they draw the shadcn look in the
 //! Neutral theme, following egui's own appearance. An app with its own
 //! palette builds colours from fastframe's shared colour names with
 //! [`Colors::from_base`].
@@ -284,7 +284,7 @@ pub use theme::{
     BarColors, BaseColors, ButtonFills, ChartColors, Colors, ControlColors, ControlSizes,
     Elevation, Fill, FocusRing, Hues, LinkColors, RowColors, ScrollbarColors, SegmentFill,
     ShadowColors, ShadowShape, Shadows, Shape, SidebarColors, Spacing, SurfaceColors, TabColors,
-    Tokens, theme,
+    Tokens, tokens,
 };
 pub use themes::{Theme, ThemeError};
 pub use tooltip::{Tooltip, TooltipPlacement};

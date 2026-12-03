@@ -10,7 +10,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{Tokens, theme};
+use crate::{Tokens, tokens};
 
 /// How far a floating surface keeps from the window's edges, in points
 /// (gpui-kit's positioner margin).
@@ -514,7 +514,7 @@ impl<'o> Popover<'o> {
         let mut return_focus = false;
         if open {
             note_overlay(&ctx, id, None);
-            let theme = theme(&ctx);
+            let theme = tokens(&ctx);
             let arrow = if self.arrow { ARROW_DEPTH } else { 0.0 };
             let size = area_size(&ctx, id);
             let (rect, placed) = place(

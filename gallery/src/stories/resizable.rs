@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, ResizablePanel, ResizablePanelGroup, theme};
+use fastframe_ui::{Button, ResizablePanel, ResizablePanelGroup, tokens};
 
 use super::{Story, section};
 
@@ -34,7 +34,7 @@ fn panel_box(ui: &mut egui::Ui, text: &str) {
 
 /// A bordered area `height` points tall for a group to fill.
 fn area(ui: &mut egui::Ui, height: f32, add: impl FnOnce(&mut egui::Ui)) {
-    let border = theme(ui.ctx()).border;
+    let border = tokens(ui.ctx()).border;
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, border))
         .show(ui, |ui| {

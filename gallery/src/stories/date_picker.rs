@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Date, DatePicker, DatePickerConfiguration, DatePickerStyle, DatePreset, DateRange, Size, UiExt,
-    Weekday, date_picker_styles, theme,
+    Weekday, date_picker_styles, tokens,
 };
 
 use super::{Story, section};
@@ -73,7 +73,7 @@ struct Underlined;
 
 impl DatePickerStyle for Underlined {
     fn paint(&self, ui: &egui::Ui, picker: &DatePickerConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let line = if picker.state.focused {
             theme.ring
         } else {

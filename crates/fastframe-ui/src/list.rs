@@ -7,7 +7,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::keys::{consume_exact_key, consume_plain_key};
-use crate::{Size, Skeleton, Tokens, VirtualList, drag, theme};
+use crate::{Size, Skeleton, Tokens, VirtualList, drag, tokens};
 
 /// A row's place in a [`List`]: its section and its row in that section.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -361,7 +361,7 @@ impl<'a> List<'a> {
     }
 
     fn show_top_down(self, ui: &mut Ui, mut row: impl FnMut(&mut Ui, ListRow)) -> ListResponse {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.make_persistent_id(self.salt);
         let search_id = id.with("search");
         let enabled = ui.is_enabled();
@@ -1566,7 +1566,7 @@ mod tests {
             let ctx = egui::Context::default();
             ctx.set_pixels_per_point(ppp);
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-                let theme = theme(ui.ctx());
+                let theme = tokens(ui.ctx());
                 let rect =
                     egui::Rect::from_min_size(egui::pos2(10.3, 20.0), egui::vec2(110.6, 200.0));
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));

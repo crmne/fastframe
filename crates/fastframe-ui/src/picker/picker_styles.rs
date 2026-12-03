@@ -16,7 +16,7 @@ use egui::{
 use super::{PickerConfiguration, PickerLayout, PickerPicture, PickerStyle, menu};
 use crate::checkbox::{Mark, indicator_size, input_background, mark_size, paint_mark};
 use crate::color::with_opacity;
-use crate::{Size, Tokens, paint, theme};
+use crate::{Size, Tokens, paint, tokens};
 
 /// gpui-kit's select, and the default: a trigger showing the chosen option,
 /// which drops down a list of them all with search, groups and keyboard
@@ -142,7 +142,7 @@ pub(crate) fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
     let label = (!option.label.is_empty()).then(|| {
         galley(
             option.label,
-            theme(ui.ctx()).shape.controls.text_sizes[option.size],
+            tokens(ui.ctx()).shape.controls.text_sizes[option.size],
         )
     });
     // gpui-kit's stories set descriptions in `text_xs`.
@@ -249,7 +249,7 @@ impl PickerStyle for Radio {
     }
 
     fn paint(&self, ui: &Ui, option: &PickerConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let rect = option.rect;
         let row = radio_row(ui, option);
         let side = row.indicator.width();
@@ -373,7 +373,7 @@ impl PickerStyle for Segmented {
             text_size,
             icon,
             gap,
-        } = segment_metrics(&theme(ui.ctx()), option.size);
+        } = segment_metrics(&tokens(ui.ctx()), option.size);
         let has_label = !option.label.is_empty();
         let text = if has_label {
             option
@@ -396,7 +396,7 @@ impl PickerStyle for Segmented {
     }
 
     fn paint(&self, ui: &Ui, option: &PickerConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let rect = option.rect;
         let metrics = segment_metrics(&theme, option.size);
         let state = option.state;
@@ -506,7 +506,7 @@ impl PickerStyle for Tiles {
     }
 
     fn paint(&self, ui: &Ui, option: &PickerConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let selected = option.state.selected;
         let preview = Rect::from_min_size(
             option.rect.min,
@@ -588,7 +588,7 @@ impl PickerStyle for Cards {
     }
 
     fn paint(&self, ui: &Ui, option: &PickerConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let rect = option.rect;
         let selected = option.state.selected;
         let accent = option.accent(&theme);
@@ -697,7 +697,7 @@ impl PickerStyle for PictureCards {
     }
 
     fn paint(&self, ui: &Ui, option: &PickerConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let rect = option.rect;
         let selected = option.state.selected;
         let fill = if option.state.hovered && option.state.enabled {
@@ -798,7 +798,7 @@ mod tests {
                     );
                 });
                 output.textures_delta.clear();
-                let wash = crate::SegmentFill::accent_wash(&crate::theme(&ctx));
+                let wash = crate::SegmentFill::accent_wash(&crate::tokens(&ctx));
                 let washed = output.shapes.iter().any(|clipped| {
                     matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.fill == wash)
                 });

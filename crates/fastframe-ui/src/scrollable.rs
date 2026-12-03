@@ -6,7 +6,7 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 
-use crate::{Tokens, theme};
+use crate::{Tokens, tokens};
 
 /// How wide a scrollbar's track is: the thumb at its widest plus its inset
 /// on both sides.
@@ -618,7 +618,7 @@ pub(crate) fn paint_bars_at(
     mode: ScrollbarMode,
     insets: Insets,
 ) -> Option<Vec2> {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let Bars {
         id: area,
         inner,

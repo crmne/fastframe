@@ -11,7 +11,7 @@
 //! fastframe-ui's API and stay off the docs site.
 
 use eframe::egui;
-use fastframe_ui::theme;
+use fastframe_ui::tokens;
 
 use super::Story;
 
@@ -95,7 +95,7 @@ pub(crate) const WINDOW: egui::Vec2 = egui::vec2(1040.0, 680.0);
 /// Draws `app` in a window-sized frame in the gallery, as a window of its
 /// own would show it.
 pub(crate) fn window(ui: &mut egui::Ui, state: &mut super::State, app: &TestApp) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let width = ui.available_width().max(720.0);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, WINDOW.y), egui::Sense::hover());
     ui.painter().rect_filled(rect, 0.0, theme.background);
@@ -118,13 +118,13 @@ pub(crate) fn window(ui: &mut egui::Ui, state: &mut super::State, app: &TestApp)
 /// The look's content inset: its text line, how far a panel's text (a
 /// composer, a pane's header) sits in from the pane's sides.
 pub(crate) fn inset(ui: &egui::Ui) -> f32 {
-    theme(ui.ctx()).shape.metrics.content_inset
+    tokens(ui.ctx()).shape.metrics.content_inset
 }
 
 /// The look's page inset: how far a page's content (a detail pane, a
 /// list of songs or issues) sits in from the pane's edges.
 pub(crate) fn page_inset(ui: &egui::Ui) -> f32 {
-    theme(ui.ctx()).shape.metrics.page_inset
+    tokens(ui.ctx()).shape.metrics.page_inset
 }
 
 /// A panel's content inside `padding` (across, then down), recorded as
@@ -189,7 +189,7 @@ impl Standalone {
 
 impl eframe::App for Standalone {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let frame = egui::Frame::new().fill(theme(ui.ctx()).background);
+        let frame = egui::Frame::new().fill(tokens(ui.ctx()).background);
         egui::CentralPanel::default().frame(frame).show(ui, |ui| {
             (self.app.draw)(ui, &mut self.state, &mut Probe::default());
         });

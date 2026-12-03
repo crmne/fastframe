@@ -7,7 +7,7 @@ use egui::{
     WidgetInfo, WidgetText,
 };
 
-use crate::{environment, theme};
+use crate::{environment, tokens};
 
 /// Draws the surface of a [`GroupBox`], like SwiftUI's `GroupBoxStyle`.
 ///
@@ -24,7 +24,7 @@ use crate::{environment, theme};
 ///
 /// impl GroupBoxStyle for Card {
 ///     fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         group.paint_behind(egui::epaint::RectShape::new(
 ///             group.rect,
 ///             12.0,
@@ -98,7 +98,7 @@ impl GroupBoxConfiguration<'_> {
     /// Fills the surface with the look's corner radius and, with
     /// `border`, a one-point line inside its edge.
     pub fn paint_surface(&self, ui: &Ui, fill: Color32, border: Option<Color32>) {
-        let radius = theme(ui.ctx()).shape.radius;
+        let radius = tokens(ui.ctx()).shape.radius;
         let stroke = border.map_or(Stroke::NONE, |color| Stroke::new(1.0, color));
         self.paint_behind(egui::epaint::RectShape::new(
             self.rect,
@@ -113,7 +113,7 @@ impl GroupBoxConfiguration<'_> {
 /// gpui-kit's group box surfaces.
 pub mod group_box_styles {
     use super::{GroupBoxConfiguration, GroupBoxStyle};
-    use crate::theme;
+    use crate::tokens;
 
     /// No surface: the content sits 16 points under the title. The default.
     #[derive(Clone, Copy, Debug, Default)]
@@ -141,13 +141,13 @@ pub mod group_box_styles {
 
     impl GroupBoxStyle for Fill {
         fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
-            group.paint_surface(ui, theme(ui.ctx()).group_box.background, None);
+            group.paint_surface(ui, tokens(ui.ctx()).group_box.background, None);
         }
     }
 
     impl GroupBoxStyle for Outline {
         fn paint(&self, ui: &egui::Ui, group: &GroupBoxConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             group.paint_surface(ui, egui::Color32::TRANSPARENT, Some(theme.border));
         }
 
@@ -255,7 +255,7 @@ impl<'a> GroupBox<'a> {
     /// Shows the group box with `add_contents` on its surface, 16 points
     /// between each item.
     pub fn show<R>(self, ui: &mut Ui, add_contents: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let resolved =
             environment::style::<GroupBoxStyleKey>(ui.ctx(), self.style, &group_box_styles::Plain);
         let style: &dyn GroupBoxStyle = &*resolved;

@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Alert, AlertConfiguration, AlertLayout, AlertStyle, Button, Size, Tint, UiExt, alert_styles,
-    theme,
+    tokens,
 };
 
 use super::{Story, section};
@@ -247,7 +247,7 @@ struct Rule;
 
 impl AlertStyle for Rule {
     fn layout(&self, ui: &egui::Ui, tint: Option<Tint>, size: Size) -> AlertLayout {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         AlertLayout {
             padding: egui::vec2(16.0, 10.0),
             ..AlertLayout::standard(ui, tint, size)
@@ -256,7 +256,7 @@ impl AlertStyle for Rule {
     }
 
     fn paint(&self, ui: &egui::Ui, alert: &AlertConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let color = alert
             .tint
             .map_or(theme.border, |tint| tint.fill(&theme).background);

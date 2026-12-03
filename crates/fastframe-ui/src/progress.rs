@@ -18,7 +18,7 @@ use egui::{
 
 use crate::button::Tint;
 use crate::spinner::{ease_in_out, phase, reduced_motion, request_frame};
-use crate::{Size, environment, theme};
+use crate::{Size, environment, tokens};
 
 /// How long a change of value takes to show, in seconds (gpui-kit's
 /// normal duration).
@@ -48,7 +48,7 @@ const TURN_SECONDS: f64 = 0.8;
 ///
 /// impl ProgressStyle for Blocks {
 ///     fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let color = progress.color_or(theme.controls.progress_bar);
 ///         let lit = |block: usize| match progress.fraction {
 ///             Some(fraction) => (block as f32) < fraction * 10.0,
@@ -242,7 +242,7 @@ pub mod progress_styles {
 
     impl ProgressStyle for Linear {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let rect = progress.rect;
             let color = progress.color_or(theme.controls.progress_bar);
             // A pill of half its height, squared off when the theme is.
@@ -277,7 +277,7 @@ pub mod progress_styles {
             if progress.fraction.is_some() {
                 Ring.paint(ui, progress);
             } else {
-                let color = progress.color_or(crate::theme(ui.ctx()).foreground);
+                let color = progress.color_or(crate::tokens(ui.ctx()).foreground);
                 progress.paint_spinner(ui, progress.rect, color);
             }
         }
@@ -293,7 +293,7 @@ pub mod progress_styles {
 
     impl ProgressStyle for Ring {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let side = progress.rect.width();
             let color = progress.color_or(theme.controls.progress_bar);
             let thickness = (side * 0.15).min(5.0);
@@ -337,7 +337,7 @@ pub mod progress_styles {
 
     impl ProgressStyle for Orbit {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let side = progress.rect.width().min(progress.rect.height());
             // Solco's 1.5 points at 13 across and 2 at 24.
             let width = (1.5 + (side - 13.0) / 22.0).max(1.0);
@@ -378,7 +378,7 @@ pub mod progress_styles {
 
     impl ProgressStyle for Dots {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let color = progress.color_or(theme.muted_foreground);
             let (radius, gap, lift) = DOT;
             let scale = progress.rect.width() / (radius * 6.0 + gap * 2.0);
@@ -432,7 +432,7 @@ pub mod progress_styles {
 
     impl ProgressStyle for Bars {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
-            let theme = crate::theme(ui.ctx());
+            let theme = crate::tokens(ui.ctx());
             let color = progress.color_or(theme.muted_foreground);
             let rect = progress.rect;
             let (bar, gap, _) = BAR;
@@ -693,7 +693,7 @@ impl Progress<'_> {
         if !ui.is_rect_visible(rect) {
             return;
         }
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let style = self.resolved_style(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let still = reduced_motion(ui);
@@ -1219,7 +1219,7 @@ mod tests {
         let seen: &'static Colour = &SEEN;
         let mut danger = Color32::TRANSPARENT;
         crate::test_ui(|ui| {
-            danger = theme(ui.ctx()).danger.background;
+            danger = tokens(ui.ctx()).danger.background;
             ui.add(Progress::new().style(&seen).tint(Tint::Danger));
             ui.add(
                 Progress::new()

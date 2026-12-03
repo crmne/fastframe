@@ -36,7 +36,7 @@ impl Window {
 
     /// The header's and the rows' heights at the default size.
     fn heights(&self) -> (f32, f32) {
-        let table = crate::theme(&self.ctx).shape.metrics.table;
+        let table = crate::tokens(&self.ctx).shape.metrics.table;
         (
             table.header_heights[Size::Medium],
             table.row_heights[Size::Medium],

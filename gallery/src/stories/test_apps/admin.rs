@@ -8,7 +8,7 @@ use eframe::egui;
 use fastframe_ui::{
     Avatar, Badge, Button, Column, Dialog, Field, Form, Input, Label, Picker, SidebarHeader,
     SidebarMenuItem, Size, SplitColumn, SplitView, SplitViewState, Tab, TabBar, Table, TableState,
-    Tag, TextRole, TitleBar, Toggle, Toolbar, button_styles, picker_styles, tab_bar_styles, theme,
+    Tag, TextRole, TitleBar, Toggle, Toolbar, button_styles, picker_styles, tab_bar_styles, tokens,
 };
 
 use super::super::Story;
@@ -135,7 +135,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let title = TitleBar::new().title("Harbour Goods").show(ui, |bar| {
         bar.right(|ui| {
-            let side = theme(ui.ctx()).shape.controls.heights[Size::Small];
+            let side = tokens(ui.ctx()).shape.controls.heights[Size::Small];
             let account = ui.add(Avatar::new().name("Fern Post").diameter(side));
             let alerts = Badge::new().count(128).max(999).small().show(ui, |ui| {
                 ui.add(
@@ -164,7 +164,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         .show(&mut columns_ui, |column| match column {
             SplitColumn::Sidebar(nav) => {
                 nav.header(|nav| {
-                    let tile = theme(nav.ui().ctx()).hues.green;
+                    let tile = tokens(nav.ui().ctx()).hues.green;
                     let icon = glyph(nav.ui().ctx(), "building");
                     nav.add_header(
                         SidebarHeader::new("Harbour Goods")
@@ -212,7 +212,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
 
 /// The orders column: a heading, tabs, and the table with its toolbar.
 fn orders(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     let page = page_inset(ui);
     padded(ui, probe, "page", egui::vec2(page, page), |ui, probe| {
@@ -343,7 +343,7 @@ fn filters(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
 /// The open order: its number, customer and state, tabs, its line items
 /// and what can be done with it.
 fn order(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     let page = page_inset(ui);
     padded(ui, probe, "page", egui::vec2(page, page), |ui, probe| {
@@ -466,14 +466,14 @@ fn dialogs(ctx: &egui::Context, state: &mut State, probe: &mut Probe) {
             probe.controls("edit footer", [&save, &cancel]);
         })
         .show(ctx, &mut state.edit, |ui| {
-            let spacing = theme(ui.ctx()).shape.spacing;
+            let spacing = tokens(ui.ctx()).shape.spacing;
             ui.spacing_mut().item_spacing.y = spacing.large;
             ui.add(
                 Label::new(
                     "Ana has 12 orders, the last placed today. Order updates go to the email \
                      below, so check it with her before you change it.",
                 )
-                .color(theme(ui.ctx()).muted_foreground),
+                .color(tokens(ui.ctx()).muted_foreground),
             );
             Form::vertical().show(ui, |form| {
                 form.field(Field::new().label("Name").required(true), |ui| {

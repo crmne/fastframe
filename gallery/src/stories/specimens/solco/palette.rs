@@ -42,7 +42,7 @@ pub(crate) struct Pal {
 
 impl Pal {
     pub(crate) fn of(ui: &egui::Ui) -> Self {
-        Self::from_theme(&fastframe_ui::theme(ui.ctx()))
+        Self::from_theme(&fastframe_ui::tokens(ui.ctx()))
     }
 
     pub(crate) fn from_theme(theme: &fastframe_ui::Colors) -> Self {

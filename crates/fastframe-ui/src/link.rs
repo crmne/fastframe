@@ -4,7 +4,7 @@
 use egui::{Color32, Response, Role, Sense, Stroke, Ui, WidgetInfo, WidgetText, vec2};
 
 use crate::color::with_opacity;
-use crate::{Tokens, paint, theme};
+use crate::{Tokens, paint, tokens};
 
 /// Text in the link colour with a faint underline that firms up under the
 /// pointer. Clicking it, or pressing Enter or Space while it has focus,
@@ -85,7 +85,7 @@ pub(crate) fn colors(theme: &Tokens, state: State) -> (Color32, Color32) {
 
 impl egui::Widget for Link {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let text = self.text.text().to_owned();
         let wrap = if self.truncate {
             egui::TextWrapMode::Truncate

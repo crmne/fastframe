@@ -6,7 +6,7 @@ use eframe::egui;
 use fastframe_ui::{
     Avatar, Badge, Button, ButtonGroup, Column, Icon, Input, Label, Picker, SidebarHeader,
     SidebarMenuItem, Size, Slider, Table, TableState, Tag, TagColor, TextRole, TitleBar, Toolbar,
-    picker_styles, theme,
+    picker_styles, tokens,
 };
 
 use super::super::Story;
@@ -105,14 +105,14 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let state = &mut state.music;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     // The account avatar, as tall as a small button would be beside it.
-    let side = theme(ui.ctx()).shape.controls.heights[Size::Small];
+    let side = tokens(ui.ctx()).shape.controls.heights[Size::Small];
     let title = TitleBar::new().title("Music").show(ui, |bar| {
         bar.right(|ui| ui.add(Avatar::new().name("Fern Post").diameter(side)))
     });
     probe.trailing_edge("title bar", title.response.rect, [&title.inner]);
     let body = ui.available_rect_before_wrap();
     // As tall as the cover art and the bar's padding above and below it.
-    let bar_height = ART + 2.0 * theme(ui.ctx()).shape.spacing.medium;
+    let bar_height = ART + 2.0 * tokens(ui.ctx()).shape.spacing.medium;
     let top = egui::Rect::from_min_max(body.min, egui::pos2(body.max.x, body.max.y - bar_height));
     let mut top_ui = ui.new_child(
         egui::UiBuilder::new()
@@ -125,7 +125,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         .width(208.0)
         .show(&mut top_ui, |nav| {
             nav.header(|nav| {
-                let tile = theme(nav.ui().ctx()).hues.magenta;
+                let tile = tokens(nav.ui().ctx()).hues.magenta;
                 let icon = glyph(nav.ui().ctx(), "star");
                 nav.add_header(
                     SidebarHeader::new("Music")
@@ -171,7 +171,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
 }
 
 fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     let page = page_inset(ui);
     padded(ui, probe, "page", egui::vec2(page, page), |ui, probe| {
@@ -267,7 +267,7 @@ fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
 const ART: f32 = 48.0;
 
 fn now_playing(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     let rect = ui.max_rect();
     ui.painter()

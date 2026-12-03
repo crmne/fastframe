@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, ButtonColors, ButtonConfiguration, ButtonRole, ButtonStyle, ControlSizes, Rounded,
-    Size, Tint, UiExt, button_styles, theme,
+    Size, Tint, UiExt, button_styles, tokens,
 };
 
 use super::empty::glyph;
@@ -29,7 +29,7 @@ struct Pill;
 
 impl ButtonStyle for Pill {
     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let tint = button.tint.unwrap_or(Tint::Primary).fill(&theme);
         let lit = button.state.hovered || button.state.pressed || button.state.selected;
         let (fill, text) = if !button.state.enabled {

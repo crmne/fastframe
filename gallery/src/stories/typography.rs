@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Label, TextRole, TextStyles, UiExt, theme};
+use fastframe_ui::{Label, TextRole, TextStyles, UiExt, tokens};
 
 use super::{Story, section};
 
@@ -12,7 +12,7 @@ pub(crate) const STORY: Story = Story {
 
 fn show(ui: &mut egui::Ui, _state: &mut super::State) {
     section(ui, "The scale", |ui| {
-        let muted = theme(ui.ctx()).muted_foreground;
+        let muted = tokens(ui.ctx()).muted_foreground;
         egui::Grid::new("typography-scale")
             .num_columns(3)
             .spacing(egui::vec2(24.0, 10.0))
@@ -75,7 +75,7 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
             // docs:begin base
             // Larger text: build the scale from another base size, then
             // set it on the look's shape.
-            let mut larger = (*theme(ui.ctx())).clone();
+            let mut larger = (*tokens(ui.ctx())).clone();
             larger.shape.text_styles = TextStyles::for_base_size(16.0);
             // docs:end
             for role in [TextRole::Title3, TextRole::Body, TextRole::Caption] {

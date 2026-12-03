@@ -10,7 +10,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{ControlState, Size, Tokens, environment, paint, theme};
+use crate::{ControlState, Size, Tokens, environment, paint, tokens};
 
 /// gpui-kit's tab variants, which the built-in styles draw.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -180,7 +180,7 @@ impl TabVariant {
 
     /// Paints the bar behind the tabs: its fill and the line under it.
     fn paint_bar(self, ui: &Ui, bar: &TabBarConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let (bar_color, line) = bar_fill(&theme, self);
         let bar_radius = self.bar_radius(bar.size, &theme);
         if bar_color != Color32::TRANSPARENT {
@@ -198,7 +198,7 @@ impl TabVariant {
 
     /// Paints one tab: its fill and border, its content and its focus ring.
     fn paint_tab(self, ui: &Ui, tab: &TabConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = tab.state;
         let look = tab_look(
             &theme,
@@ -296,7 +296,7 @@ pub struct TabMetrics {
 ///     }
 ///
 ///     fn paint(&self, ui: &egui::Ui, tab: &TabConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let color = if tab.state.selected {
 ///             theme.primary.background
 ///         } else {
@@ -504,7 +504,7 @@ pub mod tab_bar_styles {
     use super::{
         TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics, TabVariant, paint_indicator,
     };
-    use crate::{Size, theme};
+    use crate::{Size, tokens};
 
     /// Tabs on a tinted bar, the chosen one lifted to the page with lines
     /// at its sides. The default.
@@ -553,7 +553,7 @@ pub mod tab_bar_styles {
                 }
 
                 fn paint_indicator(&self, ui: &Ui, bar: &TabBarConfiguration<'_>, rect: Rect) {
-                    let theme = theme(ui.ctx());
+                    let theme = tokens(ui.ctx());
                     paint_indicator(bar.strip_painter, rect, $variant, bar.size, &theme);
                 }
             }
@@ -930,7 +930,7 @@ impl<'a> TabBar<'a> {
             gap,
             bar_padding,
         } = metrics;
-        let font = FontId::proportional(theme(ui.ctx()).shape.controls.text_sizes[size]);
+        let font = FontId::proportional(tokens(ui.ctx()).shape.controls.text_sizes[size]);
         let icon_side = icon_size(size);
         let close_side = 16.0;
         let enabled = ui.is_enabled();

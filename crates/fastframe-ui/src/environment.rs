@@ -368,7 +368,7 @@ pub fn control_size(ctx: &Context) -> Option<Size> {
 /// The colour of the surface being drawn on, as [`BackdropKey`] sets it:
 /// the theme's background where nothing fills its own.
 pub fn backdrop(ctx: &Context) -> egui::Color32 {
-    get::<BackdropKey>(ctx).unwrap_or_else(|| crate::theme(ctx).background)
+    get::<BackdropKey>(ctx).unwrap_or_else(|| crate::tokens(ctx).background)
 }
 
 /// Sets environment values for everything a closure draws.
@@ -681,7 +681,7 @@ mod tests {
     #[test]
     fn surfaces_hand_down_the_colour_they_fill() {
         let ctx = egui::Context::default();
-        let theme = crate::theme(&ctx);
+        let theme = crate::tokens(&ctx);
         let seen = std::cell::RefCell::new(Vec::<(&str, egui::Color32)>::new());
         let note = |name: &'static str, ui: &Ui| seen.borrow_mut().push((name, backdrop(ui.ctx())));
         for _ in 0..3 {

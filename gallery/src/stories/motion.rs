@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Button, Curve, Label, Speed, TextRole, Toggle, motion, theme};
+use fastframe_ui::{Button, Curve, Label, Speed, TextRole, Toggle, motion, tokens};
 
 use super::{Story, section};
 
@@ -21,7 +21,7 @@ const DOT: f32 = 14.0;
 
 /// A track with a dot `t` of the way along it.
 fn track(ui: &mut egui::Ui, t: f32) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(egui::vec2(TRACK, DOT), egui::Sense::hover());
     ui.painter().hline(
         rect.x_range(),
@@ -39,7 +39,7 @@ fn track(ui: &mut egui::Ui, t: f32) {
 /// The curve drawn over its duration, from 0 at the bottom to 1 at the
 /// top.
 fn plot(ui: &mut egui::Ui, curve: Curve) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let (rect, _) = ui.allocate_exact_size(egui::vec2(96.0, 64.0), egui::Sense::hover());
     let inner = rect.shrink2(egui::vec2(0.0, 8.0));
     let painter = ui.painter();
@@ -70,7 +70,7 @@ fn controls(ui: &mut egui::Ui, state: &mut State) {
 
 fn show(ui: &mut egui::Ui, state: &mut super::State) {
     let state = &mut state.motion;
-    let muted = theme(ui.ctx()).muted_foreground;
+    let muted = tokens(ui.ctx()).muted_foreground;
     section(ui, "Speeds", |ui| {
         ui.vertical(|ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
@@ -81,7 +81,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 (Speed::Slow, "slow"),
             ] {
                 ui.horizontal(|ui| {
-                    let seconds = theme(ui.ctx()).shape.motion.seconds(speed);
+                    let seconds = tokens(ui.ctx()).shape.motion.seconds(speed);
                     ui.add_sized(
                         [120.0, DOT],
                         Label::new(format!("{name}, {:.0} ms", seconds * 1000.0))

@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Input, InputConfiguration, InputGroup, InputStyle, Kbd, NumberInput, OtpInput, Size,
-    Textarea, UiExt, input_styles, theme,
+    Textarea, UiExt, input_styles, tokens,
 };
 
 use super::{Story, section};
@@ -362,7 +362,7 @@ struct Well;
 
 impl InputStyle for Well {
     fn paint(&self, ui: &egui::Ui, field: &InputConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = field.state;
         let fill = if s.focused { theme.accent } else { theme.muted };
         let rect = field.rect;

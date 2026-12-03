@@ -8,7 +8,7 @@ use fastframe_ui::{
     Avatar, AvatarGroup, Badge, Button, Input, Kbd, Label, List, ListIndex, ListState, Popover,
     Separator, SidebarHeader, SidebarMenuItem, SidebarToggleButton, Size, StatusBar, Tab, TabBar,
     Tag, TagColor, TextRole, TitleBar, Toggle, Toolbar, Tree, TreeItem, TreeState, button_styles,
-    tab_bar_styles, theme,
+    tab_bar_styles, tokens,
 };
 use fastframe_ui_dock::{Dock, DockState, NodeIndex, TabViewer};
 
@@ -357,7 +357,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     row.painter().vline(
         list_rect.right() - 0.5,
         list_rect.y_range(),
-        egui::Stroke::new(1.0, theme(row.ctx()).border),
+        egui::Stroke::new(1.0, tokens(row.ctx()).border),
     );
     let dock_rect = egui::Rect::from_min_max(egui::pos2(list_rect.right(), body.top()), body.max);
     let mut dock_ui = row.new_child(egui::UiBuilder::new().max_rect(dock_rect));
@@ -382,7 +382,7 @@ fn sidebar(row: &mut egui::Ui, state: &mut State) {
         .collapsed(state.rail)
         .show(row, |nav| {
             nav.header(|nav| {
-                let tile = theme(nav.ui().ctx()).hues.yellow;
+                let tile = tokens(nav.ui().ctx()).hues.yellow;
                 let icon = glyph(nav.ui().ctx(), "folder");
                 nav.add_header(
                     SidebarHeader::new("Fern's notes")
@@ -402,7 +402,7 @@ fn sidebar(row: &mut egui::Ui, state: &mut State) {
                                 .active(*folder == index);
                             if let Some(count) = entry.count {
                                 item = item.suffix(move |ui| {
-                                    let muted = theme(ui.ctx()).muted_foreground;
+                                    let muted = tokens(ui.ctx()).muted_foreground;
                                     ui.add(Label::new(count).font(TextRole::Caption).color(muted));
                                 });
                             }
@@ -418,7 +418,7 @@ fn sidebar(row: &mut egui::Ui, state: &mut State) {
 }
 
 fn note_list(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     let search = &mut state.search;
     let rail = &mut state.rail;
@@ -569,7 +569,7 @@ impl TabViewer for Panes<'_> {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Pane) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let spacing = theme.shape.spacing;
         // The dock pads each pane by the look's content inset.
         match *tab {
@@ -609,7 +609,7 @@ impl TabViewer for Panes<'_> {
 /// An open note: who is in it and the share button, its title, tags and
 /// text.
 fn note(ui: &mut egui::Ui, index: usize, panes: &mut Panes<'_>) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     let note = &NOTES[index];
     let probe = &mut *panes.probe;
@@ -668,7 +668,7 @@ fn note(ui: &mut egui::Ui, index: usize, panes: &mut Panes<'_>) {
 }
 
 fn share_popover(ui: &mut egui::Ui, tab: &mut usize, probe: &mut Probe) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     let spacing = theme.shape.spacing;
     ui.set_width(340.0);
     ui.spacing_mut().item_spacing.y = spacing.medium;

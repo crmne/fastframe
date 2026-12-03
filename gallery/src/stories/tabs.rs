@@ -1,7 +1,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Size, Tab, TabBar, TabBarConfiguration, TabBarStyle, TabConfiguration, TabMetrics,
-    UiExt, tab_bar_styles, theme,
+    UiExt, tab_bar_styles, tokens,
 };
 
 use super::{Story, section};
@@ -268,7 +268,7 @@ impl TabBarStyle for Lamp {
     }
 
     fn paint(&self, ui: &egui::Ui, tab: &TabConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = tab.state;
         let color = if !s.enabled {
             theme.muted_foreground.gamma_multiply(0.5)
@@ -286,7 +286,7 @@ impl TabBarStyle for Lamp {
     }
 
     fn paint_indicator(&self, ui: &egui::Ui, bar: &TabBarConfiguration<'_>, rect: egui::Rect) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let lamp = egui::Rect::from_center_size(
             egui::pos2(rect.center().x, rect.bottom() - 2.0),
             egui::vec2(rect.width() * 0.4, 3.0),

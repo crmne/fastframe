@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Rating, Size, theme};
+use fastframe_ui::{Rating, Size, tokens};
 
 use super::{Story, section};
 
@@ -22,7 +22,7 @@ impl Default for State {
 
 fn show(ui: &mut egui::Ui, state: &mut super::State) {
     let state = &mut state.rating;
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
 
     section(ui, "Default", |ui| {
         // docs:begin default

@@ -10,7 +10,7 @@ use egui::{
 
 use crate::button::GlyphFn;
 use crate::color::with_opacity;
-use crate::{Progress, progress_styles, theme};
+use crate::{Progress, progress_styles, tokens};
 
 /// How a marker is framed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -152,7 +152,7 @@ impl<'a> Marker<'a> {
     }
 
     fn show_impl<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let id = ui.next_auto_id();
         let alignment = self.resolved_alignment();
         let available = ui.available_rect_before_wrap();
@@ -277,7 +277,7 @@ impl egui::Widget for Marker<'_> {
 }
 
 fn marker_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32) -> Arc<Galley> {
-    let size = crate::theme(ui.ctx()).shape.text_styles.body.size;
+    let size = crate::tokens(ui.ctx()).shape.text_styles.body.size;
     let mut job = text.clone().into_layout_job(
         ui.style(),
         egui::FontSelection::FontId(FontId::proportional(size)),
@@ -382,7 +382,7 @@ impl<'a> MarkerChip<'a> {
     }
 
     fn galleys(&self, ui: &Ui) -> (Arc<Galley>, Option<Arc<Galley>>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let (family_ink, model_ink) = if self.solid {
             (theme.foreground, theme.muted_foreground)
         } else {
@@ -410,7 +410,7 @@ impl<'a> MarkerChip<'a> {
 
     /// Paints it in `rect` without allocating.
     pub fn paint(&self, ui: &Ui, rect: Rect) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let painter = ui.painter();
         let (family, model) = self.galleys(ui);
         let split = rect.left() + family.size().x + if model.is_some() { 10.0 } else { 12.0 };

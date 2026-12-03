@@ -4,7 +4,7 @@ use eframe::egui;
 use egui::Stroke;
 use fastframe_ui::{
     EditableText, EditableTextActivation, EditableTextConfiguration, EditableTextStyle, UiExt,
-    editable_text_styles, theme,
+    editable_text_styles, tokens,
 };
 
 use super::{Story, section};
@@ -47,7 +47,7 @@ struct Dotted;
 
 impl EditableTextStyle for Dotted {
     fn paint(&self, ui: &egui::Ui, field: &EditableTextConfiguration) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let y = field.rect.bottom() - 0.5;
         if field.state.editing {
             field

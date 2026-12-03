@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use eframe::egui;
 use fastframe_ui::{
-    Button, Progress, ResponseExt, ScrollOutputExt, Scrollable, ScrollbarMode, Tag, theme,
+    Button, Progress, ResponseExt, ScrollOutputExt, Scrollable, ScrollbarMode, Tag, tokens,
 };
 
 use super::empty::glyph;
@@ -122,8 +122,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 });
             ui.add_space(12.0);
             egui::Frame::new()
-                .fill(theme(ui.ctx()).muted)
-                .corner_radius(theme(ui.ctx()).shape.radius_lg)
+                .fill(tokens(ui.ctx()).muted)
+                .corner_radius(tokens(ui.ctx()).shape.radius_lg)
                 .inner_margin(8)
                 .show(ui, |ui| {
                     Scrollable::vertical()

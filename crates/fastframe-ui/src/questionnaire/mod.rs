@@ -23,7 +23,7 @@ pub use state::{
 
 use crate::checkbox::{Mark, input_background, paint_mark};
 use crate::color::with_opacity;
-use crate::{Button, Size, Tokens, paint, theme};
+use crate::{Button, Size, Tokens, paint, tokens};
 use keyboard::{Action, Context, Mods};
 use state::{FocusTarget, Focused};
 
@@ -198,7 +198,7 @@ impl<'a> Questionnaire<'a> {
             progress_bar,
             actions,
         } = self;
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let metrics = metrics(size, &theme);
         let enabled = ui.is_enabled();
         let ids =

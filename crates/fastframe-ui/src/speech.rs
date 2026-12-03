@@ -16,7 +16,7 @@ use egui::{
 use crate::button::{Scheme, State as ButtonState, look};
 use crate::color::with_opacity;
 use crate::spinner::{reduced_motion, request_frame};
-use crate::{Button, Size, paint, theme};
+use crate::{Button, Size, paint, tokens};
 
 /// How often a level is measured, in seconds (gpui-kit's 80 ms).
 const LEVEL_INTERVAL: f64 = 0.08;
@@ -419,7 +419,7 @@ impl<'a> SpeechIndicator<'a> {
 impl egui::Widget for SpeechIndicator<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let (rect, response) = ui.allocate_exact_size(
-            Vec2::splat(crate::theme(ui.ctx()).shape.controls.heights[self.size]),
+            Vec2::splat(crate::tokens(ui.ctx()).shape.controls.heights[self.size]),
             Sense::hover(),
         );
         let level = self.levels.level();
@@ -429,7 +429,7 @@ impl egui::Widget for SpeechIndicator<'_> {
             info
         });
         if ui.is_rect_visible(rect) {
-            let color = self.color.unwrap_or_else(|| theme(ui.ctx()).foreground);
+            let color = self.color.unwrap_or_else(|| tokens(ui.ctx()).foreground);
             let heights = indicator_heights(ui, self.levels);
             paint_capsules(ui.painter(), &indicator_rects(rect, &heights), color);
             if self.animate && !reduced_motion(ui) {
@@ -627,7 +627,7 @@ impl egui::Widget for SpeechButton<'_> {
             info
         });
         if face == Face::Indicator && ui.is_rect_visible(response.rect) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let color = look(&theme, Scheme::Ghost, false, ButtonState::Selected).foreground;
             let heights = indicator_heights(ui, self.levels);
             paint_capsules(
@@ -763,7 +763,7 @@ impl egui::Widget for SpeechWaveform<'_> {
         if !ui.is_rect_visible(rect) {
             return response;
         }
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let animate = self.capturing && !reduced_motion(ui);
         let color = self.color.unwrap_or(if self.capturing {
             theme.primary.background
@@ -944,7 +944,7 @@ impl egui::Widget for AudioWaveform<'_> {
         if !ui.is_rect_visible(rect) {
             return response;
         }
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let played = theme.primary.background;
         let quiet = with_opacity(theme.muted_foreground, 0.5);
         let painter = ui.painter_at(rect.expand(4.0));

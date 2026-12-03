@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Slider, theme};
+use fastframe_ui::{Slider, tokens};
 
 use super::{Story, section};
 
@@ -40,7 +40,7 @@ impl Default for State {
 
 /// A title on the left and the current value on the right.
 fn header(ui: &mut egui::Ui, title: &str, value: String) {
-    let muted = theme(ui.ctx()).muted_foreground;
+    let muted = tokens(ui.ctx()).muted_foreground;
     ui.horizontal(|ui| {
         ui.label(title);
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -51,7 +51,7 @@ fn header(ui: &mut egui::Ui, title: &str, value: String) {
 
 fn show(ui: &mut egui::Ui, state: &mut super::State) {
     let state = &mut state.slider;
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
 
     section(ui, "Default", |ui| {
         // docs:begin default

@@ -1,7 +1,7 @@
 use eframe::egui;
 use egui::{Key, KeyboardShortcut, Modifiers};
 use fastframe_ui::{
-    Button, Menu, MenuItem, MenuItemConfiguration, MenuStyle, Size, Submenu, Tokens, UiExt, theme,
+    Button, Menu, MenuItem, MenuItemConfiguration, MenuStyle, Size, Submenu, Tokens, UiExt, tokens,
 };
 
 use super::empty::glyph;
@@ -83,7 +83,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         ui.label(
                             egui::RichText::new("This is a subtitle")
                                 .size(12.0)
-                                .color(theme(ui.ctx()).muted_foreground),
+                                .color(tokens(ui.ctx()).muted_foreground),
                         );
                     });
                 });
@@ -124,7 +124,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Context menu", |ui| {
         ui.vertical(|ui| {
             // docs:begin context-menu
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             for (text, rename) in [
                 ("Right-click here, or focus it and press Shift+F10", true),
                 ("Another area with its own context menu", false),
@@ -254,7 +254,7 @@ struct Square;
 
 impl MenuStyle for Square {
     fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let lit = item.highlighted && item.state.enabled;
         if lit {
             item.paint_behind(egui::Shape::rect_filled(

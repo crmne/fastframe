@@ -41,7 +41,7 @@ use egui::{
     Response, Sense, Shape, Stroke, StrokeKind, TextBuffer, Ui, Vec2, pos2, vec2,
 };
 use fastframe_ui::environment::{self, Key as EnvironmentKey};
-use fastframe_ui::{Icon, Input, Scrollable, Size, Tokens, theme};
+use fastframe_ui::{Icon, Input, Scrollable, Size, Tokens};
 
 pub use highlight::{Language, TokenKind, tokens};
 
@@ -456,7 +456,7 @@ impl<'a> CodeEditor<'a> {
             labels,
             open_find,
         } = self;
-        let theme = theme(ui.ctx());
+        let theme = fastframe_ui::tokens(ui.ctx());
         let resolved =
             environment::style::<CodeEditorStyleKey>(ui.ctx(), style, &code_editor_styles::Themed);
         let style: &dyn CodeEditorStyle = &*resolved;

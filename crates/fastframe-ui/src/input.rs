@@ -22,12 +22,12 @@ use crate::button::{self, GlyphFn, Rounded, Scheme};
 use crate::checkbox::input_background;
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{ControlSizes, Size, Tokens, environment, paint, theme};
+use crate::{ControlSizes, Size, Tokens, environment, paint, tokens};
 
 /// The height of a text field, in points: the look's control height, so a
 /// field lines up with the buttons beside it.
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
-    theme(ctx).shape.controls.heights[size]
+    tokens(ctx).shape.controls.heights[size]
 }
 
 /// The vertical padding of a multi-line field, in points.
@@ -67,7 +67,7 @@ fn slot_gap(size: Size) -> f32 {
 ///
 /// impl InputStyle for Well {
 ///     fn paint(&self, ui: &egui::Ui, field: &InputConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let fill = if field.state.focused {
 ///             theme.accent
 ///         } else {
@@ -200,7 +200,7 @@ pub mod input_styles {
 
     use super::{FieldState, InputConfiguration, InputKind, InputStyle, field_look};
     use crate::color::with_opacity;
-    use crate::{Size, theme};
+    use crate::{Size, tokens};
 
     /// gpui-kit's bordered box, and the default: the input colour's border,
     /// the ring colour's border and ring when focused, the danger colour's
@@ -219,7 +219,7 @@ pub mod input_styles {
 
     impl InputStyle for Bordered {
         fn paint(&self, ui: &egui::Ui, field: &InputConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let s = field.state;
             let mut look = field_look(
                 &theme,
@@ -241,7 +241,7 @@ pub mod input_styles {
 
     impl InputStyle for Inline {
         fn paint(&self, ui: &egui::Ui, field: &InputConfiguration<'_>) {
-            let theme = theme(ui.ctx());
+            let theme = tokens(ui.ctx());
             let s = field.state;
             let color = if s.invalid {
                 Some(theme.danger.background)
@@ -452,7 +452,7 @@ pub(crate) fn field_button(ui: &mut Ui, glyph: GlyphFn, icon: f32, label: &str) 
     );
     response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, label));
     if ui.is_rect_visible(rect) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let state = if !enabled {
             button::State::Disabled
         } else if response.is_pointer_button_down_on() {
@@ -884,7 +884,7 @@ impl<'a> Input<'a> {
         self.size = Some(size);
         let mut shared = None;
         let style = resolve_style(self.style, &mut shared, ui.ctx());
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let width = self.resolve_width(ui, style, &theme);
         let height = theme.shape.controls.heights[size];
         ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {

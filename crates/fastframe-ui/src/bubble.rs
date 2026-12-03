@@ -15,7 +15,7 @@ use egui::emath::GuiRounding as _;
 use self::shape::Side;
 use crate::color::{blend, with_opacity};
 use crate::message::{MessageAlignment, MessageStatus};
-use crate::{Tokens, theme};
+use crate::{Tokens, tokens};
 
 /// A bubble's colour scheme, as gpui-kit's `BubbleVariant`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -275,7 +275,7 @@ impl Bubble {
         has_content: bool,
         add: impl FnOnce(&mut Ui) -> R,
     ) -> BubbleResponse<R> {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let look = look(&theme, self.variant);
         let id = self
             .id_salt
@@ -775,7 +775,7 @@ fn surface(
 }
 
 fn text_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32, rtl: bool) -> Arc<Galley> {
-    let size = crate::theme(ui.ctx()).shape.text_styles.body.size;
+    let size = crate::tokens(ui.ctx()).shape.text_styles.body.size;
     let mut job = text.clone().into_layout_job(
         ui.style(),
         egui::FontSelection::FontId(FontId::proportional(size)),

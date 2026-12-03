@@ -54,7 +54,7 @@ impl Speed {
         if reduced_motion(ui) {
             0.0
         } else {
-            crate::theme(ui.ctx()).shape.motion.seconds(self)
+            crate::tokens(ui.ctx()).shape.motion.seconds(self)
         }
     }
 
@@ -66,7 +66,7 @@ impl Speed {
         if ctx.global_style().animation_time <= 0.0 {
             0.0
         } else {
-            crate::theme(ctx).shape.motion.seconds(self)
+            crate::tokens(ctx).shape.motion.seconds(self)
         }
     }
 }

@@ -20,7 +20,7 @@
 //!
 //! impl ButtonStyle for Square {
 //!     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
-//!         let theme = fastframe_ui::theme(ui.ctx());
+//!         let theme = fastframe_ui::tokens(ui.ctx());
 //!         button.paint_frame(0.0, theme.secondary.background, Some(theme.border));
 //!         button.paint_content(ui, theme.foreground, false);
 //!     }
@@ -157,8 +157,8 @@ impl Look {
     /// # let ctx = egui::Context::default();
     /// fastframe_ui::set_look(&ctx, Look::shadcn().with_theme(Theme::rose()));
     /// assert_eq!(fastframe_ui::look(&ctx).theme().name, "Rose");
-    /// let dark = fastframe_ui::theme(&ctx).dark;
-    /// assert_eq!(fastframe_ui::theme(&ctx).primary, Theme::rose().colors(dark).primary);
+    /// let dark = fastframe_ui::tokens(&ctx).dark;
+    /// assert_eq!(fastframe_ui::tokens(&ctx).primary, Theme::rose().colors(dark).primary);
     /// ```
     #[must_use]
     pub fn with_theme(mut self, theme: Theme) -> Self {
@@ -168,7 +168,7 @@ impl Look {
 
     /// What components draw with in a dark (`true`) or light appearance:
     /// the theme's colours in the look's shape. [`set_look`] builds both
-    /// once; [`theme`](crate::theme) picks one by egui's appearance.
+    /// once; [`tokens`](crate::tokens) picks one by egui's appearance.
     #[must_use]
     pub fn tokens(&self, dark: bool) -> Tokens {
         Tokens::new(self.theme.colors(dark).clone(), self.shape.clone())
@@ -281,7 +281,7 @@ fn look_id() -> Id {
 
 /// Draws fastframe-ui's components in `look`: its styles for every
 /// component, and its theme in its shape in both appearances, built once
-/// here. [`theme`](crate::theme) then follows egui's appearance by itself
+/// here. [`tokens`](crate::tokens) then follows egui's appearance by itself
 /// (the system's, or one the app sets with [`Context::set_theme`]), so a
 /// change of appearance needs nothing more. Replaces the look set before.
 ///
@@ -297,10 +297,10 @@ fn look_id() -> Id {
 /// let mine = ctx.global_style().visuals.clone();
 /// fastframe_ui::set_look(&ctx, Look::fastframe().with_theme(Theme::rose()));
 /// assert_eq!(ctx.global_style().visuals, mine);
-/// assert_eq!(fastframe_ui::theme(&ctx).primary, Theme::rose().colors(true).primary);
+/// assert_eq!(fastframe_ui::tokens(&ctx).primary, Theme::rose().colors(true).primary);
 /// // The appearance changes, and the tokens follow.
 /// ctx.set_theme(egui::Theme::Light);
-/// assert_eq!(fastframe_ui::theme(&ctx).primary, Theme::rose().colors(false).primary);
+/// assert_eq!(fastframe_ui::tokens(&ctx).primary, Theme::rose().colors(false).primary);
 /// ```
 pub fn set_look(ctx: &Context, look: Look) {
     let look = install(ctx, look);
@@ -352,8 +352,8 @@ pub(crate) fn set_look_in(ctx: &Context, look: Look, dark: bool) {
 /// fastframe_ui::set_look(&ctx, Look::studio());
 /// fastframe_ui::set_theme(&ctx, Theme::cyan());
 /// assert_eq!(fastframe_ui::look(&ctx).name(), "Studio");
-/// let dark = fastframe_ui::theme(&ctx).dark;
-/// assert_eq!(fastframe_ui::theme(&ctx).ring, Theme::cyan().colors(dark).ring);
+/// let dark = fastframe_ui::tokens(&ctx).dark;
+/// assert_eq!(fastframe_ui::tokens(&ctx).ring, Theme::cyan().colors(dark).ring);
 /// ```
 pub fn set_theme(ctx: &Context, theme: Theme) {
     set_look(ctx, Look::clone(&look(ctx)).with_theme(theme));
@@ -444,7 +444,7 @@ mod tests {
         assert_eq!(look(&ctx).name(), "shadcn");
         assert_eq!(*look(&ctx).theme(), Theme::neutral());
         assert_eq!(
-            *crate::theme(&ctx),
+            *crate::tokens(&ctx),
             Tokens::for_dark(ctx.global_style().visuals.dark_mode)
         );
         set_look(&ctx, Look::new("Mine", Shape::default()));
@@ -483,9 +483,9 @@ mod tests {
         assert_eq!(look(&ctx).name(), "shadcn");
         assert_eq!(look(&ctx).theme().name, "Violet");
         assert_eq!(resolved(&ctx, None), TypeId::of::<Mine>());
-        let dark = crate::theme(&ctx).dark;
+        let dark = crate::tokens(&ctx).dark;
         assert_eq!(
-            crate::theme(&ctx).primary,
+            crate::tokens(&ctx).primary,
             Theme::violet().colors(dark).primary
         );
     }
@@ -507,14 +507,14 @@ mod tests {
         // The components still get the look: its styles, and its tokens
         // for the app's appearance.
         assert_eq!(resolved(&ctx, None), TypeId::of::<Mine>());
-        assert_eq!(*crate::theme(&ctx), Look::fastframe().tokens(true));
+        assert_eq!(*crate::tokens(&ctx), Look::fastframe().tokens(true));
         // A theme set later leaves egui's visuals alone too.
         set_theme(&ctx, Theme::violet());
         assert_eq!(ctx.global_style().visuals, mine);
         assert_eq!(look(&ctx).theme().name, "Violet");
         assert_eq!(resolved(&ctx, None), TypeId::of::<Mine>());
         assert_eq!(
-            crate::theme(&ctx).primary,
+            crate::tokens(&ctx).primary,
             Theme::violet().colors(true).primary
         );
         // A look that asks styles egui in both appearances, and so does a
@@ -537,7 +537,7 @@ mod tests {
         set_look(&ctx, Look::studio().egui_visuals(true));
         for (appearance, dark) in [(egui::Theme::Light, false), (egui::Theme::Dark, true)] {
             ctx.set_theme(appearance);
-            assert_eq!(*crate::theme(&ctx), Look::studio().tokens(dark));
+            assert_eq!(*crate::tokens(&ctx), Look::studio().tokens(dark));
             assert_eq!(
                 ctx.global_style().visuals,
                 Look::studio().tokens(dark).visuals()
@@ -546,7 +546,7 @@ mod tests {
         // Without egui's visuals, the tokens follow whatever egui's are.
         set_look(&ctx, Look::signal());
         ctx.set_visuals(egui::Visuals::light());
-        assert_eq!(*crate::theme(&ctx), Look::signal().tokens(false));
+        assert_eq!(*crate::tokens(&ctx), Look::signal().tokens(false));
     }
 
     #[test]

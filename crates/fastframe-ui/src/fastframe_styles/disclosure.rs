@@ -8,7 +8,7 @@ use super::font;
 use crate::color::with_opacity;
 use crate::typography::Weight;
 use crate::{
-    DisclosureBody, DisclosureConfiguration, DisclosureHeader, DisclosureStyle, Size, theme,
+    DisclosureBody, DisclosureConfiguration, DisclosureHeader, DisclosureStyle, Size, tokens,
 };
 
 /// fastframe's disclosures, for what the
@@ -30,7 +30,7 @@ const CHEVRON: f32 = 12.0;
 fn header_font(ctx: &Context, size: Size) -> FontId {
     font(
         ctx,
-        theme(ctx).shape.controls.text_sizes[size],
+        tokens(ctx).shape.controls.text_sizes[size],
         Weight::Medium,
     )
 }
@@ -46,7 +46,7 @@ fn padding(size: Size) -> Vec2 {
 
 impl DisclosureStyle for Disclosure {
     fn paint(&self, ui: &Ui, disclosure: &DisclosureConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let rect = disclosure.rect;
         let painter = disclosure.painter();
         let s = disclosure.state;

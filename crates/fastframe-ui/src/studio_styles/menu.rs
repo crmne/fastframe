@@ -4,7 +4,7 @@
 use egui::{Color32, CornerRadius, Frame, Stroke, Ui};
 
 use crate::color::with_opacity;
-use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, theme};
+use crate::{ButtonRole, MenuItemConfiguration, MenuStyle, Tokens, tokens};
 
 /// Studio's menu, for what [`menu_styles::Standard`](crate::menu_styles::Standard)
 /// asks for: the popover surface with 6-point corners, the look's popup
@@ -18,7 +18,7 @@ pub struct Menu;
 
 impl MenuStyle for Menu {
     fn paint(&self, ui: &Ui, item: &MenuItemConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let s = item.state;
         let destructive = item.role == ButtonRole::Destructive;
         if s.enabled && (item.highlighted || item.open) {

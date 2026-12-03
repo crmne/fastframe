@@ -179,7 +179,7 @@ impl<'a> ButtonGroup<'a> {
         let widest = widths.iter().copied().fold(0.0, f32::max);
         // The row's height without laying the labels out again: a button
         // is its size's control height.
-        let controls = crate::theme(ui.ctx()).shape.controls;
+        let controls = crate::tokens(ui.ctx()).shape.controls;
         let height = buttons
             .iter()
             .map(|button| controls.heights[button.resolved_size(ui.ctx())])

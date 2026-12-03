@@ -4,7 +4,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Inspector, InspectorPane, SidebarMenuItem, SidebarSide, SidebarToggleButton, Slider,
-    SplitColumn, SplitView, SplitViewState, theme,
+    SplitColumn, SplitView, SplitViewState, tokens,
 };
 
 use super::empty::glyph;
@@ -56,7 +56,7 @@ impl Default for State {
 /// A box `width` by `height` points with a border, for a view that fills
 /// its space.
 fn window(ui: &mut egui::Ui, width: f32, height: f32, add: impl FnOnce(&mut egui::Ui)) {
-    let theme = theme(ui.ctx());
+    let theme = tokens(ui.ctx());
     egui::Frame::new()
         .stroke(egui::Stroke::new(1.0, theme.border))
         .show(ui, |ui| {

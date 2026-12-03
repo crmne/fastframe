@@ -39,7 +39,7 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 use fastframe_ui::environment::{self, Key};
-use fastframe_ui::{Tokens, VirtualList, theme};
+use fastframe_ui::{Tokens, VirtualList, tokens};
 
 pub use document::{DEFAULT_CONTEXT, DiffDocument, DiffLayout, DiffLine, DiffRow, Fold, LineKind};
 
@@ -94,7 +94,7 @@ pub struct DiffRowState {
 ///
 /// impl DiffStyle for Ink {
 ///     fn paint(&self, ui: &egui::Ui, row: &DiffRowConfiguration<'_>) {
-///         let theme = fastframe_ui::theme(ui.ctx());
+///         let theme = fastframe_ui::tokens(ui.ctx());
 ///         let colour = match row.kind {
 ///             DiffRowKind::Inserted => theme.success.background,
 ///             DiffRowKind::Deleted => theme.danger.background,
@@ -332,7 +332,7 @@ pub mod diff_styles {
 
     impl DiffStyle for Tinted {
         fn paint(&self, ui: &egui::Ui, row: &DiffRowConfiguration<'_>) {
-            let theme = fastframe_ui::theme(ui.ctx());
+            let theme = fastframe_ui::tokens(ui.ctx());
             match row.kind {
                 DiffRowKind::Folded => return paint_folded(&theme, row),
                 DiffRowKind::Empty => {
@@ -360,7 +360,7 @@ pub mod diff_styles {
 
     impl DiffStyle for Gutter {
         fn paint(&self, ui: &egui::Ui, row: &DiffRowConfiguration<'_>) {
-            let theme = fastframe_ui::theme(ui.ctx());
+            let theme = fastframe_ui::tokens(ui.ctx());
             match row.kind {
                 DiffRowKind::Folded => return paint_folded(&theme, row),
                 DiffRowKind::Empty => return,
@@ -545,7 +545,7 @@ impl<'a> Diff<'a> {
             font,
             id_salt,
         } = self;
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let resolved = environment::style::<DiffStyleKey>(ui.ctx(), style, &diff_styles::Tinted);
         let style: &dyn DiffStyle = &*resolved;
         let font = font.unwrap_or_else(|| FontId::monospace(theme.shape.font_size() - 1.0));

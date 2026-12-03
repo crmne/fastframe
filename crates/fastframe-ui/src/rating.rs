@@ -7,7 +7,7 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 
-use crate::{Size, Tokens, paint, theme};
+use crate::{Size, Tokens, paint, tokens};
 
 /// A row of stars bound to a rating from 0 to the maximum (5 unless set).
 ///
@@ -198,7 +198,7 @@ fn paint_star(painter: &Painter, rect: Rect, filled: bool, color: Color32) {
 
 impl egui::Widget for Rating<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let star = star_size(self.size);
         let cell = star + 2.0 * PADDING;
         let enabled = ui.is_enabled() && !self.disabled;

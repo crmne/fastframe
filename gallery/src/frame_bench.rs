@@ -216,7 +216,7 @@ impl Target {
     fn draw(self, ui: &mut egui::Ui, state: &mut State) {
         match self {
             Self::App(app) => {
-                let theme = fastframe_ui::theme(ui.ctx());
+                let theme = fastframe_ui::tokens(ui.ctx());
                 let window = ui.max_rect();
                 ui.painter().rect_filled(window, 0.0, theme.background);
                 let mut child = ui.new_child(

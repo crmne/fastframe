@@ -2,7 +2,7 @@
 
 use egui::{CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{BadgeConfiguration, BadgeMark, BadgeStyle, theme};
+use crate::{BadgeConfiguration, BadgeMark, BadgeStyle, tokens};
 
 /// Signal's badge, for what
 /// [`badge_styles::Standard`](crate::badge_styles::Standard) asks for: a
@@ -14,7 +14,7 @@ pub struct Badge;
 
 impl BadgeStyle for Badge {
     fn paint(&self, ui: &Ui, badge: &BadgeConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let rect = badge.rect;
         let painter = badge.painter();
         // Cut out of whatever the badge sits on, not only the page.

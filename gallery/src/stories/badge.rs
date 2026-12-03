@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Avatar, Badge, BadgeConfiguration, BadgeMark, BadgeStyle, Size, UiExt, theme};
+use fastframe_ui::{Avatar, Badge, BadgeConfiguration, BadgeMark, BadgeStyle, Size, UiExt, tokens};
 
 use super::avatar::{portrait, size_toolbar};
 use super::empty::glyph;
@@ -26,7 +26,7 @@ fn icon(ui: &egui::Ui, name: &'static str, size: Size) -> egui::Image<'static> {
         Size::Large => 24.0,
     };
     glyph(ui.ctx(), name)
-        .tint(theme(ui.ctx()).foreground)
+        .tint(tokens(ui.ctx()).foreground)
         .fit_to_exact_size(egui::vec2(side, side))
 }
 
@@ -34,7 +34,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     let state = &mut state.badge;
     size_toolbar(ui, &mut state.size);
     let size = state.size;
-    let hues = theme(ui.ctx()).hues;
+    let hues = tokens(ui.ctx()).hues;
 
     section(ui, "Icon", |ui| {
         ui.spacing_mut().item_spacing.x = 24.0;
@@ -180,7 +180,7 @@ struct Ring;
 
 impl BadgeStyle for Ring {
     fn paint(&self, ui: &egui::Ui, badge: &BadgeConfiguration<'_>) {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let radius = badge.rect.height() / 2.0;
         badge.painter().rect(
             badge.rect,

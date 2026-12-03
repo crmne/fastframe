@@ -9,7 +9,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::input::{InputKind, InputState, InputStyle, glyphs, paint_frame, resolve_style};
-use crate::{Size, environment, spinner, theme};
+use crate::{Size, environment, spinner, tokens};
 
 /// How long the caret stays shown, then hidden, in seconds.
 const BLINK: f64 = 0.5;
@@ -200,7 +200,7 @@ impl<'a> OtpInput<'a> {
 
 impl egui::Widget for OtpInput<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let enabled = ui.is_enabled() && !self.disabled;
         let size = self
             .size

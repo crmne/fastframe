@@ -30,7 +30,7 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
 
     section(ui, "Color", |ui| {
         // docs:begin color
-        let theme = fastframe_ui::theme(ui.ctx());
+        let theme = fastframe_ui::tokens(ui.ctx());
         ui.add(Icon::Maximize.color(theme.danger.background));
         ui.add(Icon::Minimize.color(theme.success.background));
         ui.add(Icon::Star.color(theme.warning.background));
@@ -41,7 +41,7 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
     section(ui, "Custom size", |ui| {
         // docs:begin sizes
         for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
-            let side = fastframe_ui::theme(ui.ctx()).shape.controls.icon_sizes[size];
+            let side = fastframe_ui::tokens(ui.ctx()).shape.controls.icon_sizes[size];
             ui.add(Icon::Heart.size(side));
         }
         ui.add(Icon::Heart.size(24.0));

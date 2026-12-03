@@ -13,7 +13,7 @@ use crate::input::{
     paint_frame, resolve_style,
 };
 use crate::keys::consume_plain_key;
-use crate::{Size, environment, theme};
+use crate::{Size, environment, tokens};
 
 /// Which way a step moves a number.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -278,7 +278,7 @@ impl<'a> NumberInput<'a> {
 
 impl egui::Widget for NumberInput<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
-        let theme = theme(ui.ctx());
+        let theme = tokens(ui.ctx());
         let size = self
             .size
             .or_else(|| environment::control_size(ui.ctx()))
