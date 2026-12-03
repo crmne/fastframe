@@ -224,6 +224,7 @@ impl<P: Palette> Catalog<P> {
     /// Whether a watched file changed since the last call, so the app
     /// should [`Self::start`] a scan. Always `false` outside Linux and
     /// FreeBSD.
+    #[must_use]
     pub fn needs_reload(&self) -> bool {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if let Some(watch) = &self.watch {
@@ -386,6 +387,7 @@ impl<P: Palette> Catalog<P> {
     }
 
     /// Every palette, sorted by filename.
+    #[must_use]
     pub fn themes(&self) -> &[CustomTheme<P>] {
         &self.themes
     }
@@ -406,26 +408,31 @@ impl<P: Palette> Catalog<P> {
     }
 
     /// The palette called `filename`, if listed.
+    #[must_use]
     pub fn find(&self, filename: &str) -> Option<&CustomTheme<P>> {
         self.themes.iter().find(|theme| theme.filename == filename)
     }
 
     /// Whether the desktop's palette is followed (Omarchy is set up).
+    #[must_use]
     pub fn follows_omarchy(&self) -> bool {
         self.follows_omarchy
     }
 
     /// The desktop's current palette, for a "follow system" setting.
+    #[must_use]
     pub fn system_theme(&self) -> Option<&CustomTheme<P>> {
         self.system_theme.as_ref()
     }
 
     /// Whether a scan is running.
+    #[must_use]
     pub fn loading(&self) -> bool {
         self.receiver.is_some()
     }
 
     /// What to say under the theme setting, given the selected filename.
+    #[must_use]
     pub fn status(&self, selected: Option<&str>) -> Option<Status> {
         if self.loading() {
             return Some(Status::Loading);

@@ -614,6 +614,7 @@ impl<R: Render> Output<R> {
     /// The errors the device reported since the last call, fatal and
     /// recoverable alike. A fatal one is still reported when the output has
     /// already reopened.
+    #[must_use]
     pub fn take_errors(&mut self) -> Vec<OutputError> {
         self.session.take_errors()
     }
@@ -740,6 +741,7 @@ impl<C: Capture> Input<C> {
 
     /// The errors the device reported since the last call, classified as an
     /// output's are.
+    #[must_use]
     pub fn take_errors(&mut self) -> Vec<OutputError> {
         self.session.take_errors()
     }

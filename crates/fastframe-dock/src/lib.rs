@@ -46,6 +46,7 @@ impl Badge {
     }
 
     /// The last accepted count, or `None` before the first update.
+    #[must_use]
     pub fn count(&self) -> Option<u32> {
         self.0.count()
     }

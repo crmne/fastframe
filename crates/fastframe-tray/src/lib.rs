@@ -369,6 +369,7 @@ impl Tray {
     }
 
     /// The events since the last call, oldest first.
+    #[must_use]
     pub fn events(&self) -> Vec<Event> {
         self.events.try_iter().collect()
     }
@@ -589,6 +590,7 @@ impl Dock {
     }
 
     /// The Dock clicks since the last call, oldest first.
+    #[must_use]
     pub fn events(&self) -> Vec<Event> {
         self.events.try_iter().collect()
     }

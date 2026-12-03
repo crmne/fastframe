@@ -89,6 +89,7 @@ pub fn set_enabled(on: bool) {
 
 /// Whether windows draw their own title bar: chosen, and on Windows or
 /// Linux.
+#[must_use]
 pub fn enabled() -> bool {
     enabled_for(
         cfg!(any(
@@ -105,6 +106,7 @@ const fn enabled_for(supported: bool, chosen: bool) -> bool {
 
 /// Whether this window shows the app's own title bar now: enabled, and not
 /// in fullscreen.
+#[must_use]
 pub fn visible(ctx: &egui::Context) -> bool {
     let fullscreen = ctx.input(|input| input.viewport().fullscreen.unwrap_or(false));
     enabled() && !fullscreen
@@ -199,6 +201,7 @@ impl Layout {
 
 /// The buttons this desktop shows: GNOME's layout as [`init`] read it on
 /// Linux, otherwise [`Layout::standard`].
+#[must_use]
 pub fn layout() -> &'static Layout {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     return linux::layout();
@@ -292,6 +295,7 @@ impl Footprint {
 /// The buttons' room in this window. `header_height` is the height of the
 /// header the buttons sit in (as in [`Style`]); on macOS it is the footprint's
 /// height, beside the traffic lights' width.
+#[must_use]
 pub fn footprint(ctx: &egui::Context, header_height: f32) -> Footprint {
     if cfg!(target_os = "macos") {
         let inset = macos::traffic_light_inset(ctx);

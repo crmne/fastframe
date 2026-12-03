@@ -310,6 +310,7 @@ impl NowPlaying {
     }
 
     /// The commands that arrived since the last call, oldest first.
+    #[must_use]
     pub fn commands(&self) -> Vec<Command> {
         let commands = self.platform.commands();
         if commands

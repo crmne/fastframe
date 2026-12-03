@@ -374,6 +374,7 @@ impl Power {
     /// rather than followed through a notification, so call this from the
     /// logic pass and a change shows up on the next one. A change found here
     /// wakes the app like any other.
+    #[must_use]
     pub fn conditions(&self) -> Conditions {
         #[cfg(target_os = "macos")]
         if self._reader.is_some() {
@@ -389,6 +390,7 @@ impl Power {
     /// The events since the last call, oldest first. Call it in every logic
     /// pass, window or not: a reader holds the system back until the app
     /// answers an [`Ack`], or for a short while at most.
+    #[must_use]
     pub fn events(&self) -> Vec<Event> {
         std::mem::take(
             &mut *self
