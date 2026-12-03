@@ -383,11 +383,11 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         let enabled = self.enabled;
         let id = self.id;
         let padding = self.padding;
-        let sense = match (enabled, spec.sortable, self.table.reorder_columns) {
-            (false, ..) => Sense::hover(),
-            (true, _, true) => Sense::click_and_drag(),
-            (true, true, false) => Sense::click(),
-            (true, false, false) => Sense::hover(),
+        // Every header takes clicks, sortable or not, for the app to hear.
+        let sense = match (enabled, self.table.reorder_columns) {
+            (false, _) => Sense::hover(),
+            (true, true) => Sense::click_and_drag(),
+            (true, false) => Sense::click(),
         };
         let response = ui.interact(visible, id.with(("header", &spec.key)), sense);
         let sort = self.state.sort_of(&spec.key);
@@ -399,6 +399,18 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         if response.secondary_clicked() {
             self.events.header_secondary_clicked = Some(column);
         }
+        if response.clicked() {
+            self.events.header_clicked = Some(column);
+        }
+        let response = if response.hovered() {
+            self.events.header_hovered = Some(column);
+            match self.delegate.header_tooltip(column, &spec.key) {
+                Some(tooltip) => response.on_hover_text(tooltip),
+                None => response,
+            }
+        } else {
+            response
+        };
         if response.dragged() || response.drag_stopped() {
             self.column_drag = Some((position, response.drag_stopped()));
             ui.ctx().set_cursor_icon(CursorIcon::Grabbing);

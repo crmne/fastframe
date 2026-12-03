@@ -412,7 +412,10 @@ the primary colour; set another for one table with `.style(&MyStyle)`, for
 everything inside a closure with `ui.table_style(MyStyle, |ui| ...)`, or
 for the whole app with `look.replace(table_styles::Standard, MyStyle)`.
 `TableResponse::header_secondary_clicked` names a header right-clicked,
-for a column chooser opened with `Menu::open_at`.
+for a column chooser opened with `Menu::open_at`, and
+`header_clicked` and `header_hovered` name the header clicked and the one
+under the pointer, sortable or not. `TableDelegate::header_tooltip`
+gives a header its tooltip (what the column means, or its whole title).
 
 ```rust
 use fastframe_ui::{TableHeaderConfiguration, TableRowConfiguration, TableStyle};

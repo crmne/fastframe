@@ -288,6 +288,14 @@ pub trait TableDelegate {
         let _ = widths;
     }
 
+    /// The tooltip of column `column`'s header cell, known as `key`, asked
+    /// for while the pointer is over it: what the column means, or its
+    /// whole title when it is cut short. None, by default.
+    fn header_tooltip(&self, column: usize, key: &str) -> Option<egui::WidgetText> {
+        let _ = (column, key);
+        None
+    }
+
     /// Told the rows about to be drawn this frame, in the order shown,
     /// before any of their cells: load or decode what they need (a page
     /// of rows, artwork, waveforms). Not called while the table is
@@ -598,8 +606,15 @@ pub struct TableResponse {
     /// The row right-clicked this frame, to open a context menu on.
     pub secondary_clicked: Option<usize>,
     /// The column whose header was right-clicked, to offer a column
-    /// chooser.
+    /// chooser: open a [`Menu`](crate::Menu) at the pointer with
+    /// [`Menu::open_at`](crate::Menu::open_at).
     pub header_secondary_clicked: Option<usize>,
+    /// The column whose header was clicked this frame, sortable or not
+    /// (a sortable one sorts as well); not a click on **Sort again** or
+    /// on a column's edge.
+    pub header_clicked: Option<usize>,
+    /// The column whose header the pointer is over.
+    pub header_hovered: Option<usize>,
     /// Whether the selection changed.
     pub selection_changed: bool,
     /// The cell an edit started on (row and column).
@@ -1952,6 +1967,8 @@ struct Events {
     activated: Option<usize>,
     secondary_clicked: Option<usize>,
     header_secondary_clicked: Option<usize>,
+    header_clicked: Option<usize>,
+    header_hovered: Option<usize>,
     selection_changed: bool,
     edit_started: Option<(usize, usize)>,
     cancelled: bool,
@@ -1970,6 +1987,8 @@ impl Events {
             activated: self.activated,
             secondary_clicked: self.secondary_clicked,
             header_secondary_clicked: self.header_secondary_clicked,
+            header_clicked: self.header_clicked,
+            header_hovered: self.header_hovered,
             selection_changed: self.selection_changed,
             edit_started: self.edit_started,
             cancelled: self.cancelled,

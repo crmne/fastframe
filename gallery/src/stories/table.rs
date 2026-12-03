@@ -244,6 +244,15 @@ impl TableDelegate for Crate<'_> {
         }
     }
 
+    fn header_tooltip(&self, _column: usize, key: &str) -> Option<egui::WidgetText> {
+        // What a column means, on its header.
+        match key {
+            "bpm" => Some("Beats per minute, from the track's analysis".into()),
+            "title" => Some("Takes the room the other columns leave".into()),
+            _ => None,
+        }
+    }
+
     fn row_tint(&self, row: usize) -> Option<egui::Color32> {
         // A DJ's colour on some tracks, from the track's data.
         let colours = [

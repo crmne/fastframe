@@ -1,7 +1,8 @@
 //! What a library with views of its own asks of a table, as Solco's
 //! does: rows and padding of the view's own, column widths the app
-//! decides, drags that tell one track twice in a playlist apart, and the
-//! primary row marked whether or not the table has focus. Headless.
+//! decides, drags that tell one track twice in a playlist apart, the
+//! primary row marked whether or not the table has focus, tints from the
+//! rows' data, and headers the app hears and explains. Headless.
 
 use std::sync::{Arc, Mutex};
 
@@ -538,4 +539,105 @@ fn an_app_tints_rows_from_their_data() {
     let faint = fills(RED.gamma_multiply(1.0 / 3.0));
     assert_eq!(faint.len(), 1, "{faint:?}");
     assert_eq!(faint[0].top(), top(2.0));
+}
+
+/// Headers that explain themselves.
+struct Explained;
+
+impl TableDelegate for Explained {
+    fn row_count(&self) -> usize {
+        3
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        cell.label(ui, "x");
+    }
+
+    fn header_tooltip(&self, _column: usize, key: &str) -> Option<egui::WidgetText> {
+        (key == "bpm").then(|| "Beats per minute".into())
+    }
+}
+
+/// The app hears the header the pointer is over and the one clicked,
+/// sortable or not, and a header shows the tooltip the app gives it.
+#[test]
+fn an_app_hears_its_headers_and_gives_them_tooltips() {
+    let columns = [
+        Column::new("title", "Title").width(160.0),
+        Column::new("bpm", "BPM").width(80.0).sortable(),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let header = window.header_height();
+    let mut show = |ui: &mut Ui| Table::new(&mut state, &columns).show(ui, &mut Explained);
+    let (shown, _) = window.frame(Vec::new(), &mut show);
+    let rect = shown.response.rect;
+    let y = rect.top() + 1.0 + header / 2.0;
+    let title = pos2(rect.left() + 40.0, y);
+    let bpm = pos2(rect.left() + 1.0 + 160.0 + 20.0, y);
+
+    // A click on a header that does not sort is heard, and sorts nothing.
+    window.frame(click(title), &mut show);
+    let (clicked, _) = window.frame(Vec::new(), &mut show);
+    assert_eq!(clicked.header_hovered, Some(0));
+    let (shown, _) = window.frame(click(title), &mut show);
+    assert_eq!(shown.header_clicked, Some(0));
+    assert!(!shown.sort_changed);
+
+    // Over BPM, its tooltip shows; a click sorts and is heard. egui shows
+    // no tooltip to a pointer that clicked more recently than it moved.
+    window.time += 1.0;
+    window.frame(vec![Event::PointerMoved(bpm)], &mut show);
+    let mut texts = Vec::new();
+    for _ in 0..4 {
+        // Past the look's tooltip delay, with the pointer still.
+        window.time += 0.4;
+        let (shown, shapes) = window.frame(Vec::new(), &mut show);
+        assert_eq!(shown.header_hovered, Some(1));
+        texts = shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+    }
+    assert!(
+        texts.iter().any(|text| text == "Beats per minute"),
+        "{texts:?}"
+    );
+    let (shown, _) = window.frame(click(bpm), &mut show);
+    assert_eq!(shown.header_clicked, Some(1));
+    assert!(shown.sort_changed);
+    assert_eq!(state.sort_of("bpm"), ColumnSort::Ascending);
+}
+
+/// A right click on any header is heard, sortable or not, for a menu.
+#[test]
+fn a_right_click_on_any_header_is_heard() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let header = window.header_height();
+    let mut show = |ui: &mut Ui| {
+        Table::new(&mut state, &columns).show_cells(ui, 2, |ui, cell| {
+            cell.label(ui, "x");
+        })
+    };
+    let (shown, _) = window.frame(Vec::new(), &mut show);
+    let at = pos2(
+        shown.response.rect.left() + 40.0,
+        shown.response.rect.top() + 1.0 + header / 2.0,
+    );
+    let button = |pressed| Event::PointerButton {
+        pos: at,
+        button: PointerButton::Secondary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    let (shown, _) = window.frame(
+        vec![Event::PointerMoved(at), button(true), button(false)],
+        &mut show,
+    );
+    assert_eq!(shown.header_secondary_clicked, Some(0));
 }
