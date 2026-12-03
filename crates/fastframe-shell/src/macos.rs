@@ -10,6 +10,23 @@
 //! app is hidden (the app menu, the Dock menu, a status item's menu) counts as
 //! a wake: apps queue those clicks for their next frame, often without waking
 //! anything, as a window would see them at once.
+//!
+//! So does a request to quit, however it comes: Command-Q and the app menu's
+//! Quit, the Dock's Quit, Activity Monitor's Quit, and a logout, restart or
+//! shut down (the last four arrive as the quit Apple Event). AppKit asks the
+//! application delegate about each with `applicationShouldTerminate:`.
+//! winit's delegate (with its `macos-quit-as-close` feature, as the apps
+//! build it) keeps the request for the app to take with `take_quit_request`
+//! in its next tick and cancels, and nothing woke that tick, so a hidden app
+//! quit up to `HEADLESS_SLEEP` later and looked frozen meanwhile. The shell
+//! wraps the delegate's answer and ends the sleep when it cancels, so the
+//! tick that follows takes the request (65 ms after the Dock's Quit in a
+//! macOS VM, against 30.7 s before). Wrapping `-[NSApplication terminate:]`
+//! instead does not work: the quit Apple Event reaches the delegate without
+//! going through it. A delegate that does not cancel (winit without that
+//! feature, or none yet) lets AppKit end the process at once, as before. A
+//! logout also posts `NSWorkspaceWillPowerOffNotification` first, which ends
+//! the sleep too.
 
 // The Objective-C runtime is FFI, and `define_class!` expands to unsafe code.
 #![allow(unsafe_code)]
@@ -20,10 +37,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject};
+use objc2::runtime::{AnyClass, AnyObject, Imp, MethodImplementation, NSObject, Sel};
 use objc2::{AnyThread, MainThreadMarker, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSApplication, NSEvent, NSEventModifierFlags, NSEventType, NSMenuDidSendActionNotification,
+    NSWorkspace, NSWorkspaceWillPowerOffNotification,
 };
 use objc2_foundation::{
     NSArray, NSDefaultRunLoopMode, NSNotificationCenter, NSObjectNSDelayedPerforming,
@@ -45,12 +63,14 @@ thread_local! {
 /// A stop is on its way to the main thread, so a burst of wakes sends one.
 static STOP_SENT: AtomicBool = AtomicBool::new(false);
 
-/// A menu item was chosen while the loop ran.
-static MENU_CHOSEN: AtomicBool = AtomicBool::new(false);
+/// The app was asked to act while the loop ran: a menu item was chosen, or
+/// it was asked to quit.
+static ASKED: AtomicBool = AtomicBool::new(false);
 
 define_class!(
     /// Ends a headless `-[NSApplication run]`: at the end of its time, for a
-    /// wake sent from another thread, or for a chosen menu item.
+    /// wake sent from another thread, or when the app is asked to act (a
+    /// chosen menu item, a logout).
     #[unsafe(super(NSObject))]
     #[name = "FastframeShellHeadlessStop"]
     struct Stop;
@@ -67,12 +87,9 @@ define_class!(
             stop_pumping();
         }
 
-        #[unsafe(method(menuChosen:))]
-        fn menu_chosen(&self, _notification: Option<&AnyObject>) {
-            if PUMPING.get() {
-                MENU_CHOSEN.store(true, Ordering::SeqCst);
-                stop_pumping();
-            }
+        #[unsafe(method(asked:))]
+        fn asked(&self, _notification: Option<&AnyObject>) {
+            stop_asked();
         }
     }
 );
@@ -93,6 +110,15 @@ fn stop() -> &'static Stop {
         // SAFETY: `NSObject`'s designated initializer, called once.
         unsafe { msg_send![super(this), init] }
     })
+}
+
+/// Stops the headless loop, if it is the one running, as a wake: the app was
+/// asked to act.
+fn stop_asked() {
+    if PUMPING.get() {
+        ASKED.store(true, Ordering::SeqCst);
+        stop_pumping();
+    }
 }
 
 /// Stops the headless loop if it is the one running.
@@ -131,8 +157,9 @@ pub(crate) fn on_main_thread() -> bool {
 }
 
 /// Runs AppKit's event loop on the main thread for up to `timeout`, until
-/// [`interrupt`] or a chosen menu item ends it. Returns whether a menu item
-/// was chosen. Does nothing off the main thread.
+/// [`interrupt`], a chosen menu item or a request to quit ends it. Returns
+/// whether the app was asked to act (a menu item, a quit, a logout), which
+/// the shell takes as a wake. Does nothing off the main thread.
 ///
 /// `-[NSApplication run]` catches an Objective-C exception raised while an
 /// event is handled and reports it, as it does while a window is open. A
@@ -145,7 +172,8 @@ pub(crate) fn pump(timeout: Duration) -> bool {
     };
     let app = NSApplication::sharedApplication(mtm);
     let stop = stop();
-    observe_menus(stop);
+    observe(stop);
+    wrap_should_terminate(mtm);
     // SAFETY: `timeUp:` is defined on `Stop` and accepts a nil sender.
     unsafe {
         stop.performSelector_withObject_afterDelay(
@@ -162,7 +190,7 @@ pub(crate) fn pump(timeout: Duration) -> bool {
     // there is no reason to leave it).
     // SAFETY: `stop` is the target the request was scheduled on.
     unsafe { NSObject::cancelPreviousPerformRequestsWithTarget(stop) };
-    MENU_CHOSEN.swap(false, Ordering::SeqCst)
+    ASKED.swap(false, Ordering::SeqCst)
 }
 
 /// Asks the headless loop to end, from any thread. On the main thread it
@@ -193,23 +221,176 @@ pub(crate) fn interrupt() {
     }
 }
 
-/// Hears every menu item chosen anywhere in the app, once.
-fn observe_menus(stop: &Stop) {
+/// Hears every menu item chosen anywhere in the app, and a coming logout,
+/// restart or shut down, once.
+fn observe(stop: &Stop) {
     thread_local! {
         static OBSERVING: Cell<bool> = const { Cell::new(false) };
     }
     if OBSERVING.replace(true) {
         return;
     }
-    // SAFETY: `menuChosen:` is defined on `Stop` and takes the notification;
-    // `stop` lives for the process, so the center never holds a dangling
-    // observer; the name is an extern static AppKit defines.
+    // SAFETY: `asked:` is defined on `Stop` and takes the notification;
+    // `stop` lives for the process, so neither center ever holds a dangling
+    // observer; the names are extern statics AppKit defines. The power-off
+    // notification is posted on the workspace's own center only.
     unsafe {
         NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
             stop,
-            sel!(menuChosen:),
+            sel!(asked:),
             Some(NSMenuDidSendActionNotification),
             None,
         );
+        NSWorkspace::sharedWorkspace()
+            .notificationCenter()
+            .addObserver_selector_name_object(
+                stop,
+                sel!(asked:),
+                Some(NSWorkspaceWillPowerOffNotification),
+                None,
+            );
+    }
+}
+
+/// The delegate's own `applicationShouldTerminate:`, which the shell's
+/// wrapper calls first.
+static SHOULD_TERMINATE: OnceLock<Imp> = OnceLock::new();
+
+/// The delegate's `applicationShouldTerminate:` while the shell's wrapper is
+/// in place: the delegate's own answer, then a wake when it cancelled.
+extern "C-unwind" fn should_terminate(
+    delegate: *mut AnyObject,
+    selector: Sel,
+    app: *mut AnyObject,
+) -> usize {
+    let Some(original) = SHOULD_TERMINATE.get() else {
+        return NS_TERMINATE_NOW;
+    };
+    // SAFETY: `original` is the delegate's implementation, whose signature
+    // this one matches, called with the arguments it was sent.
+    let reply = unsafe {
+        let original: extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> usize =
+            std::mem::transmute(*original);
+        original(delegate, selector, app)
+    };
+    // `NSTerminateCancel`: the app keeps running, and winit keeps the request
+    // for `take_quit_request`, which the tick that follows takes. Only while
+    // the headless loop runs: a window's own loop hears it through winit.
+    if reply == NS_TERMINATE_CANCEL {
+        stop_asked();
+    }
+    reply
+}
+
+/// `NSApplicationTerminateReply`'s values the wrapper reads.
+const NS_TERMINATE_CANCEL: usize = 0;
+const NS_TERMINATE_NOW: usize = 1;
+
+/// Wraps the application delegate's `applicationShouldTerminate:`, once it
+/// has one. winit installs its delegate with the first window, so a hidden
+/// start wraps it at the first headless sleep after that window.
+fn wrap_should_terminate(mtm: MainThreadMarker) {
+    if SHOULD_TERMINATE.get().is_some() {
+        return;
+    }
+    let Some(delegate) = NSApplication::sharedApplication(mtm).delegate() else {
+        return;
+    };
+    let delegate: &AnyObject = AsRef::<AnyObject>::as_ref(&*delegate);
+    wrap_should_terminate_on(delegate.class());
+}
+
+/// Wraps `class`'s `applicationShouldTerminate:`, unless a class already has
+/// the wrapper: the delegate's in [`wrap_should_terminate`], a stand-in in
+/// the tests. A class without one answers nothing, and AppKit terminates.
+fn wrap_should_terminate_on(class: &AnyClass) {
+    if SHOULD_TERMINATE.get().is_some() {
+        return;
+    }
+    let Some(method) = class.instance_method(sel!(applicationShouldTerminate:)) else {
+        return;
+    };
+    let wrapper: extern "C-unwind" fn(*mut AnyObject, Sel, *mut AnyObject) -> usize =
+        should_terminate;
+    // Kept before the wrapper is in place, so it never runs without it.
+    let _ = SHOULD_TERMINATE.set(method.implementation());
+    // SAFETY: the wrapper's signature matches `applicationShouldTerminate:`
+    // (`Q@:@`), and it calls the implementation it replaces.
+    unsafe { method.set_implementation(wrapper.__imp()) };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use objc2::ClassType;
+    use objc2::runtime::ClassBuilder;
+    use std::sync::atomic::AtomicUsize;
+
+    static ASKED_DELEGATE: AtomicUsize = AtomicUsize::new(0);
+    static REPLY: AtomicUsize = AtomicUsize::new(NS_TERMINATE_CANCEL);
+
+    /// A delegate like winit's with `macos-quit-as-close`: it keeps the
+    /// request and cancels (or answers what `REPLY` holds).
+    extern "C-unwind" fn delegate_should_terminate(
+        _: *mut AnyObject,
+        _: Sel,
+        _: *mut AnyObject,
+    ) -> usize {
+        ASKED_DELEGATE.fetch_add(1, Ordering::SeqCst);
+        REPLY.load(Ordering::SeqCst)
+    }
+
+    /// Every quit (Command-Q, the Dock, Activity Monitor, a logout) asks the
+    /// delegate. Wrapped, the delegate still answers, and when it cancels
+    /// while the headless loop runs, the sleep ends, so the next tick takes
+    /// the request at once rather than up to 30 s later.
+    #[test]
+    fn a_cancelled_quit_while_hidden_ends_the_sleep() {
+        let mut builder = ClassBuilder::new(c"FastframeShellDelegateTest", NSObject::class())
+            .expect("unique test class");
+        // SAFETY: the implementation matches the selector's signature.
+        unsafe {
+            builder.add_method(
+                sel!(applicationShouldTerminate:),
+                delegate_should_terminate as extern "C-unwind" fn(_, _, _) -> _,
+            );
+        }
+        let class = builder.register();
+        wrap_should_terminate_on(class);
+        // SAFETY: `new` on a plain `NSObject` subclass.
+        let delegate: Retained<NSObject> = unsafe { msg_send![class, new] };
+        let ask = |delegate: &NSObject| -> usize {
+            // SAFETY: the selector takes an object (nil here) and returns
+            // an `NSUInteger`.
+            unsafe {
+                msg_send![delegate, applicationShouldTerminate: std::ptr::null::<AnyObject>()]
+            }
+        };
+
+        // A window's own loop: the delegate answers, nothing else happens.
+        assert_eq!(ask(&delegate), NS_TERMINATE_CANCEL);
+        assert_eq!(ASKED_DELEGATE.load(Ordering::SeqCst), 1);
+        assert!(!ASKED.swap(false, Ordering::SeqCst));
+
+        // The headless sleep: the same answer, and the sleep is told to end.
+        PUMPING.set(true);
+        assert_eq!(ask(&delegate), NS_TERMINATE_CANCEL);
+        assert_eq!(ASKED_DELEGATE.load(Ordering::SeqCst), 2);
+        assert!(
+            ASKED.swap(false, Ordering::SeqCst),
+            "the quit wakes the app"
+        );
+
+        // A delegate that lets the app terminate: AppKit ends the process.
+        REPLY.store(NS_TERMINATE_NOW, Ordering::SeqCst);
+        assert_eq!(ask(&delegate), NS_TERMINATE_NOW);
+        assert!(!ASKED.swap(false, Ordering::SeqCst));
+        PUMPING.set(false);
+
+        // Wrapped once: a second wrap would call the wrapper from itself.
+        wrap_should_terminate_on(class);
+        REPLY.store(NS_TERMINATE_CANCEL, Ordering::SeqCst);
+        assert_eq!(ask(&delegate), NS_TERMINATE_CANCEL);
+        assert_eq!(ASKED_DELEGATE.load(Ordering::SeqCst), 4);
     }
 }

@@ -80,7 +80,15 @@ window's options, such as which kind of window it is.
   nothing). On macOS it runs AppKit's loop, so the menu-bar item, the Dock
   and the app menus answer; a wake from any thread stops the loop, and so
   does a menu item chosen anywhere in the app, so an app menu whose clicks
-  are queued for the next frame is read at once. On Windows it answers the
+  are queued for the next frame is read at once. So does every request to
+  quit: Command-Q, the app menu's, the Dock's or Activity Monitor's Quit,
+  and a logout, restart or shut down. AppKit asks the application delegate
+  about each (`applicationShouldTerminate:`), and the shell wraps that
+  answer: when winit's delegate (with `macos-quit-as-close`) keeps the
+  request for `winit::platform::macos::take_quit_request` and cancels, the
+  sleep ends and the next tick takes the request, about 65 ms after the
+  Dock's Quit instead of up to 30 s later. On
+  Windows it answers the
   main thread's window messages: winit keeps a visible event-target window
   there between windows, and Windows calls a thread that leaves it
   unanswered for five seconds hung ("not responding", `Process.Responding`

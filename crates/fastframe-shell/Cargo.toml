@@ -32,10 +32,11 @@ serde_json.workspace = true
 # winit's macOS monitor positions mix scale factors, and AppKit is the only
 # one to ask before the window exists. The headless sleep runs AppKit's
 # event loop, stops it from other threads (NSThread's perform on the main
-# thread) and hears chosen menu items (NSMenu, NSNotification). The tray
-# already brings these.
+# thread) and hears chosen menu items (NSMenu, NSNotification) and a coming
+# logout (NSWorkspace). The tray already brings these crates; the features
+# add no dependency.
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSMenu", "NSScreen"] }
+objc2-app-kit = { workspace = true, features = ["NSMenu", "NSScreen", "NSWorkspace"] }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry", "NSNotification", "NSThread"] }
 
 [target.'cfg(windows)'.dependencies]

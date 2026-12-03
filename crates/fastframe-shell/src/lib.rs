@@ -595,8 +595,9 @@ impl Waker {
     /// forgets both: the tick that follows is the one they asked for.
     ///
     /// On macOS it runs AppKit's event loop meanwhile, so the menu-bar item,
-    /// the Dock and the app menus answer, and a menu item chosen there ends
-    /// it as a wake does. On Windows it answers the thread's messages: winit
+    /// the Dock and the app menus answer, and a menu item chosen there or a
+    /// request to quit (Command-Q, the Dock's or Activity Monitor's Quit, a
+    /// logout, restart or shut down) ends it as a wake does. On Windows it answers the thread's messages: winit
     /// keeps a visible event-target window on this thread between windows,
     /// and a thread that leaves its windows' messages for five seconds is
     /// hung to Windows (`IsHungAppWindow`, `Process.Responding`, the "not
