@@ -21,6 +21,8 @@ use egui::DragAndDrop;
 mod body;
 #[cfg(test)]
 mod interaction_tests;
+#[cfg(test)]
+mod view_tests;
 mod layout;
 #[cfg(test)]
 mod library_tests;
@@ -599,6 +601,8 @@ pub struct Table<'a> {
     selectable: bool,
     max_height: f32,
     header_height: Option<f32>,
+    row_height: Option<f32>,
+    cell_padding: Option<Vec2>,
     stale_sort: bool,
     loading: bool,
     has_more: bool,
@@ -639,6 +643,8 @@ impl<'a> Table<'a> {
             selectable: true,
             max_height: 400.0,
             header_height: None,
+            row_height: None,
+            cell_padding: None,
             stale_sort: false,
             loading: false,
             has_more: false,
@@ -764,6 +770,25 @@ impl<'a> Table<'a> {
         self
     }
 
+    /// The rows' height (the footer's too), instead of the look's
+    /// [`row_heights`](crate::metrics::TableMetrics::row_heights) entry for
+    /// the table's size: for one table shown in views of their own, such
+    /// as a library's tall rows with artwork and its compact ones of one
+    /// line.
+    pub fn row_height(mut self, height: f32) -> Self {
+        self.row_height = Some(height);
+        self
+    }
+
+    /// The padding inside every cell, header and footer cells included
+    /// (across, then up and down), instead of the look's
+    /// [`cell_paddings`](crate::metrics::TableMetrics::cell_paddings) entry
+    /// for the table's size.
+    pub fn cell_padding(mut self, padding: Vec2) -> Self {
+        self.cell_padding = Some(padding);
+        self
+    }
+
     /// Says the rows have changed since they were sorted, as Solco's
     /// library does: the sorted column shows **Sort again**, which
     /// reports [`TableResponse::sort_again`].
@@ -869,10 +894,12 @@ impl<'a> Table<'a> {
         );
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
-        let (row_height, padding) = (
-            theme.shape.metrics.table.row_heights[self.size],
-            theme.shape.metrics.table.cell_paddings[self.size],
-        );
+        let row_height = self
+            .row_height
+            .unwrap_or(theme.shape.metrics.table.row_heights[self.size]);
+        let padding = self
+            .cell_padding
+            .unwrap_or(theme.shape.metrics.table.cell_paddings[self.size]);
         let header_height = self
             .header_height
             .unwrap_or(theme.shape.metrics.table.header_heights[self.size]);

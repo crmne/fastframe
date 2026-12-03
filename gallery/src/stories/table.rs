@@ -108,6 +108,9 @@ pub(crate) struct State {
     amp_shown: bool,
     /// Scroll the tone playing into view this frame.
     reveal_playing: bool,
+    crates_table: TableState,
+    /// The crate's compact view: one line a row.
+    compact: bool,
 }
 
 /// One song of the queue: its key, title, artist and whether it is loved.
@@ -237,6 +240,8 @@ impl Default for State {
             playing: Some(9),
             amp_shown: true,
             reveal_playing: false,
+            crates_table: TableState::default(),
+            compact: false,
         }
     }
 }
@@ -741,6 +746,54 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         .clicked()
                     {
                         state.amp_shown = !state.amp_shown;
+                    }
+                });
+        });
+        // docs:end
+    });
+
+    section(ui, "Views of a crate", |ui| {
+        // docs:begin views
+        ui.vertical(|ui| {
+            ui.set_width(420.0);
+            ui.add(Toggle::new(&mut state.compact, "Compact"));
+            let columns = [
+                Column::new("title", "Title").width(200.0).fill(),
+                Column::new("artist", "Artist").width(140.0),
+                Column::new("bpm", "BPM").width(60.0).text_right(),
+            ];
+            // A tall row with the artist under the title, or one line.
+            let (height, padding) = if state.compact {
+                (24.0, egui::vec2(8.0, 2.0))
+            } else {
+                (46.0, egui::vec2(10.0, 6.0))
+            };
+            let tracks = &state.tracks[..40];
+            let compact = state.compact;
+            Table::new(&mut state.crates_table, &columns)
+                .id_salt("crate")
+                .row_height(height)
+                .cell_padding(padding)
+                .max_height(260.0)
+                .show_cells(ui, tracks.len(), |ui, cell| {
+                    let track = &tracks[cell.row];
+                    match cell.key {
+                        "title" if !compact => {
+                            ui.vertical(|ui| {
+                                ui.spacing_mut().item_spacing.y = 0.0;
+                                cell.label(ui, &track.title);
+                                cell.label(ui, egui::RichText::new(track.artist).weak());
+                            });
+                        }
+                        "title" => {
+                            cell.label(ui, &track.title);
+                        }
+                        "artist" => {
+                            cell.label(ui, track.artist);
+                        }
+                        _ => {
+                            cell.label(ui, format!("{:.1}", track.bpm));
+                        }
                     }
                 });
         });

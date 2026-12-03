@@ -295,6 +295,10 @@ or state field, off until asked for:
 - `TableDelegate::row_overlay` paints across a whole row after its
   cells, clipped to the rows rather than a cell: a group's caption
   ("SETLISTS 2") over a row whose cells are empty.
+- `Table::row_height(height)` and `Table::cell_padding(padding)`: rows
+  and cell padding of the table's own, in place of the look's for its
+  size, for one table shown in views of their own (a library's tall
+  rows with artwork, its compact rows of one line).
 
 ```rust
 use egui::DragAndDrop;
