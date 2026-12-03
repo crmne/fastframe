@@ -447,22 +447,28 @@ fn setting_row(
             .max(metrics.row_padding)
             .round()
     };
-    ui.scope(|ui| {
+    // Greys a disabled row out, in the one child the row is drawn in: a
+    // scope round it would cost a child `Ui` more on every row.
+    let dim = |ui: &mut Ui| {
         if item.disabled {
             ui.disable();
             ui.multiply_opacity(0.5);
         }
+    };
+    {
         let Some(control) = control else {
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                let space = pad(text_height.max(body_line));
-                ui.add_space(space);
-                texts(ui);
-                ui.add_space(space);
-            });
-            return;
+            return ui
+                .vertical(|ui| {
+                    dim(ui);
+                    ui.set_width(width);
+                    let space = pad(text_height.max(body_line));
+                    ui.add_space(space);
+                    texts(ui);
+                    ui.add_space(space);
+                })
+                .response;
         };
-        let (text, drawn) = match side_by_side(width, measured, stacked || item.stacked) {
+        let drawn_row = match side_by_side(width, measured, stacked || item.stacked) {
             Some(text_width) => {
                 // Both laid out at the height they had, so each is centred
                 // in the row rather than started at its top; on an even
@@ -474,6 +480,7 @@ fn setting_row(
                 let height = content.max(metrics.row_height);
                 let above = ((height - content) / 2.0).round();
                 ui.vertical(|ui| {
+                    dim(ui);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     ui.add_space(above);
                     let row = ui
@@ -511,32 +518,30 @@ fn setting_row(
                     ui.add_space(height - content - above);
                     row
                 })
-                .inner
             }
-            None => {
-                ui.vertical(|ui| {
-                    ui.set_width(width);
-                    let space = pad(body_line + control_height);
-                    ui.add_space(space);
-                    let top = ui.cursor().top();
-                    texts(ui);
-                    let text = Rect::from_min_max(
-                        pos2(ui.min_rect().left(), top),
-                        pos2(ui.min_rect().right(), ui.cursor().top()),
-                    );
-                    ui.add_space(ROW_GAP - 2.0);
-                    let drawn = ui
-                        .horizontal(|ui| {
-                            control(ui);
-                        })
-                        .response
-                        .rect;
-                    ui.add_space(space);
-                    (text, drawn)
-                })
-                .inner
-            }
+            None => ui.vertical(|ui| {
+                dim(ui);
+                ui.set_width(width);
+                let space = pad(body_line + control_height);
+                ui.add_space(space);
+                let top = ui.cursor().top();
+                texts(ui);
+                let text = Rect::from_min_max(
+                    pos2(ui.min_rect().left(), top),
+                    pos2(ui.min_rect().right(), ui.cursor().top()),
+                );
+                ui.add_space(ROW_GAP - 2.0);
+                let drawn = ui
+                    .horizontal(|ui| {
+                        control(ui);
+                    })
+                    .response
+                    .rect;
+                ui.add_space(space);
+                (text, drawn)
+            }),
         };
+        let (text, drawn) = drawn_row.inner;
         // The control's size and the text's height, as drawn: its row
         // hugs them.
         // A new width can stack the row, so the frame is drawn again; new
@@ -550,8 +555,8 @@ fn setting_row(
             ui.ctx()
                 .request_discard("fastframe-ui setting row control moved");
         }
-    })
-    .response
+        drawn_row.response
+    }
 }
 
 /// A page header's margin: the look's settings
