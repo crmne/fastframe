@@ -1,8 +1,9 @@
 //! Table: a data table with sortable, resizable and fixed columns.
 use eframe::egui;
 use fastframe_ui::{
-    Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Size, SortKey, StableOrder, Table,
-    TableCell, TableDelegate, TableState, Toggle, Toolbar, sort_rows,
+    Button, Column, ColumnPreset, ColumnPresets, ColumnSort, Icon, ResponseExt, Size, SortKey,
+    StableOrder, Table, TableCell, TableDelegate, TableRows, TableState, Toggle, Toolbar,
+    sort_rows, theme,
 };
 
 use super::{Story, section};
@@ -10,7 +11,7 @@ use super::{Story, section};
 pub(crate) const STORY: Story = Story {
     name: "Table",
     slug: "table",
-    description: "A data table: sticky header, sortable, resizable and fixed columns, row selection, a footer, cell editing over virtualised rows and a toolbar attached on top.",
+    description: "A data table: sticky header, sortable, resizable, movable and fixed columns, row selection, dragging and dropping rows, a footer, cell editing over virtualised rows and a toolbar attached on top.",
     show,
 };
 
@@ -96,6 +97,102 @@ pub(crate) struct State {
     loading: bool,
     loading_table: TableState,
     refreshes: u32,
+    queue: Vec<Song>,
+    queue_table: TableState,
+    playlist: Vec<u64>,
+}
+
+/// One song of the queue: its key, title, artist and whether it is loved.
+struct Song {
+    key: u64,
+    title: &'static str,
+    artist: &'static str,
+    loved: bool,
+}
+
+fn queue() -> Vec<Song> {
+    [
+        ("Glass Lead", "Aurora Lane"),
+        ("Night Drive", "Basso"),
+        ("River Static", "Cielo"),
+        ("Bloom", "Dune Theory"),
+        ("Orbit", "Echo Park"),
+        ("Tide", "Fable"),
+        ("Afterglow", "Aurora Lane"),
+        ("Low Sun", "Basso"),
+    ]
+    .into_iter()
+    .zip(0..)
+    .map(|((title, artist), key)| Song {
+        key,
+        title,
+        artist,
+        loved: key % 3 == 0,
+    })
+    .collect()
+}
+
+/// Moves the songs with `keys` to the gap before row `index`, keeping
+/// their order: a reorder by drag.
+fn move_songs(songs: &mut Vec<Song>, keys: &[u64], index: usize) {
+    let before = songs[..index.min(songs.len())]
+        .iter()
+        .filter(|song| keys.contains(&song.key))
+        .count();
+    let (moved, mut rest): (Vec<Song>, Vec<Song>) =
+        songs.drain(..).partition(|song| keys.contains(&song.key));
+    let at = (index - before).min(rest.len());
+    rest.splice(at..at, moved);
+    *songs = rest;
+}
+
+/// The queue's rows, with a heart for a header.
+struct Queue<'a> {
+    songs: &'a mut [Song],
+}
+
+impl TableDelegate for Queue<'_> {
+    fn row_count(&self) -> usize {
+        self.songs.len()
+    }
+
+    fn row_key(&self, row: usize) -> u64 {
+        self.songs[row].key
+    }
+
+    fn cell(&mut self, ui: &mut egui::Ui, cell: &TableCell<'_>) {
+        let song = &mut self.songs[cell.row];
+        match cell.key {
+            "loved" => {
+                let color = if song.loved {
+                    theme(ui.ctx()).danger.background
+                } else {
+                    theme(ui.ctx()).muted_foreground
+                };
+                if ui
+                    .add(Icon::Heart.size(14.0).color(color))
+                    .interact(egui::Sense::click())
+                    .clicked()
+                {
+                    song.loved = !song.loved;
+                }
+            }
+            "title" => {
+                cell.label(ui, song.title);
+            }
+            _ => {
+                cell.label(ui, song.artist);
+            }
+        }
+    }
+
+    fn header(&mut self, ui: &mut egui::Ui, _column: usize, key: &str) -> bool {
+        if key != "loved" {
+            return false;
+        }
+        ui.add(Icon::Heart.size(14.0));
+        true
+    }
 }
 
 impl Default for State {
@@ -124,6 +221,9 @@ impl Default for State {
             loading: true,
             loading_table: TableState::default(),
             refreshes: 0,
+            queue: queue(),
+            queue_table: TableState::default(),
+            playlist: Vec::new(),
         }
     }
 }
@@ -296,6 +396,56 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 "{} selected, sorted by {sort}",
                 state.table.selection.len()
             ));
+        });
+        // docs:end
+    });
+
+    section(ui, "Moving columns and rows", |ui| {
+        // docs:begin drag
+        ui.vertical(|ui| {
+            ui.label("Drag a header to move its column, and rows to reorder them or onto the playlist. Artist hides in a narrow table.");
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(420.0);
+                    let columns = [
+                        Column::new("loved", "Loved").width(44.0).resizable(false),
+                        Column::new("title", "Title").width(180.0).fill(),
+                        Column::new("artist", "Artist").width(140.0).hide_below(360.0),
+                    ];
+                    let response = Table::new(&columns)
+                        .id_salt("queue")
+                        .multi_select(true)
+                        .reorder_columns(true)
+                        .drag_rows(true)
+                        .drop_between_rows(true)
+                        .show(ui, &mut state.queue_table, &mut Queue { songs: &mut state.queue });
+                    if let Some(index) = response.dropped
+                        && let Some(rows) = egui::DragAndDrop::take_payload::<TableRows>(ui.ctx())
+                        && rows.table == response.response.id
+                    {
+                        move_songs(&mut state.queue, &rows.keys, index);
+                    }
+                });
+                let (rect, target) =
+                    ui.allocate_exact_size(egui::vec2(180.0, 120.0), egui::Sense::hover());
+                let theme = theme(ui.ctx());
+                ui.painter().rect_stroke(
+                    rect,
+                    theme.shape.radius,
+                    egui::Stroke::new(1.0, theme.border),
+                    egui::StrokeKind::Inside,
+                );
+                ui.painter().text(
+                    rect.center(),
+                    egui::Align2::CENTER_CENTER,
+                    format!("Playlist\n{} songs", state.playlist.len()),
+                    egui::FontId::proportional(14.0),
+                    theme.foreground,
+                );
+                if let Some(rows) = target.drop_target::<TableRows>(ui) {
+                    state.playlist.extend(&rows.keys);
+                }
+            });
         });
         // docs:end
     });
