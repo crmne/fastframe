@@ -36,7 +36,6 @@ use std::sync::Arc;
 
 use egui::epaint::Rect;
 use egui::epaint::text::{Galley, TextFormat};
-use unicode_bidi::BidiInfo;
 
 #[cfg(egui_bidi)]
 mod visual;
@@ -151,11 +150,12 @@ pub fn char_bounds_by_row(galley: &Galley, start: usize, end: usize) -> Vec<(usi
 
 /// Whether the first paragraph's base direction is right to left: its first
 /// strong character is Hebrew, Arabic or another right-to-left script.
+///
+/// It stops at the first strong character, so it costs a scan of the
+/// text's first neutral characters and allocates nothing: every label
+/// asks it every frame.
 pub fn base_rtl(text: &str) -> bool {
-    let info = BidiInfo::new(text, None);
-    info.paragraphs
-        .first()
-        .is_some_and(|paragraph| paragraph.level.is_rtl())
+    unicode_bidi::get_base_direction(text) == unicode_bidi::Direction::Rtl
 }
 
 /// Whether the first strong character, in any paragraph, is right to left.
@@ -202,6 +202,31 @@ mod direction_tests {
             "َ הכלב הגדול",
         ] {
             assert!(base_rtl(text), "{text}");
+        }
+    }
+
+    /// The first strong letter decides, as the full algorithm's first
+    /// paragraph level does: letters inside an isolate do not count, and
+    /// the first paragraph ends at its separator.
+    #[test]
+    fn base_direction_matches_the_first_paragraph_level() {
+        for text in [
+            "Hello",
+            "שלום world",
+            "\u{2067}abc\u{2069} שלום",
+            "\u{2066}שלום\u{2069} abc",
+            "\u{2068}שלום abc",
+            "\u{2069}שלום",
+            "   (12) – مرحبا",
+            "123\nשלום",
+            "\u{202B}abc",
+            "",
+        ] {
+            let full = unicode_bidi::BidiInfo::new(text, None)
+                .paragraphs
+                .first()
+                .is_some_and(|paragraph| paragraph.level.is_rtl());
+            assert_eq!(base_rtl(text), full, "{text:?}");
         }
     }
 
