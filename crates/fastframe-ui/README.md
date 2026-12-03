@@ -69,6 +69,9 @@ its focused row and open submenus, and does nothing while it is closed, so
 an app can call it every frame to keep a menu beside something that moves.
 `Menu::rect(ctx, id)`, read after the menu is shown, is where its panel
 drew this frame, for placing a picker or anything else beside it.
+`Menu::show_beside(&trigger, rect, ...)` hangs a menu from a larger
+rectangle than its trigger, such as below a whole card from the chevron
+at its end.
 As in macOS and GTK, a menu stays inside the window: with no room below
 its trigger or point it opens above, a context menu near the right edge
 opens before its point, and a submenu with no room past its menu opens on

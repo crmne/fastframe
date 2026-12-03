@@ -492,8 +492,26 @@ impl Menu {
     }
 
     /// [`Menu::show`], placed beside `anchor` rather than the trigger's
-    /// own rectangle.
-    pub(crate) fn show_beside<R>(
+    /// own rectangle: for a trigger that is part of something larger, such
+    /// as the chevron on a card whose menu hangs below the whole card
+    /// (TonePush). It follows `anchor` while open, and a click on the
+    /// trigger still opens and closes it.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui) {
+    /// use fastframe_ui::{Menu, PopoverPlacement};
+    ///
+    /// let card = ui.group(|ui| ui.label("HX Stomp")).response;
+    /// let chevron = ui.button("v");
+    /// Menu::new()
+    ///     .min_width(card.rect.width())
+    ///     .placement(PopoverPlacement::BottomStart)
+    ///     .show_beside(&chevron, card.rect, |menu| {
+    ///         menu.item("Presets");
+    ///     });
+    /// # }
+    /// ```
+    pub fn show_beside<R>(
         self,
         trigger: &Response,
         anchor: Rect,
@@ -3267,6 +3285,44 @@ mod tests {
             email.left() >= row.right() - 8.0,
             "{email:?} beside {row:?}"
         );
+    }
+
+    /// TonePush's device card: a chevron at the card's right end opens a
+    /// menu that hangs below the whole card, lined up with its start.
+    #[test]
+    fn a_menu_hangs_below_the_rect_it_is_shown_beside() {
+        let ctx = egui::Context::default();
+        let card = Rect::from_min_size(pos2(40.0, 60.0), vec2(240.0, 56.0));
+        let chevron = Rect::from_min_max(pos2(card.right() - 32.0, card.top()), card.max);
+        let frame = |events: Vec<Event>| {
+            let input = egui::RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            };
+            let mut first = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                let trigger = ui.put(chevron, crate::Button::new("v"));
+                Menu::new().show_beside(&trigger, card, |menu| {
+                    first = Some(menu.item("Presets").rect);
+                });
+            });
+            output.textures_delta.clear();
+            first
+        };
+        frame(Vec::new());
+        let at = chevron.center();
+        frame(vec![Event::PointerMoved(at), pointer(at, true)]);
+        frame(vec![pointer(at, false)]);
+        frame(Vec::new());
+        let row = frame(Vec::new()).expect("the menu is open");
+        let edge = crate::Metrics::default().menu.padding;
+        assert!(
+            (row.left() - edge - card.left()).abs() <= 1.5,
+            "{row:?} is not under the card's start"
+        );
+        assert!(row.top() > card.bottom(), "{row:?}");
+        assert!(row.top() < card.bottom() + 20.0, "{row:?}");
     }
 
     /// Whether the Share submenu shows, each frame from a menu opened at
