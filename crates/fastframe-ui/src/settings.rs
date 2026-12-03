@@ -412,8 +412,12 @@ fn setting_row(
         .unwrap_or_default();
     let width = ui.available_width();
     let texts = |ui: &mut Ui| {
-        let space = crate::theme::spacing(ui.ctx());
-        ui.spacing_mut().item_spacing.y = space.xxsmall;
+        let gap = crate::theme::spacing(ui.ctx()).xxsmall;
+        crate::derived_style::set_derived_style(
+            ui,
+            ("fastframe_ui::setting_texts", gap.to_bits()),
+            |style| style.spacing.item_spacing.y = gap,
+        );
         ui.add(
             egui::Label::new(crate::bidi::label_text(
                 ui,
@@ -481,14 +485,22 @@ fn setting_row(
                 let above = ((height - content) / 2.0).round();
                 ui.vertical(|ui| {
                     dim(ui);
-                    ui.spacing_mut().item_spacing.y = 0.0;
+                    crate::derived_style::set_derived_style(
+                        ui,
+                        "fastframe_ui::setting_row",
+                        |style| style.spacing.item_spacing.y = 0.0,
+                    );
                     ui.add_space(above);
                     let row = ui
                         .allocate_ui_with_layout(
                             vec2(width, content),
                             Layout::left_to_right(Align::Center),
                             |ui| {
-                                ui.spacing_mut().item_spacing.x = ROW_GAP;
+                                crate::derived_style::set_derived_style(
+                                    ui,
+                                    "fastframe_ui::setting_row_line",
+                                    |style| style.spacing.item_spacing.x = ROW_GAP,
+                                );
                                 let text = ui
                                     .allocate_ui_with_layout(
                                         vec2(text_width, text_height),

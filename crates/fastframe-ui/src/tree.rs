@@ -504,7 +504,13 @@ impl<'a> Tree<'a> {
                 &theme.shape.metrics.tree_row,
                 indent,
                 |ui, _hovered| {
-                    ui.spacing_mut().item_spacing.x = 0.0;
+                    crate::derived_style::set_derived_style(
+                        ui,
+                        "fastframe_ui::tree_row",
+                        |style| {
+                            style.spacing.item_spacing.x = 0.0;
+                        },
+                    );
                     let color = if disabled {
                         theme.muted_foreground
                     } else {

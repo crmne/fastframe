@@ -465,7 +465,13 @@ impl<'a> Message<'a> {
                 .max_rect(stack_rect)
                 .layout(Layout::top_down(align)),
         );
-        stack.spacing_mut().item_spacing.y = GAP;
+        crate::derived_style::set_derived_style(
+            &mut stack,
+            "fastframe_ui::message_stack",
+            |style| {
+                style.spacing.item_spacing.y = GAP;
+            },
+        );
         let muted = theme.muted_foreground;
         let medium = weighted_font(ui.ctx(), META_SIZE, "inter-medium");
         let mut header_parts = Vec::new();
@@ -479,10 +485,8 @@ impl<'a> Message<'a> {
             meta_row(&mut stack, right, inset, &header_parts, &medium, muted);
         }
         let content_top = stack.cursor().top();
-        let inner = stack.scope(|ui| {
-            ui.spacing_mut().item_spacing.y = GAP;
-            add(ui)
-        });
+        // The scope shares the stack's style, its gap already set.
+        let inner = stack.scope(add);
         let content_bottom = inner.response.rect.bottom().max(content_top);
         let inner = inner.inner;
         let mut bottom = stack.min_rect().bottom().max(content_bottom);
@@ -534,7 +538,13 @@ impl<'a> Message<'a> {
             );
             let status = self.status;
             let row = aligned_row(&mut footer, row_id, right, inset, 20.0, |ui| {
-                ui.spacing_mut().item_spacing.x = META_GAP;
+                crate::derived_style::set_derived_style(
+                    ui,
+                    "fastframe_ui::message_footer",
+                    |style| {
+                        style.spacing.item_spacing.x = META_GAP;
+                    },
+                );
                 if let Some(status) = status {
                     let color = if status == MessageStatus::Failed {
                         theme.danger.background
@@ -558,8 +568,12 @@ impl<'a> Message<'a> {
                 }
                 actions.map(|actions| {
                     let shown = ui.scope(|ui| {
-                        let space = crate::theme::spacing(ui.ctx());
-                        ui.spacing_mut().item_spacing.x = space.xsmall;
+                        let gap = crate::theme::spacing(ui.ctx()).xsmall;
+                        crate::derived_style::set_derived_style(
+                            ui,
+                            ("fastframe_ui::message_actions", gap.to_bits()),
+                            |style| style.spacing.item_spacing.x = gap,
+                        );
                         ui.multiply_opacity(opacity);
                         ui.horizontal(|ui| actions(ui)).inner
                     });

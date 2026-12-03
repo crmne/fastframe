@@ -208,13 +208,17 @@ impl SlotBar {
                 slot_clip(clip, starts, ends, &last_widths, index, gap)
                     .intersect(parent.clip_rect()),
             );
-            child.spacing_mut().item_spacing.x = gap;
-            if let Some(font) = font {
-                child.style_mut().override_font_id = Some(font);
-            }
-            if let Some(color) = color {
-                child.visuals_mut().override_text_color = Some(color);
-            }
+            // One style for the bar's slots alike, not a copy each.
+            let key = ("fastframe_ui::status_slot", gap.to_bits(), &font, color);
+            crate::derived_style::set_derived_style(&mut child, key, |style| {
+                style.spacing.item_spacing.x = gap;
+                if let Some(font) = font.clone() {
+                    style.override_font_id = Some(font);
+                }
+                if let Some(color) = color {
+                    style.visuals.override_text_color = Some(color);
+                }
+            });
             child
         })
     }

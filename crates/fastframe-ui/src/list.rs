@@ -1099,18 +1099,28 @@ pub(crate) fn list_item_with(
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.set_min_height((metrics.height - 2.0 * vertical).max(0.0));
-                let space = crate::theme::spacing(ui.ctx());
-                ui.spacing_mut().item_spacing.x = space.xsmall;
-                if look.draggable {
-                    // A drag on the row moves it rather than selecting
-                    // its text.
-                    ui.style_mut().interaction.selectable_labels = false;
-                }
-                if look.disabled {
-                    ui.visuals_mut().override_text_color = Some(theme.muted_foreground);
+                let gap = crate::theme::spacing(ui.ctx()).xsmall;
+                let text = if look.disabled {
+                    theme.muted_foreground
                 } else {
-                    ui.visuals_mut().override_text_color = Some(theme.foreground);
-                }
+                    theme.foreground
+                };
+                // One style for every row alike, not a copy each.
+                let key = (
+                    "fastframe_ui::list_row",
+                    gap.to_bits(),
+                    look.draggable,
+                    text,
+                );
+                crate::derived_style::set_derived_style(ui, key, |style| {
+                    style.spacing.item_spacing.x = gap;
+                    if look.draggable {
+                        // A drag on the row moves it rather than selecting
+                        // its text.
+                        style.interaction.selectable_labels = false;
+                    }
+                    style.visuals.override_text_color = Some(text);
+                });
                 // A row's height, not all the height on offer: a virtual
                 // list measures rows in a `Ui` of unbounded height. Its
                 // content is centred in the row's inner height, which

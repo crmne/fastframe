@@ -1230,14 +1230,25 @@ impl<'a> Input<'a> {
             if !enabled {
                 child.disable();
             }
-            style_text(&mut child, theme);
-            // egui grows a text field to its control height (20 points) from
-            // the top, which would drop the text below the icons and
-            // buttons beside it; the field is one line of text tall instead.
-            child.spacing_mut().interact_size.y = row_height;
-            // Laid out as the text typed into it and `paint::line_rect` are,
-            // on the line's baseline, not centred in egui's rounded row.
-            child.style_mut().override_text_valign = Some(egui::Align::BOTTOM);
+            // One style for every field alike, not a copy each.
+            let key = (
+                "fastframe_ui::input_text",
+                theme.selection,
+                theme.caret,
+                row_height.to_bits(),
+            );
+            crate::derived_style::set_derived_style(&mut child, key, |style| {
+                text_style(&mut style.visuals, theme);
+                // egui grows a text field to its control height (20 points)
+                // from the top, which would drop the text below the icons and
+                // buttons beside it; the field is one line of text tall
+                // instead.
+                style.spacing.interact_size.y = row_height;
+                // Laid out as the text typed into it and `paint::line_rect`
+                // are, on the line's baseline, not centred in egui's rounded
+                // row.
+                style.override_text_valign = Some(egui::Align::BOTTOM);
+            });
             let mut shown: &str = self.text.as_str();
             let buffer: &mut dyn egui::TextBuffer = if self.readonly {
                 &mut shown
@@ -1344,7 +1355,12 @@ impl<'a> Input<'a> {
     ) -> (Rect, Option<Action>) {
         let mut child = ui.new_child(UiBuilder::new().id_salt(id).max_rect(rect).layout(layout));
         let size = self.resolved_size();
-        child.spacing_mut().item_spacing.x = if self.group { 8.0 } else { slot_gap(size) };
+        let gap = if self.group { 8.0 } else { slot_gap(size) };
+        crate::derived_style::set_derived_style(
+            &mut child,
+            ("fastframe_ui::input_slots", gap.to_bits()),
+            |style| style.spacing.item_spacing.x = gap,
+        );
         if !enabled {
             child.disable();
             child.multiply_opacity(0.5);
@@ -1372,7 +1388,11 @@ pub(crate) fn test_frame(
 
 /// Gives a field's text the theme's selection and caret colours.
 pub(crate) fn style_text(ui: &mut Ui, theme: &Tokens) {
-    let visuals = ui.visuals_mut();
+    text_style(ui.visuals_mut(), theme);
+}
+
+/// [`style_text`] on `visuals`.
+fn text_style(visuals: &mut egui::Visuals, theme: &Tokens) {
     visuals.selection.bg_fill = theme.selection;
     visuals.text_cursor.stroke = Stroke::new(2.0, theme.caret);
     visuals.extreme_bg_color = Color32::TRANSPARENT;

@@ -63,6 +63,7 @@ mod command;
 mod contrast;
 mod control;
 mod date_picker;
+mod derived_style;
 mod description_list;
 mod dialog;
 mod disclosure;
