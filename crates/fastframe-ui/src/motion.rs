@@ -16,7 +16,9 @@
 //! [`STEPPED_FPS`] for one that steps between poses and at most
 //! [`SMOOTH_FPS`] for one that moves continuously, with the next frame asked
 //! for when the drawing next changes ([`repaint_at`]), and held still while
-//! the window is in the background.
+//! the window is in the background. An app's test reads the frame a pass
+//! asked for, and whether an indicator asked for it, with
+//! [`requested_frame`].
 //!
 //! ```
 //! # fn ui(ui: &mut egui::Ui, open: bool, left: f32) {
@@ -257,11 +259,94 @@ const TICK_SLACK: f64 = 1e-3;
 /// ```
 #[track_caller]
 pub fn repaint_at(ctx: &Context, at: f64) {
+    ctx.request_repaint_after(delay_until(ctx, at));
+}
+
+/// How long from this frame until `at` on the frame clock: never zero,
+/// as egui answers a zero delay with two frames.
+fn delay_until(ctx: &Context, at: f64) -> Duration {
     let now = ctx.input(|input| input.time);
-    // Never zero: egui answers a zero delay with two frames.
     let soonest = Duration::from_millis(1);
-    let delay = Duration::try_from_secs_f64(at - now).map_or(soonest, |delay| delay.max(soonest));
-    ctx.request_repaint_after(delay);
+    Duration::try_from_secs_f64(at - now).map_or(soonest, |delay| delay.max(soonest))
+}
+
+/// The next frame a pass asked for, as [`requested_frame`] reads it after
+/// the pass.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RequestedFrame {
+    /// How long after the pass the window is to be drawn again, for any
+    /// reason; `None` when nothing asked for another frame.
+    pub delay: Option<Duration>,
+    /// How long after the pass a busy indicator ([`indicator_time`], which
+    /// every spinner, looping progress, shimmer and skeleton of the
+    /// components draws at) asked for its next frame; `None` when none
+    /// did. When it equals [`delay`](Self::delay), an indicator is what
+    /// keeps the frames coming.
+    pub indicator: Option<Duration>,
+}
+
+/// Where [`indicator_time`] notes the soonest frame an indicator asked
+/// for in a pass: the pass's number and the delay.
+fn indicator_request_id(viewport: egui::ViewportId) -> Id {
+    Id::NULL
+        .with("fastframe-ui-indicator-request")
+        .with(viewport)
+}
+
+/// The next frame the pass that made `output` on `ctx` asked for in the
+/// root viewport, and the one a busy indicator asked for, for an app's
+/// test to check that a screen keeps drawing, or stops, as it should.
+/// Call it after the pass, before the next one.
+///
+/// ```
+/// use std::time::Duration;
+/// use fastframe_ui::{Progress, motion};
+///
+/// let ctx = egui::Context::default();
+/// let mut frame = motion::RequestedFrame::default();
+/// // The first passes ask for more at once, to settle the layout.
+/// for time in [1.0, 1.02, 1.04, 1.06] {
+///     let input = egui::RawInput { time: Some(time), ..Default::default() };
+///     let mut output = ctx.run_ui(input, |ui| {
+///         ui.add(Progress::new());
+///     });
+///     frame = motion::requested_frame(&ctx, &output);
+///     output.textures_delta.clear();
+/// }
+/// // The spinner steps ten times a second, and is what asked: its next
+/// // step is at 1.1 seconds.
+/// let next = frame.indicator.expect("the spinner asked");
+/// assert!(next.abs_diff(Duration::from_millis(40)) < Duration::from_micros(10));
+/// assert_eq!(frame.delay, frame.indicator);
+/// ```
+#[must_use]
+pub fn requested_frame(ctx: &Context, output: &egui::FullOutput) -> RequestedFrame {
+    let viewport = egui::ViewportId::ROOT;
+    let delay = output
+        .viewport_output
+        .get(&viewport)
+        .map(|viewport| viewport.repaint_delay)
+        .filter(|delay| *delay != Duration::MAX);
+    // egui counts a pass once it ends, so the pass just run is one back.
+    let pass = ctx.cumulative_pass_nr_for(viewport).checked_sub(1);
+    let indicator = ctx
+        .data(|data| data.get_temp::<(u64, Duration)>(indicator_request_id(viewport)))
+        .filter(|(asked, _)| Some(*asked) == pass)
+        .map(|(_, delay)| delay);
+    RequestedFrame { delay, indicator }
+}
+
+/// Notes that an indicator asked for a frame `delay` from now, for
+/// [`requested_frame`], keeping the soonest of the pass.
+fn note_indicator_request(ctx: &Context, delay: Duration) {
+    let pass = ctx.cumulative_pass_nr_for(ctx.viewport_id());
+    let id = indicator_request_id(ctx.viewport_id());
+    ctx.data_mut(|data| {
+        let noted = data.get_temp_mut_or_insert_with(id, || (pass, delay));
+        if noted.0 != pass || delay < noted.1 {
+            *noted = (pass, delay);
+        }
+    });
 }
 
 /// Whether looping indicators in the current window move: it has the
@@ -348,7 +433,9 @@ pub fn indicator_time(ui: &Ui, fps: f64) -> Option<f64> {
         if ctx.data(|data| data.get_temp::<f64>(held)).is_some() {
             ctx.data_mut(|data| data.remove::<f64>(held));
         }
-        repaint_at(ctx, (tick + 1.0) / fps);
+        let delay = delay_until(ctx, (tick + 1.0) / fps);
+        ctx.request_repaint_after(delay);
+        note_indicator_request(ctx, delay);
         Some(time)
     } else {
         Some(ctx.data_mut(|data| *data.get_temp_mut_or_insert_with(held, || time)))
@@ -519,6 +606,78 @@ mod tests {
             (None, Duration::MAX),
             "reduced motion holds still"
         );
+    }
+
+    /// One pass of `add` at `time` on `ctx`, as [`requested_frame`] reads
+    /// it.
+    fn requested(
+        ctx: &Context,
+        time: f64,
+        focused: bool,
+        add: impl FnMut(&mut Ui),
+    ) -> RequestedFrame {
+        let input = egui::RawInput {
+            time: Some(time),
+            focused,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, add);
+        output.textures_delta.clear();
+        requested_frame(ctx, &output)
+    }
+
+    /// A test reads the frame a pass asked for and whether an indicator
+    /// asked for it, without reading egui's repaint causes; what an
+    /// indicator asked for in an earlier pass does not count.
+    #[test]
+    fn a_test_reads_the_frame_an_indicator_asked_for() {
+        let ctx = reading(false);
+        let tick = Duration::from_millis(100);
+        let close = |delay: Option<Duration>, to: Duration| {
+            delay.is_some_and(|delay| delay.abs_diff(to) < Duration::from_micros(10))
+        };
+
+        let frame = requested(&ctx, 2.0, true, |ui| {
+            indicator_time(ui, STEPPED_FPS);
+        });
+        assert!(
+            close(frame.delay, tick) && close(frame.indicator, tick),
+            "{frame:?}"
+        );
+
+        // Something sooner asked as well: the indicator did not.
+        let frame = requested(&ctx, 3.0, true, |ui| {
+            indicator_time(ui, STEPPED_FPS);
+            indicator_time(ui, SMOOTH_FPS);
+            ui.ctx().request_repaint_after(Duration::from_millis(5));
+        });
+        assert_eq!(frame.delay, Some(Duration::from_millis(5)));
+        assert!(
+            close(frame.indicator, Duration::from_secs_f64(1.0 / SMOOTH_FPS)),
+            "{frame:?}"
+        );
+
+        // Another reason, and no indicator, this pass.
+        let frame = requested(&ctx, 4.0, true, |ui| {
+            ui.ctx().request_repaint_after(Duration::from_millis(250));
+        });
+        assert_eq!(
+            frame,
+            RequestedFrame {
+                delay: Some(Duration::from_millis(250)),
+                indicator: None
+            }
+        );
+
+        // Nothing at all, and an indicator in a window in the background.
+        assert_eq!(
+            requested(&ctx, 5.0, true, |_| {}),
+            RequestedFrame::default()
+        );
+        let frame = requested(&ctx, 6.0, false, |ui| {
+            indicator_time(ui, STEPPED_FPS);
+        });
+        assert_eq!(frame, RequestedFrame::default());
     }
 
     /// In a window in the background an indicator keeps the pose it had

@@ -153,6 +153,12 @@ second. A `ProgressStyle` of an app's own says how often its drawing
 changes with `frame_rate` (10 by default), and the indicator asks for
 frames at that rate.
 
+An app's test reads what a headless pass asked for with
+`motion::requested_frame(&ctx, &output)`: the delay until the next frame,
+for any reason, and the delay a busy indicator asked for (`None` when
+none did), so it can check that a screen keeps drawing while busy, and
+that an indicator, not something else, is what keeps it drawing.
+
 Menus are egui popups: `egui::Popup::is_any_open` sees an open `Menu`,
 `egui::Popup::close_id` closes it, and opening another popup closes it.
 Give a menu an id with `.id(...)` and the app can open it where it chooses,
