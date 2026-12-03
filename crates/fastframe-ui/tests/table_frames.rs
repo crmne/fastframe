@@ -19,7 +19,7 @@ const FRAME: f64 = 1.0 / 60.0;
 struct Bench {
     ctx: egui::Context,
     state: TableState,
-    columns: Vec<Column>,
+    columns: Vec<Column<'static>>,
     rows: usize,
     time: f64,
     /// Whether the last frame asked for another.

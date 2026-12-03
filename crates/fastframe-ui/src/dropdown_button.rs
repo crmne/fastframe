@@ -1,6 +1,8 @@
 //! Dropdown buttons: a button that opens a menu, whole or split into a
 //! main action and a caret, as gpui-kit's `DropdownButton`.
 
+use std::borrow::Cow;
+
 use egui::{Color32, Painter, Rect, Response, Role, Stroke, Ui, WidgetInfo};
 
 use crate::alert::icons;
@@ -38,7 +40,7 @@ pub struct DropdownButton<'a> {
     button: Button<'a>,
     split: bool,
     menu: Menu,
-    menu_label: String,
+    menu_label: Cow<'a, str>,
     disabled: bool,
 }
 
@@ -69,7 +71,7 @@ impl<'a> DropdownButton<'a> {
             button,
             split: false,
             menu: Menu::new(),
-            menu_label: "More options".to_owned(),
+            menu_label: Cow::Borrowed("More options"),
             disabled: false,
         }
     }
@@ -91,7 +93,7 @@ impl<'a> DropdownButton<'a> {
 
     /// What a screen reader calls a split button's caret, instead of
     /// "More options".
-    pub fn menu_label(mut self, label: impl Into<String>) -> Self {
+    pub fn menu_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.menu_label = label.into();
         self
     }

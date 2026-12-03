@@ -5,6 +5,8 @@
 //! are laid out from the widths they took on the last frame, and a frame
 //! whose widths changed is drawn again before it shows.
 
+use std::borrow::Cow;
+
 use egui::emath::GuiRounding as _;
 use egui::{
     Align, Color32, FontId, Id, Layout, Rect, Role, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo,
@@ -272,12 +274,12 @@ impl SlotBar {
 /// ```
 #[must_use = "show it with `status_bar.show(ui, |bar| ...)`"]
 #[derive(Debug)]
-pub struct StatusBar {
+pub struct StatusBar<'a> {
     id_salt: Option<egui::IdSalt>,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
 }
 
-impl Default for StatusBar {
+impl Default for StatusBar<'_> {
     fn default() -> Self {
         Self::new()
     }
@@ -317,7 +319,7 @@ impl StatusBarUi<'_> {
 /// measured.
 const LINE: f32 = 16.0;
 
-impl StatusBar {
+impl<'a> StatusBar<'a> {
     /// An empty status bar.
     pub fn new() -> Self {
         Self {
@@ -333,7 +335,7 @@ impl StatusBar {
     }
 
     /// The bar's name for screen readers, such as "Editor status".
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }

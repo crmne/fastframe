@@ -2,6 +2,7 @@
 //! painted at a point, drawn by a [`BadgeStyle`]: the shadcn look by
 //! default.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::emath::GuiRounding as _;
@@ -196,7 +197,7 @@ pub struct Badge<'a> {
     color: Option<Color32>,
     style: Option<&'a (dyn BadgeStyle + 'static)>,
     size: Option<Size>,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
 }
 
 impl<'a> std::fmt::Debug for Badge<'a> {
@@ -282,7 +283,7 @@ impl<'a> Badge<'a> {
 
     /// What a screen reader announces, such as "3 unread". A count badge
     /// announces its count without one; a dot or an icon announces nothing.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -370,7 +371,10 @@ impl<'a> Badge<'a> {
                 ));
                 let height = theme.shape.metrics.badge_height;
                 let badge_size = vec2(count_width(galley.size().x, height), height);
-                let spoken = Some(self.label.unwrap_or_else(|| self.count.to_string()));
+                let spoken = Some(
+                    self.label
+                        .unwrap_or_else(|| Cow::Owned(self.count.to_string())),
+                );
                 (
                     badge_size,
                     spoken,
@@ -421,7 +425,7 @@ impl<'a> Badge<'a> {
 /// A badge measured but not yet placed.
 struct Prepared<'a> {
     badge_size: Vec2,
-    spoken: Option<String>,
+    spoken: Option<Cow<'a, str>>,
     mark: BadgeMark,
     fill: Color32,
     size: Size,

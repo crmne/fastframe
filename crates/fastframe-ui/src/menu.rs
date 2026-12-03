@@ -18,6 +18,7 @@
 //! [`Menu::open_at`] opens one from code at a point the app chooses, for
 //! example on a secondary click the app read over a whole row.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::emath::GuiRounding as _;
@@ -799,24 +800,24 @@ pub(crate) fn is_open(ctx: &egui::Context, id: Id) -> bool {
 #[must_use = "add it with `menu.add(item)`"]
 #[derive(Debug)]
 pub struct MenuItem<'a> {
-    label: String,
+    label: Cow<'a, str>,
     icon: Option<Image<'a>>,
-    hint: Option<Hint>,
+    hint: Option<Hint<'a>>,
     checked: Option<bool>,
     disabled: bool,
     focusable: bool,
     role: ButtonRole,
     keep_open: bool,
-    accessible_name: Option<String>,
+    accessible_name: Option<Cow<'a, str>>,
     trailing: Trailing,
     keycap: bool,
 }
 
 /// A shortcut beside a row's label.
 #[derive(Clone, Debug)]
-enum Hint {
+enum Hint<'a> {
     Shortcut(KeyboardShortcut),
-    Text(String),
+    Text(Cow<'a, str>),
 }
 
 /// What a row draws at its end.
@@ -829,7 +830,7 @@ enum Trailing {
 
 impl<'a> MenuItem<'a> {
     /// A row saying `label`.
-    pub fn new(label: impl Into<String>) -> Self {
+    pub fn new(label: impl Into<Cow<'a, str>>) -> Self {
         Self {
             label: label.into(),
             icon: None,
@@ -859,7 +860,7 @@ impl<'a> MenuItem<'a> {
     }
 
     /// A shortcut or other hint after the label, as is.
-    pub fn shortcut_text(mut self, text: impl Into<String>) -> Self {
+    pub fn shortcut_text(mut self, text: impl Into<Cow<'a, str>>) -> Self {
         self.hint = Some(Hint::Text(text.into()));
         self
     }
@@ -915,14 +916,14 @@ impl<'a> MenuItem<'a> {
 
     /// What a screen reader calls it, instead of its label: say why a
     /// disabled row is unavailable here.
-    pub fn accessibility_label(mut self, name: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, name: impl Into<Cow<'a, str>>) -> Self {
         self.accessible_name = Some(name.into());
         self
     }
 }
 
-impl From<&str> for MenuItem<'_> {
-    fn from(label: &str) -> Self {
+impl<'a> From<&'a str> for MenuItem<'a> {
+    fn from(label: &'a str) -> Self {
         Self::new(label)
     }
 }
@@ -992,8 +993,8 @@ impl<'a> From<MenuItem<'a>> for Submenu<'a> {
     }
 }
 
-impl From<&str> for Submenu<'_> {
-    fn from(label: &str) -> Self {
+impl<'a> From<&'a str> for Submenu<'a> {
+    fn from(label: &'a str) -> Self {
         Self::new(label)
     }
 }
@@ -1025,7 +1026,7 @@ impl<'a> std::fmt::Debug for MenuUi<'a> {
 
 impl MenuUi<'_> {
     /// A plain row; returns its response, clicked when chosen.
-    pub fn item(&mut self, label: impl Into<String>) -> Response {
+    pub fn item<'t>(&mut self, label: impl Into<Cow<'t, str>>) -> Response {
         self.add(MenuItem::new(label))
     }
 
@@ -1041,7 +1042,7 @@ impl MenuUi<'_> {
     }
 
     /// A check row that flips `checked` when chosen.
-    pub fn checkbox(&mut self, label: impl Into<String>, checked: &mut bool) -> Response {
+    pub fn checkbox<'t>(&mut self, label: impl Into<Cow<'t, str>>, checked: &mut bool) -> Response {
         let mut response = self.add(MenuItem::new(label).checked(*checked));
         if response.clicked() {
             *checked = !*checked;
@@ -1051,7 +1052,7 @@ impl MenuUi<'_> {
     }
 
     /// A row that opens `url` when chosen, with an external link icon.
-    pub fn link(&mut self, label: impl Into<String>, url: impl ToString) -> Response {
+    pub fn link<'t>(&mut self, label: impl Into<Cow<'t, str>>, url: impl ToString) -> Response {
         let mut item = MenuItem::new(label);
         item.trailing = Trailing::Link;
         let response = self.add(item);
@@ -1062,7 +1063,7 @@ impl MenuUi<'_> {
     }
 
     /// A muted heading row that cannot be chosen.
-    pub fn label(&mut self, text: impl Into<String>) {
+    pub fn label<'t>(&mut self, text: impl Into<Cow<'t, str>>) {
         self.flush_separator();
         let text = text.into();
         let theme = tokens(self.ui.ctx());
@@ -1106,7 +1107,7 @@ impl MenuUi<'_> {
     /// "connected"). It cannot be chosen; follow it with a
     /// [separator](MenuUi::separator) to set it off from the rows. A long
     /// title ends in an ellipsis before the aside.
-    pub fn header(&mut self, title: impl Into<String>, aside: Option<&str>) {
+    pub fn header<'t>(&mut self, title: impl Into<Cow<'t, str>>, aside: Option<&str>) {
         self.flush_separator();
         let title = title.into();
         let ctx = self.ui.ctx().clone();
@@ -1142,7 +1143,7 @@ impl MenuUi<'_> {
             .allocate_exact_size(vec2(width, menu.label_height), Sense::hover());
         let name = match &aside {
             Some(aside) => format!("{title}, {}", aside.text()),
-            None => title,
+            None => title.into_owned(),
         };
         response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
         if let Some(level) = self.build.levels.get_mut(self.depth) {
@@ -1499,7 +1500,7 @@ impl MenuUi<'_> {
 
         let hint = item.hint.as_ref().map(|hint| match hint {
             Hint::Shortcut(shortcut) => Kbd::format(shortcut, mac),
-            Hint::Text(text) => text.clone(),
+            Hint::Text(text) => text.to_string(),
         });
         let hint = hint
             .map(|hint| painter.layout_no_wrap(hint, hint_font.clone(), theme.muted_foreground));

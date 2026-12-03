@@ -1,6 +1,7 @@
 //! Sliders in the shadcn look: a thin rounded bar filled up to a round
 //! thumb, horizontal or vertical, with one value or a range.
 
+use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
 use egui::emath::GuiRounding as _;
@@ -55,7 +56,7 @@ pub struct Slider<'a> {
     length: Option<f32>,
     bar_color: Option<Color32>,
     thumb_color: Option<Color32>,
-    label: String,
+    label: Cow<'a, str>,
     disabled: bool,
 }
 
@@ -97,7 +98,7 @@ impl<'a> Slider<'a> {
             length: None,
             bar_color: None,
             thumb_color: None,
-            label: String::new(),
+            label: Cow::Borrowed(""),
             disabled: false,
         }
     }
@@ -166,7 +167,7 @@ impl<'a> Slider<'a> {
     }
 
     /// The name assistive technology announces for the slider.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = label.into();
         self
     }

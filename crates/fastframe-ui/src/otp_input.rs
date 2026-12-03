@@ -1,5 +1,6 @@
 //! A one-time code field: one box per digit, in the shadcn look.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use egui::{
@@ -121,7 +122,7 @@ pub struct OtpInput<'a> {
     disabled: bool,
     focus_ring: bool,
     id_salt: Option<egui::IdSalt>,
-    label: String,
+    label: Cow<'a, str>,
 }
 
 impl<'a> std::fmt::Debug for OtpInput<'a> {
@@ -143,7 +144,7 @@ impl<'a> OtpInput<'a> {
             disabled: false,
             focus_ring: true,
             id_salt: None,
-            label: "One-time code".to_owned(),
+            label: Cow::Borrowed("One-time code"),
         }
     }
 
@@ -192,7 +193,7 @@ impl<'a> OtpInput<'a> {
     }
 
     /// The name screen readers announce. "One-time code" by default.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = label.into();
         self
     }

@@ -1,6 +1,7 @@
 //! Small status labels, drawn by a [`TagStyle`]: filled or outlined in
 //! the shadcn look, or one of your own.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::{
@@ -322,7 +323,7 @@ pub struct Tag<'a> {
     rounded: Option<f32>,
     selected: Option<bool>,
     count: usize,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
 }
 
 impl<'a> std::fmt::Debug for Tag<'a> {
@@ -452,7 +453,7 @@ impl<'a> Tag<'a> {
 
     /// What screen readers announce instead of the text (and the count
     /// after it, as "Unread, 3"), such as "Unread, 3 chats".
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -570,15 +571,19 @@ impl egui::Widget for Tag<'_> {
         // After text of any width, the box would start between pixels and
         // blur its edge: drawn on whole pixels.
         let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
-        let spoken = self.label.unwrap_or_else(|| match self.count {
-            0 => galley.text().to_owned(),
-            count => format!("{}, {count}", galley.text()),
-        });
-        response.widget_info(|| match self.selected {
-            Some(selected) => {
-                WidgetInfo::selected(Role::Button, ui.is_enabled(), selected, &spoken)
+        // Built only when a screen reader asks.
+        response.widget_info(|| {
+            let spoken = match (&self.label, self.count) {
+                (Some(label), _) => label.clone(),
+                (None, 0) => Cow::Borrowed(galley.text()),
+                (None, count) => Cow::Owned(format!("{}, {count}", galley.text())),
+            };
+            match self.selected {
+                Some(selected) => {
+                    WidgetInfo::selected(Role::Button, ui.is_enabled(), selected, &spoken)
+                }
+                None => WidgetInfo::labeled(Role::Label, ui.is_enabled(), &spoken),
             }
-            None => WidgetInfo::labeled(Role::Label, ui.is_enabled(), &spoken),
         });
         if !ui.is_rect_visible(rect) {
             return response;

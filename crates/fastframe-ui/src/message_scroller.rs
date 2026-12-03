@@ -2,6 +2,8 @@
 //! follows new messages while at the bottom, keeps its place when older ones
 //! load above, and offers a "jump to latest" button with the unread count.
 
+use std::borrow::Cow;
+
 use egui::{
     Align, Color32, Margin, Mesh, Painter, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2,
     WidgetInfo, pos2, vec2,
@@ -143,7 +145,7 @@ pub struct MessageScroller<'s> {
     id_salt: Option<egui::IdSalt>,
     scrollbar: bool,
     jump_button: bool,
-    jump_label: String,
+    jump_label: Cow<'s, str>,
     bottom_fade: bool,
     max_height: Option<f32>,
     row_gap: f32,
@@ -177,7 +179,7 @@ impl<'s> MessageScroller<'s> {
             id_salt: None,
             scrollbar: true,
             jump_button: true,
-            jump_label: "Jump to latest".to_owned(),
+            jump_label: Cow::Borrowed("Jump to latest"),
             bottom_fade: false,
             max_height: None,
             row_gap: 32.0,
@@ -204,7 +206,7 @@ impl<'s> MessageScroller<'s> {
 
     /// The jump button's tooltip and spoken name, instead of
     /// "Jump to latest".
-    pub fn jump_label(mut self, label: impl Into<String>) -> Self {
+    pub fn jump_label(mut self, label: impl Into<Cow<'s, str>>) -> Self {
         self.jump_label = label.into();
         self
     }

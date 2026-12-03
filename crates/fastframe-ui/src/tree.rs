@@ -1,5 +1,6 @@
 //! Trees of expandable items.
 
+use std::borrow::Cow;
 use std::collections::BTreeSet;
 
 use egui::{Color32, Event, Key, Rect, Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2};
@@ -300,7 +301,7 @@ pub struct Tree<'a> {
     icons: bool,
     row_height: Option<f32>,
     max_height: Option<f32>,
-    accessible_label: String,
+    accessible_label: Cow<'a, str>,
     salt: egui::IdSalt,
 }
 
@@ -315,7 +316,7 @@ impl<'a> Tree<'a> {
             icons: true,
             row_height: None,
             max_height: None,
-            accessible_label: String::new(),
+            accessible_label: Cow::Borrowed(""),
             salt: egui::IdSalt::new("fastframe_tree"),
         }
     }
@@ -353,7 +354,7 @@ impl<'a> Tree<'a> {
     }
 
     /// What a screen reader calls the tree.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.accessible_label = label.into();
         self
     }

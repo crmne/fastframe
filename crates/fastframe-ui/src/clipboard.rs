@@ -1,5 +1,6 @@
 //! A button that copies a value, in the shadcn look.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use egui::{Response, Role, Ui, WidgetInfo, WidgetText};
@@ -32,18 +33,18 @@ pub(crate) fn shows_check(copied_at: Option<f64>, now: f64) -> bool {
 /// ```
 #[must_use = "add it with `ui.add(clipboard)`"]
 #[derive(Debug)]
-pub struct Clipboard {
-    value: String,
+pub struct Clipboard<'a> {
+    value: Cow<'a, str>,
     label: Option<WidgetText>,
     tooltip: Option<String>,
-    accessibility_label: Option<String>,
+    accessibility_label: Option<Cow<'a, str>>,
     size: Size,
     id_salt: Option<egui::IdSalt>,
 }
 
-impl Clipboard {
+impl<'a> Clipboard<'a> {
     /// A button copying `value`.
-    pub fn new(value: impl Into<String>) -> Self {
+    pub fn new(value: impl Into<Cow<'a, str>>) -> Self {
         Self {
             value: value.into(),
             label: None,
@@ -68,7 +69,7 @@ impl Clipboard {
 
     /// The name screen readers announce. "Copy" for a button without a
     /// label.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.accessibility_label = Some(label.into());
         self
     }
@@ -86,7 +87,7 @@ impl Clipboard {
     }
 }
 
-impl egui::Widget for Clipboard {
+impl egui::Widget for Clipboard<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         // The button takes the next automatic id; its state lives beside it.
         let id = self
@@ -108,9 +109,9 @@ impl egui::Widget for Clipboard {
         let response = ui.add(button.style(&crate::button_styles::Ghost).size(self.size));
 
         let label = self.accessibility_label.clone().unwrap_or_else(|| {
-            self.label
-                .as_ref()
-                .map_or_else(|| "Copy".to_owned(), |label| label.text().to_owned())
+            self.label.as_ref().map_or(Cow::Borrowed("Copy"), |label| {
+                Cow::Owned(label.text().to_owned())
+            })
         });
         let enabled = ui.is_enabled();
         response.widget_info(|| {
@@ -120,7 +121,7 @@ impl egui::Widget for Clipboard {
         });
 
         if response.clicked() && !copied {
-            ui.ctx().copy_text(self.value.clone());
+            ui.ctx().copy_text(self.value.into_owned());
             ui.data_mut(|data| data.insert_temp(key, now));
             ui.ctx()
                 .request_repaint_after(Duration::from_secs_f64(CHECK_SECONDS));

@@ -1,6 +1,8 @@
 //! Star ratings in the shadcn look: a row of outlined stars, filled up to
 //! the rating, tinting under the pointer to preview a new one.
 
+use std::borrow::Cow;
+
 use egui::epaint::{Mesh, Vertex, WHITE_UV};
 use egui::{
     Color32, EventFilter, Key, Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2,
@@ -33,7 +35,7 @@ pub struct Rating<'a> {
     max: usize,
     size: Size,
     color: Option<Color32>,
-    label: String,
+    label: Cow<'a, str>,
     disabled: bool,
 }
 
@@ -45,7 +47,7 @@ impl<'a> Rating<'a> {
             max: 5,
             size: Size::Medium,
             color: None,
-            label: String::new(),
+            label: Cow::Borrowed(""),
             disabled: false,
         }
     }
@@ -85,7 +87,7 @@ impl<'a> Rating<'a> {
     }
 
     /// The name assistive technology announces for the rating.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = label.into();
         self
     }

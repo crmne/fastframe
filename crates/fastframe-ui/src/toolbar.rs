@@ -2,6 +2,8 @@
 //! the toolbar's size, groups with an accessible name, separators, and the
 //! arrow keys moving focus along it.
 
+use std::borrow::Cow;
+
 use egui::emath::GuiRounding as _;
 use egui::{
     CornerRadius, FontId, Id, InnerResponse, Key, Rect, Response, Role, Sense, Stroke, StrokeKind,
@@ -42,12 +44,12 @@ use crate::{Button, Separator, Size, tokens};
 /// ```
 #[must_use = "show it with `toolbar.show(ui, |bar| ...)`"]
 #[derive(Debug)]
-pub struct Toolbar {
+pub struct Toolbar<'a> {
     id_salt: Option<egui::IdSalt>,
     size: Size,
     disabled: bool,
     frame: Frame,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
 }
 
 /// How a toolbar meets what is round it.
@@ -61,7 +63,7 @@ enum Frame {
     Attached,
 }
 
-impl Default for Toolbar {
+impl Default for Toolbar<'_> {
     fn default() -> Self {
         Self::new()
     }
@@ -106,7 +108,7 @@ pub(crate) fn step_focus(count: usize, current: usize, forward: bool) -> Option<
     }
 }
 
-impl Toolbar {
+impl<'a> Toolbar<'a> {
     /// A small toolbar with no border.
     pub fn new() -> Self {
         Self {
@@ -181,7 +183,7 @@ impl Toolbar {
     }
 
     /// The toolbar's name for screen readers, such as "Formatting".
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }

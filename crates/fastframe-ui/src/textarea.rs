@@ -1,6 +1,8 @@
 //! A multi-line text field, its frame drawn by an
 //! [`InputStyle`](crate::InputStyle).
 
+use std::borrow::Cow;
+
 use egui::{Response, Ui};
 
 use crate::Size;
@@ -97,7 +99,7 @@ impl<'a> Textarea<'a> {
     }
 
     /// The name screen readers announce for the text area.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.input = self.input.accessibility_label(label);
         self
     }

@@ -8,6 +8,7 @@
 //! [`Progress::style`] or for a part of the window with
 //! [`UiExt::progress_style`](crate::UiExt::progress_style).
 
+use std::borrow::Cow;
 use std::f32::consts::TAU;
 use std::sync::Arc;
 
@@ -517,7 +518,7 @@ pub struct Progress<'a> {
     text: Option<WidgetText>,
     icon: Option<Image<'a>>,
     ease: fn(f32) -> f32,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
 }
 
 impl<'a> std::fmt::Debug for Progress<'a> {
@@ -649,7 +650,7 @@ impl<'a> Progress<'a> {
     }
 
     /// What a screen reader calls it, such as "Upload progress".
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }

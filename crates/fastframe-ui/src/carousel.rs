@@ -2,6 +2,7 @@
 //! round previous and next buttons beside them, indicators below, the arrow
 //! keys, looping, and autoplay that pauses while hovered or focused.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use egui::emath::GuiRounding as _;
@@ -76,7 +77,7 @@ pub struct Carousel<'a> {
     controls: bool,
     indicators: CarouselIndicators,
     size: Size,
-    label: String,
+    label: Cow<'a, str>,
     id_salt: Option<egui::IdSalt>,
 }
 
@@ -214,7 +215,7 @@ impl<'a> Carousel<'a> {
             controls: true,
             indicators: CarouselIndicators::Dots,
             size: Size::Medium,
-            label: "Carousel".to_owned(),
+            label: Cow::Borrowed("Carousel"),
             id_salt: None,
         }
     }
@@ -284,7 +285,7 @@ impl<'a> Carousel<'a> {
     }
 
     /// The name assistive technology announces for the carousel.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = label.into();
         self
     }

@@ -1,5 +1,7 @@
 //! Keyboard shortcuts drawn as keycaps, as gpui-kit's `Kbd` shows them.
 
+use std::borrow::Cow;
+
 use egui::{
     CornerRadius, Key, KeyboardShortcut, Modifiers, Response, Role, Sense, Stroke, StrokeKind, Ui,
     Vec2, WidgetInfo, os::OperatingSystem,
@@ -52,8 +54,8 @@ impl KeycapStyle {
 }
 
 /// What a keycap shows.
-enum Keys {
-    Text(String),
+enum Keys<'a> {
+    Text(Cow<'a, str>),
     Shortcut(KeyboardShortcut),
 }
 
@@ -73,22 +75,22 @@ enum Keys {
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(kbd)`"]
-pub struct Kbd {
-    keys: Keys,
+pub struct Kbd<'a> {
+    keys: Keys<'a>,
     /// `Some(true)` from [`Kbd::outline`]; `None` follows the look.
     outline: Option<bool>,
     plain: bool,
 }
 
-impl std::fmt::Debug for Kbd {
+impl std::fmt::Debug for Kbd<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Kbd").finish_non_exhaustive()
     }
 }
 
-impl Kbd {
+impl<'a> Kbd<'a> {
     /// A keycap with this text as is.
-    pub fn new(text: impl Into<String>) -> Self {
+    pub fn new(text: impl Into<Cow<'a, str>>) -> Self {
         Self {
             keys: Keys::Text(text.into()),
             outline: None,
@@ -223,13 +225,13 @@ pub(crate) fn paint_keycap(
     painter.galley_with_override_text_color(position, galley, color);
 }
 
-impl egui::Widget for Kbd {
+impl egui::Widget for Kbd<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = tokens(ui.ctx());
-        let text = match &self.keys {
-            Keys::Text(text) => text.clone(),
+        let text = match self.keys {
+            Keys::Text(text) => text.into_owned(),
             Keys::Shortcut(shortcut) => {
-                Kbd::format(shortcut, ui.ctx().os() == OperatingSystem::Mac)
+                Kbd::format(&shortcut, ui.ctx().os() == OperatingSystem::Mac)
             }
         };
         let mut style = theme.shape.keycap;
@@ -245,7 +247,7 @@ impl egui::Widget for Kbd {
         let font_size = font.size;
         let galley = ui
             .painter()
-            .layout_no_wrap(text.clone(), font, theme.muted_foreground);
+            .layout_no_wrap(text, font, theme.muted_foreground);
         let border = if self.plain { 0.0 } else { style.border() };
         let size = if self.plain {
             galley.size()
@@ -256,7 +258,7 @@ impl egui::Widget for Kbd {
         // Centred in a taller row, or after text of any width, the box
         // would start between pixels and blur its edge: drawn on them.
         let rect = egui::emath::GuiRounding::round_to_pixels(rect, ui.pixels_per_point());
-        response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &text));
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), galley.text()));
         if !ui.is_rect_visible(rect) {
             return response;
         }

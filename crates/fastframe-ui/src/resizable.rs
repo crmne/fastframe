@@ -7,6 +7,7 @@
 //! for it, it gives up room down to its least size, and the chosen size
 //! comes back once the window widens (Spotifast's yielding side panel).
 
+use std::borrow::Cow;
 use std::ops::RangeInclusive;
 
 use egui::emath::GuiRounding as _;
@@ -263,14 +264,14 @@ pub(crate) fn drag_collapse(
 /// ```
 #[must_use = "show it with `handle.show(ui, line)`"]
 #[derive(Debug)]
-pub struct ResizeHandle {
+pub struct ResizeHandle<'a> {
     id: egui::IdSalt,
     axis: ResizableAxis,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
     value: Option<f32>,
 }
 
-impl ResizeHandle {
+impl<'a> ResizeHandle<'a> {
     /// A handle splitting panels along `axis`.
     pub fn new(id_salt: impl egui::AsIdSalt, axis: ResizableAxis) -> Self {
         Self {
@@ -282,7 +283,7 @@ impl ResizeHandle {
     }
 
     /// Its name for screen readers, such as "Resize sidebar".
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }

@@ -2,6 +2,8 @@
 //! taking its space, telling screen readers what it is, working out its
 //! state, its focus ring and its tooltip. The app paints the rest.
 
+use std::borrow::Cow;
+
 use egui::emath::GuiRounding as _;
 use egui::{Color32, Painter, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, WidgetText};
 
@@ -88,11 +90,11 @@ impl ControlState {
 /// ```
 #[must_use = "show it with `.show(ui, paint)`"]
 #[derive(Debug)]
-pub struct Control {
+pub struct Control<'a> {
     size: Vec2,
     sense: Sense,
     role: Role,
-    label: String,
+    label: Cow<'a, str>,
     tooltip: Option<WidgetText>,
     selected: Option<bool>,
     disabled: bool,
@@ -100,7 +102,7 @@ pub struct Control {
     focus_ring: bool,
 }
 
-impl Control {
+impl<'a> Control<'a> {
     /// A control `size` points big that senses `sense` (usually
     /// [`Sense::click`]): a button to screen readers until
     /// [`role`](Self::role) says otherwise.
@@ -109,7 +111,7 @@ impl Control {
             size: size.into(),
             sense,
             role: Role::Button,
-            label: String::new(),
+            label: Cow::Borrowed(""),
             tooltip: None,
             selected: None,
             disabled: false,
@@ -126,7 +128,7 @@ impl Control {
     }
 
     /// The name screen readers announce. With none, the tooltip's text.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = label.into();
         self
     }
@@ -173,9 +175,11 @@ impl Control {
         let sense = if enabled { self.sense } else { Sense::hover() };
         let (rect, response) = ui.allocate_exact_size(self.size, sense);
         let name = if self.label.is_empty() {
-            self.tooltip
-                .as_ref()
-                .map_or_else(String::new, |text| text.text().to_owned())
+            Cow::Owned(
+                self.tooltip
+                    .as_ref()
+                    .map_or_else(String::new, |text| text.text().to_owned()),
+            )
         } else {
             self.label
         };
@@ -215,7 +219,7 @@ mod tests {
     fn frame(
         ctx: &egui::Context,
         events: Vec<egui::Event>,
-        control: impl Fn() -> Control,
+        control: impl Fn() -> Control<'static>,
     ) -> (ControlState, Vec<egui::epaint::ClippedShape>, Response) {
         let mut seen = None;
         let mut response = None;

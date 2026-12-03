@@ -60,7 +60,7 @@ fn library() -> Vec<Track> {
         .collect()
 }
 
-fn columns() -> Vec<Column> {
+fn columns() -> Vec<Column<'static>> {
     vec![
         Column::new("title", "Title")
             .width(180.0)
@@ -353,7 +353,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 }
             });
             let all = columns();
-            let shown: Vec<Column> = state
+            let shown: Vec<Column<'_>> = state
                 .shown
                 .iter()
                 .filter_map(|key| all.iter().find(|column| column.key() == key).cloned())

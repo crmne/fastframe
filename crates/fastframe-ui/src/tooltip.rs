@@ -1,6 +1,7 @@
 //! Tooltips: a short description of a control shown while the pointer
 //! rests on it, as gpui-kit's `Tooltip`.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use egui::emath::TSTransform;
@@ -64,15 +65,15 @@ impl TooltipPlacement {
 /// ```
 #[must_use = "show it with `tooltip.show(response)`"]
 #[derive(Debug)]
-pub struct Tooltip {
+pub struct Tooltip<'a> {
     text: WidgetText,
-    shortcut: Option<String>,
+    shortcut: Option<Cow<'a, str>>,
     placement: TooltipPlacement,
     delay: Option<Duration>,
     width: Option<f32>,
 }
 
-impl Tooltip {
+impl<'a> Tooltip<'a> {
     /// A tooltip saying `text`.
     pub fn new(text: impl Into<WidgetText>) -> Self {
         Self {
@@ -85,7 +86,7 @@ impl Tooltip {
     }
 
     /// A keyboard shortcut shown after the text, such as `Ctrl+K`.
-    pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
+    pub fn shortcut(mut self, shortcut: impl Into<Cow<'a, str>>) -> Self {
         self.shortcut = Some(shortcut.into());
         self
     }

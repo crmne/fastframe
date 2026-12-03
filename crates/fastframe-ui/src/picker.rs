@@ -16,6 +16,7 @@
 //! suggestions apart from its picker. It draws its trigger and list with
 //! the [`picker_styles::Menu`] style's code.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::{
@@ -619,7 +620,7 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
 
     /// The name assistive technology reads for a menu, instead of the
     /// placeholder.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.menu.label = Some(label.into());
         self
     }

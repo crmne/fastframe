@@ -1,6 +1,8 @@
 //! Links: underlined text in the link colour that opens a URL or acts on
 //! a click, as gpui-kit's `Link`.
 
+use std::borrow::Cow;
+
 use egui::{Color32, Response, Role, Sense, Stroke, Ui, WidgetInfo, WidgetText, vec2};
 
 use crate::color::with_opacity;
@@ -23,14 +25,14 @@ use crate::{Tokens, paint, tokens};
 /// ```
 #[must_use = "add it with `ui.add(link)`"]
 #[derive(Debug)]
-pub struct Link {
+pub struct Link<'a> {
     text: WidgetText,
-    href: Option<String>,
+    href: Option<Cow<'a, str>>,
     disabled: bool,
     truncate: bool,
 }
 
-impl Link {
+impl<'a> Link<'a> {
     /// A link reading `text`.
     pub fn new(text: impl Into<WidgetText>) -> Self {
         Self {
@@ -42,7 +44,7 @@ impl Link {
     }
 
     /// Opens this URL when clicked, in a new browser tab.
-    pub fn href(mut self, href: impl Into<String>) -> Self {
+    pub fn href(mut self, href: impl Into<Cow<'a, str>>) -> Self {
         self.href = Some(href.into());
         self
     }
@@ -83,7 +85,7 @@ pub(crate) fn colors(theme: &Tokens, state: State) -> (Color32, Color32) {
     }
 }
 
-impl egui::Widget for Link {
+impl egui::Widget for Link<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = tokens(ui.ctx());
         let text = self.text.text().to_owned();

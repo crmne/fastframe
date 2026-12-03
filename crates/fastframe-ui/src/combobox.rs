@@ -6,6 +6,8 @@
 //! picker drawn with [`picker_styles::Menu`](crate::picker_styles::Menu):
 //! it paints its field and list with that style's code.
 
+use std::borrow::Cow;
+
 use egui::{
     CornerRadius, FontId, Key, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
     WidgetInfo, pos2, vec2,
@@ -72,7 +74,7 @@ pub struct Combobox<'a, T> {
     binding: Binding<'a, T>,
     options: Options<'a, T>,
     placeholder: Option<String>,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
     size: Size,
     width: f32,
     menu_max_height: f32,
@@ -160,7 +162,7 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     }
 
     /// The name assistive technology reads, instead of the placeholder.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -738,7 +740,10 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
         }
 
         // Accessibility: an editable combo box, its value the choice.
-        let name = self.label.clone().unwrap_or_else(|| placeholder.clone());
+        let name = self
+            .label
+            .clone()
+            .unwrap_or_else(|| Cow::Owned(placeholder.clone()));
         let expanded = memory.open;
         let (visible, offer) = rows(&self.options, &memory.query, can_create);
         let active = memory
@@ -747,7 +752,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             .map(|(index, _)| list::row_id(list_id, *index));
         ui.ctx().accesskit_node_builder(field_id, |node| {
             node.set_role(Role::EditableComboBox);
-            node.set_label(name.as_str());
+            node.set_label(&*name);
             node.set_expanded(expanded);
             if let Some(active) = active {
                 node.set_active_descendant(active.accesskit_id());

@@ -516,7 +516,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         let font = self.font;
         let padding = self.padding;
         let galley = crate::bidi::reorder(painter.layout(
-            spec.title.clone(),
+            spec.title.to_string(),
             font.clone(),
             theme.table.head_foreground,
             f32::INFINITY,
@@ -524,7 +524,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         let text_width = (text_right - rect.left() - padding.x).max(0.0);
         let galley = if galley.size().x > text_width {
             let mut job = egui::text::LayoutJob::simple_singleline(
-                spec.title.clone(),
+                spec.title.to_string(),
                 font.clone(),
                 theme.table.head_foreground,
             );

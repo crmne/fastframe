@@ -9,7 +9,7 @@ use super::Column;
 /// Every column, in the order shown: the fixed ones first, each group in
 /// `order` (keys the user dragged into place), and columns `order` does
 /// not name after those it does, in the order they were given.
-pub(super) fn display_order(columns: &[Column], order: &[String]) -> Vec<usize> {
+pub(super) fn display_order(columns: &[Column<'_>], order: &[String]) -> Vec<usize> {
     let rank = |index: usize| {
         order
             .iter()
@@ -27,7 +27,7 @@ pub(super) fn display_order(columns: &[Column], order: &[String]) -> Vec<usize> 
 /// The columns shown in a table `width` points wide, in the order shown:
 /// [`display_order`] without the columns
 /// [hidden below](Column::hide_below) a wider table.
-pub(super) fn shown_columns(columns: &[Column], order: &[String], width: f32) -> Vec<usize> {
+pub(super) fn shown_columns(columns: &[Column<'_>], order: &[String], width: f32) -> Vec<usize> {
     let mut shown = display_order(columns, order);
     shown.retain(|&index| columns[index].hide_below.is_none_or(|below| width >= below));
     shown
@@ -38,17 +38,17 @@ pub(super) fn shown_columns(columns: &[Column], order: &[String], width: f32) ->
 /// column the user has not dragged takes an equal share of what is left
 /// of `available`, at least its own width.
 pub(super) fn column_widths(
-    columns: &[Column],
+    columns: &[Column<'_>],
     shown: &[usize],
     dragged: &BTreeMap<String, f32>,
     available: f32,
 ) -> Vec<f32> {
-    let filling = |column: &Column| column.fill && !dragged.contains_key(&column.key);
+    let filling = |column: &Column<'_>| column.fill && !dragged.contains_key(&*column.key);
     let mut widths: Vec<f32> = shown
         .iter()
         .map(|&index| {
             let column = &columns[index];
-            column.clamp(*dragged.get(&column.key).unwrap_or(&column.width))
+            column.clamp(*dragged.get(&*column.key).unwrap_or(&column.width))
         })
         .collect();
     let fills = shown
@@ -79,7 +79,7 @@ pub(super) fn column_widths(
 /// `shown` is in the order shown; a column moves only among the fixed
 /// columns or among the others.
 pub(super) fn moved_order(
-    columns: &[Column],
+    columns: &[Column<'_>],
     order: &[String],
     shown: &[usize],
     from: usize,
@@ -107,7 +107,7 @@ pub(super) fn moved_order(
     display.insert(at, from);
     display
         .into_iter()
-        .map(|index| columns[index].key.clone())
+        .map(|index| columns[index].key.to_string())
         .collect()
 }
 
@@ -135,10 +135,10 @@ pub(super) fn insertion_index(y: f32, top: f32, row_height: f32, rows: usize) ->
 mod tests {
     use super::*;
 
-    fn keys(columns: &[Column], indices: &[usize]) -> Vec<String> {
+    fn keys(columns: &[Column<'_>], indices: &[usize]) -> Vec<String> {
         indices
             .iter()
-            .map(|&index| columns[index].key.clone())
+            .map(|&index| columns[index].key.to_string())
             .collect()
     }
 

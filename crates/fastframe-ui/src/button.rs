@@ -7,6 +7,7 @@
 //! set it for one button with [`Button::style`] or for every button in a
 //! part of the window with [`UiExt::button_style`](crate::UiExt::button_style).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::emath::GuiRounding as _;
@@ -711,7 +712,7 @@ pub struct Button<'a> {
     glyph: Option<Glyph>,
     leading: Option<f32>,
     trailing: Option<f32>,
-    accessibility_label: Option<String>,
+    accessibility_label: Option<Cow<'a, str>>,
     tooltip: Option<WidgetText>,
     chevron: bool,
     height: Option<f32>,
@@ -862,7 +863,7 @@ impl<'a> Button<'a> {
     /// The name screen readers announce, for a button whose label does
     /// not say what it does, or that has none
     /// ([`icon_only`](Self::icon_only)).
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.accessibility_label = Some(label.into());
         self
     }
@@ -883,7 +884,8 @@ impl<'a> Button<'a> {
             return label.text().to_owned();
         }
         self.accessibility_label
-            .clone()
+            .as_deref()
+            .map(str::to_owned)
             .or_else(|| self.tooltip.as_ref().map(|text| text.text().to_owned()))
             .unwrap_or_default()
     }

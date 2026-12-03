@@ -1,6 +1,7 @@
 //! Data tables: sortable, resizable, movable columns over virtualised
 //! rows, laid out by egui_table.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::ops::Range;
@@ -57,9 +58,9 @@ impl ColumnSort {
 /// One column of a [`Table`].
 #[derive(Clone, Debug, PartialEq)]
 #[must_use = "give it to a table with `Table::new(state, &columns)`"]
-pub struct Column {
-    key: String,
-    title: String,
+pub struct Column<'a> {
+    key: Cow<'a, str>,
+    title: Cow<'a, str>,
     width: f32,
     min_width: f32,
     max_width: f32,
@@ -72,10 +73,10 @@ pub struct Column {
     hide_below: Option<f32>,
 }
 
-impl Column {
+impl<'a> Column<'a> {
     /// A column known as `key` (for saved widths, sorting and presets),
     /// headed `title`, 100 points wide.
-    pub fn new(key: impl Into<String>, title: impl Into<String>) -> Self {
+    pub fn new(key: impl Into<Cow<'a, str>>, title: impl Into<Cow<'a, str>>) -> Self {
         Self {
             key: key.into(),
             title: title.into(),
@@ -512,7 +513,7 @@ pub struct Table<'a> {
     // Always `Some` until `show` takes it, so `show` can hold the state
     // while it calls the table's own helpers.
     state: Option<&'a mut TableState>,
-    columns: &'a [Column],
+    columns: &'a [Column<'a>],
     size: Size,
     stripe: bool,
     bordered: bool,
@@ -526,7 +527,7 @@ pub struct Table<'a> {
     loading: bool,
     has_more: bool,
     threshold: usize,
-    accessible_label: String,
+    accessible_label: Cow<'a, str>,
     salt: egui::IdSalt,
     reorder_columns: bool,
     drag_rows: bool,
@@ -536,7 +537,7 @@ pub struct Table<'a> {
 impl<'a> Table<'a> {
     /// A table of `columns`, keeping its selection, sort, widths and
     /// edits in `state`.
-    pub fn new(state: &'a mut TableState, columns: &'a [Column]) -> Self {
+    pub fn new(state: &'a mut TableState, columns: &'a [Column<'a>]) -> Self {
         Self {
             state: Some(state),
             columns,
@@ -553,7 +554,7 @@ impl<'a> Table<'a> {
             loading: false,
             has_more: false,
             threshold: 20,
-            accessible_label: String::new(),
+            accessible_label: Cow::Borrowed(""),
             salt: egui::IdSalt::new("fastframe_table"),
             reorder_columns: false,
             drag_rows: false,
@@ -648,7 +649,7 @@ impl<'a> Table<'a> {
     }
 
     /// What a screen reader calls the table.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.accessible_label = label.into();
         self
     }
@@ -1087,7 +1088,7 @@ impl<'a> Table<'a> {
             ui.memory_mut(|memory| memory.request_focus(id));
         }
         if let Some(column) = header_click {
-            let key = self.columns[column].key.clone();
+            let key = self.columns[column].key.to_string();
             let next = state.sort_of(&key).next();
             state.sort = (next != ColumnSort::None).then_some(TableSort {
                 column: key,
@@ -1097,12 +1098,12 @@ impl<'a> Table<'a> {
         }
         if let Some((column, width)) = resize {
             state.widths.insert(
-                self.columns[column].key.clone(),
+                self.columns[column].key.to_string(),
                 self.columns[column].clamp(width),
             );
         }
         if let Some(column) = reset_width {
-            state.widths.remove(&self.columns[column].key);
+            state.widths.remove(&*self.columns[column].key);
         }
         events.load_more = self.has_more && !self.loading && visible.end + self.threshold >= rows;
 
@@ -1695,7 +1696,7 @@ mod tests {
     /// culls them itself, as egui_table only sees its two groups.
     #[test]
     fn a_table_lays_out_only_columns_in_view() {
-        let columns: Vec<Column> = (0..8)
+        let columns: Vec<Column<'_>> = (0..8)
             .map(|index| {
                 let column = Column::new(format!("c{index}"), "C").width(100.0);
                 if index == 0 { column.fixed() } else { column }

@@ -9,6 +9,8 @@
 
 pub(crate) mod glyphs;
 
+use std::borrow::Cow;
+
 use egui::layers::ShapeIdx;
 use egui::text::{CCursor, CCursorRange};
 use egui::{
@@ -598,7 +600,7 @@ pub struct Input<'a> {
     id: Option<Id>,
     id_salt: Option<egui::IdSalt>,
     placeholder: String,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
     pub(crate) size: Option<Size>,
     rounded: Rounded,
     pub(crate) style: Option<&'a (dyn InputStyle + 'static)>,
@@ -719,7 +721,7 @@ impl<'a> Input<'a> {
     }
 
     /// The name screen readers announce for the field.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }

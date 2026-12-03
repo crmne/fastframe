@@ -1,6 +1,7 @@
 //! A time of day typed into segments (hours, minutes, optionally seconds
 //! and AM/PM), as gpui-kit's `TimeField`.
 
+use std::borrow::Cow;
 use std::fmt;
 
 use egui::{
@@ -363,7 +364,7 @@ pub struct TimeField<'a> {
     size: Size,
     disabled: bool,
     invalid: bool,
-    label: String,
+    label: Cow<'a, str>,
     id_salt: Option<egui::IdSalt>,
 }
 
@@ -377,7 +378,7 @@ impl<'a> TimeField<'a> {
             size: Size::Medium,
             disabled: false,
             invalid: false,
-            label: String::new(),
+            label: Cow::Borrowed(""),
             id_salt: None,
         }
     }
@@ -413,7 +414,7 @@ impl<'a> TimeField<'a> {
     }
 
     /// The name assistive technology announces.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = label.into();
         self
     }

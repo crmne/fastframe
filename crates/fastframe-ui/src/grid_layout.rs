@@ -10,6 +10,8 @@
 
 mod layout;
 
+use std::borrow::Cow;
+
 use egui::emath::GuiRounding as _;
 use egui::{
     Color32, CornerRadius, Key, Modifiers, Pos2, Rect, Response, Role, Sense, Shadow, Shape,
@@ -412,7 +414,7 @@ pub struct GridLayout<'a> {
     resizable: bool,
     reflow: Option<usize>,
     breakpoints: Vec<(f32, usize)>,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
 }
 
 /// The side of the resize corner, in points.
@@ -503,7 +505,7 @@ impl<'a> GridLayout<'a> {
     }
 
     /// The grid's name for screen readers.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }

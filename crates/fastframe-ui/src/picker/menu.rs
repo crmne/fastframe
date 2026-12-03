@@ -3,6 +3,8 @@
 //! The trigger's look and list are shared with the
 //! [`Combobox`](crate::Combobox).
 
+use std::borrow::Cow;
+
 use egui::{
     Color32, CornerRadius, FontId, Id, Image, Key, Rect, Response, Role, Sense, Stroke, StrokeKind,
     Ui, Vec2, WidgetInfo, pos2, vec2,
@@ -17,7 +19,7 @@ use crate::{ControlState, Size, Tokens, paint, tokens};
 /// What only a menu needs: the settings for its trigger and list.
 pub(super) struct Settings<'a, T> {
     pub(super) placeholder: Option<String>,
-    pub(super) label: Option<String>,
+    pub(super) label: Option<Cow<'a, str>>,
     pub(super) searchable: bool,
     pub(super) search_placeholder: Option<String>,
     pub(super) highlight_matches: bool,
@@ -551,7 +553,7 @@ pub(super) fn show<T: PartialEq + Clone>(
             .menu
             .label
             .clone()
-            .unwrap_or_else(|| placeholder.clone());
+            .unwrap_or_else(|| Cow::Owned(placeholder.clone()));
         let value = title.clone().unwrap_or_default();
         response.widget_info(|| {
             let mut info = WidgetInfo::labeled(Role::ComboBox, enabled, &name);

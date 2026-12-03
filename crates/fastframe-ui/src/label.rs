@@ -1,6 +1,7 @@
 //! Text with secondary text, a required marker and highlighted matches, in
 //! the shadcn look.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use egui::text::{LayoutJob, TextFormat};
@@ -123,12 +124,12 @@ pub(crate) fn part_color(theme: &Tokens, part: Part) -> Color32 {
 /// ```
 #[must_use = "add it with `ui.add(label)`"]
 #[derive(Debug)]
-pub struct Label {
-    text: String,
-    secondary: Option<String>,
+pub struct Label<'a> {
+    text: Cow<'a, str>,
+    secondary: Option<Cow<'a, str>>,
     required: bool,
     masked: bool,
-    highlights: Option<(String, bool)>,
+    highlights: Option<(Cow<'a, str>, bool)>,
     text_size: Option<f32>,
     role: Option<TextRole>,
     align: Option<Align>,
@@ -136,9 +137,9 @@ pub struct Label {
     max_lines: Option<usize>,
 }
 
-impl Label {
+impl<'a> Label<'a> {
     /// A label showing `text`.
-    pub fn new(text: impl Into<String>) -> Self {
+    pub fn new(text: impl Into<Cow<'a, str>>) -> Self {
         Self {
             text: text.into(),
             secondary: None,
@@ -154,7 +155,7 @@ impl Label {
     }
 
     /// Muted text after the label, such as "(optional)".
-    pub fn secondary(mut self, secondary: impl Into<String>) -> Self {
+    pub fn secondary(mut self, secondary: impl Into<Cow<'a, str>>) -> Self {
         self.secondary = Some(secondary.into());
         self
     }
@@ -174,13 +175,13 @@ impl Label {
     }
 
     /// Highlights every place `query` appears, ignoring case.
-    pub fn highlights(mut self, query: impl Into<String>) -> Self {
+    pub fn highlights(mut self, query: impl Into<Cow<'a, str>>) -> Self {
         self.highlights = Some((query.into(), false));
         self
     }
 
     /// Highlights `query` only where the text starts with it.
-    pub fn highlights_prefix(mut self, query: impl Into<String>) -> Self {
+    pub fn highlights_prefix(mut self, query: impl Into<Cow<'a, str>>) -> Self {
         self.highlights = Some((query.into(), true));
         self
     }
@@ -225,7 +226,7 @@ impl Label {
     /// The text shown: the label and its secondary text, or dots when
     /// masked. Takes the label's own text, which is not needed again.
     fn shown(&mut self) -> (String, usize) {
-        let mut full = std::mem::take(&mut self.text);
+        let mut full = std::mem::take(&mut self.text).into_owned();
         if let Some(secondary) = &self.secondary {
             full.push(' ');
             full.push_str(secondary);
@@ -260,7 +261,7 @@ impl Label {
     }
 }
 
-impl egui::Widget for Label {
+impl egui::Widget for Label<'_> {
     fn ui(mut self, ui: &mut Ui) -> Response {
         let theme = tokens(ui.ctx());
         // A role or size of its own, else the role set around it, else the

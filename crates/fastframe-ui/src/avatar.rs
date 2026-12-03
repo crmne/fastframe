@@ -1,6 +1,8 @@
 //! User pictures, with initials or an icon in their place, as gpui-kit's
 //! `Avatar` and `AvatarGroup` draw them.
 
+use std::borrow::Cow;
+
 use egui::{
     Align2, Color32, CornerRadius, FontId, Image, Painter, Pos2, Rect, Response, Role, Sense,
     Shape, Stroke, StrokeKind, Ui, Vec2, WidgetInfo, vec2,
@@ -41,7 +43,7 @@ const HUES: u64 = 12;
 #[must_use = "add it with `ui.add(avatar)`"]
 #[derive(Debug)]
 pub struct Avatar<'a> {
-    name: Option<String>,
+    name: Option<Cow<'a, str>>,
     initials: String,
     image: Option<Image<'a>>,
     placeholder: Option<Image<'a>>,
@@ -82,7 +84,7 @@ impl<'a> Avatar<'a> {
 
     /// The person's name: shown as initials when there is no image, and
     /// announced to screen readers.
-    pub fn name(mut self, name: impl Into<String>) -> Self {
+    pub fn name(mut self, name: impl Into<Cow<'a, str>>) -> Self {
         let name = name.into();
         self.initials = initials(&name);
         self.name = Some(name);
@@ -194,7 +196,7 @@ impl<'a> Avatar<'a> {
     }
 
     fn spoken(&self) -> String {
-        self.name.clone().unwrap_or_default()
+        self.name.as_deref().unwrap_or_default().to_owned()
     }
 
     /// How wide the initials (or "+N") run when the avatar is drawn at

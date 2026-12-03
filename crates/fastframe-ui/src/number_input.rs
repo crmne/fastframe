@@ -1,5 +1,7 @@
 //! A number field with step buttons, in the shadcn look.
 
+use std::borrow::Cow;
+
 use egui::emath::Numeric;
 use egui::{
     Align, CornerRadius, Key, Layout, Rect, Response, Role, Sense, Shape, Ui, UiBuilder, Vec2,
@@ -125,7 +127,7 @@ pub struct NumberInput<'a> {
     size: Option<Size>,
     style: Option<&'a (dyn InputStyle + 'static)>,
     placeholder: String,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
     id_salt: Option<egui::IdSalt>,
     disabled: bool,
     stepper: bool,
@@ -213,7 +215,7 @@ impl<'a> NumberInput<'a> {
     }
 
     /// The name screen readers announce for the field.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }

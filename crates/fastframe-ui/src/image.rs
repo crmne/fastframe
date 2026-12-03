@@ -2,6 +2,8 @@
 //! corners, a pulsing placeholder while they load and an icon if they
 //! fail, wrapping [`egui::Image`] as gpui-kit's `img` element.
 
+use std::borrow::Cow;
+
 use egui::emath::GuiRounding as _;
 use egui::load::{SizedTexture, TexturePoll};
 use egui::{
@@ -134,7 +136,7 @@ pub struct Image<'a> {
     fallback: Icon,
     sticky: bool,
     id_salt: Option<Id>,
-    alt: Option<String>,
+    alt: Option<Cow<'a, str>>,
     texture_options: TextureOptions,
 }
 
@@ -211,7 +213,7 @@ impl<'a> Image<'a> {
 
     /// What the image shows, for assistive technology. Without it the image
     /// is decorative.
-    pub fn alt(mut self, alt: impl Into<String>) -> Self {
+    pub fn alt(mut self, alt: impl Into<Cow<'a, str>>) -> Self {
         self.alt = Some(alt.into());
         self
     }

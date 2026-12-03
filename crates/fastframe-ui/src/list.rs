@@ -1,5 +1,7 @@
 //! Selectable lists with sections, search, loading and empty states.
 
+use std::borrow::Cow;
+
 use egui::{
     Align, Color32, CornerRadius, DragAndDrop, Event, Id, Key, Modifiers, Pos2, Rect, Response,
     Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, vec2,
@@ -216,7 +218,7 @@ pub struct List<'a> {
     reorderable: bool,
     label: Option<RowFn<'a, String>>,
     disabled: Option<RowFn<'a, bool>>,
-    accessible_label: String,
+    accessible_label: Cow<'a, str>,
     salt: egui::IdSalt,
 }
 
@@ -249,7 +251,7 @@ impl<'a> List<'a> {
             reorderable: false,
             label: None,
             disabled: None,
-            accessible_label: String::new(),
+            accessible_label: Cow::Borrowed(""),
             salt: egui::IdSalt::new("fastframe_list"),
         }
     }
@@ -338,7 +340,7 @@ impl<'a> List<'a> {
     }
 
     /// What a screen reader calls the list.
-    pub fn accessibility_label(mut self, label: impl Into<String>) -> Self {
+    pub fn accessibility_label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.accessible_label = label.into();
         self
     }

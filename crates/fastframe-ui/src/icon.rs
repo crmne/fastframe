@@ -7,6 +7,7 @@
 
 mod svg;
 
+use std::borrow::Cow;
 use std::sync::OnceLock;
 
 use egui::emath::GuiRounding as _;
@@ -157,17 +158,17 @@ fn parsed() -> &'static [Vec<svg::Polyline>] {
 
 impl Icon {
     /// The icon as a widget this many points square.
-    pub fn size(self, size: f32) -> IconWidget {
+    pub fn size(self, size: f32) -> IconWidget<'static> {
         IconWidget::new(self).size(size)
     }
 
     /// The icon as a widget in this colour.
-    pub fn color(self, color: Color32) -> IconWidget {
+    pub fn color(self, color: Color32) -> IconWidget<'static> {
         IconWidget::new(self).color(color)
     }
 
     /// The icon as a widget, to size, colour, turn or label.
-    pub fn widget(self) -> IconWidget {
+    pub fn widget(self) -> IconWidget<'static> {
         IconWidget::new(self)
     }
 
@@ -256,15 +257,15 @@ fn for_each_joint(points: &[Pos2], closed: bool, mut joint: impl FnMut(Pos2)) {
 /// unless labelled, so it adds nothing to what a screen reader hears.
 #[must_use = "add it with `ui.add(icon)`"]
 #[derive(Debug)]
-pub struct IconWidget {
+pub struct IconWidget<'a> {
     icon: Icon,
     size: Option<f32>,
     color: Option<Color32>,
     rotation: f32,
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
 }
 
-impl IconWidget {
+impl<'a> IconWidget<'a> {
     /// The icon at the look's medium icon size
     /// ([`ControlSizes::icon_sizes`](crate::ControlSizes::icon_sizes)).
     pub fn new(icon: Icon) -> Self {
@@ -297,7 +298,7 @@ impl IconWidget {
 
     /// What the icon means, for an icon that stands alone and is announced
     /// as an image.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -309,7 +310,7 @@ impl egui::Widget for Icon {
     }
 }
 
-impl egui::Widget for IconWidget {
+impl egui::Widget for IconWidget<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let side = self
             .size

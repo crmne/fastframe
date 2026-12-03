@@ -67,7 +67,7 @@ fn drag(window: &mut Window, from: Pos2, through: &[Pos2], mut add: impl FnMut(&
     window.frame(vec![button(end, false)], &mut add);
 }
 
-fn three_columns() -> [Column; 3] {
+fn three_columns() -> [Column<'static>; 3] {
     [
         Column::new("a", "A").width(100.0),
         Column::new("b", "B").width(100.0),

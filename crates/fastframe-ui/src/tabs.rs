@@ -1,6 +1,7 @@
 //! Tabs: a bar of tabs and the content of the chosen one, as gpui-kit's
 //! `TabBar` and `Tab`, drawn by a [`TabBarStyle`].
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::{
@@ -696,9 +697,9 @@ pub(crate) fn bar_fill(theme: &Tokens, variant: TabVariant) -> (Color32, bool) {
 #[must_use = "add it to a tab bar with `.tab(tab)`"]
 #[derive(Debug)]
 pub struct Tab<'a> {
-    label: Option<String>,
+    label: Option<Cow<'a, str>>,
     icon: Option<Image<'a>>,
-    suffix: Option<String>,
+    suffix: Option<Cow<'a, str>>,
     disabled: bool,
     closable: bool,
     icon_only: bool,
@@ -706,7 +707,7 @@ pub struct Tab<'a> {
 
 impl<'a> Tab<'a> {
     /// A tab labelled `label`.
-    pub fn new(label: impl Into<String>) -> Self {
+    pub fn new(label: impl Into<Cow<'a, str>>) -> Self {
         Self {
             label: Some(label.into()),
             icon: None,
@@ -719,7 +720,7 @@ impl<'a> Tab<'a> {
 
     /// A square tab showing only `icon`, named `label` for assistive
     /// technology.
-    pub fn icon_only(icon: impl Into<Image<'a>>, label: impl Into<String>) -> Self {
+    pub fn icon_only(icon: impl Into<Image<'a>>, label: impl Into<Cow<'a, str>>) -> Self {
         Self {
             label: Some(label.into()),
             icon: Some(icon.into()),
@@ -737,7 +738,7 @@ impl<'a> Tab<'a> {
     }
 
     /// Muted text after the label, such as a count (TonePush's tabs).
-    pub fn suffix(mut self, suffix: impl Into<String>) -> Self {
+    pub fn suffix(mut self, suffix: impl Into<Cow<'a, str>>) -> Self {
         self.suffix = Some(suffix.into());
         self
     }
@@ -766,8 +767,8 @@ impl<'a> Tab<'a> {
     }
 }
 
-impl From<&str> for Tab<'_> {
-    fn from(label: &str) -> Self {
+impl<'a> From<&'a str> for Tab<'a> {
+    fn from(label: &'a str) -> Self {
         Self::new(label)
     }
 }
@@ -957,7 +958,7 @@ impl<'a> TabBar<'a> {
             .map(|tab| {
                 tab.suffix.as_ref().map(|suffix| {
                     crate::bidi::reorder(ui.painter().layout_no_wrap(
-                        suffix.clone(),
+                        suffix.to_string(),
                         FontId::proportional(text_size(size) - 2.0),
                         Color32::WHITE,
                     ))

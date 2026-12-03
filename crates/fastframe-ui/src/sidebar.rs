@@ -9,6 +9,7 @@
 //! [`Sidebar::yield_to_page`] gives up width while the page beside it needs
 //! the room (Spotifast).
 
+use std::borrow::Cow;
 use std::f32::consts::FRAC_PI_2;
 
 use egui::emath::GuiRounding as _;
@@ -743,7 +744,7 @@ pub struct SidebarMenuItem<'a> {
     disabled: bool,
     badge: Option<usize>,
     badge_color: Option<Color32>,
-    shortcut: Option<String>,
+    shortcut: Option<Cow<'a, str>>,
     suffix: Option<AddContents<'a>>,
     default_open: bool,
     click_to_open: bool,
@@ -806,7 +807,7 @@ impl<'a> SidebarMenuItem<'a> {
     }
 
     /// A shortcut the rail's tooltip names after the label.
-    pub fn shortcut(mut self, shortcut: impl Into<String>) -> Self {
+    pub fn shortcut(mut self, shortcut: impl Into<Cow<'a, str>>) -> Self {
         self.shortcut = Some(shortcut.into());
         self
     }
