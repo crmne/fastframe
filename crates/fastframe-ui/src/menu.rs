@@ -1118,6 +1118,48 @@ impl MenuUi<'_> {
         }
     }
 
+    /// Rows that scroll on their own, at most `max_height` points tall,
+    /// while the rows around them stay put: a long list of playlists or
+    /// presets in a menu of fixed size (Spotifast, TonePush). The keyboard
+    /// and type-ahead reach the rows inside as any other, scrolling the
+    /// one they land on into view. Returns what `add` returned.
+    pub fn scroll_area<R>(&mut self, max_height: f32, add: impl FnOnce(&mut MenuUi<'_>) -> R) -> R {
+        self.flush_separator();
+        let salt = self.next_id("\u{0}scroll");
+        let row_gap = theme(self.ui.ctx()).shape.metrics.menu.row_gap;
+        let mut labels = std::mem::take(&mut self.labels);
+        let mut slot = self.slot;
+        let mut separator = false;
+        let inner = ScrollArea::vertical()
+            .id_salt(salt)
+            .max_height(max_height.max(0.0))
+            .auto_shrink([true, true])
+            .show(self.ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(0.0, row_gap);
+                let mut section = MenuUi {
+                    ui,
+                    build: &mut *self.build,
+                    depth: self.depth,
+                    level: self.level,
+                    max_width: self.max_width,
+                    slot,
+                    separator: false,
+                    labels: std::mem::take(&mut labels),
+                };
+                let inner = add(&mut section);
+                labels = section.labels;
+                slot = section.slot;
+                separator = section.separator;
+                inner
+            })
+            .inner;
+        self.labels = labels;
+        self.slot = slot;
+        // A separator after the section's last row draws below it.
+        self.separator |= separator;
+        inner
+    }
+
     /// A line between groups of rows. As in macOS and GTK menus, one at
     /// the start or end of the menu or submenu is not drawn, and two or
     /// more in a row draw as one, so rows added only sometimes need no
@@ -1239,6 +1281,7 @@ impl MenuUi<'_> {
         let response = self.ui.interact(rect, id, Sense::click());
         self.note_row(id, None, false, self.usable());
         self.track_pointer(&response, enabled, false);
+        self.reveal(&response);
         item.rect = rect;
         self.build.style.paint(self.ui, &item);
         response.widget_info(|| WidgetInfo::new(Role::MenuItem));
@@ -1331,6 +1374,18 @@ impl MenuUi<'_> {
                 focusable,
             });
             level.drawn = true;
+        }
+    }
+
+    /// Scrolls the row the keyboard just moved to into view, in the menu
+    /// and in any [section](MenuUi::scroll_area) holding it. The keys move
+    /// the focus before the frame begins, so egui never sees the row gain
+    /// it: the menu notes the row instead.
+    fn reveal(&mut self, response: &Response) {
+        let state = &mut self.build.state;
+        if state.reveal == Some(response.id) && !self.ui.is_sizing_pass() {
+            state.reveal = None;
+            response.scroll_to_me(None);
         }
     }
 
@@ -1431,13 +1486,12 @@ impl MenuUi<'_> {
         self.note_row(id, first_letter(&item.label), opens, focusable);
         self.track_pointer(&response, enabled, submenu);
 
+        self.reveal(&response);
+
         let state = &self.build.state;
         let open = submenu && state.path.get(self.depth) == Some(&response.id);
         let focused = response.has_focus();
         let highlighted = focused || open || (response.hovered() && enabled && !state.keyboard);
-        if focused && state.keyboard && response.gained_focus() {
-            response.scroll_to_me(None);
-        }
 
         let name = item
             .accessible_name
@@ -1696,6 +1750,9 @@ struct State {
     focus_edge: Option<(usize, bool)>,
     /// Whether the keyboard drives it, until the pointer moves.
     keyboard: bool,
+    /// The row the keyboard moved to, which scrolls into view when next
+    /// drawn.
+    reveal: Option<Id>,
     levels: Vec<Level>,
     pass: u64,
     /// The pass it opened in, whose press opened it rather than closed it.
@@ -1752,6 +1809,7 @@ fn open(
         OpenedBy::Keyboard { last } => Some((0, last)),
     };
     state.keyboard = by != OpenedBy::Pointer;
+    state.reveal = None;
     ctx.data_mut(|data| data.insert_temp(active_id(), id));
     // egui holds one popup at a time, so this closes any other.
     egui::Popup::open_id(ctx, id);
@@ -2261,6 +2319,7 @@ fn handle_keys(ctx: &egui::Context, events: &mut Vec<Event>) {
     }
     if let Some(id) = focus {
         ctx.memory_mut(|memory| memory.request_focus(id));
+        state.reveal = Some(id);
     }
     store(ctx, menu, state);
     ctx.request_repaint();
@@ -3515,6 +3574,113 @@ mod tests {
         assert!((menu - 260.0).abs() < 0.5, "{frames:?}");
         assert!((share - 320.0).abs() < 0.5, "{frames:?}");
         assert!((copy - 260.0).abs() < 0.5, "{frames:?}");
+    }
+
+    /// One frame of TonePush's preset menu: a header, 30 presets in a
+    /// section 120 points tall, and Save after it, opened from the
+    /// keyboard when `open`. Returns the rows by label, the section's
+    /// visible rectangle and the menu's.
+    fn scrolled_menu_frame(
+        ctx: &egui::Context,
+        events: Vec<Event>,
+        open: bool,
+    ) -> (Vec<(String, Rect, Id)>, Rect, Option<Rect>) {
+        let id = Id::NULL.with("preset menu");
+        // A quarter of a second a frame, so egui's scroll animation ends.
+        let input = egui::RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            time: Some(ctx.input(|input| input.time) + 0.25),
+            ..Default::default()
+        };
+        let mut rows = Vec::new();
+        let mut section = Rect::NOTHING;
+        let mut menu_rect = None;
+        let mut output = ctx.run_ui(input, |ui| {
+            let button = ui.add(crate::Button::new("Presets"));
+            if open {
+                Menu::open_from_keyboard_at(ui.ctx(), id, pos2(100.0, 50.0));
+            }
+            Menu::new().id(id).show_context(&button, |menu| {
+                menu.header("HX Stomp", None);
+                menu.scroll_area(120.0, |menu| {
+                    for index in 0..30 {
+                        let label = if index == 20 {
+                            "Zebra lead".to_owned()
+                        } else {
+                            format!("Preset {index}")
+                        };
+                        let row = menu.item(label.clone());
+                        rows.push((label, row.rect, row.id));
+                    }
+                    section = menu.ui().clip_rect();
+                });
+                let save = menu.item("Save");
+                rows.push(("Save".to_owned(), save.rect, save.id));
+            });
+            menu_rect = Menu::rect(ui.ctx(), id);
+        });
+        output.textures_delta.clear();
+        (rows, section, menu_rect)
+    }
+
+    #[test]
+    fn a_scrolled_section_keeps_the_menu_short_and_the_keyboard_reaches_into_it() {
+        let ctx = egui::Context::default();
+        let row = |rows: &[(String, Rect, Id)], name: &str| {
+            rows.iter()
+                .find(|(label, _, _)| label == name)
+                .map(|(_, rect, id)| (*rect, *id))
+                .unwrap_or_else(|| panic!("no {name}"))
+        };
+        let focused = || ctx.memory(|memory| memory.focused());
+        scrolled_menu_frame(&ctx, Vec::new(), false);
+        scrolled_menu_frame(&ctx, Vec::new(), true);
+        let (rows, section, menu) = scrolled_menu_frame(&ctx, Vec::new(), false);
+        let menu = menu.expect("open");
+        assert!((section.height() - 120.0).abs() < 1.0, "{section:?}");
+        assert!(menu.height() < 250.0, "{menu:?}");
+        let (save, _) = row(&rows, "Save");
+        assert!(menu.contains_rect(save), "{save:?} below the section");
+        assert_eq!(focused(), Some(row(&rows, "Preset 0").1));
+
+        // Type-ahead lands on a row scrolled out of sight and shows it.
+        let (zebra, zebra_id) = row(&rows, "Zebra lead");
+        assert!(!section.contains_rect(zebra), "{zebra:?} starts hidden");
+        scrolled_menu_frame(&ctx, vec![Event::Text("z".to_owned())], false);
+        assert_eq!(focused(), Some(zebra_id));
+        let mut shown = false;
+        for _ in 0..4 {
+            let (rows, section, _) = scrolled_menu_frame(&ctx, Vec::new(), false);
+            shown |= section.contains_rect(row(&rows, "Zebra lead").0);
+        }
+        assert!(shown, "the focused row scrolled into view");
+
+        // Up from Save reaches the section's last row, and shows it too.
+        scrolled_menu_frame(&ctx, vec![key_event(Key::End, true)], false);
+        assert_eq!(focused(), Some(save_id(&ctx)));
+        scrolled_menu_frame(&ctx, vec![key_event(Key::ArrowUp, true)], false);
+        let mut last = Rect::NOTHING;
+        let mut section_now = Rect::NOTHING;
+        for _ in 0..4 {
+            let (rows, section, _) = scrolled_menu_frame(&ctx, Vec::new(), false);
+            let (rect, id) = row(&rows, "Preset 29");
+            assert_eq!(focused(), Some(id));
+            last = rect;
+            section_now = section;
+        }
+        assert!(
+            section_now.contains_rect(last),
+            "{last:?} in {section_now:?}"
+        );
+    }
+
+    fn save_id(ctx: &egui::Context) -> Id {
+        let (rows, _, _) = scrolled_menu_frame(ctx, Vec::new(), false);
+        rows.iter()
+            .find(|(label, _, _)| label == "Save")
+            .map(|(_, _, id)| *id)
+            .expect("Save")
     }
 
     /// Every text the frame painted, with where it went.

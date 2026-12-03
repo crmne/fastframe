@@ -189,6 +189,18 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     }
                 }
             });
+        let section = ui.add(Button::new("Scrolling section (40 presets)"));
+        Menu::new().width(240.0).show(&section, |menu| {
+            menu.header("HX Stomp", Some("connected"));
+            menu.separator();
+            menu.scroll_area(200.0, |menu| {
+                for index in 0..40 {
+                    menu.item(format!("Preset {index}"));
+                }
+            });
+            menu.separator();
+            menu.item("Save preset");
+        });
         let short = ui.add(Button::new("Scrollable menu (5 items)"));
         Menu::new().max_height(300.0).small().show(&short, |menu| {
             for index in 0..5 {

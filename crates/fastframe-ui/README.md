@@ -77,6 +77,10 @@ A menu is as wide as its widest row, from 128 to 500 points:
 builder, its submenus take the same, and
 `menu.submenu(Submenu::new("Share").width(240.0), ...)` gives one submenu
 a width of its own.
+A menu taller than the window, or than its `max_height`, scrolls whole;
+`menu.scroll_area(200.0, |menu| ...)` scrolls only the rows inside it,
+such as a long list of presets between a header and a Save row, and the
+keyboard and type-ahead still reach those rows and scroll them into view.
 `Menu::show_beside(&trigger, rect, ...)` hangs a menu from a larger
 rectangle than its trigger, such as below a whole card from the chevron
 at its end.
