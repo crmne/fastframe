@@ -2,10 +2,12 @@
 
 use std::sync::Arc;
 
-use tray_icon::menu::{Menu, MenuEvent, MenuEventHandler, PredefinedMenuItem};
+use tray_icon::menu::{
+    Icon as EntryIcon, IconMenuItem, Menu, MenuEvent, MenuEventHandler, PredefinedMenuItem,
+};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
-use crate::{Config, Look, MenuItem, Router};
+use crate::{Config, EntryUpdate, Look, MenuIcon, MenuItem, Router};
 
 /// The icon's size in pixels, which the system scales for the tray: the
 /// macOS menu bar draws 18-point icons, 36 pixels on the Retina screens it
@@ -34,6 +36,16 @@ impl Item {
         if let Some(entry) = self.entries.entry(id) {
             entry.set_enabled(enabled);
         }
+    }
+
+    /// Shows or removes an entry's icon; unknown ids are ignored.
+    pub(crate) fn set_menu_icon(&mut self, id: &str, icon: Option<MenuIcon>) {
+        self.entries.set_menu_icon(id, icon);
+    }
+
+    /// Applies several entry changes in one pass; unknown ids are ignored.
+    pub(crate) fn update_entries(&mut self, updates: &[EntryUpdate]) {
+        self.entries.update_entries(updates);
     }
 
     /// Changes the icon in place: the macOS template image when there is
@@ -77,7 +89,7 @@ struct Entries {
     menu: Menu,
     /// What the menu holds, shown or not, in order.
     model: Vec<MenuItem>,
-    entries: Vec<(&'static str, tray_icon::menu::MenuItem)>,
+    entries: Vec<(&'static str, IconMenuItem)>,
 }
 
 impl Entries {
@@ -92,11 +104,13 @@ impl Entries {
                     label,
                     visible,
                     enabled,
+                    icon,
                 } => {
-                    let entry = tray_icon::menu::MenuItem::with_id(
+                    let entry = IconMenuItem::with_id(
                         crate::menu_id(id),
                         label,
                         *enabled,
+                        icon.as_ref().and_then(entry_icon),
                         None,
                     );
                     if *visible {
@@ -120,6 +134,32 @@ impl Entries {
         }
     }
 
+    /// Applies several changes in order, in one pass over the native menu.
+    fn update_entries(&mut self, updates: &[EntryUpdate]) {
+        for update in updates {
+            match update {
+                EntryUpdate::Label(id, label) => {
+                    if crate::set_label(&mut self.model, id, label.clone())
+                        && let Some(entry) = self.entry(id)
+                    {
+                        entry.set_text(label);
+                    }
+                }
+                EntryUpdate::Visible(id, visible) => self.set_visible(id, *visible),
+                EntryUpdate::Icon(id, icon) => self.set_menu_icon(id, icon.clone()),
+            }
+        }
+    }
+
+    fn set_menu_icon(&mut self, id: &str, icon: Option<MenuIcon>) {
+        if !crate::set_menu_icon(&mut self.model, id, icon.clone()) {
+            return;
+        }
+        if let Some(entry) = self.entry(id) {
+            entry.set_icon(icon.as_ref().and_then(entry_icon));
+        }
+    }
+
     fn set_visible(&mut self, id: &str, visible: bool) {
         if !crate::set_visible(&mut self.model, id, visible) {
             return;
@@ -138,11 +178,23 @@ impl Entries {
         }
     }
 
-    fn entry(&self, id: &str) -> Option<&tray_icon::menu::MenuItem> {
+    fn entry(&self, id: &str) -> Option<&IconMenuItem> {
         self.entries
             .iter()
             .find(|(known, _)| *known == id)
             .map(|(_, entry)| entry)
+    }
+}
+
+/// The platform's menu icon from `icon`, or `None` when the system refuses
+/// it.
+fn entry_icon(icon: &MenuIcon) -> Option<EntryIcon> {
+    match EntryIcon::from_rgba(icon.rgba().to_vec(), icon.width(), icon.height()) {
+        Ok(icon) => Some(icon),
+        Err(error) => {
+            log::warn!("a tray entry icon could not be made: {error}");
+            None
+        }
     }
 }
 
@@ -289,5 +341,34 @@ mod tests {
             shown(&entries),
             [crate::menu_id("lock"), separator, crate::menu_id("quit")]
         );
+    }
+
+    #[test]
+    fn a_batch_applies_in_one_pass() {
+        let icon = crate::MenuIcon::from_rgba(vec![1, 2, 3, 4], 1, 1).expect("1 by 1");
+        let mut entries = Entries::new(&[
+            MenuItem::action("play", "Play"),
+            MenuItem::action("lock", "Lock").visible(false),
+            MenuItem::Separator,
+            MenuItem::action("quit", "Quit"),
+        ])
+        .unwrap();
+        entries.update_entries(&[
+            EntryUpdate::Label("play", "Pause".into()),
+            EntryUpdate::Visible("lock", true),
+            EntryUpdate::Icon("play", Some(icon.clone())),
+            EntryUpdate::Label("missing", "Nope".into()),
+        ]);
+        assert_eq!(entries.entry("play").unwrap().text(), "Pause");
+        assert_eq!(
+            entries.model[0],
+            MenuItem::action("play", "Pause").icon(icon)
+        );
+        assert_eq!(entries.model[1], MenuItem::action("lock", "Lock"));
+        let ids = shown(&entries);
+        assert_eq!(ids.len(), 4);
+        assert_eq!(ids[0], crate::menu_id("play"));
+        assert_eq!(ids[1], crate::menu_id("lock"));
+        assert_eq!(ids[3], crate::menu_id("quit"));
     }
 }

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use ksni::blocking::TrayMethods;
 
-use crate::{Config, Event, Look, MenuItem, Router};
+use crate::{Config, EntryUpdate, Event, Look, MenuIcon, MenuItem, Router};
 
 /// The size of the pixmap handed to the tray host, which scales it.
 const ICON_SIZE: usize = 64;
@@ -63,6 +63,14 @@ impl Host {
         });
     }
 
+    /// One `handle.update`, so ksni compares the menu once and tells the
+    /// panel once.
+    pub(crate) fn update_entries(&mut self, updates: &[EntryUpdate]) {
+        self.handle.update(|item| {
+            crate::apply_entry_updates(&mut item.menu, updates);
+        });
+    }
+
     /// ksni compares the item's properties after the change and tells the
     /// panel when its icon or icon name changed, so the item stays.
     pub(crate) fn set_look(&mut self, look: Look) {
@@ -76,6 +84,14 @@ impl Host {
     pub(crate) fn set_label(&mut self, id: &str, label: String) {
         self.handle.update(|item| {
             crate::set_label(&mut item.menu, id, label);
+        });
+    }
+
+    /// ksni compares the item's menu properties after the change, so a panel
+    /// is told only when an entry's PNG data actually differs.
+    pub(crate) fn set_menu_icon(&mut self, id: &str, icon: Option<MenuIcon>) {
+        self.handle.update(move |item| {
+            crate::set_menu_icon(&mut item.menu, id, icon);
         });
     }
 
@@ -269,12 +285,14 @@ impl ksni::Tray for Item {
                     label,
                     visible,
                     enabled,
+                    icon,
                 } => {
                     let id: &'static str = id;
                     ksni::menu::StandardItem {
                         label: dbusmenu_label(label),
                         visible: *visible,
                         enabled: *enabled,
+                        icon_data: icon.as_ref().map(png_data).unwrap_or_default(),
                         activate: Box::new(move |item: &mut Self| {
                             item.router.send(Event::Menu(id));
                         }),
@@ -302,6 +320,22 @@ fn argb(rgba: &[u8]) -> Vec<u8> {
         .iter()
         .flat_map(|&[r, g, b, a]| [a, r, g, b])
         .collect()
+}
+
+/// The PNG data DBusMenu carries for an entry's icon, at the icon's own size.
+fn png_data(icon: &MenuIcon) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    let mut encoder = png::Encoder::new(&mut bytes, icon.width(), icon.height());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let encoded = encoder
+        .write_header()
+        .and_then(|mut writer| writer.write_image_data(icon.rgba()));
+    if let Err(error) = encoded {
+        log::warn!("the tray entry icon could not be encoded: {error}");
+        return Vec::new();
+    }
+    bytes
 }
 
 #[cfg(test)]
@@ -551,5 +585,51 @@ mod tests {
 
         item.look.colour = crate::IconColour::Original;
         assert_eq!(item.icon_name(), "spotifast");
+    }
+
+    #[test]
+    fn entry_icons_reach_the_panel_as_png() {
+        use ksni::Tray as _;
+        let (sender, _events) = std::sync::mpsc::channel();
+        let rgba = vec![
+            255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 128, 255, 255, 255, 0,
+        ];
+        let icon = crate::MenuIcon::from_rgba(rgba.clone(), 2, 2).expect("2 by 2");
+        let menu = vec![
+            MenuItem::action("play", "Play").icon(icon),
+            MenuItem::action("quit", "Quit"),
+        ];
+        let router = Router::new(sender, std::sync::Arc::new(|| {}), &menu);
+        let item = Item {
+            id: "zapfast",
+            icon_name: String::new(),
+            title: "ZapFast".into(),
+            tooltip: None,
+            look: Look {
+                icon: |size| vec![0; size * size * 4],
+                template: None,
+                colour: crate::IconColour::Original,
+            },
+            menu,
+            router,
+            shown: Arc::new(AtomicBool::new(true)),
+        };
+        let entries = item.menu();
+        let ksni::MenuItem::Standard(play) = &entries[0] else {
+            panic!("an entry");
+        };
+        let ksni::MenuItem::Standard(quit) = &entries[1] else {
+            panic!("an entry");
+        };
+        assert!(quit.icon_data.is_empty(), "an entry without an icon");
+        assert_eq!(&play.icon_data[..8], b"\x89PNG\r\n\x1a\n");
+
+        let decoder = png::Decoder::new(std::io::Cursor::new(play.icon_data.as_slice()));
+        let mut reader = decoder.read_info().unwrap();
+        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+        let frame = reader.next_frame(&mut pixels).unwrap();
+        assert_eq!((frame.width, frame.height), (2, 2));
+        assert_eq!(frame.color_type, png::ColorType::Rgba);
+        assert_eq!(&pixels[..frame.buffer_size()], rgba);
     }
 }

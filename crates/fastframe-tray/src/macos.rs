@@ -19,7 +19,7 @@ use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
 use objc2_foundation::{NSObjectNSDelayedPerforming, NSPoint};
 
 use crate::native::Item;
-use crate::{Config, Event, Look, Router};
+use crate::{Config, EntryUpdate, Event, Look, MenuIcon, Router};
 
 thread_local! {
     /// The status item, which only the main thread may touch.
@@ -81,6 +81,32 @@ impl Host {
             return;
         }
         with_item(|item| item.set_enabled(id, enabled));
+    }
+
+    pub(crate) fn set_menu_icon(&mut self, id: &str, icon: Option<MenuIcon>) {
+        if let Some((config, _)) = &mut self.pending {
+            crate::set_menu_icon(&mut config.menu, id, icon);
+            return;
+        }
+        ITEM.with(|slot| {
+            if let Some(item) = slot.borrow_mut().as_mut() {
+                item.set_menu_icon(id, icon);
+            }
+        });
+    }
+
+    /// One pass: the pending menu before the item exists, or the native
+    /// entries after.
+    pub(crate) fn update_entries(&mut self, updates: &[EntryUpdate]) {
+        if let Some((config, _)) = &mut self.pending {
+            crate::apply_entry_updates(&mut config.menu, updates);
+            return;
+        }
+        ITEM.with(|slot| {
+            if let Some(item) = slot.borrow_mut().as_mut() {
+                item.update_entries(updates);
+            }
+        });
     }
 
     pub(crate) fn set_look(&mut self, look: Look) {
@@ -428,12 +454,28 @@ mod tests {
         look.colour = crate::IconColour::Black;
         host.set_look(look);
         assert_eq!(host.look.colour, crate::IconColour::Black);
+        {
+            let (config, _) = host.pending.as_ref().unwrap();
+            assert_eq!(
+                config.menu[0],
+                crate::MenuItem::action("play", "Pause")
+                    .visible(false)
+                    .enabled(false)
+            );
+        }
+        let icon = crate::MenuIcon::from_rgba(vec![1, 2, 3, 4], 1, 1).expect("1 by 1");
+        host.update_entries(&[
+            crate::EntryUpdate::Label("play", "Resume".into()),
+            crate::EntryUpdate::Visible("play", true),
+            crate::EntryUpdate::Icon("play", Some(icon.clone())),
+            crate::EntryUpdate::Label("missing", "Nope".into()),
+        ]);
         let (config, _) = host.pending.as_ref().unwrap();
         assert_eq!(
             config.menu[0],
-            crate::MenuItem::action("play", "Pause")
-                .visible(false)
+            crate::MenuItem::action("play", "Resume")
                 .enabled(false)
+                .icon(icon)
         );
         assert_eq!(host.pending_tooltip.as_deref(), Some("Spotifast\nPaused"));
     }
