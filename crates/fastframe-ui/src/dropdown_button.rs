@@ -218,7 +218,7 @@ impl<'a> DropdownButton<'a> {
 
 /// gpui-kit's dropdown caret: a chevron in the button's text colour at
 /// 75%.
-fn caret(painter: &Painter, rect: Rect, color: Color32) {
+pub(crate) fn caret(painter: &Painter, rect: Rect, color: Color32) {
     icons::chevron_down(painter, rect, with_opacity(color, 0.75));
 }
 

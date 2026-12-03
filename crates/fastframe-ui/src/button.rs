@@ -243,6 +243,7 @@ pub struct ButtonConfiguration<'a> {
     shift: f32,
     corners: Corners,
     edges: Edges,
+    chevron: bool,
 }
 
 impl ButtonConfiguration<'_> {
@@ -318,7 +319,19 @@ impl ButtonConfiguration<'_> {
         let rect = self.rect.translate(offset);
         let painter = &self.painter;
         let icon_size = Vec2::splat(crate::theme(ui.ctx()).shape.controls.icon_size(self.size));
-        let mut x = rect.center().x - self.content_width / 2.0 + self.shift;
+        let start = rect.center().x - self.content_width / 2.0 + self.shift;
+        let mut x = start;
+        if self.chevron {
+            let chevron = Rect::from_min_size(
+                egui::pos2(
+                    start + self.content_width - icon_size.x,
+                    rect.center().y - icon_size.y / 2.0,
+                ),
+                icon_size,
+            )
+            .round_to_pixels(ui.pixels_per_point());
+            crate::dropdown_button::caret(painter, chevron, color);
+        }
         if self.has_icon() {
             // On the pixel grid, so an icon an odd number of points wide
             // stays sharp.
@@ -614,6 +627,7 @@ pub struct Button<'a> {
     trailing: Option<f32>,
     accessibility_label: Option<String>,
     tooltip: Option<WidgetText>,
+    chevron: bool,
 }
 
 /// Which corners of a button are rounded, for a button inside a group.
@@ -743,6 +757,7 @@ impl<'a> Button<'a> {
             trailing: None,
             accessibility_label: None,
             tooltip: None,
+            chevron: false,
         }
     }
 
@@ -842,6 +857,14 @@ impl<'a> Button<'a> {
     /// Shows a spinner, dims the button and ignores clicks while `true`.
     pub fn loading(mut self, loading: bool) -> Self {
         self.loading = loading;
+        self
+    }
+
+    /// A chevron after the content, for a button that opens a menu or a
+    /// list, as a [`DropdownButton`](crate::DropdownButton)'s caret: in the
+    /// text colour at 75%, the look's gap after the label or icon.
+    pub fn chevron(mut self) -> Self {
+        self.chevron = true;
         self
     }
 
@@ -986,6 +1009,7 @@ impl<'a> Button<'a> {
             shift: 0.0,
             corners: self.corners,
             edges: self.edges,
+            chevron: self.chevron,
         }
     }
 
@@ -999,7 +1023,7 @@ impl<'a> Button<'a> {
         let height = controls.height(size);
         let has_label = text_width.is_some();
         let has_icon = self.icon.is_some() || self.glyph.is_some() || self.loading;
-        let sided = self.leading.is_some() || self.trailing.is_some();
+        let sided = self.leading.is_some() || self.trailing.is_some() || self.chevron;
         let (leading, trailing) = if has_label || sided {
             let padding = style.padding(controls, size, self.compact);
             (
@@ -1011,9 +1035,15 @@ impl<'a> Button<'a> {
         };
         let gap = controls.gap(size);
         let icon_size = controls.icon_size(size);
+        let chevron = match (self.chevron, has_icon || has_label) {
+            (false, _) => 0.0,
+            (true, true) => gap + icon_size,
+            (true, false) => icon_size,
+        };
         let content_width = text_width.unwrap_or(0.0)
             + if has_icon { icon_size } else { 0.0 }
-            + if has_icon && has_label { gap } else { 0.0 };
+            + if has_icon && has_label { gap } else { 0.0 }
+            + chevron;
         // Whole points, so the next control starts on the pixel grid.
         let width = if has_label || sided {
             (content_width + leading + trailing)
@@ -1385,6 +1415,7 @@ impl egui::Widget for Button<'_> {
             shift,
             corners: self.corners,
             edges: self.edges,
+            chevron: self.chevron,
         };
         style.paint(ui, &configuration);
 
@@ -1699,6 +1730,37 @@ mod tests {
             spoken(|ui| ui.add(Button::new("Save").tooltip("Save the draft"))),
             Some("Save".to_owned())
         );
+    }
+
+    /// A chevron measures as a dropdown button's caret does, and keeps an
+    /// icon before the label.
+    #[test]
+    fn a_chevron_follows_the_content() {
+        crate::test_ui(|ui| {
+            let theme = crate::theme(ui.ctx());
+            let controls = theme.shape.controls;
+            let (gap, icon) = (controls.gap(Size::Medium), controls.icon_size(Size::Medium));
+            let dropdown = crate::DropdownButton::new(Button::new("Open"))
+                .show(ui, |menu| {
+                    menu.item("CSV");
+                })
+                .response
+                .rect
+                .width();
+            let chevron = ui.add(Button::new("Open").chevron()).rect.width();
+            assert_eq!(chevron, dropdown);
+            let image = || egui::Image::new("bytes://folder.svg");
+            let plain = ui.add(Button::new("Open").icon(image())).rect.width();
+            let with = ui
+                .add(Button::new("Open").icon(image()).chevron())
+                .rect
+                .width();
+            assert_eq!(with - plain, gap + icon);
+            // An icon alone with a chevron is padded like a labelled one.
+            let alone = ui.add(Button::icon_only(image()).chevron()).rect.width();
+            let padding = controls.padding(Size::Medium);
+            assert_eq!(alone, (2.0 * icon + gap + 2.0 * padding).ceil());
+        });
     }
 
     #[test]
