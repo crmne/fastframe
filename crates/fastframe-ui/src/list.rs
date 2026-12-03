@@ -1,6 +1,5 @@
 //! Selectable lists with sections, search, loading and empty states.
 
-use egui::emath::TSTransform;
 use egui::{
     Align, Color32, CornerRadius, DragAndDrop, Event, Id, Key, Modifiers, Pos2, Rect, Response,
     Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, vec2,
@@ -684,7 +683,7 @@ fn translate_shapes(ui: &Ui, start: egui::layers::ShapeIdx, offset: Vec2) {
     ui.ctx().graphics_mut(|graphics| {
         let list = graphics.entry(layer);
         let end = list.next_idx();
-        list.transform_range(start, end, TSTransform::from_translation(offset));
+        crate::paint::translate_range(list, start..end, offset);
     });
 }
 

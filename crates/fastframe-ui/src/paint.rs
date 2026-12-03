@@ -510,12 +510,37 @@ pub(crate) fn settle_on_capitals(ui: &Ui, range: std::ops::Range<ShapeIdx>) {
         return;
     }
     ctx.graphics_mut(|graphics| {
-        graphics.entry(layer).transform_range(
-            range.start,
-            range.end,
-            egui::emath::TSTransform::from_translation(egui::vec2(0.0, dy)),
-        );
+        translate_range(graphics.entry(layer), range, egui::vec2(0.0, dy));
     });
+}
+
+/// Moves the shapes of `list` in `range`, and their clip rectangles, by
+/// `delta`: what [`egui::layers::PaintList::transform_range`] does with a
+/// translation, without copying each text's galley (a transform copies it
+/// to scale it, even by one), so text moved every frame stays the galley
+/// the cache handed out.
+pub(crate) fn translate_range(
+    list: &mut egui::layers::PaintList,
+    range: std::ops::Range<ShapeIdx>,
+    delta: egui::Vec2,
+) {
+    fn translate(shape: &mut Shape, delta: egui::Vec2) {
+        match shape {
+            Shape::Text(text) => text.pos += delta,
+            Shape::Vec(shapes) => {
+                for shape in shapes {
+                    translate(shape, delta);
+                }
+            }
+            shape => shape.translate(delta),
+        }
+    }
+    for index in range.start.0..range.end.0 {
+        list.mutate_shape(ShapeIdx(index), |clipped| {
+            clipped.clip_rect = clipped.clip_rect.translate(delta);
+            translate(&mut clipped.shape, delta);
+        });
+    }
 }
 
 /// Lays `add` out left to right in a row `height` points tall: the height
