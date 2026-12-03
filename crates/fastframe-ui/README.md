@@ -89,7 +89,7 @@ drew this frame, for placing a picker or anything else beside it.
 acts on, in the headline style, and a quieter aside at the row's end;
 `menu.label(...)` stays the muted heading of a group of rows. A row's
 shortcut is plain grey text; `MenuItem::keycap()` draws it on a keycap,
-as `Kbd` does.
+as `Kbd` does, in the look's `shape.keycap` style.
 A menu is as wide as its widest row, from 128 to 500 points:
 `Menu::width(w)` (or `min_width` and `max_width`) sets its width from the
 builder, its submenus take the same, and
@@ -255,8 +255,11 @@ component. Components draw with their own style, else the one set around
 them, else the look's. A few choices sit in the shape for every component
 to follow: `shape.segment_fill` marks the chosen segment of a segmented
 control with a raised surface or a wash of the accent
-(`SegmentFill::Accent`), and `shape.metrics.badge_height` sets how tall a
-count badge is.
+(`SegmentFill::Accent`), `shape.metrics.badge_height` sets how tall a
+count badge is, and `shape.keycap` (`KeycapStyle { outline, weight }`)
+draws every `Kbd` and every menu row's keycap filled or bordered, in the
+caption weight or its own. `Kbd::outline()` still outlines one keycap in
+a look that fills them.
 
 - `Look::shadcn()`: shadcn/ui's look as gpui-kit ports it, spaced as
   shadcn/ui's own components and example apps are (36-point controls,

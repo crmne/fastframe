@@ -322,6 +322,9 @@ pub struct Shape {
     /// How a segmented control or [`Picker`](crate::Picker) marks its
     /// chosen segment ([`SegmentFill`]).
     pub segment_fill: SegmentFill,
+    /// How a [`Kbd`](crate::Kbd) and a menu row's keycap draw
+    /// ([`KeycapStyle`](crate::KeycapStyle)).
+    pub keycap: crate::KeycapStyle,
 }
 
 /// How a segmented control marks its chosen segment, in the shadcn and
@@ -463,6 +466,7 @@ impl Default for Shape {
             spacing: Spacing::default(),
             focus_ring: FocusRing::default(),
             segment_fill: SegmentFill::Raised,
+            keycap: crate::KeycapStyle::default(),
         }
     }
 }

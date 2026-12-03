@@ -136,6 +136,7 @@ fn shape(dark: bool) -> Shape {
             ..crate::FocusRing::default()
         },
         segment_fill: crate::SegmentFill::Raised,
+        keycap: crate::KeycapStyle::default(),
     }
 }
 

@@ -5,7 +5,51 @@ use egui::{
     Vec2, WidgetInfo, os::OperatingSystem,
 };
 
-use crate::theme;
+use crate::{Weight, theme};
+
+/// How a look draws its keycaps: a [`Kbd`] and the shortcut of a menu row
+/// shown with [`MenuItem::keycap`](crate::MenuItem::keycap). A look sets it
+/// once in [`Shape::keycap`](crate::Shape::keycap); the default is a
+/// borderless cap filled with the muted colour, in the caption style's
+/// weight.
+///
+/// ```
+/// use fastframe_ui::{KeycapStyle, Look, Weight};
+///
+/// let mut look = Look::shadcn();
+/// for shape in [&mut look.light, &mut look.dark] {
+///     // Bordered caps with medium text, in every menu and every `Kbd`.
+///     shape.keycap = KeycapStyle {
+///         outline: true,
+///         weight: Some(Weight::Medium),
+///     };
+/// }
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeycapStyle {
+    /// Bordered on the background, as [`Kbd::outline`] draws one, rather
+    /// than filled with the muted colour.
+    pub outline: bool,
+    /// The weight of the keycap's text. `None` takes the caption style's.
+    pub weight: Option<Weight>,
+}
+
+impl KeycapStyle {
+    /// The font a keycap's text draws with under `theme`: the caption
+    /// style, in this style's weight when it sets one.
+    pub(crate) fn font_id(self, theme: &crate::Tokens, ctx: &egui::Context) -> egui::FontId {
+        let mut caption = theme.shape.text_styles.caption;
+        if let Some(weight) = self.weight {
+            caption.weight = weight;
+        }
+        caption.font_id(ctx)
+    }
+
+    /// The width of the border round a keycap: one point when outlined.
+    pub(crate) fn border(self) -> f32 {
+        if self.outline { 1.0 } else { 0.0 }
+    }
+}
 
 /// What a keycap shows.
 enum Keys {
@@ -31,7 +75,8 @@ enum Keys {
 #[must_use = "add it with `ui.add(kbd)`"]
 pub struct Kbd {
     keys: Keys,
-    outline: bool,
+    /// `Some(true)` from [`Kbd::outline`]; `None` follows the look.
+    outline: Option<bool>,
     plain: bool,
 }
 
@@ -40,7 +85,7 @@ impl Kbd {
     pub fn new(text: impl Into<String>) -> Self {
         Self {
             keys: Keys::Text(text.into()),
-            outline: false,
+            outline: None,
             plain: false,
         }
     }
@@ -49,14 +94,15 @@ impl Kbd {
     pub fn shortcut(shortcut: KeyboardShortcut) -> Self {
         Self {
             keys: Keys::Shortcut(shortcut),
-            outline: false,
+            outline: None,
             plain: false,
         }
     }
 
-    /// A bordered keycap on the background, for dense surfaces.
+    /// A bordered keycap on the background, for dense surfaces, whatever
+    /// the look's [`KeycapStyle`] says.
     pub fn outline(mut self) -> Self {
-        self.outline = true;
+        self.outline = Some(true);
         self
     }
 
@@ -180,16 +226,21 @@ impl egui::Widget for Kbd {
                 Kbd::format(shortcut, ui.ctx().os() == OperatingSystem::Mac)
             }
         };
-        let font = theme.shape.text_styles.caption.font_id(ui.ctx());
+        let mut style = theme.shape.keycap;
+        if let Some(outline) = self.outline {
+            style.outline = outline;
+        }
+        // Plain text is a menu row's plain hint: the caption as it is.
+        let font = if self.plain {
+            theme.shape.text_styles.caption.font_id(ui.ctx())
+        } else {
+            style.font_id(&theme, ui.ctx())
+        };
         let font_size = font.size;
         let galley = ui
             .painter()
             .layout_no_wrap(text.clone(), font, theme.muted_foreground);
-        let border = if self.outline && !self.plain {
-            1.0
-        } else {
-            0.0
-        };
+        let border = if self.plain { 0.0 } else { style.border() };
         let size = if self.plain {
             galley.size()
         } else {
@@ -214,7 +265,7 @@ impl egui::Widget for Kbd {
                 rect,
                 galley,
                 theme.muted_foreground,
-                self.outline,
+                style.outline,
             );
         }
         response
@@ -326,5 +377,119 @@ mod tests {
         });
         assert_eq!(sizes[0], Vec2::new(20.0, 16.0));
         assert_eq!(sizes[1], Vec2::new(22.0, 18.0));
+    }
+
+    /// The shadcn look with `style` for its keycaps, light and dark.
+    fn look_with(style: KeycapStyle) -> crate::Look {
+        let mut look = crate::Look::shadcn();
+        look.light.keycap = style;
+        look.dark.keycap = style;
+        look
+    }
+
+    /// The boxes `add` paints in a frame drawn in `look`.
+    fn painted_caps(
+        look: crate::Look,
+        mut add: impl FnMut(&mut Ui),
+    ) -> (Vec<egui::epaint::RectShape>, crate::Tokens) {
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, look);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| add(ui));
+        output.textures_delta.clear();
+        let mut boxes = Vec::new();
+        let mut stack: Vec<egui::Shape> = output
+            .shapes
+            .into_iter()
+            .map(|clipped| clipped.shape)
+            .collect();
+        while let Some(shape) = stack.pop() {
+            match shape {
+                egui::Shape::Vec(shapes) => stack.extend(shapes),
+                egui::Shape::Rect(rect) => boxes.push(rect),
+                _ => {}
+            }
+        }
+        (boxes, (*theme(&ctx)).clone())
+    }
+
+    #[test]
+    fn a_keycap_is_filled_and_borderless_by_default() {
+        let (caps, theme) = painted_caps(crate::Look::shadcn(), |ui| {
+            ui.add(Kbd::new("/"));
+        });
+        let [cap] = caps.as_slice() else {
+            panic!("{caps:?}");
+        };
+        assert_eq!(cap.rect.size(), Vec2::new(20.0, 16.0));
+        assert_eq!(cap.stroke, Stroke::NONE);
+        assert_eq!(cap.fill, theme.muted);
+    }
+
+    #[test]
+    fn a_keycap_follows_the_looks_style() {
+        let style = KeycapStyle {
+            outline: true,
+            weight: None,
+        };
+        let (caps, theme) = painted_caps(look_with(style), |ui| {
+            ui.add(Kbd::new("/"));
+        });
+        let [cap] = caps.as_slice() else {
+            panic!("{caps:?}");
+        };
+        assert_eq!(cap.rect.size(), Vec2::new(22.0, 18.0));
+        assert_eq!(cap.stroke, Stroke::new(1.0, theme.border));
+        assert_eq!(cap.fill, theme.background);
+    }
+
+    #[test]
+    fn outline_on_one_keycap_wins_over_a_filled_look() {
+        let (caps, _) = painted_caps(crate::Look::shadcn(), |ui| {
+            ui.add(Kbd::new("/").outline());
+        });
+        let [cap] = caps.as_slice() else {
+            panic!("{caps:?}");
+        };
+        assert_eq!(cap.rect.size(), Vec2::new(22.0, 18.0));
+        assert_eq!(cap.stroke.width, 1.0);
+    }
+
+    #[test]
+    fn a_plain_keycap_stays_plain_in_an_outlined_look() {
+        let style = KeycapStyle {
+            outline: true,
+            weight: None,
+        };
+        let (caps, _) = painted_caps(look_with(style), |ui| {
+            ui.add(Kbd::new("/").plain());
+        });
+        assert!(caps.is_empty(), "{caps:?}");
+    }
+
+    #[test]
+    fn a_looks_keycap_weight_sets_its_text() {
+        let ctx = egui::Context::default();
+        let mut fonts = egui::FontDefinitions::default();
+        let regular = fonts.families[&egui::FontFamily::Proportional].clone();
+        fonts
+            .families
+            .insert(Weight::Medium.family(), regular.clone());
+        ctx.set_fonts(fonts);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
+        output.textures_delta.clear();
+        let theme = crate::Tokens::light();
+        let caption = theme.shape.text_styles.caption;
+        assert_eq!(
+            KeycapStyle::default().font_id(&theme, &ctx),
+            caption.font_id(&ctx)
+        );
+        let medium = KeycapStyle {
+            outline: false,
+            weight: Some(Weight::Medium),
+        };
+        assert_eq!(
+            medium.font_id(&theme, &ctx),
+            egui::FontId::new(caption.size, Weight::Medium.family())
+        );
     }
 }

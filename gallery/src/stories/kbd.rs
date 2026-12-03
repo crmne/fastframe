@@ -1,6 +1,6 @@
 use eframe::egui;
 use egui::{Key, KeyboardShortcut, Modifiers};
-use fastframe_ui::Kbd;
+use fastframe_ui::{Kbd, KeycapStyle, Shape, Weight, theme};
 
 use super::{Story, section};
 
@@ -44,6 +44,41 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.add(Kbd::shortcut(shortcut(command_ctrl, Key::T)).outline());
         ui.add(Kbd::shortcut(shortcut(Modifiers::NONE, Key::Enter)).outline());
         // docs:end
+    });
+
+    section(ui, "Set by the look", |ui| {
+        ui.vertical(|ui| {
+            // docs:begin look
+            // Once, in the app's look: every `Kbd` and every menu row's
+            // keycap draws bordered, in medium text. `.outline()` still
+            // outlines one keycap in a look that fills them.
+            let shape = Shape {
+                keycap: KeycapStyle {
+                    outline: true,
+                    weight: Some(Weight::Medium),
+                },
+                ..Shape::default()
+            };
+            // docs:end
+            let current = theme(ui.ctx()).shape.keycap;
+            ui.horizontal(|ui| {
+                ui.label(if current.outline {
+                    "This look outlines its keycaps"
+                } else {
+                    "This look fills its keycaps"
+                });
+                ui.add(Kbd::shortcut(shortcut(Modifiers::COMMAND, Key::K)));
+            });
+            ui.horizontal(|ui| {
+                ui.label("One outlined as that look would");
+                let kbd = Kbd::shortcut(shortcut(Modifiers::COMMAND, Key::K));
+                ui.add(if shape.keycap.outline {
+                    kbd.outline()
+                } else {
+                    kbd
+                });
+            });
+        });
     });
 
     section(ui, "Text and plain", |ui| {

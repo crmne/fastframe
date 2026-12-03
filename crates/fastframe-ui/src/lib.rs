@@ -158,7 +158,7 @@ pub use toggle::{
 pub use avatar::{Avatar, AvatarGroup};
 pub use badge::{Badge, BadgeConfiguration, BadgeMark, BadgeStyle, badge_styles};
 pub use empty::Empty;
-pub use kbd::Kbd;
+pub use kbd::{Kbd, KeycapStyle};
 pub use progress::{Progress, ProgressConfiguration, ProgressStyle, progress_styles};
 pub use separator::Separator;
 pub use skeleton::Skeleton;

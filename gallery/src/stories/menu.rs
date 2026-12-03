@@ -72,6 +72,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         Modifiers::COMMAND | Modifiers::SHIFT,
                         Key::F,
                     ))
+                    // On a keycap the look's `shape.keycap` styles.
                     .keycap();
                 if menu.add(search).clicked() {
                     state.message = "You clicked Search".to_owned();
