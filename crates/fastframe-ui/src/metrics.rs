@@ -290,6 +290,9 @@ pub struct Metrics {
     pub calendar: CalendarMetrics,
     /// A [`Slider`](crate::Slider).
     pub slider: SliderMetrics,
+    /// The height of a [`Badge`](crate::Badge) showing a count, in points
+    /// (14): a circle that grows into a pill as the count gets longer.
+    pub badge_height: f32,
 }
 
 /// A bar `height` points tall at least, `padding` above and below its
@@ -445,6 +448,7 @@ impl Default for Metrics {
                 thumb: 16.0,
                 track: 24.0,
             },
+            badge_height: 14.0,
         }
     }
 }

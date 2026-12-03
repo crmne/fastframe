@@ -238,7 +238,11 @@ app's, and a later `set_theme` keeps them too.
 A `Look` is everything but colour, set once: a light and a dark `Shape`
 (corners, density, type scale, motion, shadows) and a style for every
 component. Components draw with their own style, else the one set around
-them, else the look's.
+them, else the look's. A few choices sit in the shape for every component
+to follow: `shape.segment_fill` marks the chosen segment of a segmented
+control with a raised surface or a wash of the accent
+(`SegmentFill::Accent`), and `shape.metrics.badge_height` sets how tall a
+count badge is.
 
 - `Look::shadcn()`: shadcn/ui's look as gpui-kit ports it, spaced as
   shadcn/ui's own components and example apps are (36-point controls,

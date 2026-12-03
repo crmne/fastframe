@@ -415,7 +415,13 @@ impl PickerStyle for Segmented {
         let t = option.selection.clamp(0.0, 1.0);
         if t > 0.0 {
             let fade = if state.enabled { t } else { t * 0.5 };
-            if theme.dark {
+            if theme.shape.segment_fill == crate::SegmentFill::Accent {
+                painter.rect_filled(
+                    lift,
+                    lift_radius,
+                    with_opacity(crate::SegmentFill::accent_wash(&theme), fade),
+                );
+            } else if theme.dark {
                 painter.rect(
                     lift,
                     lift_radius,
@@ -769,6 +775,42 @@ mod tests {
         let unchecked = radio_look(&theme, accent, false, true);
         assert_eq!(unchecked.background, input_background(&theme));
         assert_eq!(unchecked.border, with_opacity(theme.input, 0.5));
+    }
+
+    /// A look asking for the accent wash gets it on the chosen segment, in
+    /// shadcn's segmented style and in fastframe's.
+    #[test]
+    fn a_look_can_wash_the_chosen_segment_in_the_accent() {
+        for (name, look) in [
+            ("shadcn", crate::Look::shadcn()),
+            ("fastframe", crate::Look::fastframe()),
+        ] {
+            for fill in [crate::SegmentFill::Raised, crate::SegmentFill::Accent] {
+                let mut look = look.clone();
+                look.light.segment_fill = fill;
+                look.dark.segment_fill = fill;
+                let ctx = egui::Context::default();
+                crate::set_look(&ctx, look);
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let mut period = 0;
+                    ui.add(
+                        crate::Picker::new("period", &mut period)
+                            .items([(0, "Day"), (1, "Week")])
+                            .style(&Segmented),
+                    );
+                });
+                output.textures_delta.clear();
+                let wash = crate::SegmentFill::accent_wash(&crate::theme(&ctx));
+                let washed = output.shapes.iter().any(|clipped| {
+                    matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.fill == wash)
+                });
+                assert_eq!(
+                    washed,
+                    fill == crate::SegmentFill::Accent,
+                    "{name} {fill:?}"
+                );
+            }
+        }
     }
 
     #[test]

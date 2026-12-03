@@ -242,6 +242,7 @@ fn metrics() -> Metrics {
             thumb: 14.0,
             track: 22.0,
         },
+        badge_height: 14.0,
     }
 }
 

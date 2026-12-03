@@ -356,7 +356,8 @@ impl<'a> Badge<'a> {
                     FontId::proportional(10.0),
                     Color32::WHITE,
                 ));
-                let badge_size = vec2(count_width(galley.size().x, 14.0), 14.0);
+                let height = theme.shape.metrics.badge_height;
+                let badge_size = vec2(count_width(galley.size().x, height), height);
                 let spoken = Some(self.label.unwrap_or_else(|| self.count.to_string()));
                 (
                     badge_size,
@@ -603,6 +604,25 @@ mod tests {
         assert!((painted.center() - pos2(100.0, 50.0)).length() <= 0.5);
         assert_eq!(painted.height(), 14.0);
         assert!(painted.width() > painted.height());
+    }
+
+    /// A look sets how tall a count badge is (ZapFast's are 20, Spotifast's
+    /// 15); a short count stays a circle.
+    #[test]
+    fn a_look_sets_the_badge_height() {
+        let ctx = egui::Context::default();
+        let mut shape = crate::Shape::default();
+        shape.metrics.badge_height = 20.0;
+        crate::set_look(&ctx, crate::Look::new("Tall", shape.clone(), shape));
+        let mut painted = None;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            painted = Badge::new()
+                .count(3)
+                .paint_at(ui, Id::unique("tall"), pos2(50.0, 50.0));
+        });
+        output.textures_delta.clear();
+        let painted = painted.expect("painted");
+        assert_eq!(painted.size(), vec2(20.0, 20.0));
     }
 
     /// A badge's count sits in the middle of its pill on its digits' ink,

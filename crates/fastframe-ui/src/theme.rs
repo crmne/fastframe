@@ -319,6 +319,32 @@ pub struct Shape {
     /// The keyboard focus ring round a control ([`FocusRing`]), which
     /// [`paint::focus_ring`](crate::paint::focus_ring) draws.
     pub focus_ring: FocusRing,
+    /// How a segmented control or [`Picker`](crate::Picker) marks its
+    /// chosen segment ([`SegmentFill`]).
+    pub segment_fill: SegmentFill,
+}
+
+/// How a segmented control marks its chosen segment, in the shadcn and
+/// fastframe looks' styles (Studio and Signal light theirs their own way).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SegmentFill {
+    /// A raised surface, as on a macOS segmented control. The default.
+    #[default]
+    Raised,
+    /// A wash of the theme's primary colour, flat on the track.
+    Accent,
+}
+
+impl SegmentFill {
+    /// The wash [`SegmentFill::Accent`] fills the chosen segment with: the
+    /// primary colour at 20% in dark themes and 12% in light ones.
+    #[must_use]
+    pub fn accent_wash(theme: &Tokens) -> Color32 {
+        crate::color::with_opacity(
+            theme.primary.background,
+            if theme.dark { 0.2 } else { 0.12 },
+        )
+    }
 }
 
 /// A look's keyboard focus ring: a line of the theme's
@@ -436,6 +462,7 @@ impl Default for Shape {
             metrics: crate::Metrics::default(),
             spacing: Spacing::default(),
             focus_ring: FocusRing::default(),
+            segment_fill: SegmentFill::Raised,
         }
     }
 }

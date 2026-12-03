@@ -135,6 +135,7 @@ fn shape(dark: bool) -> Shape {
             opacity: 0.9,
             ..crate::FocusRing::default()
         },
+        segment_fill: crate::SegmentFill::Raised,
     }
 }
 
@@ -264,6 +265,7 @@ pub(crate) fn metrics() -> Metrics {
             thumb: 18.0,
             track: 24.0,
         },
+        badge_height: 14.0,
     }
 }
 

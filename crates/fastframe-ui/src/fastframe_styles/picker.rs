@@ -334,7 +334,13 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
     let fade = if state.enabled { 1.0 } else { 0.45 };
     let lift = rect.shrink(LIFT_INSET);
     let lift_radius = CornerRadius::from(TRACK_RADIUS - LIFT_INSET);
-    if t > 0.0 {
+    if t > 0.0 && theme.shape.segment_fill == crate::SegmentFill::Accent {
+        painter.rect_filled(
+            lift,
+            lift_radius,
+            with_opacity(crate::SegmentFill::accent_wash(&theme), t * fade),
+        );
+    } else if t > 0.0 {
         let surface = if theme.dark {
             theme.tab_active
         } else {
