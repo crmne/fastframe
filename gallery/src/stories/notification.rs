@@ -23,6 +23,9 @@ pub(crate) struct State {
 fn show(ui: &mut egui::Ui, state: &mut super::State) {
     let state = &mut state.notification;
     let ctx = ui.ctx().clone();
+    // Each id made once, for the notification and for asking about it.
+    let retry = NotificationId::new("retry");
+    let lifecycle = NotificationId::new("lifecycle");
     if !state.seeded {
         // Show a few at first, so the story has a stack to look at.
         state.seeded = true;
@@ -34,7 +37,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         Notifications::push(
             &ctx,
             Notification::new()
-                .id_salt("retry")
+                .id(retry)
                 .title("Uh oh! Something went wrong.")
                 .message("There was a problem with your request.")
                 .action("Retry"),
@@ -123,7 +126,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             // Pushing the same id again replaces it instead of stacking.
             Notifications::push(
                 ui.ctx(),
-                Notification::info("This is a unique notification.").id_salt("unique"),
+                Notification::info("This is a unique notification.")
+                    .id(NotificationId::new("unique")),
             );
         }
         // docs:end
@@ -135,7 +139,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Notifications::push(
                 ui.ctx(),
                 Notification::new()
-                    .id_salt("retry")
+                    .id(retry)
                     .title("Uh oh! Something went wrong.")
                     .message("There was a problem with your request.")
                     .action("Retry"),
@@ -151,7 +155,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Notifications::push(
                 ui.ctx(),
                 Notification::info("Click the body to report a click; the cross closes it.")
-                    .id_salt("lifecycle")
+                    .id(lifecycle)
                     .title("Click vs close")
                     .autohide(false)
                     .clickable(true),
@@ -191,11 +195,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     // docs:begin show
     // Once per frame, after the rest of the UI.
     let response = Notifications::show(&ctx);
-    if response.action_clicked(NotificationId::new("retry")) {
+    if response.action_clicked(retry) {
         state.retries += 1;
     }
     // docs:end
-    let lifecycle = NotificationId::new("lifecycle");
     if response.clicked(lifecycle) {
         state.clicks += 1;
     }

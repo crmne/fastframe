@@ -170,9 +170,23 @@ impl Notification {
         self
     }
 
-    /// Its id: pushing another with the same id replaces it.
-    pub fn id_salt(mut self, salt: impl egui::AsIdSalt) -> Self {
-        self.id = Some(NotificationId::new(salt));
+    /// Its id: pushing another with the same id replaces it, and
+    /// [`NotificationsResponse`] names it in its events. Make the id once
+    /// and ask about the notification with the same value:
+    ///
+    /// ```
+    /// # fn ui(ctx: &egui::Context) {
+    /// use fastframe_ui::{Notification, NotificationId, Notifications};
+    ///
+    /// let retry = NotificationId::new("retry");
+    /// Notifications::push(ctx, Notification::error("Offline").action("Retry").id(retry));
+    /// if Notifications::show(ctx).action_clicked(retry) {
+    ///     // try again
+    /// }
+    /// # }
+    /// ```
+    pub fn id(mut self, id: NotificationId) -> Self {
+        self.id = Some(id);
         self
     }
 
@@ -1369,11 +1383,24 @@ mod tests {
         assert!(Notifications::ids(&ctx).is_empty());
     }
 
+    /// Solco's undo banner: the app makes its id once and hands the same
+    /// value to the notification and to everything that asks about it, so
+    /// the two cannot drift apart.
+    #[test]
+    fn a_notification_keeps_the_id_the_app_gave_it() {
+        let ctx = Context::default();
+        let undo = NotificationId::new("undo_banner");
+        let first = Notifications::push(&ctx, Notification::info("Moved").id(undo));
+        let again = Notifications::push(&ctx, Notification::info("Moved two").id(undo));
+        assert_eq!((first, again), (undo, undo));
+        assert_eq!(Notifications::ids(&ctx), vec![undo]);
+    }
+
     #[test]
     fn dismiss_and_clear_close_notifications() {
         let ctx = Context::default();
         let a = Notifications::push(&ctx, Notification::error("a"));
-        let b = Notifications::push(&ctx, Notification::error("b").id_salt("b"));
+        let b = Notifications::push(&ctx, Notification::error("b").id(NotificationId::new("b")));
         assert_eq!(b, NotificationId::new("b"));
         frame(&ctx, 0.0);
         Notifications::dismiss(&ctx, a);
