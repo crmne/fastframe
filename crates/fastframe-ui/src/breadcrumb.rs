@@ -1,7 +1,7 @@
 //! A breadcrumb trail: where the user is in a hierarchy, as gpui-kit's
 //! `Breadcrumb`, with shadcn's ellipsis for a long trail.
 
-use egui::{FontId, Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, pos2, vec2};
+use egui::{FontId, Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, WidgetText, pos2, vec2};
 
 use crate::picker::list::{self, Entry, Metrics, Row, Trailing};
 use crate::{Size, paint, tokens};
@@ -10,14 +10,14 @@ use crate::{Size, paint, tokens};
 #[must_use = "add it to a breadcrumb with `.item(item)`"]
 #[derive(Debug)]
 pub struct BreadcrumbItem {
-    label: String,
+    label: WidgetText,
     clickable: bool,
     disabled: bool,
 }
 
 impl BreadcrumbItem {
     /// A level labelled `label`, not clickable.
-    pub fn new(label: impl Into<String>) -> Self {
+    pub fn new(label: impl Into<WidgetText>) -> Self {
         Self {
             label: label.into(),
             clickable: false,
@@ -47,6 +47,12 @@ impl From<&str> for BreadcrumbItem {
 
 impl From<String> for BreadcrumbItem {
     fn from(label: String) -> Self {
+        Self::new(label)
+    }
+}
+
+impl From<egui::RichText> for BreadcrumbItem {
+    fn from(label: egui::RichText) -> Self {
         Self::new(label)
     }
 }
@@ -201,10 +207,11 @@ impl Breadcrumb {
                         let item = &self.items[index];
                         let current = index == last;
                         let active = item.clickable && !item.disabled && ui.is_enabled();
-                        let galley = crate::bidi::reorder(ui.painter().layout_no_wrap(
+                        let galley = crate::bidi::reorder(crate::rich_text::no_wrap(
+                            ui,
                             item.label.clone(),
                             font.clone(),
-                            theme.muted_foreground,
+                            egui::Color32::PLACEHOLDER,
                         ));
                         let size = vec2(galley.size().x.ceil(), line);
                         let sense = if active {
@@ -213,7 +220,7 @@ impl Breadcrumb {
                             Sense::hover()
                         };
                         let (rect, response) = ui.allocate_exact_size(size, sense);
-                        let label = item.label.clone();
+                        let label = item.label.text().to_owned();
                         response.widget_info(|| {
                             let role = if active { Role::Link } else { Role::ListItem };
                             WidgetInfo::labeled(role, !item.disabled, &label)
@@ -229,13 +236,15 @@ impl Breadcrumb {
                             rect.left(),
                             crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
                         );
-                        ui.painter().galley_with_override_text_color(
+                        crate::rich_text::paint(
+                            ui.painter(),
                             egui::emath::GuiRounding::round_to_pixels(
                                 position,
                                 ui.painter().pixels_per_point(),
                             ),
                             galley,
                             color,
+                            &item.label,
                         );
                         if crate::keyboard_focused(&response) {
                             paint::focus_ring(ui.painter(), rect.expand(2.0), 2.0, &theme);
@@ -336,14 +345,14 @@ impl Breadcrumb {
             let widest = levels
                 .iter()
                 .map(|index| {
-                    ui.painter()
-                        .layout_no_wrap(
-                            self.items[*index].label.clone(),
-                            FontId::proportional(metrics.text_size),
-                            theme.foreground,
-                        )
-                        .size()
-                        .x
+                    crate::rich_text::no_wrap(
+                        ui,
+                        self.items[*index].label.clone(),
+                        FontId::proportional(metrics.text_size),
+                        theme.foreground,
+                    )
+                    .size()
+                    .x
                 })
                 .fold(0.0, f32::max);
             let width = (widest + 2.0 * (metrics.padding_x + list::PADDING) + 2.0)

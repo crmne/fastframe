@@ -599,7 +599,7 @@ pub struct Input<'a> {
     text: &'a mut String,
     id: Option<Id>,
     id_salt: Option<egui::IdSalt>,
-    placeholder: String,
+    placeholder: WidgetText,
     label: Option<Cow<'a, str>>,
     pub(crate) size: Option<Size>,
     rounded: Rounded,
@@ -639,7 +639,7 @@ impl<'a> Input<'a> {
             text,
             id: None,
             id_salt: None,
-            placeholder: String::new(),
+            placeholder: WidgetText::default(),
             label: None,
             size: None,
             rounded: Rounded::Medium,
@@ -715,7 +715,7 @@ impl<'a> Input<'a> {
 
     /// The muted hint shown while the field is empty. Screen readers read
     /// it as the field's name unless [`Self::accessibility_label`] gives one.
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.placeholder = placeholder.into();
         self
     }
@@ -905,14 +905,12 @@ impl<'a> Input<'a> {
         let height = theme.shape.controls.heights[size];
         if self.fit_width {
             let shown = if self.text.is_empty() {
-                self.placeholder.as_str()
+                self.placeholder.clone()
             } else {
-                self.text.as_str()
+                WidgetText::from(self.text.as_str())
             };
             let font = FontId::proportional(theme.shape.controls.text_sizes[size]);
-            let text = ui
-                .painter()
-                .layout_no_wrap(shown.to_owned(), font, Color32::PLACEHOLDER)
+            let text = crate::rich_text::no_wrap(ui, shown, font, Color32::PLACEHOLDER)
                 .size()
                 .x;
             let padding = 2.0 * style.padding(&theme.shape.controls, size);
@@ -1042,7 +1040,7 @@ impl<'a> Input<'a> {
                 .unwrap_or(false);
         let align = self.align.unwrap_or_else(|| {
             let shown = if self.text.is_empty() {
-                self.placeholder.as_str()
+                self.placeholder.text()
             } else {
                 self.text.as_str()
             };
@@ -1061,9 +1059,12 @@ impl<'a> Input<'a> {
             self.group,
         )
         .text;
-        let hint = egui::RichText::new(self.placeholder.clone())
-            .color(theme.muted_foreground)
-            .font(font.clone());
+        let hint = crate::rich_text::widget_text(
+            ui,
+            self.placeholder.clone(),
+            font.clone(),
+            theme.muted_foreground,
+        );
 
         let response = if let Some(multi) = self.multiline {
             // The rows the text takes once wrapped, held between the field's

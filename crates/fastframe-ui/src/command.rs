@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use egui::{
     Color32, CornerRadius, Frame, Id, Image, KeyboardShortcut, Order, Rect, Response, Role, Sense,
-    Stroke, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Stroke, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::picker::list::{self, Entry, Mark, Metrics, Row, Trailing};
@@ -15,7 +15,7 @@ use crate::{Kbd, Tokens, tokens};
 #[must_use = "add it to a palette with `.item(item)` or to a group"]
 #[derive(Debug)]
 pub struct CommandItem<'a> {
-    label: String,
+    label: WidgetText,
     icon: Option<Image<'a>>,
     shortcut: Option<KeyboardShortcut>,
     keywords: Vec<String>,
@@ -25,7 +25,7 @@ pub struct CommandItem<'a> {
 
 impl<'a> CommandItem<'a> {
     /// A command labelled `label`.
-    pub fn new(label: impl Into<String>) -> Self {
+    pub fn new(label: impl Into<WidgetText>) -> Self {
         Self {
             label: label.into(),
             icon: None,
@@ -73,7 +73,7 @@ impl<'a> CommandItem<'a> {
     /// matched: the label by [`fuzzy`](list::fuzzy_match) rank, then its
     /// keywords one rank lower without a highlight.
     fn matches(&self, query: &str) -> Option<(u8, Vec<Range<usize>>)> {
-        let label = list::fuzzy_match(&self.label, query);
+        let label = list::fuzzy_match(self.label.text(), query);
         let keyword = self
             .keywords
             .iter()
@@ -92,13 +92,13 @@ impl<'a> CommandItem<'a> {
 #[must_use = "add it to a palette with `.group(group)`"]
 #[derive(Debug)]
 pub struct CommandGroup<'a> {
-    heading: Option<String>,
+    heading: Option<WidgetText>,
     items: Vec<CommandItem<'a>>,
 }
 
 impl<'a> CommandGroup<'a> {
     /// A group under `heading`.
-    pub fn new(heading: impl Into<String>) -> Self {
+    pub fn new(heading: impl Into<WidgetText>) -> Self {
         Self {
             heading: Some(heading.into()),
             items: Vec::new(),
@@ -215,14 +215,14 @@ pub(crate) enum Line {
 pub struct Command<'a> {
     id_salt: egui::IdSalt,
     entries: Vec<CommandEntry<'a>>,
-    placeholder: Option<String>,
+    placeholder: Option<WidgetText>,
     searchable: bool,
     filterable: bool,
     highlight_matches: bool,
     max_height: f32,
     width: Option<f32>,
     bordered: bool,
-    empty: Option<String>,
+    empty: Option<WidgetText>,
     autofocus: bool,
     id: Option<Id>,
 }
@@ -281,7 +281,7 @@ impl<'a> Command<'a> {
 
     /// What the search field says while empty, instead of "Type a command
     /// or search...".
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.placeholder = Some(placeholder.into());
         self
     }
@@ -330,7 +330,7 @@ impl<'a> Command<'a> {
 
     /// What the list says when nothing matches, instead of "No results
     /// found.".
-    pub fn empty_text(mut self, text: impl Into<String>) -> Self {
+    pub fn empty_text(mut self, text: impl Into<WidgetText>) -> Self {
         self.empty = Some(text.into());
         self
     }
@@ -532,7 +532,7 @@ impl<'a> Command<'a> {
             let placeholder = self
                 .placeholder
                 .clone()
-                .unwrap_or_else(|| "Type a command or search...".to_owned());
+                .unwrap_or_else(|| "Type a command or search...".into());
             search_row(
                 ui,
                 search_id,
@@ -571,15 +571,17 @@ impl<'a> Command<'a> {
         };
         let mac = ui.ctx().os() == egui::os::OperatingSystem::Mac;
         let mut clicked = None;
+        let unlabelled = WidgetText::default();
         egui::Frame::new()
             .inner_margin(egui::Margin::same(list::PADDING as i8))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 if matched.is_empty() {
-                    list::empty(
-                        ui,
-                        Some(self.empty.as_deref().unwrap_or("No results found.")),
-                    );
+                    let empty = self
+                        .empty
+                        .clone()
+                        .unwrap_or_else(|| "No results found.".into());
+                    list::empty(ui, Some(&empty));
                     return;
                 }
                 let entries: Vec<Entry<'_>> = lines
@@ -587,7 +589,7 @@ impl<'a> Command<'a> {
                     .map(|line| match line {
                         Line::Heading(entry) => match &self.entries[*entry] {
                             CommandEntry::Group(group) => {
-                                Entry::Heading(group.heading.as_deref().unwrap_or_default())
+                                Entry::Heading(group.heading.as_ref().unwrap_or(&unlabelled))
                             }
                             _ => Entry::Separator,
                         },
@@ -595,7 +597,7 @@ impl<'a> Command<'a> {
                         Line::Item(at) => {
                             let found = &matched[*at];
                             let item = self.item_at(found);
-                            let label = item.map_or("", |item| item.label.as_str());
+                            let label = item.map_or(&unlabelled, |item| &item.label);
                             let trailing = match item {
                                 Some(CommandItem {
                                     shortcut: Some(shortcut),
@@ -691,7 +693,7 @@ fn search_row(
     ui: &mut Ui,
     id: Id,
     query: &mut String,
-    placeholder: &str,
+    placeholder: &WidgetText,
     focus: bool,
     theme: &Tokens,
 ) {
@@ -726,11 +728,12 @@ fn search_row(
             .margin(egui::Margin::ZERO)
             .font(font.clone())
             .text_color(theme.popover_foreground)
-            .hint_text(
-                egui::RichText::new(placeholder)
-                    .color(theme.muted_foreground)
-                    .font(font),
-            )
+            .hint_text(crate::rich_text::widget_text(
+                &field_ui,
+                placeholder.clone(),
+                font,
+                theme.muted_foreground,
+            ))
             .desired_width(field.width())
             .event_filter(egui::EventFilter {
                 tab: false,

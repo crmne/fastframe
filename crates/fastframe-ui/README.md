@@ -64,6 +64,11 @@ Text works the same way. A `TextRole` (title, headline, body, caption...)
 says what a piece of text is, and the look's type scale says how large
 and heavy that is: `Label::new("12 items").font(TextRole::Caption)` for one
 label, `ui.text_style(TextRole::Caption, |ui| ...)` for everything inside.
+Text a component shows (an option, a placeholder, a section title, a
+message's author) takes an `egui::RichText` as well as a `&str`: what it
+sets (a colour, a weight through `.font(TextRole::Headline.font_id(ctx))`,
+italics) is kept, and the rest comes from the look. Labels, menu rows, tabs
+and columns, drawn many times a frame, borrow a `&str` instead.
 Transitions name a `Speed` (quick, standard, slow) rather than seconds, and
 `fastframe_ui::motion` animates with the look's durations and curves,
 holding still when the app asks for reduced motion. While a screen

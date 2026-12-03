@@ -59,6 +59,7 @@ mod progress;
 mod questionnaire;
 mod rating;
 mod resizable;
+mod rich_text;
 mod scrollable;
 mod separator;
 mod settings;
@@ -176,6 +177,7 @@ pub(crate) const ALL: &[Story] = &[
     questionnaire::STORY,
     rating::STORY,
     resizable::STORY,
+    rich_text::STORY,
     scrollable::STORY,
     separator::STORY,
     settings::STORY,
@@ -258,6 +260,7 @@ pub(crate) struct State {
     pub(crate) questionnaire: questionnaire::State,
     pub(crate) rating: rating::State,
     pub(crate) resizable: resizable::State,
+    pub(crate) rich_text: rich_text::State,
     pub(crate) separator: separator::State,
     pub(crate) settings: settings::State,
     pub(crate) sheet: sheet::State,

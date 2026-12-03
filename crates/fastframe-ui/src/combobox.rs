@@ -10,7 +10,7 @@ use std::borrow::Cow;
 
 use egui::{
     CornerRadius, FontId, Key, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, Vec2,
-    WidgetInfo, pos2, vec2,
+    WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::keys::consume_plain_key;
@@ -73,7 +73,7 @@ pub struct Combobox<'a, T> {
     id_salt: egui::IdSalt,
     binding: Binding<'a, T>,
     options: Options<'a, T>,
-    placeholder: Option<String>,
+    placeholder: Option<WidgetText>,
     label: Option<Cow<'a, str>>,
     size: Size,
     width: f32,
@@ -81,7 +81,7 @@ pub struct Combobox<'a, T> {
     cleanable: bool,
     disabled: bool,
     highlight_matches: bool,
-    empty: Option<String>,
+    empty: Option<WidgetText>,
     create: Option<Create<'a, T>>,
     max_selected: Option<usize>,
     mixed: Option<&'a mut Vec<T>>,
@@ -125,13 +125,13 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     }
 
     /// Adds an option for `value`, labelled `label`.
-    pub fn item(mut self, value: T, label: impl Into<String>) -> Self {
+    pub fn item(mut self, value: T, label: impl Into<WidgetText>) -> Self {
         self.options.push(PickerOption::new(value, label));
         self
     }
 
     /// Adds an option for each value and label.
-    pub fn items<L: Into<String>>(mut self, items: impl IntoIterator<Item = (T, L)>) -> Self {
+    pub fn items<L: Into<WidgetText>>(mut self, items: impl IntoIterator<Item = (T, L)>) -> Self {
         for (value, label) in items {
             self.options.push(PickerOption::new(value, label));
         }
@@ -148,7 +148,7 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     /// Adds a group of options under a heading.
     pub fn group(
         mut self,
-        heading: impl Into<String>,
+        heading: impl Into<WidgetText>,
         items: impl IntoIterator<Item = PickerOption<'a, T>>,
     ) -> Self {
         self.options.group(heading, items);
@@ -156,7 +156,7 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     }
 
     /// What the field says while empty, instead of "Please select".
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.placeholder = Some(placeholder.into());
         self
     }
@@ -204,7 +204,7 @@ impl<'a, T: PartialEq + Clone> Combobox<'a, T> {
     }
 
     /// What the list says when nothing matches, instead of an empty inbox.
-    pub fn empty_text(mut self, text: impl Into<String>) -> Self {
+    pub fn empty_text(mut self, text: impl Into<WidgetText>) -> Self {
         self.empty = Some(text.into());
         self
     }
@@ -316,7 +316,7 @@ fn rows<T>(options: &Options<'_, T>, query: &str, can_create: bool) -> (Visible,
         && !options
             .items
             .iter()
-            .any(|item| item.label.to_lowercase() == typed.to_lowercase());
+            .any(|item| item.label.text().to_lowercase() == typed.to_lowercase());
     (visible, offer)
 }
 
@@ -399,7 +399,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
         let placeholder = self
             .placeholder
             .clone()
-            .unwrap_or_else(|| "Please select".to_owned());
+            .unwrap_or_else(|| "Please select".into());
         let mut changed = false;
 
         let is_chosen = |binding: &Binding<'_, T>, value: &T| match binding {
@@ -536,7 +536,8 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             let galleys: Vec<_> = values
                 .iter()
                 .map(|value| {
-                    crate::bidi::reorder(ui.painter().layout_no_wrap(
+                    crate::bidi::reorder(crate::rich_text::no_wrap(
+                        ui,
                         label_of(value),
                         FontId::proportional(metrics.text_size),
                         tag_look.foreground,
@@ -648,7 +649,9 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                     look.foreground
                 },
             ),
-            Binding::Many(values) if !values.is_empty() => (String::new(), look.placeholder),
+            Binding::Many(values) if !values.is_empty() => {
+                (WidgetText::default(), look.placeholder)
+            }
             _ => (placeholder.clone(), look.placeholder),
         };
         // One line of the font, its capitals centred (`paint::line_rect`).
@@ -681,11 +684,12 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
                 .margin(egui::Margin::ZERO)
                 .font(FontId::proportional(text_size))
                 .text_color(look.foreground)
-                .hint_text(
-                    egui::RichText::new(hint)
-                        .color(hint_color)
-                        .font(FontId::proportional(text_size)),
-                )
+                .hint_text(crate::rich_text::widget_text(
+                    &field_ui,
+                    hint,
+                    FontId::proportional(text_size),
+                    hint_color,
+                ))
                 .desired_width(field_rect.width())
                 .event_filter(egui::EventFilter {
                     tab: false,
@@ -743,7 +747,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
         let name = self
             .label
             .clone()
-            .unwrap_or_else(|| Cow::Owned(placeholder.clone()));
+            .unwrap_or_else(|| Cow::Owned(placeholder.text().to_owned()));
         let expanded = memory.open;
         let (visible, offer) = rows(&self.options, &memory.query, can_create);
         let active = memory
@@ -768,7 +772,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             };
             let metrics = Metrics::dropdown(&theme, size);
             let query = memory.query.trim().to_owned();
-            let create_label = format!("Create \"{query}\"");
+            let create_label = WidgetText::from(format!("Create \"{query}\""));
             let options = &self.options;
             let binding = &self.binding;
             let mixed = self.mixed.as_deref();
@@ -778,7 +782,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             let empty = self.empty.clone();
             let output = list::show(ui, &dropdown, |ui| {
                 if visible.is_empty() && !offer {
-                    list::empty(ui, empty.as_deref());
+                    list::empty(ui, empty.as_ref());
                     return None;
                 }
                 let mut entries = options.entries(

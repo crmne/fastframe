@@ -126,7 +126,7 @@ pub struct NumberInput<'a> {
     step: f64,
     size: Option<Size>,
     style: Option<&'a (dyn InputStyle + 'static)>,
-    placeholder: String,
+    placeholder: egui::WidgetText,
     label: Option<Cow<'a, str>>,
     id_salt: Option<egui::IdSalt>,
     disabled: bool,
@@ -165,7 +165,7 @@ impl<'a> NumberInput<'a> {
             step: 1.0,
             size: None,
             style: None,
-            placeholder: String::new(),
+            placeholder: egui::WidgetText::default(),
             label: None,
             id_salt: None,
             disabled: false,
@@ -209,7 +209,7 @@ impl<'a> NumberInput<'a> {
     }
 
     /// The muted hint shown while the field is empty.
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn placeholder(mut self, placeholder: impl Into<egui::WidgetText>) -> Self {
         self.placeholder = placeholder.into();
         self
     }

@@ -93,7 +93,7 @@ impl<'a> Textarea<'a> {
     }
 
     /// The muted hint shown while the text area is empty.
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn placeholder(mut self, placeholder: impl Into<egui::WidgetText>) -> Self {
         self.input = self.input.placeholder(placeholder);
         self
     }

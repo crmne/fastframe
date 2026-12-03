@@ -36,7 +36,7 @@ pub(crate) fn shows_check(copied_at: Option<f64>, now: f64) -> bool {
 pub struct Clipboard<'a> {
     value: Cow<'a, str>,
     label: Option<WidgetText>,
-    tooltip: Option<String>,
+    tooltip: Option<WidgetText>,
     accessibility_label: Option<Cow<'a, str>>,
     size: Size,
     id_salt: Option<egui::IdSalt>,
@@ -62,7 +62,7 @@ impl<'a> Clipboard<'a> {
     }
 
     /// Text shown on hover.
-    pub fn tooltip(mut self, tooltip: impl Into<String>) -> Self {
+    pub fn tooltip(mut self, tooltip: impl Into<WidgetText>) -> Self {
         self.tooltip = Some(tooltip.into());
         self
     }

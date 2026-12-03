@@ -2,7 +2,8 @@
 //! it: solid or dashed, horizontal or vertical, with an optional label.
 
 use egui::{
-    Color32, Galley, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2,
+    Color32, Galley, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo,
+    WidgetText, pos2,
 };
 use std::sync::Arc;
 
@@ -38,7 +39,7 @@ const LABEL_PADDING: Vec2 = Vec2::new(8.0, 4.0);
 pub struct Separator {
     vertical: bool,
     dashed: bool,
-    label: Option<String>,
+    label: Option<WidgetText>,
     color: Option<Color32>,
     length: Option<f32>,
 }
@@ -70,7 +71,7 @@ impl Separator {
     }
 
     /// Text in the middle of the rule, in small muted type.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<WidgetText>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -106,9 +107,10 @@ impl egui::Widget for Separator {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = tokens(ui.ctx());
         let color = self.color.unwrap_or(theme.border);
-        let galley: Option<Arc<Galley>> = self.label.as_ref().map(|label| {
-            crate::bidi::reorder(ui.painter().layout_no_wrap(
-                label.clone(),
+        let galley: Option<Arc<Galley>> = self.label.map(|label| {
+            crate::bidi::reorder(crate::rich_text::no_wrap(
+                ui,
+                label,
                 theme.shape.type_scale.caption.font_id(ui.ctx()),
                 theme.muted_foreground,
             ))
@@ -126,8 +128,8 @@ impl egui::Widget for Separator {
             Vec2::new(length, label_size.y.max(1.0))
         };
         let (rect, response) = ui.allocate_exact_size(size, Sense::hover());
-        let spoken = self.label.clone().unwrap_or_default();
-        response.widget_info(|| WidgetInfo::labeled(Role::Splitter, ui.is_enabled(), &spoken));
+        let spoken = galley.as_ref().map_or("", |galley| galley.text());
+        response.widget_info(|| WidgetInfo::labeled(Role::Splitter, ui.is_enabled(), spoken));
         if !ui.is_rect_visible(rect) {
             return response;
         }
@@ -154,11 +156,7 @@ impl egui::Widget for Separator {
         }
         if let Some(galley) = galley {
             let text = Rect::from_center_size(rect.center(), galley.size());
-            painter.galley_with_override_text_color(
-                text.min.round(),
-                galley,
-                theme.muted_foreground,
-            );
+            painter.galley(text.min.round(), galley, theme.muted_foreground);
         }
         response
     }

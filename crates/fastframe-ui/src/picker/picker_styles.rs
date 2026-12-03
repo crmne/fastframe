@@ -131,8 +131,8 @@ pub(crate) fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
     } else {
         TextWrapMode::Extend
     };
-    let galley = |text: &str, size: f32| {
-        crate::bidi::reorder(WidgetText::from(text).into_galley(
+    let galley = |text: &WidgetText, size: f32| {
+        crate::bidi::reorder(text.clone().into_galley(
             ui,
             Some(wrap),
             width,
@@ -290,10 +290,11 @@ impl PickerStyle for Radio {
             );
         }
         if let Some((at, galley)) = row.label {
-            painter.galley_with_override_text_color(rect.min + at, galley, look.label);
+            crate::rich_text::paint(&painter, rect.min + at, galley, look.label, option.label);
         }
-        if let Some((at, galley)) = row.description {
-            painter.galley_with_override_text_color(rect.min + at, galley, theme.muted_foreground);
+        if let (Some((at, galley)), Some(text)) = (row.description, option.description) {
+            let color = theme.muted_foreground;
+            crate::rich_text::paint(&painter, rect.min + at, galley, color, text);
         }
         if option.state.keyboard_focused {
             paint::focus_ring(&painter, rect, theme.shape.radius * 0.5, &theme);
@@ -460,7 +461,7 @@ impl PickerStyle for Segmented {
         }
         if let Some(galley) = label {
             let at = pos2(x, paint::text_top(ui.ctx(), rect.center().y, &galley));
-            painter.galley_with_override_text_color(at, galley, foreground);
+            crate::rich_text::paint(painter, at, galley, foreground, option.label);
         }
         if state.keyboard_focused {
             paint::focus_ring(painter, lift, f32::from(lift_radius.nw), &theme);
@@ -490,15 +491,14 @@ impl PickerStyle for Tiles {
     }
 
     fn size(&self, ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
-        let name = ui
-            .painter()
-            .layout_no_wrap(
-                option.label.to_owned(),
-                tile_font(ui, option.state.selected),
-                Color32::PLACEHOLDER,
-            )
-            .size()
-            .x;
+        let name = crate::rich_text::no_wrap(
+            ui,
+            option.label.clone(),
+            tile_font(ui, option.state.selected),
+            Color32::PLACEHOLDER,
+        )
+        .size()
+        .x;
         vec2(
             option.picture_size.x.max((name + 6.0).ceil()),
             option.picture_size.y + TILE_LABEL,
@@ -535,7 +535,8 @@ impl PickerStyle for Tiles {
         } else {
             theme.muted_foreground
         };
-        ui.painter().text(
+        crate::rich_text::text(
+            ui,
             pos2(
                 preview.center().x,
                 preview.bottom() + TILE_LABEL / 2.0 + 2.0,
@@ -561,8 +562,9 @@ fn card_description(
     color: Color32,
 ) -> Option<Arc<Galley>> {
     option.description.map(|text| {
-        crate::bidi::reorder(ui.painter().layout(
-            text.to_owned(),
+        crate::bidi::reorder(crate::rich_text::wrapped(
+            ui,
+            text.clone(),
             FontId::proportional(12.5),
             color,
             option.available_width - 64.0,
@@ -632,7 +634,8 @@ impl PickerStyle for Cards {
                 with_opacity(theme.muted_foreground, 0.5),
             )
         };
-        painter.text(
+        crate::rich_text::text(
+            ui,
             pos2(rect.left() + 44.0, rect.top() + 24.0),
             Align2::LEFT_CENTER,
             option.label,
@@ -659,15 +662,19 @@ const CARD_ROUNDING: u8 = 8;
 
 /// A picture card's name on one line, cut short with an ellipsis, in a
 /// pill of the text colour when chosen.
-fn paint_card_label(ui: &Ui, theme: &Tokens, rect: Rect, label: &str, selected: bool) {
+fn paint_card_label(ui: &Ui, theme: &Tokens, rect: Rect, label: &WidgetText, selected: bool) {
     let color = if selected {
         theme.background
     } else {
         theme.foreground
     };
     let room = rect.shrink2(vec2(8.0, 0.0));
-    let mut job =
-        egui::text::LayoutJob::simple(label.to_owned(), medium(ui, 13.0), color, room.width());
+    let mut job = crate::rich_text::job(
+        ui.style(),
+        label.clone(),
+        egui::TextFormat::simple(medium(ui, 13.0), color),
+    );
+    job.wrap.max_width = room.width();
     job.wrap.max_rows = 1;
     job.wrap.break_anywhere = false;
     job.wrap.overflow_character = Some('\u{2026}');

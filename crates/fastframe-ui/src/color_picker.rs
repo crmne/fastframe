@@ -5,7 +5,8 @@
 use egui::emath::GuiRounding as _;
 use egui::{
     Align2, Color32, CornerRadius, Event, EventFilter, FontId, Id, Key, Mesh, Order, Pos2, Rect,
-    Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, pos2,
+    vec2,
 };
 
 use crate::color::{darken, lighten, with_opacity};
@@ -283,11 +284,11 @@ struct PickerState {
 pub struct ColorPicker<'a> {
     value: Value<'a>,
     featured: Option<Vec<Color32>>,
-    label: Option<String>,
+    label: Option<WidgetText>,
     size: Size,
     field: bool,
     alpha: bool,
-    placeholder: String,
+    placeholder: WidgetText,
     id_salt: Option<egui::IdSalt>,
     disabled: bool,
     open: Option<&'a mut bool>,
@@ -318,7 +319,7 @@ impl<'a> ColorPicker<'a> {
             size: Size::Medium,
             field: false,
             alpha: true,
-            placeholder: "Select...".to_owned(),
+            placeholder: "Select...".into(),
             id_salt: None,
             disabled: false,
             open: None,
@@ -340,7 +341,7 @@ impl<'a> ColorPicker<'a> {
 
     /// Text beside the swatch, which also names the picker for assistive
     /// technology.
-    pub fn label(mut self, label: impl Into<String>) -> Self {
+    pub fn label(mut self, label: impl Into<WidgetText>) -> Self {
         self.label = Some(label.into());
         self
     }
@@ -359,7 +360,7 @@ impl<'a> ColorPicker<'a> {
     }
 
     /// What the field shows while no colour is chosen.
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.placeholder = placeholder.into();
         self
     }
@@ -401,7 +402,7 @@ impl egui::Widget for ColorPicker<'_> {
         } else {
             let side = trigger_side(self.size);
             let label = self.label.as_ref().map(|label| {
-                crate::bidi::reorder(egui::WidgetText::from(label.as_str()).into_galley(
+                crate::bidi::reorder(label.clone().into_galley(
                     ui,
                     Some(egui::TextWrapMode::Extend),
                     f32::INFINITY,
@@ -416,8 +417,9 @@ impl egui::Widget for ColorPicker<'_> {
                     rect.left() + side + 8.0,
                     crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
                 );
-                ui.painter()
-                    .galley_with_override_text_color(pos, galley, theme.foreground);
+                if let Some(text) = &self.label {
+                    crate::rich_text::paint(ui.painter(), pos, galley, theme.foreground, text);
+                }
             }
             (rect, response)
         };
@@ -445,10 +447,10 @@ impl egui::Widget for ColorPicker<'_> {
             state.open = false;
         }
 
-        let name = self.label.clone().unwrap_or_else(|| "Colour".to_owned());
+        let name = self.label.as_ref().map_or("Colour", WidgetText::text);
         let hex = value.map(format_hex);
         response.widget_info(|| {
-            let mut info = WidgetInfo::labeled(Role::Button, enabled, &name);
+            let mut info = WidgetInfo::labeled(Role::Button, enabled, name);
             info.current_text_value = hex.clone();
             info
         });
@@ -531,7 +533,7 @@ fn paint_field(
     response: &Response,
     value: Option<Color32>,
     size: Size,
-    placeholder: &str,
+    placeholder: &WidgetText,
     open: bool,
 ) {
     let painter = ui.painter();
@@ -571,8 +573,8 @@ fn paint_field(
         StrokeKind::Inside,
     );
     let (text, color) = match value {
-        Some(color) => (format_hex(color), theme.foreground),
-        None => (placeholder.to_owned(), theme.muted_foreground),
+        Some(color) => (WidgetText::from(format_hex(color)), theme.foreground),
+        None => (placeholder.clone(), theme.muted_foreground),
     };
     let color = if enabled {
         color
@@ -587,17 +589,20 @@ fn paint_field(
         pos2(swatch.right() + 8.0, rect.top()),
         pos2(caret.left() - 8.0, rect.bottom()),
     );
-    crate::paint::text(
+    let font = if size == Size::XSmall {
+        theme.shape.type_scale.caption.font_id(ui.ctx())
+    } else {
+        theme.shape.type_scale.body.font_id(ui.ctx())
+    };
+    let ink = crate::paint::cap_ink(ui.ctx(), &font);
+    let galley = crate::bidi::reorder(crate::rich_text::no_wrap(ui, text, font, color));
+    crate::paint::galley_with_ink(
         &painter.with_clip_rect(text_rect),
         pos2(text_rect.left(), rect.center().y),
         Align2::LEFT_CENTER,
-        text,
-        if size == Size::XSmall {
-            theme.shape.type_scale.caption.font_id(ui.ctx())
-        } else {
-            theme.shape.type_scale.body.font_id(ui.ctx())
-        },
+        galley,
         color,
+        ink,
     );
     Icon::ChevronDown.paint(painter, caret, theme.muted_foreground);
 }

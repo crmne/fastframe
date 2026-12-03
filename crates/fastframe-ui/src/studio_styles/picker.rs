@@ -190,14 +190,11 @@ fn paint_radio(ui: &Ui, option: &PickerConfiguration<'_>) {
     }
     let ink = with_opacity(theme.foreground, fade);
     if let Some((at, galley)) = row.label {
-        painter.galley_with_override_text_color(rect.min + at, galley, ink);
+        crate::rich_text::paint(&painter, rect.min + at, galley, ink, option.label);
     }
-    if let Some((at, galley)) = row.description {
-        painter.galley_with_override_text_color(
-            rect.min + at,
-            galley,
-            with_opacity(theme.muted_foreground, fade),
-        );
+    if let (Some((at, galley)), Some(text)) = (row.description, option.description) {
+        let color = with_opacity(theme.muted_foreground, fade);
+        crate::rich_text::paint(&painter, rect.min + at, galley, color, text);
     }
     if state.keyboard_focused {
         focus_ring(
@@ -316,10 +313,12 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
     }
     if let Some(galley) = label {
         let at = pos2(x, paint::text_top(ui.ctx(), rect.center().y, &galley));
-        painter.galley_with_override_text_color(
+        crate::rich_text::paint(
+            &painter,
             egui::emath::GuiRounding::round_to_pixels(at, painter.pixels_per_point()),
             galley,
             ink,
+            option.label,
         );
     }
     if state.keyboard_focused {

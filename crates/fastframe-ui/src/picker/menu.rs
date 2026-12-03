@@ -7,28 +7,28 @@ use std::borrow::Cow;
 
 use egui::{
     Color32, CornerRadius, FontId, Id, Image, Key, Rect, Response, Role, Sense, Stroke, StrokeKind,
-    Ui, Vec2, WidgetInfo, pos2, vec2,
+    Ui, Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use super::list::{self, Mark, Metrics, Trailing};
 use super::{Picker, PickerConfiguration, PickerStyle};
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{ControlState, Size, Tokens, paint, tokens};
+use crate::{ControlState, Size, Tokens, paint, rich_text, tokens};
 
 /// What only a menu needs: the settings for its trigger and list.
 pub(super) struct Settings<'a, T> {
-    pub(super) placeholder: Option<String>,
+    pub(super) placeholder: Option<WidgetText>,
     pub(super) label: Option<Cow<'a, str>>,
     pub(super) searchable: bool,
-    pub(super) search_placeholder: Option<String>,
+    pub(super) search_placeholder: Option<WidgetText>,
     pub(super) highlight_matches: bool,
-    pub(super) empty: Option<String>,
+    pub(super) empty: Option<WidgetText>,
     pub(super) width: Option<f32>,
     pub(super) menu_width: Option<f32>,
     pub(super) menu_max_height: f32,
     pub(super) clear_to: Option<T>,
-    pub(super) title_prefix: Option<String>,
+    pub(super) title_prefix: Option<WidgetText>,
     pub(super) icon: Option<Image<'a>>,
 }
 
@@ -249,7 +249,7 @@ pub(crate) fn search_field(
     ui: &mut Ui,
     id: Id,
     query: &mut String,
-    placeholder: &str,
+    placeholder: &WidgetText,
     size: Size,
     focus: bool,
 ) -> Response {
@@ -288,11 +288,12 @@ pub(crate) fn search_field(
             .margin(egui::Margin::ZERO)
             .font(FontId::proportional(text_size))
             .text_color(theme.foreground)
-            .hint_text(
-                egui::RichText::new(placeholder)
-                    .color(theme.muted_foreground)
-                    .font(FontId::proportional(text_size)),
-            )
+            .hint_text(rich_text::widget_text(
+                &field_ui,
+                placeholder.clone(),
+                FontId::proportional(text_size),
+                theme.muted_foreground,
+            ))
             .desired_width(field.width())
             .event_filter(egui::EventFilter {
                 tab: false,
@@ -342,18 +343,16 @@ pub(super) fn show<T: PartialEq + Clone>(
             .items
             .iter()
             .position(|item| item.value == *picker.value);
-        let title = chosen.map(|index| {
-            let label = &picker.options.items[index].label;
-            match &picker.menu.title_prefix {
-                Some(prefix) => format!("{prefix}{label}"),
-                None => label.clone(),
-            }
-        });
+        let titled = |label: &WidgetText| match &picker.menu.title_prefix {
+            Some(prefix) => rich_text::concat(ui.style(), prefix, label),
+            None => label.clone(),
+        };
+        let title = chosen.map(|index| titled(&picker.options.items[index].label));
         let placeholder = picker
             .menu
             .placeholder
             .clone()
-            .unwrap_or_else(|| "Please select".to_owned());
+            .unwrap_or_else(|| "Please select".into());
         let font = FontId::proportional(list::text_size(ui.ctx(), size));
         let padding = list::input_padding(ui.ctx(), size);
         let caret = caret_size(size);
@@ -364,18 +363,12 @@ pub(super) fn show<T: PartialEq + Clone>(
                 .items
                 .iter()
                 .map(|item| {
-                    let text = match &picker.menu.title_prefix {
-                        Some(prefix) => format!("{prefix}{}", item.label),
-                        None => item.label.clone(),
-                    };
-                    ui.painter()
-                        .layout_no_wrap(text, font.clone(), theme.foreground)
+                    rich_text::no_wrap(ui, titled(&item.label), font.clone(), theme.foreground)
                         .size()
                         .x
                 })
                 .chain(std::iter::once(
-                    ui.painter()
-                        .layout_no_wrap(placeholder.clone(), font.clone(), theme.foreground)
+                    rich_text::no_wrap(ui, placeholder.clone(), font.clone(), theme.foreground)
                         .size()
                         .x,
                 ))
@@ -440,7 +433,7 @@ pub(super) fn show<T: PartialEq + Clone>(
                     .map(|(index, _)| {
                         let item = &picker.options.items[*index];
                         (!item.disabled)
-                            .then(|| list::initial(&item.label))
+                            .then(|| list::initial(item.label.text()))
                             .flatten()
                     })
                     .collect();
@@ -469,7 +462,7 @@ pub(super) fn show<T: PartialEq + Clone>(
                 .iter()
                 .map(|item| {
                     (!item.disabled)
-                        .then(|| list::initial(&item.label))
+                        .then(|| list::initial(item.label.text()))
                         .flatten()
                 })
                 .collect();
@@ -553,8 +546,10 @@ pub(super) fn show<T: PartialEq + Clone>(
             .menu
             .label
             .clone()
-            .unwrap_or_else(|| Cow::Owned(placeholder.clone()));
-        let value = title.clone().unwrap_or_default();
+            .unwrap_or_else(|| Cow::Owned(placeholder.text().to_owned()));
+        let value = title
+            .as_ref()
+            .map_or_else(String::new, |title| title.text().to_owned());
         response.widget_info(|| {
             let mut info = WidgetInfo::labeled(Role::ComboBox, enabled, &name);
             info.current_text_value = Some(value.clone());
@@ -583,7 +578,7 @@ pub(super) fn show<T: PartialEq + Clone>(
                 selection: 0.0,
                 index: chosen.unwrap_or(0),
                 count: picker.options.items.len(),
-                label: title.as_deref().unwrap_or(&placeholder),
+                label: title.as_ref().unwrap_or(&placeholder),
                 description: None,
                 icon: picker.menu.icon.as_ref(),
                 available_width: rect.width(),
@@ -612,7 +607,7 @@ pub(super) fn show<T: PartialEq + Clone>(
                 .menu
                 .search_placeholder
                 .clone()
-                .unwrap_or_else(|| "Search...".to_owned());
+                .unwrap_or_else(|| "Search...".into());
             let metrics = Metrics::dropdown(&theme, size);
             let highlight_matches = picker.menu.highlight_matches;
             let empty = picker.menu.empty.clone();
@@ -642,7 +637,7 @@ pub(super) fn show<T: PartialEq + Clone>(
                     memory.reveal = true;
                 }
                 if visible.is_empty() {
-                    list::empty(ui, empty.as_deref());
+                    list::empty(ui, empty.as_ref());
                     return (None, visible);
                 }
                 let entries = options.entries(

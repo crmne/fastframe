@@ -7,6 +7,7 @@
 //! and set it for one toggle with [`Toggle::style`] or for every toggle in a
 //! part of the window with [`UiExt::toggle_style`](crate::UiExt::toggle_style).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use egui::emath::GuiRounding as _;
@@ -556,7 +557,7 @@ pub struct Toggle<'a> {
     description: Option<WidgetText>,
     icon: Option<Image<'a>>,
     /// The name an unlabelled toggle gives assistive technology.
-    name: String,
+    name: Cow<'a, str>,
     mixed: bool,
     label_first: bool,
     tint: Option<Tint>,
@@ -590,7 +591,7 @@ impl<'a> Toggle<'a> {
             label: None,
             description: None,
             icon: None,
-            name: String::new(),
+            name: Cow::Borrowed(""),
             mixed: false,
             label_first: false,
             tint: None,
@@ -605,7 +606,7 @@ impl<'a> Toggle<'a> {
     pub fn icon_only(
         on: &'a mut bool,
         icon: impl Into<Image<'a>>,
-        name: impl Into<String>,
+        name: impl Into<Cow<'a, str>>,
     ) -> Self {
         Self {
             icon: Some(icon.into()),
@@ -800,7 +801,7 @@ impl egui::Widget for Toggle<'_> {
         let name = self
             .label
             .as_ref()
-            .map_or(self.name, |label| label.text().to_owned());
+            .map_or(self.name, |label| Cow::Owned(label.text().to_owned()));
         let sense = if enabled {
             Sense::click()
         } else {

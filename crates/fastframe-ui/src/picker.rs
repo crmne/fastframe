@@ -37,8 +37,8 @@ pub mod picker_styles;
 #[derive(Debug)]
 pub struct PickerOption<'a, T> {
     pub(crate) value: T,
-    pub(crate) label: String,
-    pub(crate) description: Option<String>,
+    pub(crate) label: WidgetText,
+    pub(crate) description: Option<WidgetText>,
     pub(crate) icon: Option<Image<'a>>,
     pub(crate) picture: Option<Image<'a>>,
     pub(crate) disabled: bool,
@@ -47,7 +47,7 @@ pub struct PickerOption<'a, T> {
 
 impl<'a, T> PickerOption<'a, T> {
     /// An option for `value`, labelled `label`.
-    pub fn new(value: T, label: impl Into<String>) -> Self {
+    pub fn new(value: T, label: impl Into<WidgetText>) -> Self {
         Self {
             value,
             label: label.into(),
@@ -62,7 +62,7 @@ impl<'a, T> PickerOption<'a, T> {
     /// Supporting text under the label, which the
     /// [`Radio`](picker_styles::Radio) and [`Cards`](picker_styles::Cards)
     /// styles show.
-    pub fn description(mut self, description: impl Into<String>) -> Self {
+    pub fn description(mut self, description: impl Into<WidgetText>) -> Self {
         self.description = Some(description.into());
         self
     }
@@ -92,7 +92,7 @@ impl<'a, T> PickerOption<'a, T> {
 /// The options of a picker or combobox and the groups they fall in.
 pub(crate) struct Options<'a, T> {
     pub(crate) items: Vec<PickerOption<'a, T>>,
-    pub(crate) groups: Vec<String>,
+    pub(crate) groups: Vec<WidgetText>,
 }
 
 impl<T> Default for Options<'_, T> {
@@ -111,7 +111,7 @@ impl<'a, T> Options<'a, T> {
 
     pub(crate) fn group(
         &mut self,
-        heading: impl Into<String>,
+        heading: impl Into<WidgetText>,
         items: impl IntoIterator<Item = PickerOption<'a, T>>,
     ) {
         let group = self.groups.len();
@@ -125,7 +125,7 @@ impl<'a, T> Options<'a, T> {
     /// The options `query` matches, by case-insensitive substring, with
     /// the byte ranges of each label that matched.
     pub(crate) fn filter(&self, query: &str) -> Vec<(usize, Vec<std::ops::Range<usize>>)> {
-        filter_labels(self.items.iter().map(|item| item.label.as_str()), query)
+        filter_labels(self.items.iter().map(|item| item.label.text()), query)
     }
 
     /// The list entries for the `visible` options: a heading where a group
@@ -319,9 +319,9 @@ pub struct PickerConfiguration<'a> {
     pub count: usize,
     /// The option's label. A menu's trigger has the chosen option's, after
     /// any title prefix, or the placeholder.
-    pub label: &'a str,
+    pub label: &'a WidgetText,
     /// Supporting text under the label.
-    pub description: Option<&'a str>,
+    pub description: Option<&'a WidgetText>,
     /// The icon before the label. A menu's trigger has the icon that
     /// replaces its chevron.
     pub icon: Option<&'a Image<'a>>,
@@ -370,7 +370,7 @@ impl PickerConfiguration<'_> {
     /// The label laid out on one line in `font`.
     #[must_use]
     pub fn label_galley(&self, ui: &Ui, font: FontId) -> Arc<Galley> {
-        crate::bidi::reorder(WidgetText::from(self.label).into_galley(
+        crate::bidi::reorder(self.label.clone().into_galley(
             ui,
             Some(egui::TextWrapMode::Extend),
             f32::INFINITY,
@@ -385,8 +385,7 @@ impl PickerConfiguration<'_> {
             self.rect.center().x - galley.size().x / 2.0,
             paint::text_top(ui.ctx(), self.rect.center().y, &galley),
         );
-        ui.painter()
-            .galley_with_override_text_color(position, galley, color);
+        crate::rich_text::paint(ui.painter(), position, galley, color, self.label);
     }
 
     /// The theme's focus ring around the option, while it has focus from the keyboard.
@@ -518,13 +517,13 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
     }
 
     /// Adds an option for `value`, labelled `label`.
-    pub fn item(mut self, value: T, label: impl Into<String>) -> Self {
+    pub fn item(mut self, value: T, label: impl Into<WidgetText>) -> Self {
         self.options.push(PickerOption::new(value, label));
         self
     }
 
     /// Adds an option for each value and label.
-    pub fn items<L: Into<String>>(mut self, items: impl IntoIterator<Item = (T, L)>) -> Self {
+    pub fn items<L: Into<WidgetText>>(mut self, items: impl IntoIterator<Item = (T, L)>) -> Self {
         for (value, label) in items {
             self.options.push(PickerOption::new(value, label));
         }
@@ -541,7 +540,7 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
     /// Adds a group of options under a heading, which a menu shows.
     pub fn group(
         mut self,
-        heading: impl Into<String>,
+        heading: impl Into<WidgetText>,
         options: impl IntoIterator<Item = PickerOption<'a, T>>,
     ) -> Self {
         self.options.group(heading, options);
@@ -613,7 +612,7 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
 
     /// What a menu's trigger says while no option holds the value, instead
     /// of "Please select".
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.menu.placeholder = Some(placeholder.into());
         self
     }
@@ -633,7 +632,7 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
     }
 
     /// What the search field says while empty, instead of "Search...".
-    pub fn search_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn search_placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.menu.search_placeholder = Some(placeholder.into());
         self
     }
@@ -647,7 +646,7 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
 
     /// What a menu's list says when no option matches, instead of an empty
     /// inbox.
-    pub fn empty_text(mut self, text: impl Into<String>) -> Self {
+    pub fn empty_text(mut self, text: impl Into<WidgetText>) -> Self {
         self.menu.empty = Some(text.into());
         self
     }
@@ -673,7 +672,7 @@ impl<'a, T: PartialEq + Clone> Picker<'a, T> {
 
     /// Text before the chosen option's label in a menu's trigger, such as
     /// "Language: ".
-    pub fn title_prefix(mut self, prefix: impl Into<String>) -> Self {
+    pub fn title_prefix(mut self, prefix: impl Into<WidgetText>) -> Self {
         self.menu.title_prefix = Some(prefix.into());
         self
     }
@@ -816,7 +815,7 @@ impl<T: PartialEq + Clone> Picker<'_, T> {
                 index,
                 count,
                 label: &item.label,
-                description: item.description.as_deref(),
+                description: item.description.as_ref(),
                 icon: item.icon.as_ref(),
                 available_width,
                 picture_size: self.picture_size,
@@ -841,8 +840,9 @@ impl<T: PartialEq + Clone> Picker<'_, T> {
             let response = ui.interact(rect, item_id(index), sense);
             let on = option.state.selected;
             let enabled = option.state.enabled;
-            response
-                .widget_info(|| WidgetInfo::selected(Role::RadioButton, enabled, on, option.label));
+            response.widget_info(|| {
+                WidgetInfo::selected(Role::RadioButton, enabled, on, option.label.text())
+            });
             if response.clicked() && !on {
                 clicked = Some(index);
             }
@@ -1002,7 +1002,7 @@ mod tests {
         let headings: Vec<&str> = entries
             .iter()
             .filter_map(|entry| match entry {
-                list::Entry::Heading(text) => Some(*text),
+                list::Entry::Heading(text) => Some(text.text()),
                 _ => None,
             })
             .collect();

@@ -6,7 +6,8 @@ use std::sync::Arc;
 
 use egui::{
     Align, Color32, CornerRadius, FontId, Galley, Id, Image, Key, Layout, Painter, Rect, Response,
-    Role, Sense, Shadow, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2,
+    Role, Sense, Shadow, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText,
+    pos2, vec2,
 };
 
 use crate::color::with_opacity;
@@ -172,8 +173,8 @@ pub(crate) fn default_description(name: &str, bytes: Option<u64>) -> Option<Stri
 #[must_use = "call `show` to add it"]
 #[derive(Debug)]
 pub struct Attachment<'a> {
-    name: String,
-    description: Option<String>,
+    name: WidgetText,
+    description: Option<WidgetText>,
     bytes: Option<u64>,
     kind: Option<AttachmentKind>,
     image: Option<Image<'a>>,
@@ -184,7 +185,7 @@ pub struct Attachment<'a> {
     removable: bool,
     retryable: bool,
     clickable: bool,
-    tooltip: Option<String>,
+    tooltip: Option<WidgetText>,
     id_salt: Option<egui::IdSalt>,
 }
 
@@ -302,7 +303,7 @@ fn media_radius(theme: &Tokens, size: Size) -> f32 {
 
 impl<'a> Attachment<'a> {
     /// A chip for the file `name`, its icon picked by its extension.
-    pub fn new(name: impl Into<String>) -> Self {
+    pub fn new(name: impl Into<WidgetText>) -> Self {
         Self {
             name: name.into(),
             description: None,
@@ -327,7 +328,7 @@ impl<'a> Attachment<'a> {
     }
 
     /// The line under the name, instead of the extension and size.
-    pub fn description(mut self, description: impl Into<String>) -> Self {
+    pub fn description(mut self, description: impl Into<WidgetText>) -> Self {
         self.description = Some(description.into());
         self
     }
@@ -393,7 +394,7 @@ impl<'a> Attachment<'a> {
     }
 
     /// Text shown while hovering the card.
-    pub fn tooltip(mut self, text: impl Into<String>) -> Self {
+    pub fn tooltip(mut self, text: impl Into<WidgetText>) -> Self {
         self.tooltip = Some(text.into());
         self
     }
@@ -475,18 +476,18 @@ impl<'a> Attachment<'a> {
             Sense::hover()
         };
         let mut response = ui.interact(card, id, sense);
-        let name = self.name.clone();
+        let name = self.name.text();
         let description = self
             .description
             .clone()
-            .or_else(|| default_description(&self.name, self.bytes));
+            .or_else(|| default_description(self.name.text(), self.bytes).map(WidgetText::from));
         let progress = self
             .progress
             .filter(|_| status == AttachmentStatus::Uploading);
         response.widget_info(|| {
-            let mut spoken = name.clone();
+            let mut spoken = name.to_owned();
             if let Some(description) = &description {
-                spoken = format!("{spoken}, {description}");
+                spoken = format!("{spoken}, {}", description.text());
             }
             if let Some(state) = status.spoken() {
                 spoken = format!("{spoken}, {state}");
@@ -502,7 +503,7 @@ impl<'a> Attachment<'a> {
             WidgetInfo::labeled(role, enabled, spoken)
         });
         if let Some(tooltip) = &self.tooltip {
-            response = response.on_hover_text(tooltip);
+            response = response.on_hover_text(tooltip.clone());
         }
         let mut clicked = response.clicked();
         let mut remove_clicked = false;
@@ -576,7 +577,7 @@ impl<'a> Attachment<'a> {
         };
         let kind = self
             .kind
-            .unwrap_or_else(|| AttachmentKind::from_name(&self.name));
+            .unwrap_or_else(|| AttachmentKind::from_name(self.name.text()));
         let mut retry_clicked = false;
         if visible {
             retry_clicked |= paint_media(
@@ -640,23 +641,29 @@ impl<'a> Attachment<'a> {
             }
             let width = (text_right - content_rect.left()).max(1.0);
             let title_font = crate::alert::weighted_font(ui.ctx(), m.text, "inter-medium");
-            let title = truncated(ui, &self.name, title_font, width, theme.foreground);
+            let title = truncated(ui, self.name.clone(), title_font, width, theme.foreground);
             let failed = status == AttachmentStatus::Failed;
             let description_color = if failed {
                 theme.danger.background
             } else {
                 theme.muted_foreground
             };
-            let description_text = description.map(|text| match progress {
-                Some(percent) => format!("{text} · {}%", percent.round() as u32),
-                None => text,
+            let description_text = description.map(|text| match (progress, text) {
+                (Some(percent), WidgetText::Text(text)) => {
+                    WidgetText::from(format!("{text} · {}%", percent.round() as u32))
+                }
+                (Some(percent), text) => {
+                    let percent = format!(" · {}%", percent.round() as u32);
+                    crate::rich_text::concat(ui.style(), &text, &percent.into())
+                }
+                (None, text) => text,
             });
             let retry_link = failed && self.retryable;
             let retry_width = if retry_link { 48.0 } else { 0.0 };
             let described = description_text.map(|text| {
                 truncated(
                     ui,
-                    &text,
+                    text,
                     FontId::proportional(m.description),
                     (width - retry_width).max(1.0),
                     description_color,
@@ -751,7 +758,11 @@ impl<'a> Attachment<'a> {
                 },
             );
             remove.widget_info(|| {
-                WidgetInfo::labeled(Role::Button, enabled, format!("Remove {}", self.name))
+                WidgetInfo::labeled(
+                    Role::Button,
+                    enabled,
+                    format!("Remove {}", self.name.text()),
+                )
             });
             if (shown || remove.has_focus()) && visible {
                 paint_round_control(ui.painter(), &theme, rect, remove.hovered());
@@ -778,8 +789,8 @@ impl<'a> Attachment<'a> {
 }
 
 /// A one-line galley cut with an ellipsis to `width`.
-fn truncated(ui: &Ui, text: &str, font: FontId, width: f32, color: Color32) -> Arc<Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.to_owned(), font, color);
+fn truncated(ui: &Ui, text: WidgetText, font: FontId, width: f32, color: Color32) -> Arc<Galley> {
+    let mut job = crate::rich_text::no_wrap_job(ui.style(), text, font, color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width);
     crate::bidi::reorder(ui.painter().layout_job(job))
 }

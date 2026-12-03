@@ -9,7 +9,7 @@
 
 use egui::{
     Align, Color32, CornerRadius, FontId, Image, Key, Layout, Rect, Response, Sense, Stroke,
-    StrokeKind, TextEdit, Ui, UiBuilder, Vec2, pos2, vec2,
+    StrokeKind, TextEdit, Ui, UiBuilder, Vec2, WidgetText, pos2, vec2,
 };
 
 use crate::{
@@ -129,15 +129,15 @@ impl SettingItem {
 /// A page, as the first pass over the closure saw it.
 #[derive(Clone, Default)]
 struct PageInfo {
-    title: String,
-    description: Option<String>,
+    title: WidgetText,
+    description: Option<WidgetText>,
     icon: Option<Image<'static>>,
     groups: Vec<GroupInfo>,
 }
 
 #[derive(Clone, Debug, Default)]
 struct GroupInfo {
-    title: String,
+    title: WidgetText,
     /// Whether any of its rows matches the search.
     visible: bool,
 }
@@ -218,7 +218,11 @@ impl<'g> std::fmt::Debug for SettingGroupUi<'g> {
 impl<'u> SettingsUi<'u> {
     /// Adds a page titled `title` to the sidebar, with `add` listing its
     /// groups.
-    pub fn page(&mut self, title: impl Into<String>, add: impl FnOnce(&mut SettingPageUi<'u, '_>)) {
+    pub fn page(
+        &mut self,
+        title: impl Into<WidgetText>,
+        add: impl FnOnce(&mut SettingPageUi<'u, '_>),
+    ) {
         let index = self.page_index;
         self.page_index += 1;
         match self.pass {
@@ -255,7 +259,7 @@ impl<'u> SettingsUi<'u> {
 
 impl SettingPageUi<'_, '_> {
     /// Muted text under the page's title.
-    pub fn description(&mut self, description: impl Into<String>) {
+    pub fn description(&mut self, description: impl Into<WidgetText>) {
         if let Pass::Collect = self.settings.pass
             && let Some(page) = self.settings.pages.last_mut()
         {
@@ -275,7 +279,11 @@ impl SettingPageUi<'_, '_> {
     /// A group titled `title` (or untitled, when empty), with `add` adding
     /// its rows. With more than one titled group, the sidebar lists the
     /// groups under the page and jumps to each.
-    pub fn group(&mut self, title: impl Into<String>, add: impl FnOnce(&mut SettingGroupUi<'_>)) {
+    pub fn group(
+        &mut self,
+        title: impl Into<WidgetText>,
+        add: impl FnOnce(&mut SettingGroupUi<'_>),
+    ) {
         let index = self.group_index;
         self.group_index += 1;
         let settings = &mut *self.settings;
@@ -308,7 +316,7 @@ impl SettingPageUi<'_, '_> {
                 if !visible {
                     return;
                 }
-                let title: String = title.into();
+                let title: WidgetText = title.into();
                 let metrics = tokens(ui.ctx()).shape.metrics.settings;
                 // The page's margin above the first group, the gap
                 // between groups above the rest.
@@ -605,9 +613,12 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
                 // titles: the second-level title, not the dialog one.
                 egui::Label::new(crate::bidi::label_text(
                     ui,
-                    egui::RichText::new(&page.title)
-                        .font(theme.shape.type_scale.title2.font_id(ui.ctx()))
-                        .color(theme.foreground),
+                    crate::rich_text::widget_text(
+                        ui,
+                        page.title.clone(),
+                        theme.shape.type_scale.title2.font_id(ui.ctx()),
+                        theme.foreground,
+                    ),
                     egui::TextWrapMode::Wrap,
                 ))
                 .wrap(),
@@ -616,9 +627,12 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
                 ui.add(
                     egui::Label::new(crate::bidi::label_text(
                         ui,
-                        egui::RichText::new(description)
-                            .font(FontId::proportional(theme.shape.type_scale.body.size))
-                            .color(theme.muted_foreground),
+                        crate::rich_text::widget_text(
+                            ui,
+                            description.clone(),
+                            FontId::proportional(theme.shape.type_scale.body.size),
+                            theme.muted_foreground,
+                        ),
                         egui::TextWrapMode::Wrap,
                     ))
                     .wrap(),
@@ -675,7 +689,7 @@ pub struct Settings {
     id_salt: egui::IdSalt,
     sidebar_width: f32,
     sidebar_range: std::ops::RangeInclusive<f32>,
-    placeholder: String,
+    placeholder: WidgetText,
 }
 
 impl Settings {
@@ -686,7 +700,7 @@ impl Settings {
             id_salt: egui::IdSalt::new(id_salt),
             sidebar_width: 250.0,
             sidebar_range: 160.0..=360.0,
-            placeholder: "Search".to_owned(),
+            placeholder: "Search".into(),
         }
     }
 
@@ -704,7 +718,7 @@ impl Settings {
 
     /// The search field's placeholder, instead of "Search", for a
     /// translated interface.
-    pub fn search_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn search_placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.placeholder = placeholder.into();
         self
     }
@@ -780,7 +794,7 @@ fn settings_panel(
     index: usize,
     pages: &[PageInfo],
     memory: &mut Memory,
-    placeholder: &str,
+    placeholder: &WidgetText,
     any_visible: bool,
     add: &mut impl FnMut(&mut SettingsUi<'_>),
 ) {
@@ -817,7 +831,12 @@ fn settings_panel(
         });
 }
 
-fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeholder: &str) {
+fn settings_sidebar(
+    ui: &mut Ui,
+    pages: &[PageInfo],
+    memory: &mut Memory,
+    placeholder: &WidgetText,
+) {
     let width = ui.available_width();
     Sidebar::new("settings-sidebar")
         .width(width)
@@ -840,7 +859,7 @@ fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeh
                         .collect();
                     let visible_groups = page.groups.iter().filter(|group| group.visible).count();
                     let shown = memory.page == page_ix;
-                    let mut item = SidebarMenuItem::new(page.title.as_str())
+                    let mut item = SidebarMenuItem::new(page.title.clone())
                         .active(shown && (memory.group.is_none() || visible_groups == 1));
                     if let Some(icon) = page.icon.clone() {
                         item = item.icon(icon);
@@ -854,8 +873,7 @@ fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeh
                         let submenu = nav.submenu(item, |nav| {
                             for &(group_ix, group) in &titled {
                                 let active = shown && memory.group == Some(group_ix);
-                                let item =
-                                    SidebarMenuItem::new(group.title.as_str()).active(active);
+                                let item = SidebarMenuItem::new(group.title.clone()).active(active);
                                 if nav.item(item).clicked() {
                                     picked = Some(group_ix);
                                 }
@@ -881,7 +899,7 @@ fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeh
 
 /// gpui-kit's search input: a bordered 32-point field with a search icon.
 /// Escape clears a query; on an empty one it lets go of the field.
-fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
+fn search_field(ui: &mut Ui, query: &mut String, placeholder: &WidgetText) {
     let theme = tokens(ui.ctx());
     let height = theme.shape.controls.heights[crate::Size::Medium];
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
@@ -935,11 +953,12 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
             .id(id)
             .frame(egui::Frame::NONE)
             .margin(egui::Margin::ZERO)
-            .hint_text(
-                egui::RichText::new(placeholder)
-                    .color(theme.muted_foreground)
-                    .font(FontId::proportional(theme.shape.type_scale.body.size)),
-            )
+            .hint_text(crate::rich_text::widget_text(
+                &child,
+                placeholder.clone(),
+                FontId::proportional(theme.shape.type_scale.body.size),
+                theme.muted_foreground,
+            ))
             .text_color(theme.foreground)
             .font(FontId::proportional(theme.shape.type_scale.body.size))
             .desired_width(field.width()),
@@ -968,11 +987,11 @@ mod tests {
 
     fn page(title: &str, groups: &[bool]) -> PageInfo {
         PageInfo {
-            title: title.to_owned(),
+            title: title.into(),
             groups: groups
                 .iter()
                 .map(|&visible| GroupInfo {
-                    title: String::new(),
+                    title: WidgetText::default(),
                     visible,
                 })
                 .collect(),

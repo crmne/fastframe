@@ -13,7 +13,7 @@ use std::sync::Arc;
 use egui::emath::TSTransform;
 use egui::{
     Area, Color32, CornerRadius, FontId, Frame, Key, LayerId, Margin, Order, Painter, Pos2, Rect,
-    Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Response, Role, Sense, Stroke, Ui, Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::calendar::{Calendar, CalendarLabels, Date, DateRange, Value, Weekday};
@@ -91,7 +91,7 @@ pub struct DatePickerConfiguration<'a> {
     /// in place.
     pub text: Option<&'a str>,
     /// What the field shows while nothing is picked.
-    pub placeholder: &'a str,
+    pub placeholder: &'a WidgetText,
     /// Where the field's icon or clear cross goes.
     pub icon_rect: Rect,
     painter: Painter,
@@ -137,14 +137,15 @@ impl DatePickerConfiguration<'_> {
             }
         };
         let (label, color) = match self.text {
-            Some(text) => (text, dim(foreground)),
-            None => (self.placeholder, dim(theme.muted_foreground)),
+            Some(text) => (WidgetText::from(text), dim(foreground)),
+            None => (self.placeholder.clone(), dim(theme.muted_foreground)),
         };
         let rect = self.rect;
         let padding = theme.shape.controls.paddings[self.size];
         let font = FontId::proportional(field_text_size(theme, self.size));
-        let galley = crate::bidi::reorder(ui.painter().layout(
-            label.to_owned(),
+        let galley = crate::bidi::reorder(crate::rich_text::wrapped(
+            ui,
+            label,
             font,
             color,
             (self.icon_rect.left() - 4.0 - rect.left() - padding).max(0.0),
@@ -424,7 +425,7 @@ impl<'a> CalendarSetup<'a> {
 pub struct DatePicker<'a> {
     value: Bound<'a>,
     style: Option<&'a (dyn DatePickerStyle + 'static)>,
-    placeholder: String,
+    placeholder: WidgetText,
     cleanable: bool,
     size: Option<Size>,
     calendar: CalendarSetup<'a>,
@@ -459,7 +460,7 @@ impl<'a> DatePicker<'a> {
         Self {
             value,
             style: None,
-            placeholder: "Select a date".to_owned(),
+            placeholder: "Select a date".into(),
             cleanable: false,
             size: None,
             calendar: CalendarSetup {
@@ -490,7 +491,7 @@ impl<'a> DatePicker<'a> {
     }
 
     /// The text shown while no date is picked. "Select a date" unless set.
-    pub fn placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.placeholder = placeholder.into();
         self
     }
@@ -672,7 +673,7 @@ impl<'a> DatePicker<'a> {
             Bound::Range(range) => Value::Range(range),
         };
         let appearance = self.appearance;
-        let placeholder = self.placeholder.as_str();
+        let placeholder = &self.placeholder;
         let frame = |ui: &Ui, rect: Rect| {
             let picker = DatePickerConfiguration {
                 rect,
@@ -872,9 +873,9 @@ impl<'a> DatePicker<'a> {
         ui.data_mut(|d| d.insert_temp(open_id, open));
 
         let text = self.text();
-        let placeholder = self.placeholder.clone();
+        let placeholder = self.placeholder.text();
         response.widget_info(|| {
-            let mut info = WidgetInfo::labeled(Role::DateInput, enabled, &placeholder);
+            let mut info = WidgetInfo::labeled(Role::DateInput, enabled, placeholder);
             info.current_text_value = text.clone();
             info
         });

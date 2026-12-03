@@ -4,11 +4,11 @@
 
 use egui::{
     Align, Color32, FontId, Id, Layout, Painter, Rect, Response, Role, Sense, Shape, Ui, UiBuilder,
-    Vec2, WidgetInfo, pos2, vec2,
+    Vec2, WidgetInfo, WidgetText, pos2, vec2,
 };
 
 use crate::alert::weighted_font;
-use crate::{Avatar, tokens};
+use crate::{Avatar, rich_text, tokens};
 
 /// Which side of the row a message sits on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -283,10 +283,10 @@ pub struct Message<'a> {
     rtl: bool,
     avatar: Option<Avatar<'a>>,
     avatar_slot: bool,
-    author: Option<String>,
-    time: Option<String>,
+    author: Option<WidgetText>,
+    time: Option<WidgetText>,
     status: Option<MessageStatus>,
-    footer: Option<String>,
+    footer: Option<WidgetText>,
     content_inset: bool,
     always_show_actions: bool,
     id_salt: Option<egui::IdSalt>,
@@ -368,13 +368,13 @@ impl<'a> Message<'a> {
     }
 
     /// The sender's name, in the header.
-    pub fn author(mut self, author: impl Into<String>) -> Self {
+    pub fn author(mut self, author: impl Into<WidgetText>) -> Self {
         self.author = Some(author.into());
         self
     }
 
     /// When it was sent, in the header after the author.
-    pub fn time(mut self, time: impl Into<String>) -> Self {
+    pub fn time(mut self, time: impl Into<WidgetText>) -> Self {
         self.time = Some(time.into());
         self
     }
@@ -386,7 +386,7 @@ impl<'a> Message<'a> {
     }
 
     /// A note in the footer, such as "Read by 3 people".
-    pub fn footer(mut self, footer: impl Into<String>) -> Self {
+    pub fn footer(mut self, footer: impl Into<WidgetText>) -> Self {
         self.footer = Some(footer.into());
         self
     }
@@ -476,13 +476,7 @@ impl<'a> Message<'a> {
         );
         let muted = theme.muted_foreground;
         let medium = weighted_font(ui.ctx(), META_SIZE, "inter-medium");
-        let mut header_parts = Vec::new();
-        if let Some(author) = &self.author {
-            header_parts.push(author.clone());
-        }
-        if let Some(time) = &self.time {
-            header_parts.push(time.clone());
-        }
+        let header_parts: Vec<&WidgetText> = self.author.iter().chain(&self.time).collect();
         if !header_parts.is_empty() {
             meta_row(&mut stack, right, inset, &header_parts, &medium, muted);
         }
@@ -510,8 +504,8 @@ impl<'a> Message<'a> {
         }
 
         // The footer: below the row, level with the content column.
-        let footer_parts: Vec<String> = self.footer.iter().cloned().collect();
-        let has_footer = self.status.is_some() || !footer_parts.is_empty() || actions.is_some();
+        let footer_note = self.footer.as_ref();
+        let has_footer = self.status.is_some() || footer_note.is_some() || actions.is_some();
         let mut actions_out = None;
         if has_footer {
             let top = bottom + GAP;
@@ -565,8 +559,9 @@ impl<'a> Message<'a> {
                             .color(color),
                     );
                 }
-                for part in &footer_parts {
-                    ui.label(egui::RichText::new(part).font(medium.clone()).color(muted));
+                if let Some(note) = footer_note {
+                    let note = rich_text::widget_text(ui, note.clone(), medium.clone(), muted);
+                    ui.label(note);
                 }
                 actions.map(|actions| {
                     let shown = ui.scope(|ui| {
@@ -607,14 +602,18 @@ impl<'a> Message<'a> {
 
 /// The header or footer text: `parts` with gaps between them, on the
 /// message's side.
-fn meta_row(ui: &mut Ui, right: bool, inset: f32, parts: &[String], font: &FontId, color: Color32) {
+fn meta_row(
+    ui: &mut Ui,
+    right: bool,
+    inset: f32,
+    parts: &[&WidgetText],
+    font: &FontId,
+    color: Color32,
+) {
     let galleys: Vec<_> = parts
         .iter()
         .map(|part| {
-            crate::bidi::reorder(
-                ui.painter()
-                    .layout_no_wrap(part.clone(), font.clone(), color),
-            )
+            crate::bidi::reorder(rich_text::no_wrap(ui, (*part).clone(), font.clone(), color))
         })
         .collect();
     let width = galleys.iter().map(|galley| galley.size().x).sum::<f32>()
@@ -625,8 +624,14 @@ fn meta_row(ui: &mut Ui, right: bool, inset: f32, parts: &[String], font: &FontI
         .map(|galley| galley.size().y)
         .fold(0.0, f32::max);
     let (rect, response) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    let text = parts.join(" ");
-    response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &text));
+    response.widget_info(|| {
+        let text = parts
+            .iter()
+            .map(|part| part.text())
+            .collect::<Vec<_>>()
+            .join(" ");
+        WidgetInfo::labeled(Role::Label, ui.is_enabled(), text)
+    });
     let mut x = if right {
         rect.left()
     } else {
@@ -634,8 +639,7 @@ fn meta_row(ui: &mut Ui, right: bool, inset: f32, parts: &[String], font: &FontI
     };
     for galley in galleys {
         let width = galley.size().x;
-        ui.painter()
-            .galley_with_override_text_color(pos2(x, rect.top()), galley, color);
+        ui.painter().galley(pos2(x, rect.top()), galley, color);
         x += width + META_GAP;
     }
 }

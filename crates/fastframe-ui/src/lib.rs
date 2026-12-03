@@ -103,6 +103,7 @@ mod progress;
 mod questionnaire;
 mod rating;
 mod resizable;
+mod rich_text;
 mod scrollable;
 mod separator;
 mod settings;
@@ -416,6 +417,10 @@ impl<T> std::ops::IndexMut<Size> for PerSize<T> {
 /// The geometry checks over every look and size.
 #[cfg(test)]
 mod geometry_tests;
+
+/// Rich text in the components that lay text out themselves.
+#[cfg(test)]
+mod rich_text_tests;
 
 /// Components that take the next automatic id for their own.
 /// They read a debug-build hook in egui, so they run only in debug builds.

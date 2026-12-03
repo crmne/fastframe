@@ -409,6 +409,20 @@ pub(crate) fn text_with_ink(
     ink: Option<f32>,
 ) -> Rect {
     let galley = crate::bidi::reorder(painter.layout_no_wrap(text.into(), font, color));
+    galley_with_ink(painter, pos, anchor, galley, color, ink)
+}
+
+/// [`text_with_ink`] for text already laid out, such as a caller's rich
+/// text: `galley` anchored at `pos`, centred on its capitals when `anchor`
+/// centres it vertically.
+pub(crate) fn galley_with_ink(
+    painter: &Painter,
+    pos: egui::Pos2,
+    anchor: egui::Align2,
+    galley: Arc<Galley>,
+    color: Color32,
+    ink: Option<f32>,
+) -> Rect {
     let mut rect = anchor.anchor_size(pos, galley.size());
     if anchor.y() == egui::Align::Center {
         let ctx = painter.ctx();

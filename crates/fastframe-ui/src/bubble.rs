@@ -133,9 +133,9 @@ pub struct Bubble {
     rtl: bool,
     tail: BubbleTail,
     position: BubblePosition,
-    timestamp: Option<String>,
+    timestamp: Option<WidgetText>,
     status: Option<MessageStatus>,
-    reactions: Vec<String>,
+    reactions: Vec<WidgetText>,
     reaction_side: BubbleReactionSide,
     reaction_alignment: MessageAlignment,
     max_width: Option<f32>,
@@ -222,7 +222,7 @@ impl Bubble {
 
     /// A small time in the bottom corner, beside the last line when it
     /// fits there and on a line of its own otherwise.
-    pub fn timestamp(mut self, time: impl Into<String>) -> Self {
+    pub fn timestamp(mut self, time: impl Into<WidgetText>) -> Self {
         self.timestamp = Some(time.into());
         self
     }
@@ -235,7 +235,7 @@ impl Bubble {
 
     /// Adds a reaction, such as "👍 2", to the pill on the bubble's edge.
     /// Each one is clickable; see [`BubbleResponse::reaction_clicked`].
-    pub fn reaction(mut self, reaction: impl Into<String>) -> Self {
+    pub fn reaction(mut self, reaction: impl Into<WidgetText>) -> Self {
         self.reactions.push(reaction.into());
         self
     }
@@ -504,8 +504,7 @@ impl Bubble {
                     rect.left(),
                     crate::paint::text_top(ui.ctx(), rect.center().y, &galley),
                 );
-                ui.painter()
-                    .galley_with_override_text_color(text_pos, galley.clone(), look.meta);
+                ui.painter().galley(text_pos, galley.clone(), look.meta);
                 if let Some(status) = self.status {
                     let glyph = Rect::from_min_size(
                         pos2(
@@ -543,7 +542,11 @@ impl Bubble {
         );
         ui.advance_cursor_after_rect(outer);
         let response = ui.interact(body, id, Sense::hover());
-        let spoken = spoken_text(self.text.as_ref(), self.timestamp.as_deref(), self.status);
+        let spoken = spoken_text(
+            self.text.as_ref(),
+            self.timestamp.as_ref().map(WidgetText::text),
+            self.status,
+        );
         if !spoken.is_empty() && self.text.is_some() {
             response.widget_info(|| WidgetInfo::labeled(Role::Group, ui.is_enabled(), &spoken));
         }
@@ -795,9 +798,8 @@ fn text_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32, rtl: bool
     crate::bidi::reorder(ui.painter().layout_job(Arc::unwrap_or_clone(job)))
 }
 
-fn footer_galley(ui: &Ui, time: &str, color: Color32) -> Arc<Galley> {
-    ui.painter()
-        .layout_no_wrap(time.to_owned(), FontId::proportional(FOOTER_SIZE), color)
+fn footer_galley(ui: &Ui, time: &WidgetText, color: Color32) -> Arc<Galley> {
+    crate::rich_text::no_wrap(ui, time.clone(), FontId::proportional(FOOTER_SIZE), color)
 }
 
 fn status_color(
@@ -847,7 +849,7 @@ fn paint_reactions(
     id: Id,
     theme: &Tokens,
     body: Rect,
-    reactions: &[String],
+    reactions: &[WidgetText],
     side: BubbleReactionSide,
     right: bool,
 ) -> Pill {
@@ -857,7 +859,8 @@ fn paint_reactions(
     let galleys: Vec<_> = reactions
         .iter()
         .map(|text| {
-            crate::bidi::reorder(ui.painter().layout_no_wrap(
+            crate::bidi::reorder(crate::rich_text::no_wrap(
+                ui,
                 text.clone(),
                 theme.shape.type_scale.body.font_id(ui.ctx()),
                 theme.foreground,
@@ -917,8 +920,7 @@ fn paint_reactions(
             item.left() + PADDING.x,
             crate::paint::text_top(ui.ctx(), item.center().y, &galley),
         );
-        ui.painter()
-            .galley_with_override_text_color(text_pos, galley, theme.foreground);
+        ui.painter().galley(text_pos, galley, theme.foreground);
         left = item.right() + GAP;
     }
     Pill { rect, clicked }

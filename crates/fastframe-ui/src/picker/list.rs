@@ -7,15 +7,16 @@ use std::ops::Range;
 use std::sync::Arc;
 
 use egui::emath::TSTransform;
-use egui::text::{LayoutJob, TextFormat, TextWrapping};
+use egui::text::{TextFormat, TextWrapping};
 use egui::{
     Color32, CornerRadius, FontId, Frame, Galley, Id, Image, Key, LayerId, Margin, Order, Painter,
-    Rect, RectAlign, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, pos2, vec2,
+    Rect, RectAlign, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo, WidgetText, pos2,
+    vec2,
 };
 
 use crate::color::with_opacity;
 use crate::keys::{consume_plain_key, count_and_consume_plain_key};
-use crate::{Size, Tokens};
+use crate::{Size, Tokens, rich_text};
 
 /// The inset between a dropdown surface and its rows (gpui-kit's
 /// `DROPDOWN_LIST_PADDING`).
@@ -217,7 +218,7 @@ pub(crate) enum Trailing {
 pub(crate) struct Row<'r> {
     /// Keeps the row's id stable while a filter changes what is shown.
     pub(crate) key: usize,
-    pub(crate) label: &'r str,
+    pub(crate) label: &'r WidgetText,
     pub(crate) icon: Option<Image<'r>>,
     pub(crate) disabled: bool,
     pub(crate) trailing: Trailing,
@@ -233,7 +234,7 @@ pub(crate) struct Row<'r> {
     reason = "short-lived, built once per frame for the rows shown"
 )]
 pub(crate) enum Entry<'r> {
-    Heading(&'r str),
+    Heading(&'r WidgetText),
     Separator,
     Row(Row<'r>),
 }
@@ -307,7 +308,7 @@ pub(crate) fn rows(
 }
 
 /// A group's heading: small muted text, as gpui-kit's section header.
-fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
+fn heading(ui: &mut Ui, text: &WidgetText, metrics: Metrics) {
     let theme = crate::tokens(ui.ctx());
     let font = if metrics.heading_medium {
         crate::alert::weighted_font(ui.ctx(), metrics.heading_text, "inter-medium")
@@ -318,10 +319,11 @@ fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
     // heading so too.
     let section = theme.shape.type_scale.section;
     let galley = if section.uppercase {
-        section.layout(ui.ctx(), text, theme.muted_foreground)
+        rich_text::in_type_style(ui, text, section, theme.muted_foreground)
     } else {
-        crate::bidi::reorder(ui.painter().layout_no_wrap(
-            text.to_owned(),
+        crate::bidi::reorder(rich_text::no_wrap(
+            ui,
+            text.clone(),
             font,
             theme.muted_foreground,
         ))
@@ -418,7 +420,7 @@ fn paint_row(
     };
     let response = ui.interact(rect, id, sense);
     let enabled = ui.is_enabled() && !row.disabled;
-    let label = row.label.to_owned();
+    let label = row.label.text().to_owned();
     let selected = row.selected;
     response.widget_info(|| {
         let mut info = WidgetInfo::labeled(Role::ListBoxOption, enabled, &label);
@@ -533,7 +535,7 @@ fn paint_keycap(painter: &Painter, rect: Rect, galley: Arc<Galley>, theme: &Toke
 /// `matches` byte ranges in `highlight`.
 pub(crate) fn label_galley(
     ui: &Ui,
-    text: &str,
+    text: &WidgetText,
     size: f32,
     color: Color32,
     matches: &[Range<usize>],
@@ -541,45 +543,23 @@ pub(crate) fn label_galley(
     max_width: f32,
 ) -> Arc<Galley> {
     let font = FontId::proportional(size);
-    let mut job = LayoutJob {
-        wrap: TextWrapping::truncate_at_width(max_width),
-        ..LayoutJob::default()
-    };
-    let mut at = 0;
-    for range in matches {
-        if range.start < at || range.end > text.len() {
-            continue;
-        }
-        if range.start > at {
-            job.append(
-                &text[at..range.start],
-                0.0,
-                TextFormat::simple(font.clone(), color),
-            );
-        }
-        job.append(
-            &text[range.clone()],
-            0.0,
-            TextFormat::simple(font.clone(), highlight),
-        );
-        at = range.end;
-    }
-    if at < text.len() || text.is_empty() {
-        job.append(&text[at..], 0.0, TextFormat::simple(font, color));
-    }
+    let mut job = rich_text::job(ui.style(), text.clone(), TextFormat::simple(font, color));
+    job.wrap = TextWrapping::truncate_at_width(max_width);
+    rich_text::highlight(&mut job, matches, highlight);
     crate::bidi::reorder(ui.fonts_mut(|fonts| fonts.layout_job(job)))
 }
 
 /// The empty state: Lucide's inbox, 28 points, in the muted colour at
 /// 60 %, with 24 points above and below, as gpui-kit's searchable list.
-pub(crate) fn empty(ui: &mut Ui, text: Option<&str>) {
+pub(crate) fn empty(ui: &mut Ui, text: Option<&WidgetText>) {
     let theme = crate::tokens(ui.ctx());
     let color = with_opacity(theme.muted_foreground, 0.6);
     let galley = text.map(|text| {
-        crate::bidi::reorder(ui.painter().layout(
-            text.to_owned(),
+        crate::bidi::reorder(rich_text::wrapped(
+            ui,
+            text.clone(),
             theme.shape.type_scale.body.font_id(ui.ctx()),
-            theme.muted_foreground,
+            Color32::PLACEHOLDER,
             ui.available_width(),
         ))
     });
@@ -589,7 +569,7 @@ pub(crate) fn empty(ui: &mut Ui, text: Option<&str>) {
     match galley {
         Some(galley) => {
             let position = rect.center() - galley.size() / 2.0;
-            painter.galley_with_override_text_color(
+            painter.galley(
                 egui::emath::GuiRounding::round_to_pixels(position, painter.pixels_per_point()),
                 galley,
                 theme.muted_foreground,

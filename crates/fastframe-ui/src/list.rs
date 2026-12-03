@@ -4,7 +4,7 @@ use std::borrow::Cow;
 
 use egui::{
     Align, Color32, CornerRadius, DragAndDrop, Event, Id, Key, Modifiers, Pos2, Rect, Response,
-    Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, vec2,
+    Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetText, vec2,
 };
 
 use crate::color::with_opacity;
@@ -29,18 +29,18 @@ impl ListIndex {
 }
 
 /// A titled group of rows in a [`List`].
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug)]
 #[must_use = "give it to `List::sectioned`"]
 pub struct ListSection {
-    title: String,
+    title: WidgetText,
     count: usize,
-    footer: Option<String>,
+    footer: Option<WidgetText>,
 }
 
 impl ListSection {
     /// A section of `count` rows under `title`. An empty title draws no
     /// header.
-    pub fn new(title: impl Into<String>, count: usize) -> Self {
+    pub fn new(title: impl Into<WidgetText>, count: usize) -> Self {
         Self {
             title: title.into(),
             count,
@@ -49,7 +49,7 @@ impl ListSection {
     }
 
     /// A line of muted text after the section's rows.
-    pub fn footer(mut self, footer: impl Into<String>) -> Self {
+    pub fn footer(mut self, footer: impl Into<WidgetText>) -> Self {
         self.footer = Some(footer.into());
         self
     }
@@ -207,7 +207,7 @@ pub struct List<'a> {
     state: &'a mut ListState,
     sections: Vec<ListSection>,
     searchable: bool,
-    placeholder: String,
+    placeholder: WidgetText,
     loading: bool,
     has_more: bool,
     threshold: usize,
@@ -240,7 +240,7 @@ impl<'a> List<'a> {
             state,
             sections,
             searchable: false,
-            placeholder: "Search...".to_owned(),
+            placeholder: "Search...".into(),
             loading: false,
             has_more: false,
             threshold: 20,
@@ -265,7 +265,7 @@ impl<'a> List<'a> {
     }
 
     /// The search field's placeholder.
-    pub fn search_placeholder(mut self, placeholder: impl Into<String>) -> Self {
+    pub fn search_placeholder(mut self, placeholder: impl Into<WidgetText>) -> Self {
         self.placeholder = placeholder.into();
         self
     }
@@ -1187,7 +1187,7 @@ pub(crate) fn list_item_with(
 /// A section's header or footer: muted text with 8 points of padding, the
 /// header in the callout size (or the look's section caption, when it sets
 /// those in capitals) and the footer in the caption size.
-fn section_text(ui: &mut Ui, theme: &Tokens, text: &str, header: bool) {
+fn section_text(ui: &mut Ui, theme: &Tokens, text: &WidgetText, header: bool) {
     let inset = theme.shape.metrics.list_row.inset;
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(
@@ -1198,7 +1198,8 @@ fn section_text(ui: &mut Ui, theme: &Tokens, text: &str, header: bool) {
             ui.set_width(ui.available_width());
             let section = theme.shape.type_scale.section;
             if header && section.uppercase {
-                let galley = section.layout(ui.ctx(), text, theme.muted_foreground);
+                let galley =
+                    crate::rich_text::in_type_style(ui, text, section, theme.muted_foreground);
                 ui.add(egui::Label::new(galley).selectable(false));
                 return;
             }
@@ -1208,11 +1209,12 @@ fn section_text(ui: &mut Ui, theme: &Tokens, text: &str, header: bool) {
                 theme.shape.type_scale.caption
             };
             let font = role.font_id(ui.ctx());
-            ui.label(
-                egui::RichText::new(text)
-                    .font(font)
-                    .color(theme.muted_foreground),
-            );
+            ui.label(crate::rich_text::widget_text(
+                ui,
+                text.clone(),
+                font,
+                theme.muted_foreground,
+            ));
         });
 }
 
@@ -1223,7 +1225,7 @@ fn search_field(
     theme: &Tokens,
     id: Id,
     query: &mut String,
-    placeholder: &str,
+    placeholder: &WidgetText,
     size: Size,
 ) -> bool {
     let height = theme.shape.controls.heights[size];
@@ -1278,11 +1280,19 @@ fn search_field(
                 .font(egui::FontId::proportional(
                     theme.shape.controls.text_sizes[size],
                 ))
-                .hint_text(
-                    egui::RichText::new(placeholder).font(egui::FontId::proportional(
-                        theme.shape.controls.text_sizes[size],
-                    )),
-                )
+                .hint_text({
+                    // No colour of its own: the field's hint colour.
+                    let font = egui::FontId::proportional(theme.shape.controls.text_sizes[size]);
+                    match placeholder.clone() {
+                        WidgetText::Text(text) => egui::RichText::new(text).font(font).into(),
+                        text => crate::rich_text::widget_text(
+                            ui,
+                            text,
+                            font,
+                            egui::Color32::PLACEHOLDER,
+                        ),
+                    }
+                })
                 .desired_width(field.width()),
         );
     });
