@@ -489,6 +489,11 @@ impl Menu {
         self
     }
 
+    /// The id given with [`Menu::id`], if any.
+    pub(crate) fn given_id(&self) -> Option<Id> {
+        self.id
+    }
+
     fn item_height(&self, theme: &Tokens, style: &dyn MenuStyle) -> f32 {
         style.row_height(theme, self.is_small())
     }

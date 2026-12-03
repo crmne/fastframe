@@ -107,7 +107,12 @@ impl<'a> DropdownButton<'a> {
         ui: &mut Ui,
         add: impl FnOnce(&mut MenuUi<'_>) -> R,
     ) -> DropdownButtonResponse<R> {
-        let menu_id = ui.next_auto_id().with("fastframe-dropdown-menu");
+        // The app's own id, when it gave the menu one, so it can open,
+        // close or read the menu by it.
+        let menu_id = self
+            .menu
+            .given_id()
+            .unwrap_or_else(|| ui.next_auto_id().with("fastframe-dropdown-menu"));
         let open = crate::menu::is_open(ui.ctx(), menu_id);
         let menu = self.menu.id(menu_id);
         let mut button = self.button;
@@ -415,6 +420,44 @@ mod tests {
             }
         }
         assert!(failures.is_empty(), "{}", failures.join("\n"));
+    }
+
+    /// TonePush's Keep split button opens its menu by its own id, from
+    /// code: the menu keeps the id the app gave it.
+    #[test]
+    fn a_dropdown_menu_keeps_the_id_the_app_gives_it() {
+        use std::cell::Cell;
+        let ctx = egui::Context::default();
+        let id = egui::Id::NULL.with("keep menu");
+        let open = Cell::new(false);
+        let run = |open_it: bool| {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if open_it {
+                    Menu::open_at(ui.ctx(), id, egui::pos2(40.0, 40.0));
+                }
+                for split in [true, false] {
+                    let button = if split {
+                        DropdownButton::split(Button::primary("Keep"))
+                    } else {
+                        DropdownButton::new(Button::new("More"))
+                    };
+                    let menu_id = if split { id } else { id.with("other") };
+                    let shown = button.menu(Menu::new().id(menu_id)).show(ui, |menu| {
+                        menu.item("Keep both");
+                    });
+                    if split {
+                        open.set(shown.inner.is_some());
+                    }
+                }
+            });
+            output.textures_delta.clear();
+        };
+        run(false);
+        assert!(!open.get());
+        run(true);
+        run(false);
+        assert!(open.get(), "the menu opened by its id is drawn");
+        assert!(egui::Popup::is_id_open(&ctx, id));
     }
 
     #[test]
