@@ -335,11 +335,17 @@ impl ButtonConfiguration<'_> {
         let painter = &self.painter;
         let corner_radius = self.corners.radius(radius);
         let stroke = border.map_or(Stroke::NONE, |color| Stroke::new(1.0, color));
+        // A ghost or link button at rest has neither: no shape for it.
+        let filled = fill != Color32::TRANSPARENT;
         if self.edges == Edges::ALL {
-            painter.rect(rect, corner_radius, fill, stroke, StrokeKind::Inside);
+            if filled || border.is_some() {
+                painter.rect(rect, corner_radius, fill, stroke, StrokeKind::Inside);
+            }
             return;
         }
-        painter.rect_filled(rect, corner_radius, fill);
+        if filled {
+            painter.rect_filled(rect, corner_radius, fill);
+        }
         if border.is_some() {
             // Push the missing edges out of the clip, so the drawn ones
             // keep their rounded corners.
@@ -2098,6 +2104,30 @@ mod tests {
             let labelled = ui.add(Button::new("Play").height(44.0)).rect;
             assert_eq!(labelled.height(), 44.0);
         });
+    }
+
+    /// A ghost button at rest, in every look, paints no transparent frame:
+    /// nothing at all but its label.
+    #[test]
+    fn a_ghost_button_at_rest_paints_no_frame() {
+        for look in [
+            crate::Look::shadcn(),
+            crate::Look::fastframe(),
+            crate::Look::studio(),
+            crate::Look::signal(),
+        ] {
+            let ctx = egui::Context::default();
+            crate::set_look(&ctx, look.clone());
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.add(Button::ghost("Play"));
+            });
+            output.textures_delta.clear();
+            let blank = output.shapes.iter().any(|clipped| {
+                matches!(&clipped.shape, egui::Shape::Rect(rect)
+                    if rect.fill == Color32::TRANSPARENT && rect.stroke.width == 0.0)
+            });
+            assert!(!blank, "{}", look.name());
+        }
     }
 
     /// The colours a button asks for are what every look's built-in
