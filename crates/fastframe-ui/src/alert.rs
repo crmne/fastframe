@@ -134,8 +134,13 @@ pub struct AlertClose {
     pub hovered: bool,
     /// It is being pressed.
     pub pressed: bool,
-    /// It has keyboard focus.
+    /// It has focus, from the keyboard, a click that asked for it or the
+    /// app.
     pub focused: bool,
+    /// It has focus and the person is using the keyboard, so it shows a
+    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
+    /// never shows one.
+    pub keyboard_focused: bool,
     /// It can be pressed.
     pub enabled: bool,
 }
@@ -199,7 +204,7 @@ impl AlertConfiguration<'_> {
         };
         let painter = self.painter;
         painter.rect_filled(close.rect, theme.shape.radius, background);
-        if close.focused {
+        if close.keyboard_focused {
             paint::focus_ring(painter, close.rect, theme.shape.radius, theme);
         }
         let color = if close.enabled {
@@ -581,6 +586,7 @@ impl<'a> Alert<'a> {
                             hovered: response.hovered(),
                             pressed: response.is_pointer_button_down_on(),
                             focused: response.has_focus(),
+                            keyboard_focused: crate::keyboard_focused(&response),
                             enabled: ui.is_enabled(),
                         });
                     }

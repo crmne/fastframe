@@ -102,8 +102,13 @@ pub struct ToggleState {
     pub pressed: bool,
     /// It can be clicked. A disabled toggle is faded.
     pub enabled: bool,
-    /// It has keyboard focus.
+    /// It has focus, from the keyboard, a click that asked for it or the
+    /// app.
     pub focused: bool,
+    /// It has focus and the person is using the keyboard, so it shows a
+    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
+    /// never shows one.
+    pub keyboard_focused: bool,
 }
 
 /// Everything a [`ToggleStyle`] needs to draw one toggle.
@@ -178,9 +183,9 @@ impl ToggleConfiguration<'_> {
         }
     }
 
-    /// The theme's focus ring around `rect`, while the toggle has focus.
+    /// The theme's focus ring around `rect`, while the toggle has focus from the keyboard.
     pub fn paint_focus_ring(&self, theme: &Tokens, rect: Rect, radius: f32) {
-        if self.state.focused {
+        if self.state.keyboard_focused {
             paint::focus_ring(&self.painter, rect, radius, theme);
         }
     }
@@ -846,6 +851,7 @@ impl egui::Widget for Toggle<'_> {
                 pressed: response.is_pointer_button_down_on(),
                 enabled,
                 focused: response.has_focus(),
+                keyboard_focused: crate::keyboard_focused(response),
             },
             painter: ui.painter_at(rect.expand(4.0)),
             label: placed.label,

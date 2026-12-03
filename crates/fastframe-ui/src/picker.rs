@@ -301,8 +301,13 @@ pub struct PickerState {
     pub selected: bool,
     /// It can be chosen. A disabled option is greyed out.
     pub enabled: bool,
-    /// It has keyboard focus.
+    /// It has focus, from the keyboard, a click that asked for it or the
+    /// app.
     pub focused: bool,
+    /// It has focus and the person is using the keyboard, so it shows a
+    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
+    /// never shows one.
+    pub keyboard_focused: bool,
     /// A menu's list is open.
     pub open: bool,
 }
@@ -391,9 +396,9 @@ impl PickerConfiguration<'_> {
             .galley_with_override_text_color(position, galley, color);
     }
 
-    /// The theme's focus ring around the option, while it has focus.
+    /// The theme's focus ring around the option, while it has focus from the keyboard.
     pub fn paint_focus_ring(&self, ui: &Ui, radius: f32) {
-        if self.state.focused {
+        if self.state.keyboard_focused {
             paint::focus_ring(ui.painter(), self.rect, radius, &crate::theme(ui.ctx()));
         }
     }
@@ -843,6 +848,7 @@ impl<T: PartialEq + Clone> Picker<'_, T> {
             option.state.hovered = response.hovered();
             option.state.pressed = response.is_pointer_button_down_on();
             option.state.focused = response.has_focus();
+            option.state.keyboard_focused = crate::keyboard_focused(&response);
             option.selection = ui
                 .ctx()
                 .animate_bool_responsive(item_id(index).with("mark"), on);

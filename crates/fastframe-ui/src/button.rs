@@ -207,8 +207,13 @@ pub struct ButtonState {
     pub enabled: bool,
     /// It is busy: it shows a spinner and ignores presses.
     pub loading: bool,
-    /// It has keyboard focus.
+    /// It has focus, from the keyboard, a click that asked for it or the
+    /// app.
     pub focused: bool,
+    /// It has focus and the person is using the keyboard, so it shows a
+    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
+    /// never shows one.
+    pub keyboard_focused: bool,
 }
 
 /// Everything a [`ButtonStyle`] needs to draw one button.
@@ -290,9 +295,9 @@ impl ButtonConfiguration<'_> {
         }
     }
 
-    /// The theme's focus ring around the button, while it has focus.
+    /// The theme's focus ring around the button, while it has focus from the keyboard.
     pub fn paint_focus_ring(&self, theme: &Tokens, radius: f32) {
-        if self.state.focused {
+        if self.state.keyboard_focused {
             paint::focus_ring(&self.painter, self.rect, radius, theme);
         }
     }
@@ -1324,6 +1329,7 @@ impl egui::Widget for Button<'_> {
                 enabled,
                 loading: self.loading,
                 focused: response.has_focus(),
+                keyboard_focused: crate::keyboard_focused(&response),
             },
             corner_radius: corner_radius(&theme, self.rounded, height),
             painter: ui.painter_at(rect.expand(4.0)),
@@ -1546,6 +1552,46 @@ mod tests {
             tinted_text(&theme, Scheme::Default, Some(Tint::Danger), enabled),
             None
         );
+    }
+
+    /// Records the states it is asked to paint.
+    struct States(std::sync::Mutex<Vec<ButtonState>>);
+
+    impl ButtonStyle for &'static States {
+        fn paint(&self, _: &Ui, button: &ButtonConfiguration<'_>) {
+            self.0.lock().unwrap().push(button.state);
+        }
+    }
+
+    /// A button focused after a click has focus but shows no ring; once a
+    /// key is pressed, it shows one.
+    #[test]
+    fn a_button_shows_its_focus_only_after_the_keyboard() {
+        use crate::focus::testing::key;
+        static SEEN: States = States(std::sync::Mutex::new(Vec::new()));
+        let style: &'static States = &SEEN;
+        let ctx = egui::Context::default();
+        for events in [vec![], vec![], vec![key(egui::Key::A)]] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let response = ui.add(Button::new("Save").style(&style));
+                if !response.has_focus() {
+                    response.request_focus();
+                }
+            });
+            output.textures_delta.clear();
+        }
+        let seen: Vec<(bool, bool)> = SEEN
+            .0
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|state| (state.focused, state.keyboard_focused))
+            .collect();
+        assert_eq!(seen, [(false, false), (true, false), (true, true)]);
     }
 
     #[test]

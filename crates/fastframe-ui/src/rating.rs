@@ -298,7 +298,7 @@ impl egui::Widget for Rating<'_> {
                 color,
             );
         }
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             paint::focus_ring(&painter, rect, theme.shape.radius * 0.5, &theme);
         }
         response

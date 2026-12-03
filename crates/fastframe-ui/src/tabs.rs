@@ -376,8 +376,13 @@ pub struct TabItemState {
     pub hovered: bool,
     /// It can be chosen.
     pub enabled: bool,
-    /// It has keyboard focus.
+    /// It has focus, from the keyboard, a click that asked for it or the
+    /// app.
     pub focused: bool,
+    /// It has focus and the person is using the keyboard, so it shows a
+    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
+    /// never shows one.
+    pub keyboard_focused: bool,
 }
 
 /// Everything a [`TabBarStyle`] needs to draw one tab.
@@ -479,9 +484,9 @@ impl TabConfiguration<'_> {
         }
     }
 
-    /// The theme's focus ring inside `rect`, while the tab has focus.
+    /// The theme's focus ring inside `rect`, while the tab has focus from the keyboard.
     pub fn paint_focus_ring(&self, theme: &Tokens, rect: Rect, radius: f32) {
-        if self.state.focused {
+        if self.state.keyboard_focused {
             paint::focus_ring(self.painter, rect.shrink(3.0), radius.max(2.0), theme);
         }
     }
@@ -1208,6 +1213,7 @@ impl<'a> TabBar<'a> {
                         hovered: response.hovered(),
                         enabled: enabled_tabs[index],
                         focused: response.has_focus(),
+                        keyboard_focused: crate::keyboard_focused(response),
                     },
                     size,
                     inner_height,

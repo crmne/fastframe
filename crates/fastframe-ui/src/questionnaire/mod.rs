@@ -803,7 +803,7 @@ fn show_choice(
         Stroke::new(1.0, look.border),
         StrokeKind::Inside,
     );
-    if response.has_focus() {
+    if crate::keyboard_focused(&response) {
         paint::focus_ring(painter, rect, m.choice_radius, theme);
     }
 

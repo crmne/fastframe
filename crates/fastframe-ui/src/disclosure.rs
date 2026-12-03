@@ -131,8 +131,13 @@ pub struct DisclosureState {
     pub pressed: bool,
     /// It can open and close.
     pub enabled: bool,
-    /// It has keyboard focus.
+    /// It has focus, from the keyboard, a click that asked for it or the
+    /// app.
     pub focused: bool,
+    /// It has focus and the person is using the keyboard, so it shows a
+    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
+    /// never shows one.
+    pub keyboard_focused: bool,
 }
 
 /// Everything a [`DisclosureStyle`] needs to draw one header.
@@ -181,9 +186,9 @@ impl DisclosureConfiguration<'_> {
         crate::alert::icons::chevron_rotated(&self.painter, rect, color, angle);
     }
 
-    /// The theme's focus ring around `rect`, while the header has focus.
+    /// The theme's focus ring around `rect`, while the header has focus from the keyboard.
     pub fn paint_focus_ring(&self, theme: &Tokens, rect: Rect, radius: f32) {
-        if self.state.focused {
+        if self.state.keyboard_focused {
             paint::focus_ring(&self.painter, rect, radius, theme);
         }
     }
@@ -740,6 +745,7 @@ impl<'a> Header<'a> {
                     pressed: response.is_pointer_button_down_on(),
                     enabled,
                     focused: response.has_focus(),
+                    keyboard_focused: crate::keyboard_focused(&response),
                 },
                 painter: ui.painter().clone(),
                 title: self.title,

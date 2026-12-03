@@ -240,7 +240,7 @@ fn paint_text(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, link: b
 }
 
 fn focus(theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
-    if button.state.focused {
+    if button.state.keyboard_focused {
         focus_ring(button.painter(), button.rect, radius, theme);
     }
 }

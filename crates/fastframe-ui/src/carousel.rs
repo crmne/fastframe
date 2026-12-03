@@ -514,7 +514,7 @@ impl<'a> Carousel<'a> {
                     };
                     let center = rect.center().round_to_pixels(ppp);
                     ui.painter().circle_filled(center, DOT / 2.0, color);
-                    if dot.has_focus() {
+                    if crate::keyboard_focused(&dot) {
                         paint::focus_ring(
                             ui.painter(),
                             Rect::from_center_size(center, Vec2::splat(DOT)),

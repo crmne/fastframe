@@ -161,7 +161,7 @@ fn paint_switch(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
         painter.circle_filled(centre, side / 2.0, thumb_fill);
     }
     toggle.paint_label(ui, label_color(ui, toggle));
-    if toggle.state.focused {
+    if toggle.state.keyboard_focused {
         focus_ring(painter, rect, radius, &theme);
     }
 }
@@ -213,7 +213,7 @@ fn paint_checkbox(ui: &Ui, toggle: &ToggleConfiguration<'_>) {
         painter.add(Shape::line(points, stroke));
     }
     toggle.paint_label(ui, label_color(ui, toggle));
-    if toggle.state.focused {
+    if toggle.state.keyboard_focused {
         focus_ring(painter, rect, f32::from(radius.nw), &theme);
     }
 }
@@ -279,7 +279,7 @@ fn paint_button(ui: &Ui, toggle: &ToggleConfiguration<'_>, outline: bool) {
     );
     let fade = if s.enabled { 1.0 } else { 0.45 };
     toggle.paint_label(ui, with_opacity(ink, fade));
-    if s.focused {
+    if s.keyboard_focused {
         focus_ring(painter, rect, radius, &theme);
     }
 }

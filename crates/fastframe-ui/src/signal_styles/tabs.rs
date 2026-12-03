@@ -133,7 +133,7 @@ impl TabBarStyle for TabBar {
             with_opacity(ink, 0.45)
         };
         tab.paint_content(ui, &theme, ink);
-        if s.focused {
+        if s.keyboard_focused {
             let ring = if self.underlined() {
                 shape.shrink2(vec2(-4.0, 6.0))
             } else {

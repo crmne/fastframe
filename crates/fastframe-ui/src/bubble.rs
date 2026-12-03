@@ -905,7 +905,7 @@ fn paint_reactions(
                 with_opacity(theme.foreground, 0.08),
             );
         }
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             crate::paint::focus_ring(ui.painter(), item, item.height() / 2.0, theme);
         }
         if response.clicked() {

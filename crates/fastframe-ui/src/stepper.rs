@@ -437,7 +437,7 @@ impl egui::Widget for Stepper<'_> {
             );
             let painter = ui.painter();
             painter.circle_filled(indicator.center(), icon / 2.0, fill);
-            if trigger_response.has_focus() {
+            if crate::keyboard_focused(&trigger_response) {
                 paint::focus_ring(painter, indicator, icon / 2.0, &theme);
             }
             let glyph = indicator.shrink(icon * 0.2);

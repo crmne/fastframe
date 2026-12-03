@@ -964,7 +964,7 @@ impl egui::Widget for AudioWaveform<'_> {
             let x = played_until.clamp(rect.left() + SCRUB_KNOB, rect.right() - SCRUB_KNOB);
             painter.circle_filled(pos2(x, rect.center().y), SCRUB_KNOB, played);
         }
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             paint::focus_ring(&painter, rect, theme.shape.radius, &theme);
         }
         response

@@ -147,7 +147,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
             None => chevrons(&painter, icon, mark),
         }
     }
-    if state.focused {
+    if state.keyboard_focused {
         focus_ring(&painter, rect, theme.shape.radius, &theme);
     }
 }
@@ -229,7 +229,7 @@ fn paint_radio(ui: &Ui, option: &PickerConfiguration<'_>) {
             with_opacity(theme.muted_foreground, fade),
         );
     }
-    if state.focused {
+    if state.keyboard_focused {
         focus_ring(&painter, indicator, radius, &theme);
     }
 }
@@ -368,7 +368,7 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
             ink,
         );
     }
-    if state.focused {
+    if state.keyboard_focused {
         focus_ring(&painter, lift, TRACK_RADIUS - LIFT_INSET, &theme);
     }
 }

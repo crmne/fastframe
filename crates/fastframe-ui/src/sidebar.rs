@@ -882,7 +882,7 @@ impl<'a> SidebarMenuItem<'a> {
         if look.background != Color32::TRANSPARENT {
             painter.rect_filled(rect, CornerRadius::from(radius), look.background);
         }
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             paint::focus_ring(painter, rect, radius, theme);
         }
         let icon_size = Vec2::splat(16.0);
@@ -1219,7 +1219,7 @@ impl<'a> SidebarHeader<'a> {
                 theme.sidebar_accent,
             );
         }
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             paint::focus_ring(painter, rect, theme.shape.radius, theme);
         }
         if collapsed {

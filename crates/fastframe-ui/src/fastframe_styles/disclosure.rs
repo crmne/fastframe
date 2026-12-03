@@ -73,7 +73,7 @@ impl DisclosureStyle for Disclosure {
                     -(1.0 - disclosure.openness) * FRAC_PI_2,
                 );
                 disclosure.paint_title(ui, ink);
-                if s.focused {
+                if s.keyboard_focused {
                     super::focus_ring(painter, rect, 6.0, &theme);
                 }
             }
@@ -95,7 +95,7 @@ impl DisclosureStyle for Disclosure {
                         disclosure.openness * std::f32::consts::PI,
                     );
                 }
-                if s.focused {
+                if s.keyboard_focused {
                     super::focus_ring(painter, rect.shrink(3.0), 6.0, &theme);
                 }
             }

@@ -650,7 +650,7 @@ impl<'a> Command<'a> {
                 node.set_active_descendant(active.accesskit_id());
             }
         });
-        if !self.searchable && response.has_focus() {
+        if !self.searchable && crate::keyboard_focused(&response) {
             crate::paint::focus_ring(
                 ui.painter(),
                 rect.shrink(1.0),

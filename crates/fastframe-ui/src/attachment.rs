@@ -545,7 +545,7 @@ impl<'a> Attachment<'a> {
                     StrokeKind::Inside,
                 );
             }
-            if response.has_focus() {
+            if crate::keyboard_focused(&response) {
                 crate::paint::focus_ring(painter, card, radius, &theme);
             }
         }
@@ -758,7 +758,7 @@ impl<'a> Attachment<'a> {
                     Rect::from_center_size(rect.center(), Vec2::splat(10.0)),
                     theme.foreground,
                 );
-                if remove.has_focus() {
+                if crate::keyboard_focused(&remove) {
                     crate::paint::focus_ring(ui.painter(), rect, REMOVE_SIZE / 2.0, &theme);
                 }
             }
@@ -875,7 +875,7 @@ fn paint_media(
                 Rect::from_center_size(button.center(), Vec2::splat(12.0)),
                 theme.danger.background,
             );
-            if response.has_focus() {
+            if crate::keyboard_focused(&response) {
                 crate::paint::focus_ring(ui.painter(), button, RETRY_SIZE / 2.0, theme);
             }
             retry_clicked = response.clicked();

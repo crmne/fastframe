@@ -335,7 +335,7 @@ impl ResizeHandle {
             theme.border,
             theme.muted_foreground,
         );
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             paint::focus_ring(ui.painter(), band, 2.0, &theme);
         }
         response

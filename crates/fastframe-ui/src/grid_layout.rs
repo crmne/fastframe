@@ -745,7 +745,7 @@ impl<'a> GridLayout<'a> {
             add(&mut child, area);
 
             let selected = memory.selected.as_deref() == Some(area.id.as_str());
-            if selected && focused {
+            if selected && focused && crate::focus::keyboard_active(ui.ctx()) {
                 paint::focus_ring(ui.painter(), item_rect, theme.shape.radius_lg, &theme);
             } else if selected && editable {
                 ui.painter().rect_stroke(
@@ -835,7 +835,7 @@ impl<'a> GridLayout<'a> {
             changed = true;
         }
 
-        if focused && memory.selected.is_none() {
+        if focused && crate::focus::keyboard_active(ui.ctx()) && memory.selected.is_none() {
             paint::focus_ring(ui.painter(), rect, theme.shape.radius_lg, &theme);
         }
         let selected = memory.selected.clone();

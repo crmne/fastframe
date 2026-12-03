@@ -81,7 +81,7 @@ impl DisclosureStyle for Disclosure {
                     lit,
                 );
                 disclosure.paint_title(ui, ink);
-                if s.focused {
+                if s.keyboard_focused {
                     super::focus_ring(painter, rect, 6.0, &theme);
                 }
             }
@@ -99,7 +99,7 @@ impl DisclosureStyle for Disclosure {
                     let centre = pos2(rect.right() - pad.x - CHEVRON / 2.0, rect.center().y);
                     plus(painter, centre, disclosure.openness, chevron_ink);
                 }
-                if s.focused {
+                if s.keyboard_focused {
                     super::focus_ring(painter, rect.shrink(3.0), 6.0, &theme);
                 }
             }

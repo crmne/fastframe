@@ -102,6 +102,15 @@ it as disabled. `MenuItem::focusable(true)` lets a disabled row take the
 focus anyway, so a screen reader lands on it and says why it is
 unavailable.
 
+Focus rings show only while the person is using the keyboard, as in macOS
+and a browser's `:focus-visible`: a key press (Tab, an arrow, any key) or
+an assistive technology's request turns them on, and a press of the
+pointer turns them off, so a control focused by a click shows none. A
+style reads `state.keyboard_focused` for its ring (`state.focused` is any
+focus), and `fastframe_ui::keyboard_focused(&response)` answers the same
+for a widget of the app's own. Text fields keep their ring while they have
+the keyboard, however they got it.
+
 A table's filters and actions can sit on the table itself, as in a data
 table: show `Toolbar::new().attached()` right above
 `Table::new(&columns).attached_top(true)`, with no item spacing between

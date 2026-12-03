@@ -69,6 +69,7 @@ mod dropdown_button;
 mod empty;
 pub mod environment;
 pub mod fastframe_styles;
+mod focus;
 mod form;
 mod grid_layout;
 mod group_box;
@@ -143,6 +144,7 @@ pub use button::{
     Button, ButtonConfiguration, ButtonRole, ButtonState, ButtonStyle, Rounded, Tint, button_styles,
 };
 pub use environment::UiExt;
+pub use focus::keyboard_focused;
 // Form controls:
 pub use rating::Rating;
 pub use slider::Slider;

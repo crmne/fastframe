@@ -538,7 +538,7 @@ fn paint_field(
         Stroke::new(1.0, if outline { theme.ring } else { theme.input }),
         StrokeKind::Inside,
     );
-    if response.has_focus() {
+    if crate::keyboard_focused(response) {
         paint::focus_ring(painter, rect, theme.shape.radius, theme);
     }
     let pad = theme.shape.controls.padding(size);
@@ -628,7 +628,7 @@ fn paint_swatch_trigger(
         Stroke::new(if open { 2.0 } else { 1.0 }, border),
         StrokeKind::Inside,
     );
-    if response.has_focus() {
+    if crate::keyboard_focused(response) {
         paint::focus_ring(ui.painter(), square, theme.shape.radius, theme);
     }
 }
@@ -828,7 +828,7 @@ fn panel_tabs(ui: &mut Ui, theme: &Tokens, panel: &mut Panel, width: f32) {
             theme.shape.text_styles.body.font_id(ui.ctx()),
             color,
         );
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             paint::focus_ring(painter, rect, theme.shape.radius, theme);
         }
     }
@@ -901,7 +901,7 @@ fn swatch(ui: &mut Ui, theme: &Tokens, color: Color32, side: f32, selected: bool
             StrokeKind::Outside,
         );
     }
-    if response.has_focus() {
+    if crate::keyboard_focused(&response) {
         paint::focus_ring(painter, rect, 0.0, theme);
     }
     response
@@ -1133,7 +1133,7 @@ fn sv_square(ui: &mut Ui, theme: &Tokens, hsva: Hsva, width: f32) -> (f32, f32) 
     );
     painter.circle_stroke(thumb, 6.0, Stroke::new(2.0, Color32::WHITE));
     painter.circle_stroke(thumb, 7.5, Stroke::new(1.0, Color32::from_black_alpha(90)));
-    if response.has_focus() {
+    if crate::keyboard_focused(&response) {
         paint::focus_ring(painter, rect, 0.0, theme);
     }
     (s, v)

@@ -267,7 +267,7 @@ fn paint_selected_edge(theme: &Tokens, button: &ButtonConfiguration<'_>, radius:
 }
 
 fn focus(theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
-    if button.state.focused {
+    if button.state.keyboard_focused {
         focus_ring(button.painter(), button.rect, radius, theme);
     }
 }

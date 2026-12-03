@@ -69,7 +69,7 @@ impl DisclosureStyle for Disclosure {
                     angle,
                 );
                 disclosure.paint_title(ui, ink);
-                if s.focused {
+                if s.keyboard_focused {
                     super::focus_ring(painter, rect, 2.0, &theme);
                 }
             }
@@ -97,7 +97,7 @@ impl DisclosureStyle for Disclosure {
                     );
                 }
                 disclosure.paint_title(ui, ink);
-                if s.focused {
+                if s.keyboard_focused {
                     super::focus_ring(painter, rect.shrink(2.0), 2.0, &theme);
                 }
             }

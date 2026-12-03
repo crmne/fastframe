@@ -122,7 +122,7 @@ impl egui::Widget for Link {
             };
             let (color, underline) = colors(&theme, state);
             let painter = ui.painter();
-            if response.has_focus() {
+            if crate::keyboard_focused(&response) {
                 paint::focus_ring(painter, rect.expand2(vec2(2.0, 0.0)), 2.0, &theme);
             }
             for row in &galley.rows {

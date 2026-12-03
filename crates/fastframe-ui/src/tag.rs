@@ -592,7 +592,7 @@ impl egui::Widget for Tag<'_> {
                 colors: self.colors,
             },
         );
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             let radius = corner_radius.min(rect.height() / 2.0);
             crate::paint::focus_ring(ui.painter(), rect, radius, &theme);
         }

@@ -295,7 +295,7 @@ impl PickerStyle for Radio {
         if let Some((at, galley)) = row.description {
             painter.galley_with_override_text_color(rect.min + at, galley, theme.muted_foreground);
         }
-        if option.state.focused {
+        if option.state.keyboard_focused {
             paint::focus_ring(&painter, rect, theme.shape.radius * 0.5, &theme);
         }
     }
@@ -456,7 +456,7 @@ impl PickerStyle for Segmented {
             let at = pos2(x, paint::text_top(ui.ctx(), rect.center().y, &galley));
             painter.galley_with_override_text_color(at, galley, foreground);
         }
-        if state.focused {
+        if state.keyboard_focused {
             paint::focus_ring(painter, lift, f32::from(lift_radius.nw), &theme);
         }
     }
@@ -511,7 +511,7 @@ impl PickerStyle for Tiles {
         // own edge.
         let ring = if selected {
             Some(Stroke::new(2.0, option.accent(&theme)))
-        } else if option.state.hovered || option.state.focused {
+        } else if option.state.hovered || option.state.keyboard_focused {
             Some(Stroke::new(1.0, mix(theme.border, theme.foreground, 0.22)))
         } else {
             None
@@ -729,7 +729,7 @@ impl PickerStyle for PictureCards {
                 StrokeKind::Inside,
             );
         }
-        if option.state.focused {
+        if option.state.keyboard_focused {
             ui.painter().rect_stroke(
                 rect.expand(2.0),
                 4.0,

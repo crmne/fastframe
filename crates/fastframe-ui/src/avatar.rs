@@ -478,7 +478,7 @@ impl egui::Widget for Avatar<'_> {
         if ui.is_rect_visible(rect) {
             let theme = theme(ui.ctx());
             self.paint(ui, &theme, rect);
-            if response.has_focus() {
+            if crate::keyboard_focused(&response) {
                 let radius = self.radius.unwrap_or(side / 2.0).min(side / 2.0);
                 crate::paint::focus_ring(ui.painter(), rect, radius, &theme);
             }

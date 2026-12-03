@@ -178,7 +178,7 @@ pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let padding = list::input_padding(ui.ctx(), size);
     let caret = caret_size(size);
     let look = trigger_look(&theme, state.open || state.focused, !state.enabled);
-    paint_trigger_box(ui, rect, &look, state.focused, &theme);
+    paint_trigger_box(ui, rect, &look, state.keyboard_focused, &theme);
     let right = rect.right() - padding - caret - 4.0;
     let color = if trigger.placeholder {
         look.placeholder
@@ -581,6 +581,7 @@ pub(super) fn show<T: PartialEq + Clone>(
                     selected: false,
                     enabled,
                     focused: response.has_focus(),
+                    keyboard_focused: crate::keyboard_focused(&response),
                     open: memory.open,
                 },
                 selection: 0.0,

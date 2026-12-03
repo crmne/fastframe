@@ -234,7 +234,7 @@ impl Breadcrumb {
                             galley,
                             color,
                         );
-                        if response.has_focus() {
+                        if crate::keyboard_focused(&response) {
                             paint::focus_ring(ui.painter(), rect.expand(2.0), 2.0, &theme);
                         }
                         if active {
@@ -314,7 +314,7 @@ impl Breadcrumb {
             Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
             color,
         );
-        if response.has_focus() {
+        if crate::keyboard_focused(&response) {
             paint::focus_ring(ui.painter(), rect, theme.shape.radius / 2.0, &theme);
         }
         if response.clicked() {

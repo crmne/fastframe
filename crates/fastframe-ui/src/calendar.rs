@@ -725,7 +725,7 @@ impl Calendar<'_> {
                 Rect::from_center_size(rect.center(), Vec2::splat(16.0)),
                 color,
             );
-            if response.has_focus() {
+            if crate::keyboard_focused(&response) {
                 paint::focus_ring(painter, rect, m.radius, theme);
             }
             if response.clicked() {
@@ -825,7 +825,7 @@ impl Calendar<'_> {
                 galley,
                 foreground,
             );
-            if response.has_focus() {
+            if crate::keyboard_focused(&response) {
                 paint::focus_ring(painter, rect, m.radius, theme);
             }
             if response.clicked() {
@@ -1004,7 +1004,10 @@ impl Calendar<'_> {
                         foreground,
                         day_ink,
                     );
-                    if grid.has_focus() && date == state.cursor && date.month() == month {
+                    if crate::keyboard_focused(grid)
+                        && date == state.cursor
+                        && date.month() == month
+                    {
                         paint::focus_ring(painter, cell, m.radius, theme);
                     }
                 }
@@ -1198,7 +1201,7 @@ fn picker_grid(
             font.clone(),
             foreground,
         );
-        if focused && active {
+        if focused && active && crate::focus::keyboard_active(ui.ctx()) {
             paint::focus_ring(painter, rect, m.radius, theme);
         }
         if response.clicked() {
