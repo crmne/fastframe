@@ -1010,8 +1010,9 @@ impl AttachmentGroup {
         }
     }
 
-    /// Shows the attachments `add` lays out, side by side.
-    pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    /// Shows the attachments `add` lays out, side by side, and returns
+    /// what `add` returned with the row's response.
+    pub fn show<R>(self, ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
         let theme = theme(ui.ctx());
         let output = egui::ScrollArea::horizontal()
             .id_salt(self.id_salt)
@@ -1055,7 +1056,12 @@ impl AttachmentGroup {
                 true,
             );
         }
-        output.inner
+        let response = ui.interact(
+            viewport,
+            output.id.with("fastframe-attachment-group"),
+            egui::Sense::hover(),
+        );
+        egui::InnerResponse::new(output.inner, response)
     }
 }
 

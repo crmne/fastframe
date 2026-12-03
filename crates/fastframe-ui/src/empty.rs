@@ -117,13 +117,11 @@ impl<'a> Empty<'a> {
     }
 
     /// Shows the empty state with `add_actions` in a centred row below the
-    /// header.
-    pub fn show<R>(
-        self,
-        ui: &mut Ui,
-        add_actions: impl FnOnce(&mut Ui) -> R,
-    ) -> InnerResponse<Option<R>> {
-        self.show_inner(ui, Some(add_actions))
+    /// header, and returns what `add_actions` returned.
+    pub fn show<R>(self, ui: &mut Ui, add_actions: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+        let shown = self.show_inner(ui, Some(add_actions));
+        let inner = shown.inner.expect("the actions are added on every frame");
+        InnerResponse::new(inner, shown.response)
     }
 
     fn show_inner<R>(
