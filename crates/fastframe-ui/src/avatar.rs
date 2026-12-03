@@ -363,15 +363,17 @@ fn paint_person(painter: &Painter, rect: Rect, color: Color32) {
 /// letters when it is one word, in capitals (gpui-kit's rule).
 #[must_use]
 pub(crate) fn initials(name: &str) -> String {
-    let mut letters: String = name
-        .split(' ')
-        .filter_map(|word| word.chars().next())
-        .take(2)
-        .collect();
-    if letters.chars().count() == 1 {
-        letters = name.chars().take(2).collect();
+    // Upper-cased as they are collected, into the one string: an app names
+    // its avatars every frame.
+    let mut firsts = name.split(' ').filter_map(|word| word.chars().next());
+    match (firsts.next(), firsts.next()) {
+        (Some(_), None) => name.chars().take(2).flat_map(char::to_uppercase).collect(),
+        (first, second) => first
+            .into_iter()
+            .chain(second)
+            .flat_map(char::to_uppercase)
+            .collect(),
     }
-    letters.to_uppercase()
 }
 
 /// The colours of a name's initials.

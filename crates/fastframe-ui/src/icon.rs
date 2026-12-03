@@ -194,12 +194,12 @@ impl Icon {
         };
         let width = 2.0 * scale;
         let stroke = Stroke::new(width, color);
-        let mut shapes = Vec::new();
+        let mut shapes = Vec::with_capacity(lines.len() * 3);
         for line in lines {
             let points: Vec<Pos2> = line.points.iter().map(|&p| map(p)).collect();
-            for joint in round_joints(&points, line.closed) {
+            for_each_joint(&points, line.closed, |joint| {
                 shapes.push(Shape::circle_filled(joint, width / 2.0, color));
-            }
+            });
             if points.len() == 1 {
                 continue;
             }
@@ -213,18 +213,26 @@ impl Icon {
     }
 }
 
-/// Where to add a dot so a stroke has Lucide's round caps and joins: both
-/// ends of an open run, and every sharp corner. Gentle bends, such as the
-/// steps of a flattened curve, need none.
+/// [`for_each_joint`]'s dots, collected.
+#[cfg(test)]
 pub(crate) fn round_joints(points: &[Pos2], closed: bool) -> Vec<Pos2> {
     let mut out = Vec::new();
+    for_each_joint(points, closed, |joint| out.push(joint));
+    out
+}
+
+/// Where to add a dot so a stroke has Lucide's round caps and joins: both
+/// ends of an open run, and every sharp corner. Gentle bends, such as the
+/// steps of a flattened curve, need none. Each goes to `joint` rather than
+/// into a list: an icon paints its dots every frame.
+fn for_each_joint(points: &[Pos2], closed: bool, mut joint: impl FnMut(Pos2)) {
     let n = points.len();
     if n == 0 {
-        return out;
+        return;
     }
     if !closed {
-        out.push(points[0]);
-        out.push(points[n - 1]);
+        joint(points[0]);
+        joint(points[n - 1]);
     }
     for i in 0..n {
         let (prev, next) = if closed {
@@ -238,10 +246,9 @@ pub(crate) fn round_joints(points: &[Pos2], closed: bool) -> Vec<Pos2> {
         let b = (next - points[i]).normalized();
         // Sharper than about 35 degrees.
         if a.dot(b) < 0.82 {
-            out.push(points[i]);
+            joint(points[i]);
         }
     }
-    out
 }
 
 /// An [`Icon`] as a widget: 16 points square in the text colour unless

@@ -701,16 +701,19 @@ fn icon_for(tint: Option<Tint>) -> GlyphFn {
 /// family (fastframe-fonts names them `inter-medium`, `inter-semibold`),
 /// and the regular one otherwise.
 pub(crate) fn weighted_font(ctx: &egui::Context, size: f32, family: &str) -> egui::FontId {
-    let named = egui::FontFamily::Name(family.into());
-    let known = ctx.fonts(|fonts| fonts.definitions().families.contains_key(&named));
-    egui::FontId::new(
-        size,
-        if known {
-            named
-        } else {
-            egui::FontFamily::Proportional
-        },
-    )
+    // The registered family's own name, shared rather than allocated: text
+    // in a weight is drawn every frame.
+    let registered = ctx.fonts(|fonts| {
+        fonts
+            .definitions()
+            .families
+            .keys()
+            .find(|registered| {
+                matches!(registered, egui::FontFamily::Name(name) if &**name == family)
+            })
+            .cloned()
+    });
+    egui::FontId::new(size, registered.unwrap_or(egui::FontFamily::Proportional))
 }
 
 /// Lucide's icons, drawn with the painter on their 24-unit grid with a

@@ -222,19 +222,24 @@ impl Label {
     }
 
     /// The text shown: the label and its secondary text, or dots when
-    /// masked.
-    fn shown(&self) -> (String, usize) {
-        let mut full = self.text.clone();
+    /// masked. Takes the label's own text, which is not needed again.
+    fn shown(&mut self) -> (String, usize) {
+        let mut full = std::mem::take(&mut self.text);
         if let Some(secondary) = &self.secondary {
             full.push(' ');
             full.push_str(secondary);
         }
+        let primary = full.len()
+            - self
+                .secondary
+                .as_ref()
+                .map_or(0, |secondary| secondary.len() + 1);
         if self.masked {
-            let primary = self.text.chars().count() * MASK.len_utf8();
+            let primary = full[..primary].chars().count() * MASK.len_utf8();
             let masked: String = std::iter::repeat_n(MASK, full.chars().count()).collect();
             (masked, primary)
         } else {
-            (full, self.text.len())
+            (full, primary)
         }
     }
 
@@ -255,7 +260,7 @@ impl Label {
 }
 
 impl egui::Widget for Label {
-    fn ui(self, ui: &mut Ui) -> Response {
+    fn ui(mut self, ui: &mut Ui) -> Response {
         let theme = theme(ui.ctx());
         // A role or size of its own, else the role set around it, else the
         // font the surrounding bar gives its text (a status bar's caption),
@@ -288,24 +293,28 @@ impl egui::Widget for Label {
             Align::LEFT
         });
 
-        let mut job = LayoutJob::default();
+        let shown_len = full.len();
         let line_height = Some(line_height);
-        for (range, part) in parts(primary, full.len(), &highlights) {
-            let color = match (part, self.color.or(inherited_color)) {
+        let format = |part: Part| TextFormat {
+            font_id: font.clone(),
+            color: match (part, self.color.or(inherited_color)) {
                 (Part::Primary, Some(color)) => color,
                 (part, _) => part_color(&theme, part),
-            };
-            job.append(
-                &full[range],
-                0.0,
-                TextFormat {
-                    font_id: font.clone(),
-                    color,
-                    line_height,
-                    ..TextFormat::default()
-                },
-            );
-        }
+            },
+            line_height,
+            ..TextFormat::default()
+        };
+        let mut job = if highlights.is_empty() && primary == shown_len && shown_len > 0 {
+            // The common label, one stretch of text: the shown text moves
+            // into the job (whose galley keeps it) rather than being copied.
+            LayoutJob::single_section(full, format(Part::Primary))
+        } else {
+            let mut job = LayoutJob::default();
+            for (range, part) in parts(primary, shown_len, &highlights) {
+                job.append(&full[range], 0.0, format(part));
+            }
+            job
+        };
         if self.required {
             job.append(
                 "*",
@@ -335,12 +344,12 @@ impl egui::Widget for Label {
         };
         let (rect, response) =
             ui.allocate_exact_size(egui::vec2(width, galley.size().y), Sense::hover());
-        let accessible = if self.masked {
-            String::new()
-        } else {
-            full.clone()
-        };
-        response.widget_info(|| WidgetInfo::labeled(Role::Label, ui.is_enabled(), &accessible));
+        // What a screen reader reads: the text without the required marker,
+        // and nothing when masked.
+        let accessible = if self.masked { 0 } else { shown_len };
+        response.widget_info(|| {
+            WidgetInfo::labeled(Role::Label, ui.is_enabled(), &galley.text()[..accessible])
+        });
         if ui.is_rect_visible(rect) {
             let x = match align {
                 Align::Min => rect.left(),
@@ -445,7 +454,7 @@ mod tests {
     #[test]
     fn a_masked_label_hides_everything_and_highlights_nothing() {
         let label = Label::new("é🙂").secondary("世界").highlights("🙂");
-        let label = label.masked(true);
+        let mut label = label.masked(true);
         let (shown, primary) = label.shown();
         assert_eq!(shown, "•••••");
         assert_eq!(primary, 2 * MASK.len_utf8());

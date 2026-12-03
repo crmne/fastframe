@@ -90,8 +90,13 @@ impl TagColor {
 
     /// The colour at a Tailwind scale step (50 to 950).
     fn scale(self, step: u16) -> Color32 {
-        let family = self.name().to_ascii_lowercase();
-        tailwind::lookup(&family, step).map_or(Color32::GRAY, from_rgb)
+        // Tailwind's family is the name in lower case, compared without
+        // allocating one: every tag asks this every frame.
+        tailwind::FAMILIES
+            .iter()
+            .find(|(family, _)| family.eq_ignore_ascii_case(self.name()))
+            .and_then(|(_, steps)| steps.iter().find(|(at, _)| *at == step))
+            .map_or(Color32::GRAY, |(_, rgb)| from_rgb(*rgb))
     }
 }
 
