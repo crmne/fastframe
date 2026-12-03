@@ -76,16 +76,16 @@ together to get those fixes. Apps on fastframe 0.17 and earlier keep their
 
 ```toml
 [patch.crates-io]
-ecolor = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-eframe = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui-wgpu = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui-winit = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui_extras = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-egui_glow = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-emath = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-epaint = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
-epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "3a44b0b8086a119bd359dfe6d9c406e065b2ab95" }
+ecolor = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+eframe = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+egui = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+egui-wgpu = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+egui-winit = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+egui_extras = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+egui_glow = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+emath = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+epaint = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
+epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "99fb06deb5a1a7dffef0db2ad02c6f19c4a5b89b" }
 winit = { git = "https://github.com/crmne/winit", rev = "e85070917e34c420b6273785820a9e29ca10dae1" }
 ```
 
@@ -130,6 +130,7 @@ release includes it; then the fork drops it.
 | A Wayland connection the compositor closed is reported as an error instead of panicking | egui `4c04521c` | [emilk/egui#8969](https://github.com/emilk/egui/pull/8969), open |
 | Wayland touchpads scroll as far as they do in GTK | egui `7123d3ab` | [emilk/egui#8985](https://github.com/emilk/egui/pull/8985), open |
 | One glyph per character when a cluster shapes into more glyphs, so carets, clicks and selection stay on character edges | egui `3a44b0b8` | [emilk/egui#8990](https://github.com/emilk/egui/pull/8990), open |
+| Text at a new size no longer re-analyses an auto-hinted font (Inter, emoji fonts): about 40% faster first layout | egui `99fb06de` | [emilk/egui#8911](https://github.com/emilk/egui/pull/8911), merged after 0.38.0 |
 | Input methods can delete text around the caret: winit's `Ime::DeleteSurrounding` forwarded to egui | egui `c7bd301d` | not proposed upstream yet |
 
 On stock egui and winit, fastframe still builds and works, without these
