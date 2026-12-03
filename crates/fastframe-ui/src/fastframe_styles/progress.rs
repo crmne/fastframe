@@ -124,7 +124,8 @@ fn paint_spinner(ui: &Ui, progress: &ProgressConfiguration<'_>) {
     let thickness = (side * 0.13).clamp(1.5, 3.0);
     let radius = (side - thickness) / 2.0;
     let color = progress.color_or(theme.muted_foreground);
-    // One turn every 0.8 seconds, as the apps' spinners do.
+    // One turn every 0.8 seconds, as the apps' spinners do: an eighth
+    // of a turn a step, ten steps a second.
     let start = progress.phase(0.8);
     round_arc(
         progress.painter(),

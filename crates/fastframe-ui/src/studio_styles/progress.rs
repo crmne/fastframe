@@ -3,7 +3,7 @@
 use egui::{CornerRadius, Rect, Stroke, StrokeKind, Ui, Vec2, vec2};
 
 use crate::color::with_opacity;
-use crate::progress::{LOADING_SECONDS, STILL_LOADING, arc, chasing_arc, sliding_segment};
+use crate::progress::{LOADING_SECONDS, STILL_LOADING, arc, sliding_segment};
 use crate::{ProgressConfiguration, ProgressStyle, Size, Tokens, tokens};
 
 /// Studio's progress indicators, for what the
@@ -173,10 +173,9 @@ fn paint_gauge(ui: &Ui, progress: &ProgressConfiguration<'_>) {
     let (from, to) = match progress.fraction {
         Some(fraction) => (0.0, fraction.clamp(0.0, 1.0)),
         None if progress.still => STILL_LOADING,
-        None => {
-            let (from, to) = chasing_arc(progress.phase(LOADING_SECONDS));
-            (from.clamp(0.0, 1.0), to.clamp(0.0, 1.0))
-        }
+        // An open gauge has ends, so its segment steps along it as a bar's
+        // does rather than round.
+        None => sliding_segment(progress.phase(LOADING_SECONDS)),
     };
     if to > from {
         arc(

@@ -11,7 +11,7 @@ use super::{Story, section};
 pub(crate) const STORY: Story = Story {
     name: "Progress",
     slug: "progress",
-    description: "How far along some work is, or that it is under way: a bar, a ring, a spinner or one of the apps' activity marks, sliding smoothly between values, looping at 30 frames a second while nobody knows how far, and still when the app asks for reduced motion.",
+    description: "How far along some work is, or that it is under way: a bar, a ring, a spinner or one of the apps' activity marks, sliding smoothly between values, stepping ten times a second while nobody knows how far, and still when the app asks for reduced motion.",
     show,
 };
 

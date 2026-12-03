@@ -27,6 +27,15 @@ use crate::{Size, environment, tokens};
 const TRANSITION_SECONDS: f64 = 0.18;
 /// One loop of the indeterminate bar and ring, in seconds.
 pub(crate) const LOADING_SECONDS: f64 = 1.0;
+/// The steps of one loop of the indeterminate bar and ring: one a
+/// [`STEPPED_FPS`] tick.
+const LOADING_STEPS: f32 = (LOADING_SECONDS * STEPPED_FPS) as f32;
+/// The length of the indeterminate bar's segment, as a fraction of the
+/// bar.
+const SLIDING_LENGTH: f32 = 0.35;
+/// How far round the indeterminate ring's arc reaches, as a fraction of a
+/// turn.
+const CHASING_SWEEP: f32 = 0.3;
 /// Where a still indeterminate bar sits, as fractions of its length.
 pub(crate) const STILL_LOADING: (f32, f32) = (0.325, 0.675);
 /// How long one turn of the spinner takes, in seconds (gpui-kit's 0.8 s).
@@ -90,14 +99,18 @@ pub trait ProgressStyle: Send + Sync + std::any::Any {
 
     /// How many times a second the drawing changes while it loops, which
     /// is how often the indicator asks for a frame:
-    /// [`ProgressConfiguration::time`] moves on in steps of this. At most
-    /// [`motion::SMOOTH_FPS`](crate::motion::SMOOTH_FPS), the default, for
-    /// one that moves continuously; a style that steps between poses, such
-    /// as a dial whose lit tick moves round, returns its step rate
-    /// ([`motion::STEPPED_FPS`](crate::motion::STEPPED_FPS) for a step a
-    /// tenth of a second).
+    /// [`ProgressConfiguration::time`] moves on in steps of this.
+    ///
+    /// A busy indicator is drawn for as long as the work takes, so it steps
+    /// between poses at [`motion::STEPPED_FPS`](crate::motion::STEPPED_FPS),
+    /// ten a second, by default, as every built-in style does: draw poses
+    /// that read as steps (a lit spoke moving round, an arc a tenth of a
+    /// turn further on) rather than a smooth motion sampled ten times a
+    /// second. A style whose motion only reads when smooth opts in by
+    /// returning more, at most
+    /// [`motion::SMOOTH_FPS`](crate::motion::SMOOTH_FPS).
     fn frame_rate(&self) -> f64 {
-        SMOOTH_FPS
+        STEPPED_FPS
     }
 }
 
@@ -206,8 +219,8 @@ pub mod progress_styles {
     use egui::{CornerRadius, Rect, Stroke, Vec2, pos2, vec2};
 
     use super::{
-        LOADING_SECONDS, ProgressConfiguration, ProgressStyle, STEPPED_FPS, STILL_LOADING, arc,
-        bar_height, chasing_arc, ring_side, sliding_segment, spinner_side,
+        LOADING_SECONDS, ProgressConfiguration, ProgressStyle, STILL_LOADING, arc, bar_height,
+        chasing_arc, ring_side, sliding_segment, spinner_side,
     };
     use crate::Size;
     use crate::color::with_opacity;
@@ -218,7 +231,8 @@ pub mod progress_styles {
     pub struct Automatic;
 
     /// gpui-kit's progress bar: a pill filling to the value across the
-    /// available width, and a segment sliding along it without one.
+    /// available width; without one, a segment stepping along it, a tenth
+    /// of the way a tenth of a second.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Linear;
 
@@ -229,8 +243,8 @@ pub mod progress_styles {
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Circular;
 
-    /// The ring of [`Circular`], kept without a value: an arc chasing round
-    /// it, as gpui-kit's progress circle draws while loading.
+    /// The ring of [`Circular`], kept without a value: an arc stepping
+    /// round it, a tenth of a turn a tenth of a second.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Ring;
 
@@ -265,10 +279,6 @@ pub mod progress_styles {
             } else {
                 Circular.size(size, determinate, width)
             }
-        }
-
-        fn frame_rate(&self) -> f64 {
-            Circular.frame_rate()
         }
     }
 
@@ -320,11 +330,6 @@ pub mod progress_styles {
             } else {
                 Vec2::splat(width.unwrap_or_else(|| spinner_side(size)).round())
             }
-        }
-
-        /// The spinner's lit spoke steps round a spoke a tenth of a second.
-        fn frame_rate(&self) -> f64 {
-            STEPPED_FPS
         }
     }
 
@@ -525,9 +530,10 @@ pub mod progress_styles {
 /// With [`Progress::value`] it shows the value, sliding smoothly to a new
 /// one; without, it loops. Its [`ProgressStyle`] decides how it looks: by
 /// default a bar with a value and a spinner without
-/// ([`progress_styles::Automatic`]). A looping indicator repaints at 30
-/// frames a second only while it is on screen, and holds still when the
-/// app asks for reduced motion (an [`egui::Style::animation_time`] of
+/// ([`progress_styles::Automatic`]). A looping indicator steps ten times a
+/// second ([`ProgressStyle::frame_rate`]) only while it is on screen and
+/// its window is in front, and holds still when the app asks for reduced
+/// motion (an [`egui::Style::animation_time`] of
 /// zero). A screen reader hears its value.
 ///
 /// ```
@@ -995,25 +1001,31 @@ fn transition(ui: &Ui, id: Id, target: f32) -> f32 {
     state.value_at(now, duration)
 }
 
+/// The step of a loop of [`LOADING_STEPS`] that `phase` falls in.
+fn loading_step(phase: f32) -> f32 {
+    (phase * LOADING_STEPS)
+        .floor()
+        .clamp(0.0, LOADING_STEPS - 1.0)
+}
+
 /// The filled part of an indeterminate bar `phase` through its loop, as
-/// fractions of its length: growing from the start, then shrinking into
-/// the end.
+/// fractions of its length: a segment of [`SLIDING_LENGTH`] coming in at
+/// the start and leaving at the end in [`LOADING_STEPS`] equal steps, so
+/// it moves the same distance each tick, clipped to the bar.
 pub(crate) fn sliding_segment(phase: f32) -> (f32, f32) {
-    let start = if phase > 0.5 {
-        ease_in_out(((phase - 0.5) / 0.5).clamp(0.0, 1.0))
-    } else {
-        0.0
-    };
-    let end = 1.0 - ease_in_out(1.0 - phase);
-    (start, end)
+    // The middle of each step, so the first pose shows a sliver at the
+    // start and the last a sliver at the end.
+    let along = (loading_step(phase) + 0.5) / LOADING_STEPS;
+    let start = (1.0 + SLIDING_LENGTH) * along - SLIDING_LENGTH;
+    (start.max(0.0), (start + SLIDING_LENGTH).min(1.0))
 }
 
 /// The arc of an indeterminate ring `phase` through its loop, as fractions
-/// of a turn.
+/// of a turn: [`CHASING_SWEEP`] of a turn going round in
+/// [`LOADING_STEPS`] equal steps. Its end may pass 1, a turn round.
 pub(crate) fn chasing_arc(phase: f32) -> (f32, f32) {
-    let end = ease_in_out(phase);
-    let start = ease_in_out(((phase - 0.5) / 0.5).clamp(0.0, 1.0));
-    (start, end)
+    let start = loading_step(phase) / LOADING_STEPS;
+    (start, start + CHASING_SWEEP)
 }
 
 /// A bar's thickness for `size`, in points.
@@ -1093,24 +1105,50 @@ mod tests {
         assert!((linear - 0.3).abs() < 1e-3);
     }
 
-    #[test]
-    fn the_sliding_segment_grows_then_shrinks_into_the_end() {
-        assert_eq!(sliding_segment(0.0), (0.0, 0.0));
-        let (start, end) = sliding_segment(0.5);
-        assert_eq!(start, 0.0);
-        assert!((end - 0.5).abs() < 1e-4);
-        let (start, end) = sliding_segment(1.0);
-        assert!((start - 1.0).abs() < 1e-4);
-        assert!((end - 1.0).abs() < 1e-4);
+    /// The poses of a loop, one a tenth of a second at the middle of each
+    /// step, as the indicator draws them.
+    fn loop_poses(shape: fn(f32) -> (f32, f32)) -> Vec<(f32, f32)> {
+        (0..10)
+            .map(|step| shape((step as f32 + 0.5) / 10.0))
+            .collect()
     }
 
+    /// Stepping ten times a second, the bar's segment moves the same
+    /// distance each step, never stalls or jumps back mid-loop, and shows
+    /// something at every step.
     #[test]
-    fn the_chasing_arc_leads_then_catches_up() {
-        assert_eq!(chasing_arc(0.0), (0.0, 0.0));
-        let (start, end) = chasing_arc(0.75);
-        assert!(end > start);
-        let (start, end) = chasing_arc(1.0);
-        assert!((start - end).abs() < 1e-4);
+    fn the_sliding_segment_steps_along_the_bar_in_equal_steps() {
+        let poses = loop_poses(sliding_segment);
+        let step = (1.0 + SLIDING_LENGTH) / 10.0;
+        for pair in poses.windows(2) {
+            let ((_, a), (_, b)) = (pair[0], pair[1]);
+            if b < 1.0 {
+                assert!((b - a - step).abs() < 1e-5, "{poses:?}");
+            }
+        }
+        assert!(
+            poses
+                .iter()
+                .all(|(start, end)| end > start && *start >= 0.0 && *end <= 1.0),
+            "{poses:?}"
+        );
+        assert_eq!(poses[0].0, 0.0);
+        assert_eq!(poses[9].1, 1.0);
+        // Anywhere in a step draws that step's pose.
+        assert_eq!(sliding_segment(0.31), sliding_segment(0.39));
+    }
+
+    /// Stepping ten times a second, the ring's arc goes round a tenth of
+    /// a turn a step, the same length all the way.
+    #[test]
+    fn the_chasing_arc_steps_round_a_tenth_of_a_turn() {
+        let poses = loop_poses(chasing_arc);
+        for (step, (start, end)) in poses.iter().enumerate() {
+            assert!((start - step as f32 / 10.0).abs() < 1e-5, "{poses:?}");
+            assert!((end - start - CHASING_SWEEP).abs() < 1e-5, "{poses:?}");
+        }
+        assert_eq!(chasing_arc(0.0), chasing_arc(0.099));
+        assert_eq!(chasing_arc(1.0), chasing_arc(0.95));
     }
 
     #[test]
@@ -1242,37 +1280,47 @@ mod tests {
         }
     }
 
-    /// Driven as a window is, for two seconds, each looping style draws a
-    /// frame each time its drawing changes and at no other time: the
-    /// stepping spinners (gpui-kit's and the Signal look's dial) ten a
-    /// second, the turning and sliding ones thirty. In a window in the
-    /// background each draws its one frame and asks for no more.
+    /// Driven as a window is, for two seconds, every built-in looping style
+    /// in every look steps ten times a second, each frame drawing a new
+    /// pose; a turning glyph the app asked for draws thirty. In a window in
+    /// the background each draws its one frame and asks for no more.
     #[test]
     fn a_looping_indicator_draws_a_frame_only_when_its_drawing_changes() {
         use crate::spinner::run_for;
-        let signal = [
-            &crate::signal_styles::Progress::Circular as &dyn ProgressStyle,
-            &crate::signal_styles::Progress::Linear,
+        use crate::{fastframe_styles, signal_styles, studio_styles};
+        let looks: [&dyn ProgressStyle; 12] = [
+            &fastframe_styles::Progress::Automatic,
+            &fastframe_styles::Progress::Linear,
+            &fastframe_styles::Progress::Circular,
+            &fastframe_styles::Progress::Ring,
+            &signal_styles::Progress::Automatic,
+            &signal_styles::Progress::Linear,
+            &signal_styles::Progress::Circular,
+            &signal_styles::Progress::Ring,
+            &studio_styles::Progress::Automatic,
+            &studio_styles::Progress::Linear,
+            &studio_styles::Progress::Circular,
+            &studio_styles::Progress::Ring,
         ];
-        let styles = progress_styles::ALL.into_iter().chain(signal);
-        for (index, style) in styles.enumerate() {
+        for (index, style) in progress_styles::ALL.into_iter().chain(looks).enumerate() {
+            assert_eq!(style.frame_rate(), STEPPED_FPS, "style {index}");
             let add = |ui: &mut Ui| {
                 ui.add(Progress::new().style(style));
             };
             let (frames, changed) = run_for(2.0, true, add);
-            let expected = 2.0 * style.frame_rate();
+            let expected = 2.0 * STEPPED_FPS;
             assert!(
                 (f64::from(frames) - expected).abs() <= 1.0,
                 "style {index}: {frames} frames, {expected} expected"
             );
-            if style.frame_rate() <= STEPPED_FPS {
-                assert_eq!(changed, frames - 1, "style {index}: every step moves it");
-            } else {
+            if (style as &dyn std::any::Any).is::<progress_styles::Dots>() {
                 // The typing dots rest between waves, so a few frames match.
                 assert!(
                     4 * changed >= 3 * frames,
                     "style {index}: {changed} of {frames} moved"
                 );
+            } else {
+                assert_eq!(changed, frames - 1, "style {index}: every step moves it");
             }
             assert_eq!(
                 run_for(2.0, false, add),

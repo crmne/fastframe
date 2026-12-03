@@ -93,11 +93,15 @@ components' spinners, bars, shimmers, skeletons and typing dots keep to a
 budget, and an app's own indicator (a turning ring, typing dots) can keep
 to the same one with `motion::indicator_time(ui, fps)`:
 
-- an indicator that steps between still poses, as a spinner whose lit
-  spoke moves round, draws `motion::STEPPED_FPS` (10) frames a second,
-  about what macOS's own spinner steps at;
-- one that moves continuously, as a turning ring, a sliding bar, a shimmer
-  or typing dots, draws at most `motion::SMOOTH_FPS` (30);
+- a looping `Progress` steps between still poses at
+  `motion::STEPPED_FPS` (10) frames a second, about what macOS's own
+  spinner steps at, in every built-in style: the spinner's lit spoke, the
+  ring's arc a tenth of a turn a step, the bar's segment a tenth of the
+  way a step, the orbit, dots and bars; a custom `ProgressStyle` steps too
+  unless its `frame_rate` opts in to more;
+- one that only reads when it moves continuously, as a glyph turning along
+  a curve (`Progress::ease` or `Progress::icon`), a shimmer or a skeleton's
+  pulse, draws at most `motion::SMOOTH_FPS` (30);
 - in a window in the background (not focused, minimized or covered) it
   holds its pose and asks for no frames at all, as egui's text cursor
   stops blinking there;
@@ -146,7 +150,7 @@ starts late. egui 0.37 and later wait exactly the delay
 `request_repaint_after` is given; 0.36 and earlier took a predicted frame
 time (about 16 ms at 60 Hz) off it, so a 33 ms wait drew about 60 frames a
 second. A `ProgressStyle` of an app's own says how often its drawing
-changes with `frame_rate` (30 by default), and the indicator asks for
+changes with `frame_rate` (10 by default), and the indicator asks for
 frames at that rate.
 
 Menus are egui popups: `egui::Popup::is_any_open` sees an open `Menu`,
