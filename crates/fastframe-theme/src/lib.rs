@@ -66,7 +66,6 @@ mod watch;
 
 pub use catalog::{
     Catalog, DesktopThemes, MAX_DIRECTORY_ENTRIES, MAX_FILE_BYTES, MAX_THEMES, Problem, Status,
-    Waker,
 };
 pub use pair::{Pair, Slot};
 pub use transition::{Reveal, Transition};

@@ -293,9 +293,9 @@ Every app does the same:
    its shape, so existing `settings.json` files read as before; point
    `deserialize_with` at `"fastframe_theme::read_cached_theme"`.
 3. `theme::custom::label` becomes `fastframe_theme::display_name`.
-4. `Catalog::start(directory, selected, &waker)` takes a
-   `fastframe_theme::Waker`: build one once with
-   `fastframe_theme::Waker::new({ let waker = self.waker.clone(); move || waker.wake() })`.
+4. `Catalog::start(directory, selected, wake)` takes the wake-up as a
+   closure, as `Power::spawn` and `Tray::spawn` do:
+   `{ let waker = self.waker.clone(); move || waker.wake() }`.
 5. The status line: `catalog.status(selected)` returns `Status::Loading`,
    `Status::SelectedUnavailable` or `Status::Problem(..)`; the app maps each
    to its (translated) sentence. The sentences both apps use today:

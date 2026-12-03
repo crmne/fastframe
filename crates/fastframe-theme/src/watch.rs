@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 
-use crate::Waker;
+use crate::catalog::Waker;
 
 /// Watches the themes directory, and Omarchy's current theme if followed.
 pub(crate) struct ThemeWatch {
