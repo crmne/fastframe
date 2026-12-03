@@ -393,7 +393,7 @@ pub(crate) fn text(
     color: Color32,
 ) -> Rect {
     let ink = cap_ink(painter.ctx(), &font);
-    text_with_ink(painter, pos, anchor, text, font, color, ink)
+    text_with_ink(painter, pos, anchor, text.to_string(), font, color, ink)
 }
 
 /// [`text`] with the font's [`cap_ink`] measured once by the caller.
@@ -401,12 +401,12 @@ pub(crate) fn text_with_ink(
     painter: &Painter,
     pos: egui::Pos2,
     anchor: egui::Align2,
-    text: impl ToString,
+    text: impl Into<String>,
     font: egui::FontId,
     color: Color32,
     ink: Option<f32>,
 ) -> Rect {
-    let galley = crate::bidi::reorder(painter.layout_no_wrap(text.to_string(), font, color));
+    let galley = crate::bidi::reorder(painter.layout_no_wrap(text.into(), font, color));
     let mut rect = anchor.anchor_size(pos, galley.size());
     if anchor.y() == egui::Align::Center {
         let ctx = painter.ctx();

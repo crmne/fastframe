@@ -273,6 +273,16 @@ pub(crate) fn reveal(first: (i32, u8), count: usize, cursor: Date) -> (i32, u8) 
 /// Years per page of the year view, as gpui-kit.
 const YEARS_PER_PAGE: i32 = 20;
 
+/// A day of the month in ASCII digits, as the grid shows it, without
+/// formatting a number for every day of every frame.
+fn day_number(day: u8) -> &'static str {
+    const DAYS: [&str; 32] = [
+        "0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+        "17", "18", "19", "20", "21", "22", "23", "24", "25", "26", "27", "28", "29", "30", "31",
+    ];
+    DAYS[usize::from(day)]
+}
+
 /// The first year of the page holding `year`, pages counted from the
 /// start of `years`.
 pub(crate) fn page_start(years: &RangeInclusive<i32>, year: i32) -> i32 {
@@ -1001,7 +1011,7 @@ impl Calendar<'_> {
                         painter,
                         cell.center(),
                         Align2::CENTER_CENTER,
-                        date.day().to_string(),
+                        day_number(date.day()),
                         day_font.clone(),
                         foreground,
                         day_ink,
@@ -1219,6 +1229,14 @@ mod tests {
 
     fn date(year: i32, month: u8, day: u8) -> Date {
         Date::new(year, month, day).unwrap()
+    }
+
+    /// The grid's day numbers are the days' own numbers.
+    #[test]
+    fn day_numbers_are_the_days_digits() {
+        for day in 1..=31_u8 {
+            assert_eq!(day_number(day), day.to_string());
+        }
     }
 
     #[test]
