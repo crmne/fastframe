@@ -686,7 +686,7 @@ fn search_row(
     focus: bool,
     theme: &Tokens,
 ) {
-    let height = theme.shape.controls.height(crate::Size::Medium);
+    let height = theme.shape.controls.heights[crate::Size::Medium];
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let font = theme.shape.text_styles.body.font_id(ui.ctx());
     let icon = Rect::from_center_size(

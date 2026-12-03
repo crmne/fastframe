@@ -71,7 +71,7 @@ impl DisclosureStyle for Trailing {
             padding: egui::vec2(0.0, 6.0),
             trailing: 20.0,
             ..DisclosureHeader::new(egui::FontId::proportional(
-                theme(ctx).shape.controls.text_size(size),
+                theme(ctx).shape.controls.text_sizes[size],
             ))
         }
     }

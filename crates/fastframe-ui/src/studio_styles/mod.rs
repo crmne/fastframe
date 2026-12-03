@@ -58,6 +58,7 @@ pub use tag::Tag;
 pub use toggle::Toggle;
 pub(crate) use toggle::indicator_colors;
 
+use crate::PerSize;
 use crate::color::with_opacity;
 use crate::environment::{
     AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
@@ -77,10 +78,10 @@ use crate::{
     toggle_styles,
 };
 
-/// The control heights, `[XSmall, Small, Medium, Large]`: a step under
+/// The control heights, smallest first: a step under
 /// shadcn's 24, 32, 36 and 40, so Studio stays the dense one of the looks
 /// without going tiny.
-pub(crate) const HEIGHTS: [f32; 4] = [22.0, 28.0, 32.0, 36.0];
+pub(crate) const HEIGHTS: PerSize<f32> = PerSize::new(22.0, 28.0, 32.0, 36.0);
 
 /// The Studio shape for a dark (`true`) or light appearance: its
 /// corners, sizes, type, motion and depth.
@@ -99,10 +100,10 @@ fn shape(dark: bool) -> Shape {
     };
     shape.controls = ControlSizes {
         heights: HEIGHTS,
-        paddings: [8.0, 10.0, 12.0, 16.0],
-        text_sizes: [12.0, 12.0, 13.0, 14.0],
-        icon_sizes: [12.0, 14.0, 16.0, 16.0],
-        gaps: [4.0, 6.0, 6.0, 8.0],
+        paddings: PerSize::new(8.0, 10.0, 12.0, 16.0),
+        text_sizes: PerSize::new(12.0, 12.0, 13.0, 14.0),
+        icon_sizes: PerSize::new(12.0, 14.0, 16.0, 16.0),
+        gaps: PerSize::new(4.0, 6.0, 6.0, 8.0),
     };
     shape.text_styles = text_styles();
     shape.metrics = metrics();
@@ -167,12 +168,12 @@ fn metrics() -> Metrics {
         bar_inset: 12.0,
         page_inset: 16.0,
         // Each size's controls with 4 or 6 round them, items 8 apart.
-        toolbars: [
+        toolbars: PerSize::new(
             bar(30.0, 4.0, 6.0),
             bar(36.0, 4.0, 8.0),
             bar(44.0, 6.0, 8.0),
             bar(48.0, 6.0, 8.0),
-        ],
+        ),
         title_bar: bar(44.0, 0.0, 8.0),
         // A pane footer round its line of text.
         status_bar: bar(28.0, 4.0, 8.0),
@@ -188,14 +189,14 @@ fn metrics() -> Metrics {
             separator: 9.0,
         },
         popover_offset: 4.0,
-        form_row_gaps: [6.0, 8.0, 12.0, 16.0],
-        field_paddings: [8.0, 10.0, 12.0, 12.0],
-        description_cell_paddings: [
+        form_row_gaps: PerSize::new(6.0, 8.0, 12.0, 16.0),
+        field_paddings: PerSize::new(8.0, 10.0, 12.0, 12.0),
+        description_cell_paddings: PerSize::new(
             vec2(6.0, 2.0),
             vec2(8.0, 4.0),
             vec2(10.0, 6.0),
             vec2(12.0, 8.0),
-        ],
+        ),
         // Rows 28 tall, filling the width.
         list_row: row(28.0, vec2(12.0, 4.0), 0.0, Corner::NONE),
         tree_row: row(28.0, vec2(12.0, 4.0), 0.0, Corner::NONE),
@@ -205,14 +206,14 @@ fn metrics() -> Metrics {
         sidebar_group_gap: 8.0,
         command_row: row(28.0, vec2(8.0, 0.0), 0.0, Corner::Radius(1.0)),
         table: TableMetrics {
-            row_heights: [24.0, 24.0, 28.0, 32.0],
-            header_heights: [24.0, 28.0, 28.0, 32.0],
-            cell_paddings: [
+            row_heights: PerSize::new(24.0, 24.0, 28.0, 32.0),
+            header_heights: PerSize::new(24.0, 28.0, 28.0, 32.0),
+            cell_paddings: PerSize::new(
                 vec2(6.0, 2.0),
                 vec2(8.0, 3.0),
                 vec2(10.0, 5.0),
                 vec2(12.0, 7.0),
-            ],
+            ),
             radius: Corner::LargeRadius(1.0),
         },
         tooltip: surface(8.0, 4.0, Corner::Radius(1.0)),
@@ -233,8 +234,8 @@ fn metrics() -> Metrics {
         },
         empty: surface(20.0, 20.0, Corner::LargeRadius(1.0)),
         calendar: CalendarMetrics {
-            cells: [24.0, 28.0, 32.0, 36.0],
-            radii: [Corner::Radius(1.0); 4],
+            cells: PerSize::new(24.0, 28.0, 32.0, 36.0),
+            radii: PerSize::all(Corner::Radius(1.0)),
         },
         // A thin track and a small thumb.
         slider: SliderMetrics {
@@ -479,7 +480,7 @@ pub(crate) fn font(ctx: &egui::Context, size: f32, weight: Weight) -> egui::Font
 
 /// The control height for `size`.
 pub(crate) fn height(size: crate::Size) -> f32 {
-    HEIGHTS[size as usize]
+    HEIGHTS[size]
 }
 
 #[cfg(test)]
@@ -511,10 +512,10 @@ mod tests {
         let look = Look::studio();
         assert!(!look.tokens(false).dark);
         assert!(look.tokens(true).dark);
-        assert_eq!(look.light.controls.height(Size::Medium), 32.0);
+        assert_eq!(look.light.controls.heights[Size::Medium], 32.0);
         assert!(
-            look.light.controls.height(Size::Medium)
-                < crate::ControlSizes::default().height(Size::Medium),
+            look.light.controls.heights[Size::Medium]
+                < crate::ControlSizes::default().heights[Size::Medium],
             "a step under shadcn's controls"
         );
         assert_eq!(look.dark.text_styles.body.size, 13.0);
@@ -523,11 +524,8 @@ mod tests {
         assert!(!look.light.text_styles.section.uppercase);
         // Rows a little taller than the small controls in them.
         assert_eq!(look.light.metrics.list_row.height, 28.0);
-        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 28.0);
-        assert_eq!(
-            look.light.metrics.toolbars[Size::Small as usize].height,
-            36.0
-        );
+        assert_eq!(look.light.metrics.table.row_heights[Size::Medium], 28.0);
+        assert_eq!(look.light.metrics.toolbars[Size::Small].height, 36.0);
         assert_eq!(look.light.metrics.settings.row_gap, 0.0);
         assert!(
             look.dark

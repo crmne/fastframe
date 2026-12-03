@@ -108,7 +108,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let galley = list::label_galley(
         ui,
         trigger.label,
-        theme.shape.controls.text_size(size),
+        theme.shape.controls.text_sizes[size],
         ink,
         &[],
         ink,
@@ -223,7 +223,7 @@ fn segment_padding(size: Size) -> f32 {
 fn segment_font(ui: &Ui, theme: &Tokens, size: Size) -> FontId {
     font(
         ui.ctx(),
-        theme.shape.controls.text_size(size),
+        theme.shape.controls.text_sizes[size],
         Weight::Medium,
     )
 }
@@ -231,8 +231,8 @@ fn segment_font(ui: &Ui, theme: &Tokens, size: Size) -> FontId {
 fn segment_size(ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
     let theme = theme(ui.ctx());
     let (icon_side, icon_gap) = (
-        theme.shape.controls.icon_size(option.size),
-        theme.shape.controls.gap(option.size),
+        theme.shape.controls.icon_sizes[option.size],
+        theme.shape.controls.gaps[option.size],
     );
     let height = super::height(option.size);
     let has_label = !option.label.is_empty();
@@ -265,8 +265,8 @@ fn segment_size(ui: &Ui, option: &PickerConfiguration<'_>) -> Vec2 {
 fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
     let theme = theme(ui.ctx());
     let (icon_side, icon_gap) = (
-        theme.shape.controls.icon_size(option.size),
-        theme.shape.controls.gap(option.size),
+        theme.shape.controls.icon_sizes[option.size],
+        theme.shape.controls.gaps[option.size],
     );
     let rect = option.rect;
     let state = option.state;

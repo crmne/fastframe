@@ -181,7 +181,7 @@ impl egui::Widget for Pagination<'_> {
                                     .style(style)
                                     .size(size)
                                     .compact()
-                                    .min_width(crate::theme(ui.ctx()).shape.controls.height(size))
+                                    .min_width(crate::theme(ui.ctx()).shape.controls.heights[size])
                                     .disabled(disabled);
                                 if ui.add(button).clicked() && !selected {
                                     target = Some(page);
@@ -307,7 +307,7 @@ mod tests {
             output.textures_delta.clear();
         }
         assert_eq!(rects.0.left(), rects.1.left(), "{rects:?}");
-        let medium = crate::theme(&ctx).shape.controls.height(Size::Medium);
+        let medium = crate::theme(&ctx).shape.controls.heights[Size::Medium];
         assert_eq!(rects.0.height(), medium, "{rects:?}");
     }
 

@@ -265,7 +265,7 @@ pub struct IconWidget {
 
 impl IconWidget {
     /// The icon at the look's medium icon size
-    /// ([`ControlSizes::icon_size`](crate::ControlSizes::icon_size)).
+    /// ([`ControlSizes::icon_sizes`](crate::ControlSizes::icon_sizes)).
     pub fn new(icon: Icon) -> Self {
         Self {
             icon,
@@ -310,12 +310,9 @@ impl egui::Widget for Icon {
 
 impl egui::Widget for IconWidget {
     fn ui(self, ui: &mut Ui) -> Response {
-        let side = self.size.unwrap_or_else(|| {
-            crate::theme(ui.ctx())
-                .shape
-                .controls
-                .icon_size(Size::Medium)
-        });
+        let side = self
+            .size
+            .unwrap_or_else(|| crate::theme(ui.ctx()).shape.controls.icon_sizes[Size::Medium]);
         let (rect, response) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
         let label = self.label;
         response.widget_info(|| match &label {

@@ -909,7 +909,7 @@ impl<'a> TabBar<'a> {
             gap,
             bar_padding,
         } = metrics;
-        let font = FontId::proportional(theme(ui.ctx()).shape.controls.text_size(size));
+        let font = FontId::proportional(theme(ui.ctx()).shape.controls.text_sizes[size]);
         let icon_side = icon_size(size);
         let close_side = 16.0;
         let enabled = ui.is_enabled();

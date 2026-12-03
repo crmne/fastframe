@@ -54,6 +54,7 @@ pub use tag::Tag;
 pub use toggle::Toggle;
 pub(crate) use toggle::indicator_colors;
 
+use crate::PerSize;
 use crate::color::with_opacity;
 use crate::environment::{
     AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
@@ -73,10 +74,10 @@ use crate::{
     tag_styles, toggle_styles,
 };
 
-/// The control heights, `[XSmall, Small, Medium, Large]`: shadcn's 24,
+/// The control heights, smallest first: shadcn's 24,
 /// 32, 36 and 40, about macOS's 20 to 32 scaled by 1.25, so the look
 /// reads at shadcn's size off a Retina Mac.
-pub(crate) const HEIGHTS: [f32; 4] = [24.0, 32.0, 36.0, 40.0];
+pub(crate) const HEIGHTS: PerSize<f32> = PerSize::new(24.0, 32.0, 36.0, 40.0);
 
 /// The fastframe shape for a dark (`true`) or light appearance: 8 and 12
 /// point corners, shadcn's control sizes, Inter at 14, calm motion and
@@ -122,10 +123,10 @@ fn shape(dark: bool) -> Shape {
         }),
         controls: ControlSizes {
             heights: HEIGHTS,
-            paddings: [8.0, 12.0, 16.0, 20.0],
-            text_sizes: [12.0, 14.0, 14.0, 15.0],
-            icon_sizes: [14.0, 16.0, 16.0, 18.0],
-            gaps: [4.0, 6.0, 8.0, 8.0],
+            paddings: PerSize::new(8.0, 12.0, 16.0, 20.0),
+            text_sizes: PerSize::new(12.0, 14.0, 14.0, 15.0),
+            icon_sizes: PerSize::new(14.0, 16.0, 16.0, 18.0),
+            gaps: PerSize::new(4.0, 6.0, 8.0, 8.0),
         },
         metrics: metrics(),
         // shadcn's steps: the 4-point grid the controls sit on.
@@ -162,12 +163,12 @@ pub(crate) fn metrics() -> Metrics {
         page_inset: 24.0,
         // Each size's controls with 4 or 8 round them, items 8 apart as
         // macOS spaces them.
-        toolbars: [
+        toolbars: PerSize::new(
             bar(32.0, 4.0, 8.0),
             bar(40.0, 4.0, 8.0),
             bar(52.0, 8.0, 8.0),
             bar(56.0, 8.0, 8.0),
-        ],
+        ),
         // macOS's 38-point compact window toolbar, scaled.
         title_bar: bar(48.0, 0.0, 8.0),
         status_bar: bar(28.0, 4.0, 8.0),
@@ -185,14 +186,14 @@ pub(crate) fn metrics() -> Metrics {
             separator: 9.0,
         },
         popover_offset: 4.0,
-        form_row_gaps: [8.0, 8.0, 12.0, 16.0],
-        field_paddings: [8.0, 12.0, 12.0, 16.0],
-        description_cell_paddings: [
+        form_row_gaps: PerSize::new(8.0, 8.0, 12.0, 16.0),
+        field_paddings: PerSize::new(8.0, 12.0, 12.0, 16.0),
+        description_cell_paddings: PerSize::new(
             vec2(8.0, 2.0),
             vec2(8.0, 4.0),
             vec2(12.0, 6.0),
             vec2(16.0, 8.0),
-        ],
+        ),
         list_row: row(vec2(8.0, 6.0), 12.0),
         tree_row: row(vec2(8.0, 6.0), 12.0),
         tree_indent: 20.0,
@@ -210,14 +211,14 @@ pub(crate) fn metrics() -> Metrics {
         table: TableMetrics {
             // macOS's table rows (20, 20, 24, 28) under its 28-point
             // header, scaled.
-            row_heights: [28.0, 28.0, 32.0, 36.0],
-            header_heights: [36.0; 4],
-            cell_paddings: [
+            row_heights: PerSize::new(28.0, 28.0, 32.0, 36.0),
+            header_heights: PerSize::all(36.0),
+            cell_paddings: PerSize::new(
                 vec2(8.0, 4.0),
                 vec2(8.0, 4.0),
                 vec2(10.0, 6.0),
                 vec2(12.0, 8.0),
-            ],
+            ),
             radius: Corner::LargeRadius(1.0),
         },
         tooltip: SurfaceMetrics {
@@ -258,8 +259,8 @@ pub(crate) fn metrics() -> Metrics {
             radius: Corner::LargeRadius(1.0),
         },
         calendar: CalendarMetrics {
-            cells: [28.0, 32.0, 36.0, 40.0],
-            radii: [Corner::Pill; 4],
+            cells: PerSize::new(28.0, 32.0, 36.0, 40.0),
+            radii: PerSize::all(Corner::Pill),
         },
         slider: SliderMetrics {
             bar: 4.0,
@@ -444,7 +445,7 @@ pub(crate) fn font(ctx: &egui::Context, size: f32, weight: Weight) -> egui::Font
 
 /// The control height for `size`.
 pub(crate) fn height(size: crate::Size) -> f32 {
-    HEIGHTS[size as usize]
+    HEIGHTS[size]
 }
 
 #[cfg(test)]
@@ -479,11 +480,8 @@ mod tests {
         assert!(look.dark.elevation.is_some());
         assert_eq!(look.light.metrics.list_row.height, 32.0);
         // macOS's table rows scaled, shorter than its controls.
-        assert_eq!(look.light.metrics.table.at(Size::Medium).0, 32.0);
-        assert_eq!(
-            look.dark.metrics.calendar.cells[Size::Medium as usize],
-            36.0
-        );
+        assert_eq!(look.light.metrics.table.row_heights[Size::Medium], 32.0);
+        assert_eq!(look.dark.metrics.calendar.cells[Size::Medium], 36.0);
     }
 
     #[test]

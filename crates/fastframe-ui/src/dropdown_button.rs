@@ -144,7 +144,7 @@ impl<'a> DropdownButton<'a> {
             .or_else(|| crate::environment::control_size(ui.ctx()))
             .unwrap_or_default();
         let seamless = button.resolved_style(ui.ctx()).seamless_split();
-        let gap = theme(ui.ctx()).shape.controls.gap(size);
+        let gap = theme(ui.ctx()).shape.controls.gaps[size];
         let before = (gap / 2.0).floor();
         let (main_trailing, caret_leading) = if seamless {
             (Some(before), Some(gap - before))
@@ -180,7 +180,7 @@ impl<'a> DropdownButton<'a> {
                 right: true,
                 bottom: true,
             });
-        let height = theme(ui.ctx()).shape.controls.height(size);
+        let height = theme(ui.ctx()).shape.controls.heights[size];
         let (response, caret_response) = crate::paint::row(ui, height, |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
             (ui.add(main), ui.add(caret_button))

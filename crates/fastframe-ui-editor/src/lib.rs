@@ -721,7 +721,7 @@ fn find_bar(
 /// A small square button showing `icon`, quiet until hovered, as
 /// fastframe-ui's ghost buttons are.
 fn icon_button(ui: &mut Ui, icon: Icon, label: &str, theme: &Tokens) -> Response {
-    let size = theme.shape.controls.height(Size::XSmall);
+    let size = theme.shape.controls.heights[Size::XSmall];
     let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     if ui.is_rect_visible(rect) {
@@ -741,7 +741,7 @@ fn icon_button(ui: &mut Ui, icon: Icon, label: &str, theme: &Tokens) -> Response
         }
         let icon_rect = Rect::from_center_size(
             rect.center(),
-            Vec2::splat(theme.shape.controls.icon_size(Size::XSmall)),
+            Vec2::splat(theme.shape.controls.icon_sizes[Size::XSmall]),
         );
         icon.paint(painter, icon_rect, theme.foreground);
     }

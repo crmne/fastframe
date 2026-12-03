@@ -13,7 +13,7 @@ use crate::{Size, alert, theme};
 /// [`form_row_gaps`](crate::Metrics::form_row_gaps)); its columns are
 /// three times as far apart.
 pub(crate) fn form_gap(theme: &crate::Tokens, size: Size) -> f32 {
-    theme.shape.metrics.form_row_gaps[size as usize]
+    theme.shape.metrics.form_row_gaps[size]
 }
 
 /// The gap inside a field, between its label, its control and its

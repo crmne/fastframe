@@ -76,7 +76,7 @@ pub(crate) fn resolved_groups(length: usize, requested: usize) -> usize {
 /// The side of one box, in points: a control's height, so a code field
 /// lines up with the buttons beside it.
 fn cell_side(theme: &crate::Tokens, size: Size) -> f32 {
-    theme.shape.controls.height(size)
+    theme.shape.controls.heights[size]
 }
 
 /// The boxes of a code `length` digits long in `groups`, from `left`.
@@ -297,7 +297,7 @@ impl egui::Widget for OtpInput<'_> {
                 Some(_) if self.masked => {
                     let icon = Rect::from_center_size(
                         cell.center(),
-                        Vec2::splat(theme.shape.controls.icon_size(size)),
+                        Vec2::splat(theme.shape.controls.icon_sizes[size]),
                     );
                     let color = if enabled {
                         theme.secondary.foreground

@@ -31,20 +31,20 @@ const ENTER_SLIDE: f32 = 8.0;
 /// The height of an input-like trigger: the look's control height (20,
 /// 24, 32 and 32 points in gpui-kit's).
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).shape.controls.height(size)
+    crate::theme(ctx).shape.controls.heights[size]
 }
 
 /// The horizontal padding inside an input-like trigger: the theme's
 /// [`field_paddings`](crate::Metrics::field_paddings) (4, 8, 10 and 12
 /// points in gpui-kit's).
 pub(crate) fn input_padding(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).shape.metrics.field_paddings[size as usize]
+    crate::theme(ctx).shape.metrics.field_paddings[size]
 }
 
 /// The text size of an input and its rows: the look's control text size
 /// (12, 14, 14 and 16 points in gpui-kit's).
 pub(crate) fn text_size(ctx: &egui::Context, size: Size) -> f32 {
-    crate::theme(ctx).shape.controls.text_size(size)
+    crate::theme(ctx).shape.controls.text_sizes[size]
 }
 
 /// Tailwind's line height for a text size: 16 for 12, 20 for 14, 24 for 16.
@@ -86,10 +86,10 @@ impl Metrics {
             Size::Medium => 6.0,
             Size::Small | Size::XSmall => 4.0,
         };
-        let text_size = theme.shape.controls.text_size(size);
+        let text_size = theme.shape.controls.text_sizes[size];
         Self {
             height: line_height(text_size) + 2.0 * padding_y,
-            padding_x: theme.shape.metrics.field_paddings[size as usize] - PADDING,
+            padding_x: theme.shape.metrics.field_paddings[size] - PADDING,
             gap: 4.0,
             text_size,
             radius: theme.shape.radius,
@@ -977,7 +977,7 @@ mod tests {
         assert_eq!(medium.height, 32.0);
         assert_eq!(
             1.0 + PADDING + medium.padding_x,
-            1.0 + theme.shape.metrics.field_paddings[Size::Medium as usize]
+            1.0 + theme.shape.metrics.field_paddings[Size::Medium]
         );
         assert_eq!(Metrics::dropdown(&theme, Size::Small).height, 28.0);
         assert_eq!(Metrics::dropdown(&theme, Size::Large).height, 36.0);

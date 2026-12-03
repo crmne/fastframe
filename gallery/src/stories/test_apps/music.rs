@@ -105,7 +105,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     let state = &mut state.music;
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     // The account avatar, as tall as a small button would be beside it.
-    let side = theme(ui.ctx()).shape.controls.height(Size::Small);
+    let side = theme(ui.ctx()).shape.controls.heights[Size::Small];
     let title = TitleBar::new().title("Music").show(ui, |bar| {
         bar.right(|ui| ui.add(Avatar::new().name("Fern Post").diameter(side)))
     });

@@ -22,7 +22,8 @@
 
 use egui::{Vec2, vec2};
 
-use crate::{Size, Tokens};
+use crate::PerSize;
+use crate::Tokens;
 
 /// A corner radius as a look sets it: relative to the look's radii, so it
 /// follows a theme file that changes them, or fixed.
@@ -89,45 +90,27 @@ impl SurfaceMetrics {
     }
 }
 
-/// A table's rows and cells at each [`Size`], indexed
-/// `[XSmall, Small, Medium, Large]`.
+/// A table's rows and cells at each [`Size`](crate::Size): read
+/// `table.row_heights[size]`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TableMetrics {
     /// The height of a row and of the footer.
-    pub row_heights: [f32; 4],
+    pub row_heights: PerSize<f32>,
     /// The height of the header.
-    pub header_heights: [f32; 4],
+    pub header_heights: PerSize<f32>,
     /// The space inside a cell: across, then down.
-    pub cell_paddings: [Vec2; 4],
+    pub cell_paddings: PerSize<Vec2>,
     /// The corners of a bordered table.
     pub radius: Corner,
 }
 
-impl TableMetrics {
-    /// The row height and cell padding at `size`.
-    #[must_use]
-    pub fn at(&self, size: Size) -> (f32, Vec2) {
-        (
-            self.row_heights[size as usize],
-            self.cell_paddings[size as usize],
-        )
-    }
-
-    /// The header's height at `size`.
-    #[must_use]
-    pub fn header_height(&self, size: Size) -> f32 {
-        self.header_heights[size as usize]
-    }
-}
-
-/// A calendar's day cells at each [`Size`], indexed
-/// `[XSmall, Small, Medium, Large]`.
+/// A calendar's day cells at each [`Size`](crate::Size).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CalendarMetrics {
     /// The side of a day's square cell, in points.
-    pub cells: [f32; 4],
+    pub cells: PerSize<f32>,
     /// The corners of a day's fill, by size.
-    pub radii: [Corner; 4],
+    pub radii: PerSize<Corner>,
 }
 
 /// A slider's track and thumb.
@@ -217,11 +200,10 @@ pub struct Metrics {
     /// How far a page's content (a detail pane, a form, a sheet's body)
     /// sits in from the pane's edges, in points (16).
     pub page_inset: f32,
-    /// A [`Toolbar`](crate::Toolbar) at each [`Size`]
-    /// (`[XSmall, Small, Medium, Large]`; a large toolbar draws as a
-    /// medium one). Its padding is also how far a
+    /// A [`Toolbar`](crate::Toolbar) at each [`Size`](crate::Size) (a
+    /// large toolbar draws as a medium one). Its padding is also how far a
     /// [`bordered`](crate::Toolbar::bordered) toolbar's items sit in.
-    pub toolbars: [BarMetrics; 4],
+    pub toolbars: PerSize<BarMetrics>,
     /// A [`TitleBar`](crate::TitleBar): its height and the gap between
     /// its items (its padding is unused).
     pub title_bar: BarMetrics,
@@ -232,17 +214,17 @@ pub struct Metrics {
     /// The space between a popover or a menu and what opened it, in
     /// points.
     pub popover_offset: f32,
-    /// The space between a [`Form`](crate::Form)'s rows, by [`Size`]
+    /// The space between a [`Form`](crate::Form)'s rows, by [`Size`](crate::Size)
     /// (its columns are three times as far apart).
-    pub form_row_gaps: [f32; 4],
+    pub form_row_gaps: PerSize<f32>,
     /// The space left and right of the text in a combobox's or a menu
-    /// picker's field, by [`Size`] (`[XSmall, Small, Medium, Large]`):
-    /// 8, then 12 (shadcn's `px-3`).
-    pub field_paddings: [f32; 4],
+    /// picker's field, by [`Size`](crate::Size): 8, then 12 (shadcn's
+    /// `px-3`).
+    pub field_paddings: PerSize<f32>,
     /// The space inside a bordered
-    /// [`DescriptionList`](crate::DescriptionList)'s cells, by [`Size`]:
+    /// [`DescriptionList`](crate::DescriptionList)'s cells, by [`Size`](crate::Size):
     /// 4 by 2 when small or extra small, 8 by 4, and 12 by 6 when large.
-    pub description_cell_paddings: [Vec2; 4],
+    pub description_cell_paddings: PerSize<Vec2>,
     /// A [`List`](crate::List) row: 28 points at least, 16 by 4 of
     /// padding, edge to edge with square corners.
     pub list_row: RowMetrics,
@@ -335,26 +317,26 @@ impl Default for Metrics {
             page_inset: 16.0,
             // Each size's controls with `p-1` or `p-2` round them and
             // `gap-2` between (Mail's 52-point column headers at Medium).
-            toolbars: [
+            toolbars: PerSize::new(
                 bar(32.0, 4.0, 4.0),
                 bar(40.0, 4.0, 8.0),
                 bar(52.0, 8.0, 8.0),
                 bar(52.0, 8.0, 8.0),
-            ],
+            ),
             // dashboard-01's `--header-height`.
             title_bar: bar(48.0, 0.0, 8.0),
             status_bar: bar(24.0, 4.0, 8.0),
             menu: MenuMetrics::default(),
             popover_offset: 4.0,
             // dialog-demo's `gap-4` between fields at the default size.
-            form_row_gaps: [8.0, 12.0, 16.0, 24.0],
-            field_paddings: [8.0, 12.0, 12.0, 12.0],
-            description_cell_paddings: [
+            form_row_gaps: PerSize::new(8.0, 12.0, 16.0, 24.0),
+            field_paddings: PerSize::new(8.0, 12.0, 12.0, 12.0),
+            description_cell_paddings: PerSize::new(
                 vec2(4.0, 2.0),
                 vec2(4.0, 2.0),
                 vec2(8.0, 4.0),
                 vec2(12.0, 6.0),
-            ],
+            ),
             list_row: RowMetrics {
                 height: 28.0,
                 padding: vec2(16.0, 4.0),
@@ -387,14 +369,14 @@ impl Default for Metrics {
             table: TableMetrics {
                 // A cell's `p-2` round a 20-point line, under an `h-10`
                 // header.
-                row_heights: [28.0, 32.0, 36.0, 40.0],
-                header_heights: [32.0, 36.0, 40.0, 44.0],
-                cell_paddings: [
+                row_heights: PerSize::new(28.0, 32.0, 36.0, 40.0),
+                header_heights: PerSize::new(32.0, 36.0, 40.0, 44.0),
+                cell_paddings: PerSize::new(
                     vec2(8.0, 4.0),
                     vec2(8.0, 6.0),
                     vec2(8.0, 8.0),
                     vec2(12.0, 10.0),
-                ],
+                ),
                 radius: Corner::Radius(1.0),
             },
             tooltip: SurfaceMetrics {
@@ -435,13 +417,13 @@ impl Default for Metrics {
                 radius: Corner::Radius(2.0),
             },
             calendar: CalendarMetrics {
-                cells: [28.0, 28.0, 32.0, 40.0],
-                radii: [
+                cells: PerSize::new(28.0, 28.0, 32.0, 40.0),
+                radii: PerSize::new(
                     Corner::Radius(0.5),
                     Corner::Radius(0.5),
                     Corner::Radius(1.0),
                     Corner::Radius(2.0),
-                ],
+                ),
             },
             slider: SliderMetrics {
                 bar: 6.0,
@@ -456,6 +438,7 @@ impl Default for Metrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Size;
 
     #[test]
     fn corners_follow_the_theme_radii() {
@@ -510,12 +493,12 @@ mod tests {
             );
             assert_eq!(metrics.sidebar_row_gap, 0.0);
             assert_eq!((metrics.menu.row_height, metrics.menu.row_gap), (28.0, 0.0));
-            assert_eq!(metrics.table.header_height(Size::Medium), 36.0);
+            assert_eq!(metrics.table.header_heights[Size::Medium], 36.0);
             assert_eq!(
                 (metrics.settings.row_height, metrics.settings.row_gap),
                 (44.0, 0.0)
             );
-            assert_eq!(metrics.toolbars[Size::Small as usize].gap, 8.0);
+            assert_eq!(metrics.toolbars[Size::Small].gap, 8.0);
             // shadcn's 14-point body text, on an 18-point line.
             assert_eq!(look.light.text_styles.body.size, 14.0);
             assert_eq!(look.light.text_styles.body.line_height, 18.0);
@@ -527,8 +510,14 @@ mod tests {
         let metrics = Tokens::dark().shape.metrics;
         assert_eq!(metrics, Metrics::default());
         // `ui/table.tsx`: `p-2` cells round a 20-point line, `h-10` head.
-        assert_eq!(metrics.table.at(Size::Medium), (36.0, vec2(8.0, 8.0)));
-        assert_eq!(metrics.table.header_height(Size::Medium), 40.0);
+        assert_eq!(
+            (
+                metrics.table.row_heights[Size::Medium],
+                metrics.table.cell_paddings[Size::Medium]
+            ),
+            (36.0, vec2(8.0, 8.0))
+        );
+        assert_eq!(metrics.table.header_heights[Size::Medium], 40.0);
         // `ui/tooltip.tsx`: `px-3 py-1.5`.
         assert_eq!(metrics.tooltip.margin(), egui::Margin::symmetric(12, 6));
         // `ui/dropdown-menu.tsx`: `py-1.5` rows back to back.
@@ -536,6 +525,6 @@ mod tests {
         // `ui/sidebar.tsx`: fills 8 in, text on the 16-point line.
         assert_eq!(metrics.sidebar_row.inset, 8.0);
         assert_eq!(metrics.content_inset, 16.0);
-        assert_eq!(metrics.toolbars[Size::Medium as usize].height, 52.0);
+        assert_eq!(metrics.toolbars[Size::Medium].height, 52.0);
     }
 }

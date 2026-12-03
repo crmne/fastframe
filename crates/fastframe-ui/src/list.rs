@@ -1217,7 +1217,7 @@ fn search_field(
     placeholder: &str,
     size: Size,
 ) -> bool {
-    let height = theme.shape.controls.height(size);
+    let height = theme.shape.controls.heights[size];
     let padding = if size == Size::Small { 6.0 } else { 8.0 };
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
@@ -1226,7 +1226,7 @@ fn search_field(
         rect.bottom() - 0.5,
         Stroke::new(1.0, theme.border),
     );
-    let icon_size = theme.shape.controls.icon_size(size);
+    let icon_size = theme.shape.controls.icon_sizes[size];
     let icon = Rect::from_center_size(
         egui::pos2(rect.left() + padding + icon_size / 2.0, rect.center().y),
         Vec2::splat(icon_size),
@@ -1252,7 +1252,7 @@ fn search_field(
     let field = crate::paint::line_rect(
         ui.ctx(),
         field.center().y,
-        &egui::FontId::proportional(theme.shape.controls.text_size(size)),
+        &egui::FontId::proportional(theme.shape.controls.text_sizes[size]),
         field.x_range(),
     );
     let mut child = ui.new_child(UiBuilder::new().max_rect(field));
@@ -1267,11 +1267,11 @@ fn search_field(
                 .frame(egui::Frame::NONE)
                 .margin(egui::Margin::ZERO)
                 .font(egui::FontId::proportional(
-                    theme.shape.controls.text_size(size),
+                    theme.shape.controls.text_sizes[size],
                 ))
                 .hint_text(
                     egui::RichText::new(placeholder).font(egui::FontId::proportional(
-                        theme.shape.controls.text_size(size),
+                        theme.shape.controls.text_sizes[size],
                     )),
                 )
                 .desired_width(field.width()),

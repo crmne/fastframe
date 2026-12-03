@@ -417,7 +417,7 @@ impl<'a> SpeechIndicator<'a> {
 impl egui::Widget for SpeechIndicator<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let (rect, response) = ui.allocate_exact_size(
-            Vec2::splat(crate::theme(ui.ctx()).shape.controls.height(self.size)),
+            Vec2::splat(crate::theme(ui.ctx()).shape.controls.heights[self.size]),
             Sense::hover(),
         );
         let level = self.levels.level();

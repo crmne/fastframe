@@ -222,7 +222,7 @@ mod tests {
     #[test]
     fn a_one_row_text_area_is_as_tall_as_a_field() {
         let one = height("", |text| Textarea::new(text).rows(1));
-        let field = crate::ControlSizes::default().height(Size::Medium);
+        let field = crate::ControlSizes::default().heights[Size::Medium];
         assert_eq!(one, field);
         let grow = height("", |text| Textarea::new(text).auto_grow(1, 4));
         assert_eq!(grow, field);

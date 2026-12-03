@@ -803,7 +803,7 @@ fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
         });
         (
             label.clone(),
-            (text + 2.0 * theme.shape.controls.padding(crate::Size::Small)).ceil(),
+            (text + 2.0 * theme.shape.controls.paddings[crate::Size::Small]).ceil(),
         )
     });
     let wrap = text_width(

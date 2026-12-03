@@ -211,11 +211,11 @@ pub trait ButtonStyle: Send + Sync + std::any::Any {
     fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>);
 
     /// The space left and right of a labelled button's content, in points:
-    /// the look's padding for `size` ([`ControlSizes::padding`]), three
+    /// the look's padding for `size` ([`ControlSizes::paddings`](crate::ControlSizes::paddings)), three
     /// quarters of it when `compact`, in whole points. An icon-only button
     /// is always square.
     fn padding(&self, controls: &ControlSizes, size: Size, compact: bool) -> f32 {
-        compact_padding(controls.padding(size), compact)
+        compact_padding(controls.paddings[size], compact)
     }
 
     /// The pointer to show over the button while it can be pressed.
@@ -234,7 +234,7 @@ pub trait ButtonStyle: Send + Sync + std::any::Any {
         tint: Option<Tint>,
     ) -> egui::FontId {
         let _ = (ctx, tint);
-        egui::FontId::proportional(theme.shape.controls.text_size(size))
+        egui::FontId::proportional(theme.shape.controls.text_sizes[size])
     }
 
     /// Whether the halves of a split
@@ -1057,8 +1057,8 @@ impl<'a> Button<'a> {
     /// Its height and icon size: its own, or its size's.
     fn measures(&self, controls: &ControlSizes, size: Size) -> (f32, f32) {
         (
-            self.height.unwrap_or_else(|| controls.height(size)),
-            self.icon_size.unwrap_or_else(|| controls.icon_size(size)),
+            self.height.unwrap_or_else(|| controls.heights[size]),
+            self.icon_size.unwrap_or_else(|| controls.icon_sizes[size]),
         )
     }
 
@@ -1153,7 +1153,7 @@ impl<'a> Button<'a> {
         } else {
             (0.0, 0.0)
         };
-        let gap = controls.gap(size);
+        let gap = controls.gaps[size];
         let chevron = match (self.chevron, has_icon || has_label) {
             (false, _) => 0.0,
             (true, true) => gap + icon_size,
@@ -1860,7 +1860,10 @@ mod tests {
         crate::test_ui(|ui| {
             let theme = crate::theme(ui.ctx());
             let controls = theme.shape.controls;
-            let (gap, icon) = (controls.gap(Size::Medium), controls.icon_size(Size::Medium));
+            let (gap, icon) = (
+                controls.gaps[Size::Medium],
+                controls.icon_sizes[Size::Medium],
+            );
             let dropdown = crate::DropdownButton::new(Button::new("Open"))
                 .show(ui, |menu| {
                     menu.item("CSV");
@@ -1879,7 +1882,7 @@ mod tests {
             assert_eq!(with - plain, gap + icon);
             // An icon alone with a chevron is padded like a labelled one.
             let alone = ui.add(Button::icon_only(image()).chevron()).rect.width();
-            let padding = controls.padding(Size::Medium);
+            let padding = controls.paddings[Size::Medium];
             assert_eq!(alone, (2.0 * icon + gap + 2.0 * padding).ceil());
         });
     }

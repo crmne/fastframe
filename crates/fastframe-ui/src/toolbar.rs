@@ -83,14 +83,14 @@ pub(crate) struct Metrics {
 /// its items centred in it.
 pub(crate) fn metrics(shape: &crate::Shape, size: Size) -> Metrics {
     let controls = &shape.controls;
-    let bar = shape.metrics.toolbars[size as usize];
-    let item_height = controls.height(size);
+    let bar = shape.metrics.toolbars[size];
+    let item_height = controls.heights[size];
     Metrics {
         min_height: bar.height.max(item_height + 2.0 * bar.padding),
         padding: bar.padding,
         gap: bar.gap,
         item_height,
-        text_size: controls.text_size(size),
+        text_size: controls.text_sizes[size],
     }
 }
 
@@ -579,16 +579,13 @@ mod tests {
             });
             output.textures_delta.clear();
         }
-        let item = shape.controls.height(Size::Small);
+        let item = shape.controls.heights[Size::Small];
         // Studio's 36-point bar round its 28-point small controls.
-        assert_eq!(
-            sizes,
-            (shape.metrics.toolbars[Size::Small as usize].height, item)
-        );
+        assert_eq!(sizes, (shape.metrics.toolbars[Size::Small].height, item));
         assert_eq!(sizes, (36.0, 28.0));
         assert_eq!(
             metrics(&shape, Size::Small).text_size,
-            shape.controls.text_size(Size::Small)
+            shape.controls.text_sizes[Size::Small]
         );
     }
 

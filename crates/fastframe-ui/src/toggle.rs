@@ -708,7 +708,7 @@ impl<'a> Toggle<'a> {
             } => {
                 let row_layout = RowLayout {
                     indicator,
-                    text_size: theme(ui.ctx()).shape.controls.text_size(size),
+                    text_size: theme(ui.ctx()).shape.controls.text_sizes[size],
                     gap: 8.0,
                     label_first,
                     line_height,
@@ -724,10 +724,10 @@ impl<'a> Toggle<'a> {
             }
             ToggleLayout::Button { padding } => {
                 let controls = theme(ui.ctx()).shape.controls;
-                let height = controls.height(size);
-                let icon_size = controls.icon_size(size);
-                let icon_gap = controls.gap(size);
-                let text_size = controls.text_size(size);
+                let height = controls.heights[size];
+                let icon_size = controls.icon_sizes[size];
+                let icon_gap = controls.gaps[size];
+                let text_size = controls.text_sizes[size];
                 let galley = label.map(|label| {
                     crate::bidi::reorder(label.into_galley(
                         ui,

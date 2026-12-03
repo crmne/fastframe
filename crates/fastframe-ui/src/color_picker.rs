@@ -389,7 +389,7 @@ impl egui::Widget for ColorPicker<'_> {
                 240.0
             };
             ui.allocate_exact_size(
-                vec2(width, theme.shape.controls.height(self.size)),
+                vec2(width, theme.shape.controls.heights[self.size]),
                 sense(enabled),
             )
         } else {
@@ -399,7 +399,7 @@ impl egui::Widget for ColorPicker<'_> {
                     ui,
                     Some(egui::TextWrapMode::Extend),
                     f32::INFINITY,
-                    FontId::proportional(theme.shape.controls.text_size(self.size)),
+                    FontId::proportional(theme.shape.controls.text_sizes[self.size]),
                 ))
             });
             let width = side + label.as_ref().map_or(0.0, |g| 8.0 + g.size().x);
@@ -541,7 +541,7 @@ fn paint_field(
     if crate::keyboard_focused(response) {
         paint::focus_ring(painter, rect, theme.shape.radius, theme);
     }
-    let pad = theme.shape.controls.padding(size);
+    let pad = theme.shape.controls.paddings[size];
     let side = match size {
         Size::XSmall => 12.0,
         Size::Small => 14.0,
@@ -1163,7 +1163,7 @@ fn hex_row(
             Stroke::new(1.0, darken(shown, 0.2)),
             StrokeKind::Inside,
         );
-        let height = theme.shape.controls.height(Size::Small);
+        let height = theme.shape.controls.heights[Size::Small];
         let (field, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
         let edit_id = id.with("hex");
         let focused = ui.memory(|memory| memory.has_focus(edit_id));

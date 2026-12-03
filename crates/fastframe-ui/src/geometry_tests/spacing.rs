@@ -19,7 +19,7 @@ fn every_looks_spacing_climbs_in_whole_points() {
             let controls = shape.controls;
             for size in super::SIZES {
                 failures.check(
-                    controls.gap(size).fract() == 0.0 && controls.padding(size).fract() == 0.0,
+                    controls.gaps[size].fract() == 0.0 && controls.paddings[size].fract() == 0.0,
                     || {
                         format!(
                             "{look_name}'s control gap or padding at {size:?} is not whole points"
@@ -55,7 +55,7 @@ fn a_dialogs_items_are_a_step_of_the_scale_apart() {
             });
             continue;
         };
-        let height = look.light.controls.height(crate::Size::Medium);
+        let height = look.light.controls.heights[crate::Size::Medium];
         let gap = frame.text_rect(two).top() - frame.text_rect(one).top() - height;
         failures.check(scale.iter().any(|step| super::near(*step, gap)), || {
             format!("Dialog in {look_name}: {gap} between its items, not a step of {scale:?}")
@@ -102,7 +102,7 @@ fn a_dialogs_header_stands_a_section_apart_from_its_body() {
                 spacing.xlarge
             )
         });
-        let row_gap = look.light.metrics.form_row_gaps[crate::Size::Medium as usize];
+        let row_gap = look.light.metrics.form_row_gaps[crate::Size::Medium];
         failures.check(gap >= row_gap + spacing.xsmall, || {
             format!(
                 "Dialog in {look_name}: {gap} under the header, too close to a form row's {row_gap}"

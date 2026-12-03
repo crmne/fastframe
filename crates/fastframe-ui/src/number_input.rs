@@ -400,7 +400,7 @@ impl egui::Widget for NumberInput<'_> {
                 };
                 let icon = Rect::from_center_size(
                     button.center(),
-                    Vec2::splat(theme.shape.controls.icon_size(size)),
+                    Vec2::splat(theme.shape.controls.icon_sizes[size]),
                 );
                 glyph(ui.painter(), icon, color);
                 if response.clicked() {

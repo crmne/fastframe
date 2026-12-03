@@ -896,7 +896,7 @@ fn show_input(
     };
     let disabled = !ui.is_enabled() || state.is_input_disabled(ix);
     let invalid = state.error_at(ix).is_some();
-    let height = theme.shape.controls.height(size);
+    let height = theme.shape.controls.heights[size];
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let radius = metrics.choice_radius;
     let border = if invalid {
@@ -934,14 +934,14 @@ fn show_input(
                     .id(id)
                     .frame(egui::Frame::NONE)
                     .margin(Margin::ZERO)
-                    .font(FontId::proportional(theme.shape.controls.text_size(size)))
+                    .font(FontId::proportional(theme.shape.controls.text_sizes[size]))
                     .text_color(theme.foreground)
                     .desired_width(field.width());
                 if let Some(placeholder) = input.placeholder_text() {
                     edit = edit.hint_text(
                         egui::RichText::new(placeholder)
                             .color(theme.muted_foreground)
-                            .font(FontId::proportional(theme.shape.controls.text_size(size))),
+                            .font(FontId::proportional(theme.shape.controls.text_sizes[size])),
                     );
                 }
                 ui.add(edit)

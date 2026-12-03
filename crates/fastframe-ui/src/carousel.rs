@@ -300,7 +300,7 @@ impl<'a> Carousel<'a> {
         let theme = theme(ui.ctx());
         let count = self.count;
         let enabled = ui.is_enabled();
-        let button = theme.shape.controls.height(self.size);
+        let button = theme.shape.controls.heights[self.size];
         let control_space = if self.controls { button + GAP } else { 0.0 };
         let available = if ui.available_width().is_finite() {
             ui.available_width()
@@ -321,7 +321,7 @@ impl<'a> Carousel<'a> {
         let indicator_height = match self.indicators {
             CarouselIndicators::None => 0.0,
             CarouselIndicators::Dots => GAP + 2.0 * DOT,
-            CarouselIndicators::Numbers => GAP + theme.shape.controls.height(Size::XSmall),
+            CarouselIndicators::Numbers => GAP + theme.shape.controls.heights[Size::XSmall],
         };
         let total = if self.vertical {
             vec2(
@@ -529,7 +529,7 @@ impl<'a> Carousel<'a> {
                 }
             }
             CarouselIndicators::Numbers => {
-                let side = theme.shape.controls.height(Size::XSmall);
+                let side = theme.shape.controls.heights[Size::XSmall];
                 let width = count as f32 * side + (count as f32 - 1.0).max(0.0) * INDICATOR_GAP;
                 let mut x = outer.center().x - width / 2.0;
                 for slide in 0..count {

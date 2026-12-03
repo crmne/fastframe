@@ -142,7 +142,7 @@ pub(crate) fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
     let label = (!option.label.is_empty()).then(|| {
         galley(
             option.label,
-            theme(ui.ctx()).shape.controls.text_size(option.size),
+            theme(ui.ctx()).shape.controls.text_sizes[option.size],
         )
     });
     // gpui-kit's stories set descriptions in `text_xs`.
@@ -317,11 +317,11 @@ struct SegmentMetrics {
 fn segment_metrics(theme: &Tokens, size: Size) -> SegmentMetrics {
     let controls = theme.shape.controls;
     SegmentMetrics {
-        height: controls.height(size),
-        padding: SEGMENT_INSET + controls.padding(size).max(8.0),
-        text_size: controls.text_size(size),
-        icon: controls.icon_size(size),
-        gap: controls.gap(size),
+        height: controls.heights[size],
+        padding: SEGMENT_INSET + controls.paddings[size].max(8.0),
+        text_size: controls.text_sizes[size],
+        icon: controls.icon_sizes[size],
+        gap: controls.gaps[size],
     }
 }
 

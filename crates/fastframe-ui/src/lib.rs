@@ -321,6 +321,94 @@ pub enum Size {
     Large,
 }
 
+/// One value for each [`Size`], read with `values[size]`: how a look
+/// gives each size its own height, padding or row.
+///
+/// ```
+/// use fastframe_ui::{PerSize, Size};
+///
+/// let heights = PerSize::new(24.0, 30.0, 34.0, 36.0);
+/// assert_eq!(heights[Size::Small], 30.0);
+/// assert_eq!(PerSize::all(13.0)[Size::Large], 13.0);
+/// ```
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct PerSize<T> {
+    /// The value at [`Size::XSmall`].
+    pub xsmall: T,
+    /// The value at [`Size::Small`].
+    pub small: T,
+    /// The value at [`Size::Medium`].
+    pub medium: T,
+    /// The value at [`Size::Large`].
+    pub large: T,
+}
+
+impl<T> PerSize<T> {
+    /// These values, from the smallest size to the largest.
+    #[must_use]
+    pub const fn new(xsmall: T, small: T, medium: T, large: T) -> Self {
+        Self {
+            xsmall,
+            small,
+            medium,
+            large,
+        }
+    }
+
+    /// The values, from the smallest size to the largest.
+    pub fn iter(&self) -> impl Iterator<Item = &T> {
+        [&self.xsmall, &self.small, &self.medium, &self.large].into_iter()
+    }
+
+    /// Each value changed by `f`.
+    #[must_use]
+    pub fn map<U>(self, mut f: impl FnMut(T) -> U) -> PerSize<U> {
+        PerSize::new(f(self.xsmall), f(self.small), f(self.medium), f(self.large))
+    }
+}
+
+impl<T: Copy> PerSize<T> {
+    /// `value` at every size.
+    #[must_use]
+    pub const fn all(value: T) -> Self {
+        Self::new(value, value, value, value)
+    }
+}
+
+impl<T> IntoIterator for PerSize<T> {
+    type Item = T;
+    type IntoIter = std::array::IntoIter<T, 4>;
+
+    /// The values, from the smallest size to the largest.
+    fn into_iter(self) -> Self::IntoIter {
+        [self.xsmall, self.small, self.medium, self.large].into_iter()
+    }
+}
+
+impl<T> std::ops::Index<Size> for PerSize<T> {
+    type Output = T;
+
+    fn index(&self, size: Size) -> &T {
+        match size {
+            Size::XSmall => &self.xsmall,
+            Size::Small => &self.small,
+            Size::Medium => &self.medium,
+            Size::Large => &self.large,
+        }
+    }
+}
+
+impl<T> std::ops::IndexMut<Size> for PerSize<T> {
+    fn index_mut(&mut self, size: Size) -> &mut T {
+        match size {
+            Size::XSmall => &mut self.xsmall,
+            Size::Small => &mut self.small,
+            Size::Medium => &mut self.medium,
+            Size::Large => &mut self.large,
+        }
+    }
+}
+
 /// The geometry checks over every look and size.
 #[cfg(test)]
 mod geometry_tests;

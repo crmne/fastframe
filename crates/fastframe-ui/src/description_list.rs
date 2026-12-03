@@ -187,7 +187,7 @@ fn metrics(theme: &Tokens, size: Size, bordered: bool) -> (egui::Vec2, f32) {
         Size::Medium => 4.0,
         Size::Large => 8.0,
     };
-    let padding = theme.shape.metrics.description_cell_paddings[size as usize];
+    let padding = theme.shape.metrics.description_cell_paddings[size];
     if bordered {
         (padding, 0.0)
     } else {

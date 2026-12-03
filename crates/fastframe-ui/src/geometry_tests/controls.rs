@@ -543,7 +543,7 @@ fn every_control_is_the_looks_height_with_its_label_centred() {
             for control in controls() {
                 let (rect, frame) = draw(&look, 1.0, |ui| (control.show)(ui, size));
                 let what = || format!("{} in {look_name} at {size:?}", control.name);
-                let expected = controls_sizes.height(size);
+                let expected = controls_sizes.heights[size];
                 checks += 1;
                 if matches!(control.height, Height::Control)
                     && !excepted(control.name, look_name, Check::Height)
@@ -587,7 +587,7 @@ fn every_control_is_the_looks_height_with_its_label_centred() {
                         });
                     }
                     Across::LabelThenIcon => {
-                        let icon = controls_sizes.icon_size(size);
+                        let icon = controls_sizes.icon_sizes[size];
                         let area =
                             Rect::from_x_y_ranges(text_rect.right()..=rect.right(), rect.y_range());
                         let Some(icon_box) = icon_boxes(&frame, area, icon)
@@ -745,7 +745,7 @@ fn icons_sit_the_looks_gap_from_their_labels() {
         let look = look();
         let controls = look.light.controls;
         for size in SIZES {
-            let (gap, icon) = (controls.gap(size), controls.icon_size(size));
+            let (gap, icon) = (controls.gaps[size], controls.icon_sizes[size]);
             for control in with_icons() {
                 let (rect, frame) = draw(&look, 1.0, |ui| (control.show)(ui, size));
                 let what = || format!("{} in {look_name} at {size:?}", control.name);
@@ -799,7 +799,7 @@ fn icon_only_buttons_are_square() {
     for (look_name, look) in LOOKS {
         let look = look();
         for size in SIZES {
-            let height = look.light.controls.height(size);
+            let height = look.light.controls.heights[size];
             for (style_name, style) in styles {
                 let (rect, _) = draw(&look, 1.0, |ui| {
                     ui.add(Button::icon_only(image()).style(style).size(size))
@@ -1033,7 +1033,7 @@ fn an_underline_sits_close_under_its_tabs_labels() {
             // shadcn's own table sets its height; every other look's bar is
             // exactly its control height, on whole points.
             if look_name != "shadcn" {
-                let control = look.light.controls.height(Size::Medium);
+                let control = look.light.controls.heights[Size::Medium];
                 failures.check(bar.height() == control, || {
                     format!(
                         "{what}: the bar is {} points tall, a control {control}",

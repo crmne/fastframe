@@ -135,7 +135,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
     ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
     let title = TitleBar::new().title("Harbour Goods").show(ui, |bar| {
         bar.right(|ui| {
-            let side = theme(ui.ctx()).shape.controls.height(Size::Small);
+            let side = theme(ui.ctx()).shape.controls.heights[Size::Small];
             let account = ui.add(Avatar::new().name("Fern Post").diameter(side));
             let alerts = Badge::new().count(128).max(999).small().show(ui, |ui| {
                 ui.add(

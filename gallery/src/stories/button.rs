@@ -46,7 +46,7 @@ impl ButtonStyle for Pill {
     }
 
     fn padding(&self, controls: &ControlSizes, size: Size, _compact: bool) -> f32 {
-        controls.padding(size) * 1.5
+        controls.paddings[size] * 1.5
     }
 }
 // docs:end

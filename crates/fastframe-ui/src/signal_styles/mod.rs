@@ -57,6 +57,7 @@ pub(crate) use toggle::indicator_colors;
 
 pub(crate) use crate::fastframe_styles::{blend, font, hairline, snap};
 
+use crate::PerSize;
 use crate::color::with_opacity;
 use crate::environment::{
     AlertStyleKey, BadgeStyleKey, ButtonStyleKey, DatePickerStyleKey, DisclosureStyleKey,
@@ -73,9 +74,9 @@ use crate::{
     toggle_styles,
 };
 
-/// The control heights, `[XSmall, Small, Medium, Large]`: shadcn's 24,
+/// The control heights, smallest first: shadcn's 24,
 /// 32, 36 and 40, the lip included.
-pub(crate) const HEIGHTS: [f32; 4] = [24.0, 32.0, 36.0, 40.0];
+pub(crate) const HEIGHTS: PerSize<f32> = PerSize::new(24.0, 32.0, 36.0, 40.0);
 
 /// The Signal shape for a dark (`true`) or light appearance: its
 /// corners, sizes, type, motion and depth.
@@ -94,10 +95,10 @@ fn shape(dark: bool) -> crate::Shape {
     };
     shape.controls = ControlSizes {
         heights: HEIGHTS,
-        paddings: [8.0, 12.0, 14.0, 18.0],
-        text_sizes: [12.0, 14.0, 14.0, 15.0],
-        icon_sizes: [14.0, 16.0, 16.0, 18.0],
-        gaps: [4.0, 6.0, 8.0, 8.0],
+        paddings: PerSize::new(8.0, 12.0, 14.0, 18.0),
+        text_sizes: PerSize::new(12.0, 14.0, 14.0, 15.0),
+        icon_sizes: PerSize::new(14.0, 16.0, 16.0, 18.0),
+        gaps: PerSize::new(4.0, 6.0, 8.0, 8.0),
     };
     shape.text_styles = text_styles();
     shape.metrics = metrics();
@@ -161,7 +162,7 @@ fn metrics() -> Metrics {
     metrics.tooltip.radius = Corner::Radius(1.0);
     metrics.dialog.radius = Corner::LargeRadius(1.0);
     metrics.settings.group.radius = Corner::LargeRadius(1.0);
-    metrics.calendar.radii = [Corner::Radius(1.0); 4];
+    metrics.calendar.radii = PerSize::all(Corner::Radius(1.0));
     metrics
 }
 
@@ -268,7 +269,7 @@ pub(crate) fn lip(size: Size) -> f32 {
 
 /// The control height for `size`.
 pub(crate) fn height(size: Size) -> f32 {
-    HEIGHTS[size as usize]
+    HEIGHTS[size]
 }
 
 /// How a key is coloured: its face and the lip under it.
@@ -533,7 +534,7 @@ mod tests {
         let look = Look::signal();
         assert!(!look.tokens(false).dark);
         assert!(look.tokens(true).dark);
-        assert_eq!(look.light.controls.height(Size::Medium), 36.0);
+        assert_eq!(look.light.controls.heights[Size::Medium], 36.0);
         assert_eq!(look.light.text_styles.body.size, 14.0);
         assert!(look.light.text_styles.section.uppercase);
         assert!(look.dark.text_styles.title.tracking < 0.0);

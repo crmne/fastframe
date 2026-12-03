@@ -278,12 +278,12 @@ impl Editor {
 /// An input field's height for `size`: the look's control height, so a
 /// field lines up with the buttons beside it.
 pub(crate) fn field_height(theme: &Tokens, size: Size) -> f32 {
-    theme.shape.controls.height(size)
+    theme.shape.controls.heights[size]
 }
 
 /// The text size inside an input field.
 pub(crate) fn field_text_size(theme: &Tokens, size: Size) -> f32 {
-    theme.shape.controls.text_size(size)
+    theme.shape.controls.text_sizes[size]
 }
 
 /// How an input field is drawn this frame.

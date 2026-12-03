@@ -55,7 +55,7 @@ impl ButtonStyle for Button {
         if matches!(self, Self::Link | Self::Plain) {
             return 0.0;
         }
-        crate::button::compact_padding(controls.padding(size), compact)
+        crate::button::compact_padding(controls.paddings[size], compact)
     }
 
     fn seamless_split(&self) -> bool {
@@ -72,7 +72,7 @@ impl ButtonStyle for Button {
         } else {
             Weight::Medium
         };
-        font(ctx, theme.shape.controls.text_size(size), weight)
+        font(ctx, theme.shape.controls.text_sizes[size], weight)
     }
 
     // No divider of its own: each half of a split button keeps its

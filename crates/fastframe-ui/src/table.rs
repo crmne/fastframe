@@ -719,10 +719,13 @@ impl<'a> Table<'a> {
         let theme = theme(ui.ctx());
         let id = ui.make_persistent_id(self.salt);
         let enabled = ui.is_enabled();
-        let (row_height, padding) = theme.shape.metrics.table.at(self.size);
+        let (row_height, padding) = (
+            theme.shape.metrics.table.row_heights[self.size],
+            theme.shape.metrics.table.cell_paddings[self.size],
+        );
         let header_height = self
             .header_height
-            .unwrap_or(theme.shape.metrics.table.header_height(self.size));
+            .unwrap_or(theme.shape.metrics.table.header_heights[self.size]);
         let footer_height = if delegate.has_footer() {
             row_height
         } else {
@@ -736,11 +739,7 @@ impl<'a> Table<'a> {
         // Placeholder rows while loading.
         let drawn_rows = if self.loading { 5 } else { rows };
         let font = egui::FontId::proportional(
-            theme
-                .shape
-                .controls
-                .text_size(self.size)
-                .min(theme.shape.font_size + 2.0),
+            theme.shape.controls.text_sizes[self.size].min(theme.shape.font_size + 2.0),
         );
         let mut events = Events::default();
 
@@ -1612,12 +1611,24 @@ mod tests {
     #[test]
     fn sizes_follow_shadcns_table() {
         let table = Tokens::light().shape.metrics.table;
-        assert_eq!(table.at(Size::XSmall).0, 28.0);
-        assert_eq!(table.at(Size::Small).0, 32.0);
+        assert_eq!(table.row_heights[Size::XSmall], 28.0);
+        assert_eq!(table.row_heights[Size::Small], 32.0);
         // `p-2` round a 20-point line, under an `h-10` head.
-        assert_eq!(table.at(Size::Medium), (36.0, vec2(8.0, 8.0)));
-        assert_eq!(table.header_height(Size::Medium), 40.0);
-        assert_eq!(table.at(Size::Large), (40.0, vec2(12.0, 10.0)));
+        assert_eq!(
+            (
+                table.row_heights[Size::Medium],
+                table.cell_paddings[Size::Medium]
+            ),
+            (36.0, vec2(8.0, 8.0))
+        );
+        assert_eq!(table.header_heights[Size::Medium], 40.0);
+        assert_eq!(
+            (
+                table.row_heights[Size::Large],
+                table.cell_paddings[Size::Large]
+            ),
+            (40.0, vec2(12.0, 10.0))
+        );
     }
 
     #[test]

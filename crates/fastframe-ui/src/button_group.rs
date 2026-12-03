@@ -174,7 +174,7 @@ impl<'a> ButtonGroup<'a> {
         let controls = crate::theme(ui.ctx()).shape.controls;
         let height = buttons
             .iter()
-            .map(|button| controls.height(button.resolved_size(ui.ctx())))
+            .map(|button| controls.heights[button.resolved_size(ui.ctx())])
             .fold(0.0, f32::max);
         buttons = buttons
             .into_iter()

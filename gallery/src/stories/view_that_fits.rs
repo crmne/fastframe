@@ -376,7 +376,7 @@ fn first_row(ui: &mut egui::Ui, plan: Plan, open: &mut bool) {
                 .allocate_ui_with_layout(
                     egui::vec2(
                         known,
-                        fastframe_ui::theme(ui.ctx()).shape.controls.height(size),
+                        fastframe_ui::theme(ui.ctx()).shape.controls.heights[size],
                     ),
                     egui::Layout::left_to_right(egui::Align::Center),
                     |ui| {

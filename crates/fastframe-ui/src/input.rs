@@ -27,7 +27,7 @@ use crate::{ControlSizes, Size, Tokens, environment, paint, theme};
 /// The height of a text field, in points: the look's control height, so a
 /// field lines up with the buttons beside it.
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
-    theme(ctx).shape.controls.height(size)
+    theme(ctx).shape.controls.heights[size]
 }
 
 /// The vertical padding of a multi-line field, in points.
@@ -94,9 +94,9 @@ pub trait InputStyle: Send + Sync + std::any::Any {
     fn paint(&self, ui: &Ui, field: &InputConfiguration<'_>);
 
     /// The space between the frame's sides and the text, in points: the
-    /// look's [`ControlSizes::padding`] unless the style says otherwise.
+    /// look's [`ControlSizes::paddings`] unless the style says otherwise.
     fn padding(&self, controls: &ControlSizes, size: Size) -> f32 {
-        controls.padding(size)
+        controls.paddings[size]
     }
 
     /// How far inside its rect the frame draws its border, so the controls
@@ -491,7 +491,7 @@ impl Slot<'_> {
     fn show(self, ui: &mut Ui, size: Size, theme: &Tokens) -> Option<Action> {
         match self {
             Slot::Spinner => {
-                let side = theme.shape.controls.icon_size(size);
+                let side = theme.shape.controls.icon_sizes[size];
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
                 paint::spinner(ui, ui.painter(), rect, theme.muted_foreground);
             }
@@ -499,7 +499,7 @@ impl Slot<'_> {
                 if field_button(
                     ui,
                     glyph,
-                    theme.shape.controls.icon_size(Size::XSmall),
+                    theme.shape.controls.icon_sizes[Size::XSmall],
                     label,
                 )
                 .clicked()
@@ -508,7 +508,7 @@ impl Slot<'_> {
                 }
             }
             Slot::Text(text) => {
-                let font = egui::FontId::proportional(theme.shape.controls.text_size(size));
+                let font = egui::FontId::proportional(theme.shape.controls.text_sizes[size]);
                 let galley = crate::bidi::reorder(text.into_galley(
                     ui,
                     Some(egui::TextWrapMode::Extend),
@@ -523,7 +523,7 @@ impl Slot<'_> {
                 );
             }
             Slot::Glyph(glyph) => {
-                let side = theme.shape.controls.icon_size(size);
+                let side = theme.shape.controls.icon_sizes[size];
                 let (rect, _) = ui.allocate_exact_size(Vec2::splat(side), Sense::hover());
                 glyph(ui.painter(), rect, theme.muted_foreground);
             }
@@ -874,7 +874,7 @@ impl<'a> Input<'a> {
         let style = resolve_style(self.style, &mut shared, ui.ctx());
         let theme = theme(ui.ctx());
         let width = self.resolve_width(ui, style, &theme);
-        let height = theme.shape.controls.height(size);
+        let height = theme.shape.controls.heights[size];
         ui.allocate_ui_with_layout(vec2(width, height), Layout::top_down(Align::Min), |ui| {
             self.show_inside(ui, width, style, &theme)
         })
@@ -888,14 +888,14 @@ impl<'a> Input<'a> {
 
     fn resolve_width(&self, ui: &Ui, style: &dyn InputStyle, theme: &Tokens) -> f32 {
         let size = self.resolved_size();
-        let height = theme.shape.controls.height(size);
+        let height = theme.shape.controls.heights[size];
         if self.fit_width {
             let shown = if self.text.is_empty() {
                 self.placeholder.as_str()
             } else {
                 self.text.as_str()
             };
-            let font = FontId::proportional(theme.shape.controls.text_size(size));
+            let font = FontId::proportional(theme.shape.controls.text_sizes[size]);
             let text = ui
                 .painter()
                 .layout_no_wrap(shown.to_owned(), font, Color32::PLACEHOLDER)
@@ -918,10 +918,10 @@ impl<'a> Input<'a> {
     ) -> InputResponse {
         let size = self.resolved_size();
         let enabled = ui.is_enabled() && !self.disabled;
-        let height = theme.shape.controls.height(size);
+        let height = theme.shape.controls.heights[size];
         let padding = style.padding(&theme.shape.controls, size);
         let gap = slot_gap(size);
-        let font = FontId::proportional(theme.shape.controls.text_size(size));
+        let font = FontId::proportional(theme.shape.controls.text_sizes[size]);
         let row_height = ui.fonts_mut(|fonts| fonts.row_height(&font));
         let ppp = ui.pixels_per_point();
 

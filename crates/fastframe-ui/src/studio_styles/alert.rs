@@ -39,7 +39,7 @@ impl AlertStyle for Alert {
         let text = if callout {
             11.0
         } else {
-            theme.shape.controls.text_size(size)
+            theme.shape.controls.text_sizes[size]
         };
         let (padding, gap) = match (self, size) {
             (Self::Callout, _) | (_, Size::XSmall | Size::Small) => (vec2(8.0, 6.0), 6.0),

@@ -12,6 +12,7 @@ use std::sync::{Arc, OnceLock};
 
 use egui::{Color32, Context, Id};
 
+use crate::PerSize;
 use crate::color::{self, blend, darken, lighten, with_opacity};
 use crate::{Motion, TextStyles};
 
@@ -641,7 +642,7 @@ impl Tokens {
 
 /// The metrics of each control [`Size`](crate::Size) in a look: its
 /// height, horizontal padding, text size, icon size and the gap between
-/// an icon and its label, indexed `[XSmall, Small, Medium, Large]`. The
+/// an icon and its label, one value per size ([`PerSize`]). The
 /// default is shadcn/ui's: 24, 32, 36 and 40 points tall.
 ///
 /// Every control of a size is exactly its height: a button, a dropdown
@@ -650,49 +651,16 @@ impl Tokens {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ControlSizes {
     /// The control's height, in points.
-    pub heights: [f32; 4],
+    pub heights: PerSize<f32>,
     /// The space left and right of a labelled control's content.
-    pub paddings: [f32; 4],
+    pub paddings: PerSize<f32>,
     /// The text size, in points.
-    pub text_sizes: [f32; 4],
+    pub text_sizes: PerSize<f32>,
     /// The size of an icon inside the control.
-    pub icon_sizes: [f32; 4],
+    pub icon_sizes: PerSize<f32>,
     /// The space between an icon and the label beside it, and between a
     /// label and the chevron after it.
-    pub gaps: [f32; 4],
-}
-
-impl ControlSizes {
-    /// The height of a control of `size`.
-    #[must_use]
-    pub fn height(&self, size: crate::Size) -> f32 {
-        self.heights[size as usize]
-    }
-
-    /// The horizontal padding of a labelled control of `size`.
-    #[must_use]
-    pub fn padding(&self, size: crate::Size) -> f32 {
-        self.paddings[size as usize]
-    }
-
-    /// The text size of a control of `size`.
-    #[must_use]
-    pub fn text_size(&self, size: crate::Size) -> f32 {
-        self.text_sizes[size as usize]
-    }
-
-    /// The icon size inside a control of `size`.
-    #[must_use]
-    pub fn icon_size(&self, size: crate::Size) -> f32 {
-        self.icon_sizes[size as usize]
-    }
-
-    /// The gap between an icon and its label, or a label and its chevron,
-    /// in a control of `size`.
-    #[must_use]
-    pub fn gap(&self, size: crate::Size) -> f32 {
-        self.gaps[size as usize]
-    }
+    pub gaps: PerSize<f32>,
 }
 
 impl Default for ControlSizes {
@@ -702,12 +670,12 @@ impl Default for ControlSizes {
         // `h-9` and `h-10`; `px-2`, `px-3`, `px-4` and `px-6`; `text-xs`
         // then `text-sm`; `size-3` then `size-4` icons.
         Self {
-            heights: [24.0, 32.0, 36.0, 40.0],
-            paddings: [8.0, 12.0, 16.0, 24.0],
-            text_sizes: [12.0, 14.0, 14.0, 14.0],
-            icon_sizes: [12.0, 16.0, 16.0, 16.0],
+            heights: PerSize::new(24.0, 32.0, 36.0, 40.0),
+            paddings: PerSize::new(8.0, 12.0, 16.0, 24.0),
+            text_sizes: PerSize::new(12.0, 14.0, 14.0, 14.0),
+            icon_sizes: PerSize::new(12.0, 16.0, 16.0, 16.0),
             // `gap-1`, `gap-1.5`, then `gap-2` (`ui/button.tsx`).
-            gaps: [4.0, 6.0, 8.0, 8.0],
+            gaps: PerSize::new(4.0, 6.0, 8.0, 8.0),
         }
     }
 }

@@ -30,7 +30,7 @@ const CHEVRON: f32 = 12.0;
 fn header_font(ctx: &Context, size: Size) -> FontId {
     font(
         ctx,
-        theme(ctx).shape.controls.text_size(size),
+        theme(ctx).shape.controls.text_sizes[size],
         Weight::Medium,
     )
 }

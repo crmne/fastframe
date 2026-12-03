@@ -54,7 +54,7 @@ use crate::{ControlState, Size, Tokens, paint, theme};
 ///         DisclosureHeader {
 ///             trailing: 20.0,
 ///             ..DisclosureHeader::new(egui::FontId::proportional(
-///                 fastframe_ui::theme(ctx).shape.controls.text_size(size),
+///                 fastframe_ui::theme(ctx).shape.controls.text_sizes[size],
 ///             ))
 ///         }
 ///     }
@@ -668,7 +668,7 @@ impl<'a> Header<'a> {
     ) -> Self {
         let layout = style.header(ui.ctx(), size);
         let width = ui.available_width();
-        let icon_size = crate::theme(ui.ctx()).shape.controls.icon_size(size);
+        let icon_size = crate::theme(ui.ctx()).shape.controls.icon_sizes[size];
         let icon_room = if icon.is_some() {
             icon_size + layout.icon_gap
         } else {

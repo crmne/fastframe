@@ -869,7 +869,7 @@ fn settings_sidebar(ui: &mut Ui, pages: &[PageInfo], memory: &mut Memory, placeh
 /// Escape clears a query; on an empty one it lets go of the field.
 fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
     let theme = theme(ui.ctx());
-    let height = theme.shape.controls.height(crate::Size::Medium);
+    let height = theme.shape.controls.heights[crate::Size::Medium];
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     let id = ui.scope_id().with("settings-search");
     let focused = ui.memory(|memory| memory.has_focus(id));

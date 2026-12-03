@@ -134,7 +134,7 @@ impl DatePickerConfiguration<'_> {
             None => (self.placeholder, dim(theme.muted_foreground)),
         };
         let rect = self.rect;
-        let padding = theme.shape.controls.padding(self.size);
+        let padding = theme.shape.controls.paddings[self.size];
         let font = FontId::proportional(field_text_size(theme, self.size));
         let galley = crate::bidi::reorder(ui.painter().layout(
             label.to_owned(),
@@ -712,7 +712,7 @@ impl<'a> DatePicker<'a> {
         // Opened by default: it was not open before this frame.
         let was_open = open && stored.is_some();
         let show_clean = self.cleanable && self.is_some() && enabled;
-        let padding = theme.shape.controls.padding(size);
+        let padding = theme.shape.controls.paddings[size];
         let icon_side = 12.0;
         let icon_rect = Rect::from_center_size(
             pos2(rect.right() - padding - icon_side / 2.0, rect.center().y),

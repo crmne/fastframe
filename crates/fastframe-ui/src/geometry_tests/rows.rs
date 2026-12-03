@@ -184,7 +184,10 @@ fn table_rows_are_their_sizes_height() {
     for (look_name, look) in LOOKS {
         let look = look();
         for size in super::SIZES {
-            let (height, padding) = look.light.metrics.table.at(size);
+            let (height, padding) = (
+                look.light.metrics.table.row_heights[size],
+                look.light.metrics.table.cell_paddings[size],
+            );
             let (_, frame) = draw(&look, 1.0, |ui| {
                 let columns = [Column::new("name", "Name").width(160.0)];
                 let mut state = TableState::default();

@@ -293,7 +293,7 @@ pub(crate) struct Metrics {
 /// caption size when small and the body size otherwise.
 pub(crate) fn metrics(theme: &Tokens, size: Size) -> Metrics {
     let calendar = theme.shape.metrics.calendar;
-    let cell = calendar.cells[size as usize];
+    let cell = calendar.cells[size];
     let text = match size {
         Size::Small | Size::XSmall => theme.shape.text_styles.caption.size,
         Size::Medium | Size::Large => theme.shape.text_styles.body.size,
@@ -301,7 +301,7 @@ pub(crate) fn metrics(theme: &Tokens, size: Size) -> Metrics {
     Metrics {
         cell,
         text,
-        radius: calendar.radii[size as usize].resolve(theme, cell),
+        radius: calendar.radii[size].resolve(theme, cell),
     }
 }
 

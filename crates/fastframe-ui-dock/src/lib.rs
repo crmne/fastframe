@@ -180,7 +180,7 @@ pub mod dock_styles {
             },
             tab_bar: TabBarStyle {
                 bg_fill: theme.tab_bar,
-                height: theme.shape.controls.height(size),
+                height: theme.shape.controls.heights[size],
                 // The first tab starts where the panel's content does.
                 inner_margin: Margin::symmetric(inset(theme), 0),
                 corner_radius: CornerRadius::ZERO,
@@ -240,7 +240,7 @@ pub mod dock_styles {
             Size::Medium => Size::Small,
             Size::Large => Size::Medium,
         };
-        theme.shape.controls.height(smaller)
+        theme.shape.controls.heights[smaller]
     }
 
     fn radius(points: f32) -> u8 {
@@ -367,7 +367,7 @@ pub mod dock_styles {
     impl DockStyle for Studio {
         fn dock_style(&self, theme: &Tokens, size: Size) -> Style {
             let mut style = base(theme, size);
-            style.tab_bar.height = theme.shape.controls.height(size) + 2.0;
+            style.tab_bar.height = theme.shape.controls.heights[size] + 2.0;
             style.tab_bar.bg_fill = theme.sidebar;
             style.tab_bar.hline_color = theme.border;
             style.tab_bar.corner_radius = CornerRadius::ZERO;
@@ -668,7 +668,7 @@ mod tests {
         let standard = dock_styles::Standard.dock_style(&theme, Size::Small);
         assert_eq!(
             standard.tab_bar.height,
-            theme.shape.controls.height(Size::Small)
+            theme.shape.controls.heights[Size::Small]
         );
         assert_eq!(standard.tab_bar.bg_fill, theme.tab_bar);
         assert_eq!(standard.tab.active.bg_fill, theme.tab_active);
@@ -705,7 +705,7 @@ mod tests {
         let small = dock_styles::Fastframe.dock_style(&fastframe, Size::Small);
         assert_eq!(
             small.tab_bar.height,
-            fastframe.shape.controls.height(Size::XSmall)
+            fastframe.shape.controls.heights[Size::XSmall]
         );
     }
 
