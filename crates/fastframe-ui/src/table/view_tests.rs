@@ -1,8 +1,9 @@
 //! What a library with views of its own asks of a table, as Solco's
-//! does: rows and padding of the view's own. Headless.
+//! does: rows and padding of the view's own, and column widths the app
+//! decides. Headless.
 
 use egui::epaint::ClippedShape;
-use egui::{Event, Pos2, RawInput};
+use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
 
 use super::*;
 
@@ -42,6 +43,17 @@ impl Window {
     fn header_height(&self) -> f32 {
         crate::tokens(&self.ctx).shape.metrics.table.header_heights[Size::Medium]
     }
+}
+
+/// A click at `pos`: moving there, pressing and letting go.
+fn click(pos: Pos2) -> Vec<Event> {
+    let button = |pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    vec![Event::PointerMoved(pos), button(true), button(false)]
 }
 
 fn columns() -> [Column<'static>; 2] {
@@ -120,4 +132,145 @@ fn a_table_keeps_the_looks_row_height_and_padding_by_default() {
         assert_eq!(cell.top(), rows_top + index as f32 * row + padding.y);
         assert_eq!(cell.height(), row - 2.0 * padding.y);
     }
+}
+
+/// What a width hook was told: the room, and each column's key, width and
+/// whether the person set it.
+type Told = (f32, Vec<(String, f32, bool)>);
+
+/// Widths an app decides: the spare room to the title, and BPM pinned.
+#[derive(Default)]
+struct Fitted {
+    /// What the hook was told, each frame.
+    seen: Vec<Told>,
+    cells: Vec<(usize, Rect)>,
+}
+
+impl TableDelegate for Fitted {
+    fn row_count(&self) -> usize {
+        2
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        self.cells.push((cell.column, ui.max_rect()));
+        // As wide as the title says, to fit to.
+        let width = if cell.column == 0 { 137.0 } else { 20.0 };
+        ui.allocate_exact_size(vec2(width, 10.0), egui::Sense::hover());
+    }
+
+    fn column_widths(&mut self, widths: &mut ColumnWidths<'_>) {
+        let columns = (0..widths.len())
+            .map(|at| {
+                (
+                    widths.key(at).to_owned(),
+                    widths.width(at),
+                    widths.set_by_person(at),
+                )
+            })
+            .collect();
+        self.seen.push((widths.available(), columns));
+        let bpm = (0..widths.len())
+            .find(|&at| widths.key(at) == "bpm")
+            .expect("BPM shows");
+        widths.set(bpm, 70.0);
+        if !widths.set_by_person(0) {
+            widths.set(0, widths.available() - 70.0);
+        }
+    }
+}
+
+/// An app decides the widths each frame: the table lays the columns out
+/// at them, tells it the room they share and which the person set, and
+/// keeps each within its column's limits.
+#[test]
+fn an_app_decides_the_column_widths() {
+    let columns = [
+        Column::new("title", "Title").width(160.0),
+        Column::new("bpm", "BPM").width(80.0).min_width(75.0),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut fitted = Fitted::default();
+    let mut rect = Rect::NOTHING;
+    for _ in 0..2 {
+        fitted.cells.clear();
+        (rect, _) = window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .show(ui, &mut fitted)
+                .response
+                .rect
+        });
+    }
+    let room = rect.width() - 2.0;
+    let (available, seen) = &fitted.seen[0];
+    assert_eq!(*available, room);
+    assert_eq!(
+        seen,
+        &vec![
+            ("title".to_owned(), 160.0, false),
+            ("bpm".to_owned(), 80.0, false)
+        ]
+    );
+    // BPM asked for 70 and keeps its minimum of 75; the title takes the
+    // rest it was given.
+    let left = rect.left() + 1.0;
+    let padding = crate::tokens(&window.ctx).shape.metrics.table.cell_paddings[Size::Medium];
+    for &(column, cell) in &fitted.cells {
+        if column == 0 {
+            assert_eq!(cell.left(), left + padding.x);
+            assert_eq!(cell.width(), room - 70.0 - 2.0 * padding.x);
+        } else {
+            assert_eq!(cell.left(), left + room - 70.0 + padding.x);
+            assert_eq!(cell.width(), 75.0 - 2.0 * padding.x);
+        }
+    }
+
+    // A width the person set is said to be theirs.
+    state.widths.insert("title".to_owned(), 200.0);
+    fitted.seen.clear();
+    window.frame(Vec::new(), |ui| {
+        Table::new(&mut state, &columns).show(ui, &mut fitted);
+    });
+    assert_eq!(fitted.seen[0].1[0], ("title".to_owned(), 200.0, true));
+}
+
+/// A double click on a column's edge fits it to its widest cell in view
+/// and keeps that width as the person's.
+#[test]
+fn a_double_click_on_a_columns_edge_fits_it_to_its_content() {
+    let columns = [
+        Column::new("title", "Title").width(100.0),
+        Column::new("bpm", "BPM").width(80.0),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let header = window.header_height();
+    let padding = crate::tokens(&window.ctx).shape.metrics.table.cell_paddings[Size::Medium];
+    let mut fitted = Fitted::default();
+    // No hook here: the plain layout.
+    struct Plain<'a>(&'a mut Fitted);
+    impl TableDelegate for Plain<'_> {
+        fn row_count(&self) -> usize {
+            self.0.row_count()
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            self.0.cell(ui, cell);
+        }
+    }
+    let mut show = |ui: &mut Ui| {
+        Table::new(&mut state, &columns)
+            .show(ui, &mut Plain(&mut fitted))
+            .response
+            .rect
+    };
+    let (rect, _) = window.frame(Vec::new(), &mut show);
+    window.frame(Vec::new(), &mut show);
+    let edge = pos2(rect.left() + 1.0 + 98.0, rect.top() + 1.0 + header / 2.0);
+    window.frame(click(edge), &mut show);
+    window.frame(click(edge), &mut show);
+    assert_eq!(
+        state.widths.get("title").copied(),
+        Some(137.0 + 2.0 * padding.x)
+    );
+    assert!(!state.widths.contains_key("bpm"));
 }

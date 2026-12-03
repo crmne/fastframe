@@ -86,7 +86,8 @@ pub(super) struct Body<'b, 'c, D> {
     pub(super) row_clicks: Vec<RowClick>,
     pub(super) header_click: Option<usize>,
     pub(super) resize: Option<(usize, f32)>,
-    pub(super) reset_width: Option<usize>,
+    /// The column whose edge was double-clicked, to fit to its content.
+    pub(super) fit_width: Option<usize>,
     /// The rows in view, from egui_table.
     pub(super) visible: Range<usize>,
     /// How far the rows are scrolled.
@@ -501,7 +502,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                     self.resize = Some((column, start + moved));
                 }
                 if handle_response.double_clicked() {
-                    self.reset_width = Some(column);
+                    self.fit_width = Some(column);
                 }
                 let state = ControlState {
                     hovered: handle_response.hovered(),

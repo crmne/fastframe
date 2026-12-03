@@ -21,8 +21,6 @@ use egui::DragAndDrop;
 mod body;
 #[cfg(test)]
 mod interaction_tests;
-#[cfg(test)]
-mod view_tests;
 mod layout;
 #[cfg(test)]
 mod library_tests;
@@ -31,6 +29,8 @@ mod sort;
 mod style;
 #[cfg(test)]
 mod style_tests;
+#[cfg(test)]
+mod view_tests;
 
 pub use presets::{ColumnPreset, ColumnPresets, PresetNameProblem};
 pub use sort::{SortKey, StableOrder, sort_rows};
@@ -252,12 +252,95 @@ pub trait TableDelegate {
         false
     }
 
+    /// Decides the widths of the columns shown this frame, before
+    /// anything is drawn: `widths` holds each as the table laid it out
+    /// (the width the person dragged or fitted it to, else its own, a
+    /// [`Column::fill`] column with its share of what is left) and the
+    /// room they share, for an app whose widths follow its own rules,
+    /// such as giving the room left to one column first, or keeping the
+    /// widths the person set ([`ColumnWidths::set_by_person`]) and
+    /// refitting the rest to the window. The table keeps each within its
+    /// column's limits. They stay as laid out by default.
+    fn column_widths(&mut self, widths: &mut ColumnWidths<'_>) {
+        let _ = widths;
+    }
+
     /// Told the rows about to be drawn this frame, in the order shown,
     /// before any of their cells: load or decode what they need (a page
     /// of rows, artwork, waveforms). Not called while the table is
     /// [loading](Table::loading) or empty.
     fn prefetch(&mut self, rows: Range<usize>) {
         let _ = rows;
+    }
+}
+
+/// The widths of the columns a [`Table`] shows this frame, in the order
+/// shown, for [`TableDelegate::column_widths`] to change. Positions count
+/// the columns shown, from the left; [`column`](Self::column) says which
+/// of the columns given to the table each one is.
+#[derive(Debug)]
+pub struct ColumnWidths<'a> {
+    available: f32,
+    columns: &'a [Column<'a>],
+    shown: &'a [usize],
+    widths: &'a mut [f32],
+    set_by_person: &'a BTreeMap<String, f32>,
+}
+
+impl ColumnWidths<'_> {
+    /// The room the columns share: the table's width inside its border,
+    /// less the room a scrollbar shown at rest takes. Columns narrower in
+    /// all leave the rest to a blank stretch the rows still span; wider,
+    /// the table scrolls sideways.
+    #[must_use]
+    pub fn available(&self) -> f32 {
+        self.available
+    }
+
+    /// How many columns show.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.shown.len()
+    }
+
+    /// Whether no column shows.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.shown.is_empty()
+    }
+
+    /// Which of the columns given to the table shows at `position`, as an
+    /// index into them.
+    #[must_use]
+    pub fn column(&self, position: usize) -> usize {
+        self.shown[position]
+    }
+
+    /// The key of the column at `position`.
+    #[must_use]
+    pub fn key(&self, position: usize) -> &str {
+        &self.columns[self.shown[position]].key
+    }
+
+    /// The width of the column at `position`, in points.
+    #[must_use]
+    pub fn width(&self, position: usize) -> f32 {
+        self.widths[position]
+    }
+
+    /// Sets the width of the column at `position`, in points, kept within
+    /// its [minimum](Column::min_width) and [maximum](Column::max_width).
+    pub fn set(&mut self, position: usize, width: f32) {
+        self.widths[position] = self.columns[self.shown[position]].clamp(width);
+    }
+
+    /// Whether the person set the width of the column at `position`,
+    /// dragging its edge or double-clicking it to fit, as
+    /// [`TableState::widths`] keeps.
+    #[must_use]
+    pub fn set_by_person(&self, position: usize) -> bool {
+        self.set_by_person
+            .contains_key(&*self.columns[self.shown[position]].key)
     }
 }
 
@@ -447,7 +530,8 @@ pub struct TableState {
     /// The cell being edited: its row and column. Set it back to `None`
     /// when the edit is committed.
     pub editing: Option<(usize, usize)>,
-    /// Widths the user dragged, by column key.
+    /// Widths the person set, by column key: dragging a column's edge,
+    /// or double-clicking it to fit the column to its content.
     pub widths: BTreeMap<String, f32>,
     /// The order the user dragged the columns into, by key
     /// ([`Table::reorder_columns`]); empty for the order they were given.
@@ -945,12 +1029,15 @@ impl<'a> Table<'a> {
             .iter()
             .take_while(|&&index| self.columns[index].fixed)
             .count();
-        let widths = layout::column_widths(
-            self.columns,
-            &shown,
-            &state.widths,
-            width - 2.0 * border - bar_gap,
-        );
+        let available = width - 2.0 * border - bar_gap;
+        let mut widths = layout::column_widths(self.columns, &shown, &state.widths, available);
+        delegate.column_widths(&mut ColumnWidths {
+            available,
+            columns: self.columns,
+            shown: &shown,
+            widths: &mut widths,
+            set_by_person: &state.widths,
+        });
         let lefts: Vec<f32> = widths
             .iter()
             .scan(0.0, |left, width| {
@@ -1110,7 +1197,7 @@ impl<'a> Table<'a> {
             row_clicks: Vec::new(),
             header_click: None,
             resize: None,
-            reset_width: None,
+            fit_width: None,
             visible: 0..0,
             scroll: Vec2::ZERO,
             column_drag: None,
@@ -1125,7 +1212,7 @@ impl<'a> Table<'a> {
             row_clicks,
             header_click,
             resize,
-            reset_width,
+            fit_width,
             visible,
             scroll,
             column_drag,
@@ -1326,8 +1413,20 @@ impl<'a> Table<'a> {
                 self.columns[column].clamp(width),
             );
         }
-        if let Some(column) = reset_width {
-            state.widths.remove(&*self.columns[column].key);
+        if let Some(column) = fit_width {
+            let fit = Fit {
+                padding,
+                row_height,
+                font: &font,
+                rows: if self.loading { 0..0 } else { visible.clone() },
+                stale: self.stale_sort
+                    && state.sort_of(&self.columns[column].key) != ColumnSort::None,
+            };
+            let width = self.content_width(ui, delegate, &fit, column);
+            state.widths.insert(
+                self.columns[column].key.to_string(),
+                self.columns[column].clamp(width),
+            );
         }
         events.load_more = self.has_more && !self.loading && visible.end + self.threshold >= rows;
 
@@ -1524,6 +1623,58 @@ impl<'a> Table<'a> {
         });
     }
 
+    /// How wide column `column` must be to show its title and sort marks
+    /// whole, and the content of its cells in `fit.rows` (the rows in
+    /// view), each laid out once more, unseen, with room to spare.
+    fn content_width(
+        &self,
+        ui: &mut Ui,
+        delegate: &mut impl TableDelegate,
+        fit: &Fit<'_>,
+        column: usize,
+    ) -> f32 {
+        let spec = &self.columns[column];
+        let room = (spec.max_width - 2.0 * fit.padding.x).max(0.0);
+        let title = ui
+            .ctx()
+            .fonts_mut(|fonts| {
+                fonts.layout_no_wrap(spec.title.to_string(), fit.font.clone(), Color32::WHITE)
+            })
+            .size()
+            .x;
+        // The room the sort arrow and Sort again take right of the title,
+        // as the header lays them out.
+        let marks = match (spec.sortable, fit.stale) {
+            (false, _) => 0.0,
+            (true, false) => 22.0,
+            (true, true) => 42.0,
+        };
+        let mut content = title + marks;
+        let height = (fit.row_height - 2.0 * fit.padding.y).max(0.0);
+        for row in fit.rows.clone() {
+            let mut sizing = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(Rect::from_min_size(ui.max_rect().min, vec2(room, height)))
+                    .layout(Layout::left_to_right(Align::Center))
+                    .id_salt(("fit", column, row))
+                    .sizing_pass()
+                    .invisible(),
+            );
+            sizing.style_mut().override_font_id = Some(fit.font.clone());
+            let cell = TableCell {
+                row,
+                column,
+                key: &spec.key,
+                align: spec.align,
+                selected: false,
+                editing: false,
+            };
+            delegate.cell(&mut sizing, &cell);
+            content = content.max(sizing.min_rect().width());
+        }
+        content.ceil() + 2.0 * fit.padding.x
+    }
+
     /// Handles the keys while the table has focus.
     fn keys(
         &self,
@@ -1717,6 +1868,17 @@ struct Ghost<'a> {
     padding: Vec2,
     row_height: f32,
     font: &'a egui::FontId,
+}
+
+/// What fitting a column to its content measures: the rows in view, as
+/// the table lays them out.
+struct Fit<'a> {
+    padding: Vec2,
+    row_height: f32,
+    font: &'a egui::FontId,
+    rows: Range<usize>,
+    /// The column shows **Sort again**.
+    stale: bool,
 }
 
 /// What a table gathers while it is drawn.

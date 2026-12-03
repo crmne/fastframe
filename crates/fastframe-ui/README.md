@@ -299,6 +299,14 @@ or state field, off until asked for:
   and cell padding of the table's own, in place of the look's for its
   size, for one table shown in views of their own (a library's tall
   rows with artwork, its compact rows of one line).
+- `TableDelegate::column_widths(widths)` decides the columns' widths each
+  frame, before anything is drawn: a `ColumnWidths` with each shown
+  column's width as laid out, the room they share (`available`) and
+  whether the person set it (`set_by_person`), so an app can give the
+  room left to one column, pin others and refit the rest to the window
+  while keeping what the person dragged. A double click on a column's
+  edge fits it to its title and its widest cell in view; the person's
+  widths, dragged or fitted, go in `TableState::widths`.
 
 ```rust
 use egui::DragAndDrop;
