@@ -31,7 +31,7 @@
 
 #![warn(missing_debug_implementations)]
 
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use egui::epaint::text::VariationCoords;
 use egui::{FontData, FontDefinitions, FontFamily, FontId};
@@ -121,12 +121,24 @@ impl Weight {
 
     /// The egui family that draws this weight. Only registered weights
     /// exist: asking egui for a family [`FontSetup`] did not add panics.
+    ///
+    /// The families are made once, so asking every frame costs a reference
+    /// count rather than an allocation.
     #[must_use]
     pub fn family(self) -> FontFamily {
-        match self {
-            Self::Regular => FontFamily::Proportional,
-            other => FontFamily::Name(other.name().into()),
-        }
+        static FAMILIES: LazyLock<[FontFamily; 4]> = LazyLock::new(|| {
+            Weight::ALL.map(|weight| match weight {
+                Weight::Regular => FontFamily::Proportional,
+                other => FontFamily::Name(other.name().into()),
+            })
+        });
+        let index = match self {
+            Self::Regular => 0,
+            Self::Medium => 1,
+            Self::SemiBold => 2,
+            Self::Bold => 3,
+        };
+        FAMILIES[index].clone()
     }
 
     /// A font at `size` points in this weight.
@@ -431,6 +443,22 @@ const TESTED_PRIMARY: Primary = Primary::System;
 #[cfg(test)]
 mod system_primary_tests {
     use super::*;
+
+    /// Each weight names its family, and asking again shares the name
+    /// rather than allocating it: styles ask every frame.
+    #[test]
+    fn each_weight_has_one_family() {
+        assert_eq!(Weight::Regular.family(), FontFamily::Proportional);
+        for weight in [Weight::Medium, Weight::SemiBold, Weight::Bold] {
+            let (FontFamily::Name(first), FontFamily::Name(again)) =
+                (weight.family(), weight.family())
+            else {
+                panic!("{weight:?} draws with a named family");
+            };
+            assert_eq!(&*first, weight.name());
+            assert!(Arc::ptr_eq(&first, &again), "{weight:?}");
+        }
+    }
 
     /// Inter's file, read as a system face would be, standing in for San
     /// Francisco or Segoe UI.

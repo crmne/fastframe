@@ -55,7 +55,10 @@ pub(crate) fn parse_antialiasing(value: &str) -> Option<bool> {
 /// Returns `None` when neither key holds a known value, so the next source
 /// gets its turn; a missing or unknown key keeps its default.
 #[must_use]
-pub(crate) fn from_settings(hinting: Option<&str>, antialiasing: Option<&str>) -> Option<TextRendering> {
+pub(crate) fn from_settings(
+    hinting: Option<&str>,
+    antialiasing: Option<&str>,
+) -> Option<TextRendering> {
     let hinting = hinting.and_then(parse_hinting);
     let antialias = antialiasing.and_then(parse_antialiasing);
     if hinting.is_none() && antialias.is_none() {
