@@ -525,6 +525,11 @@ impl Slot<'_> {
     }
 }
 
+/// The id of the `TextEdit` inside the field whose base id is `id`.
+fn edit_id(id: Id) -> Id {
+    id.with("edit")
+}
+
 /// How a multi-line field sizes itself and treats Enter.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Multiline {
@@ -659,11 +664,31 @@ impl<'a> Input<'a> {
         self
     }
 
-    /// Uses exactly this id as the field's base: its `TextEdit` gets
-    /// `id.with("edit")`.
-    pub(crate) fn id(mut self, id: Id) -> Self {
+    /// Gives the field this id, so the app can reach it from elsewhere:
+    /// [`Input::focus`] with the same id gives it the keyboard, as a
+    /// shortcut that jumps to a search field does. Takes the place of
+    /// [`id_salt`](Self::id_salt).
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, query: &mut String) {
+    /// use fastframe_ui::Input;
+    ///
+    /// let search = egui::Id::unique("search");
+    /// if ui.input(|input| input.modifiers.command && input.key_pressed(egui::Key::F)) {
+    ///     Input::focus(ui.ctx(), search);
+    /// }
+    /// Input::search(query).id(search).show(ui);
+    /// # }
+    /// ```
+    pub fn id(mut self, id: Id) -> Self {
         self.id = Some(id);
         self
+    }
+
+    /// Gives the keyboard to the field shown with [`id`](Self::id)`(id)`,
+    /// from this frame on.
+    pub fn focus(ctx: &egui::Context, id: Id) {
+        ctx.memory_mut(|memory| memory.request_focus(edit_id(id)));
     }
 
     /// The muted hint shown while the field is empty. Screen readers read
@@ -899,7 +924,7 @@ impl<'a> Input<'a> {
             // fields), whose fields would then share their text state.
             None => ui.next_auto_id().with("input"),
         });
-        let edit_id = id.with("edit");
+        let edit_id = edit_id(id);
         let origin = ui.max_rect().min;
 
         // The whole box focuses the field, as ZapFast's search pill does.
@@ -1499,6 +1524,28 @@ impl<'a> InputGroup<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A field given an id takes the keyboard when the app asks by that
+    /// id, from outside the code that draws it.
+    #[test]
+    fn a_field_with_an_id_is_focused_from_elsewhere() {
+        let ctx = egui::Context::default();
+        let search = Id::unique("search");
+        let mut focused = Vec::new();
+        for frame in 0..3 {
+            if frame == 1 {
+                Input::focus(&ctx, search);
+            }
+            test_frame(&ctx, egui::RawInput::default(), |ui| {
+                let mut other = String::new();
+                ui.add(Input::new(&mut other));
+                let mut query = String::new();
+                let shown = Input::search(&mut query).id(search).show(ui);
+                focused.push(shown.response.has_focus());
+            });
+        }
+        assert_eq!(focused, [false, true, true]);
+    }
 
     #[test]
     fn fields_side_by_side_or_in_sibling_uis_have_their_own_ids() {

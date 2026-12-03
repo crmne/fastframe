@@ -43,10 +43,13 @@ button with `.style(&MyStyle)` or for everything inside a closure with
 does the same for sizes. `.tooltip("Search")` shows a tooltip and, on a
 button with no label (`Button::icon_only`), is the name screen readers
 announce; `.accessibility_label(...)` names it when the tooltip says
-more. Status bars, toolbars, sidebars, popovers and
-dialogs hand down the colour they fill themselves with
-(`environment::backdrop`), so an avatar group's rings and a badge's
-cut-out match what they sit on rather than the page.
+more, and `.chevron()` adds a menu button's chevron after the content.
+An `Input` given an `.id(id)` takes the keyboard from anywhere with
+`Input::focus(ctx, id)`, as a shortcut that jumps to search does.
+Status bars, toolbars, sidebars, popovers and dialogs hand down the
+colour they fill themselves with (`environment::backdrop`), so an avatar
+group's rings and a badge's cut-out match what they sit on rather than the
+page.
 
 Text works the same way. A `TextRole` (title, headline, body, caption...)
 says what a piece of text is, and the look's type scale says how large
