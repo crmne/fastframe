@@ -130,6 +130,11 @@ fn shape(dark: bool) -> Shape {
         metrics: metrics(),
         // shadcn's steps: the 4-point grid the controls sit on.
         spacing: crate::Spacing::default(),
+        // The accent at 90%, so it reads against an accent fill.
+        focus_ring: crate::FocusRing {
+            opacity: 0.9,
+            ..crate::FocusRing::default()
+        },
     }
 }
 
@@ -372,13 +377,9 @@ pub(crate) fn snap(painter: &Painter, rect: Rect) -> Rect {
 
 /// The keyboard focus ring: two points of the accent one point clear of
 /// the control, so it reads against an accent fill and on both themes.
+/// The look's [`FocusRing`](crate::FocusRing) carries it.
 pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
-    painter.rect_stroke(
-        rect.expand(1.0),
-        CornerRadius::from(radius + 1.0),
-        Stroke::new(2.0, with_opacity(theme.ring, 0.9)),
-        StrokeKind::Outside,
-    );
+    crate::paint::focus_ring(painter, rect, radius, theme);
 }
 
 /// A surface raised off what is under it: its shadow, its fill and, in

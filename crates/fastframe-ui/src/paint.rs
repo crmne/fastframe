@@ -1,8 +1,9 @@
 //! Painters the components draw with, for an app drawing its own surfaces
 //! the same way: Apple's Messages balloon ([`messages_balloon`], filled
 //! with [`fill_outline`]), a raised surface ([`raised`],
-//! [`raised_rect`]), a message's delivery mark ([`message_status`]) and
-//! where a line's capitals sit ([`cap_middle`]).
+//! [`raised_rect`]), a message's delivery mark ([`message_status`]),
+//! where a line's capitals sit ([`cap_middle`]) and the look's keyboard
+//! focus ring ([`focus_ring`]).
 //!
 //! They take explicit colours and shadows rather than reading the theme,
 //! so an app with its own palette draws them in its colours.
@@ -85,42 +86,58 @@ pub fn raised_rect(
     painter.rect_filled(rect, radius, fill);
 }
 
-/// The focus ring around a focused control: two points of the theme's ring
-/// colour, just outside its edge.
-pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
+/// The look's keyboard focus ring round a control in `rect` whose corners
+/// are `radius` points round: the look's [`FocusRing`](crate::FocusRing)
+/// in the theme's ring colour, just outside the edge, its corners grown
+/// with it so they stay concentric. The components draw theirs with it,
+/// so a widget of the app's own that paints it looks the same; draw it
+/// only while [`keyboard_focused`](crate::keyboard_focused) says so.
+///
+/// ```
+/// # fn ui(ui: &mut egui::Ui) {
+/// let response = ui.allocate_response(egui::vec2(32.0, 32.0), egui::Sense::click());
+/// if fastframe_ui::keyboard_focused(&response) {
+///     let theme = fastframe_ui::theme(ui.ctx());
+///     fastframe_ui::paint::focus_ring(ui.painter(), response.rect, 16.0, &theme);
+/// }
+/// # }
+/// ```
+pub fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
+    let ring = theme.shape.focus_ring;
     painter.rect_stroke(
-        rect.expand(1.0),
-        CornerRadius::from(radius + 1.0),
-        Stroke::new(2.0, with_opacity(theme.ring, 0.6)),
+        rect.expand(ring.offset),
+        CornerRadius::from(radius + ring.offset),
+        Stroke::new(ring.width, with_opacity(theme.ring, ring.opacity)),
         StrokeKind::Outside,
     );
 }
 
 /// [`focus_ring`] round a control whose corners differ, such as a table
-/// with a toolbar on its top: each rounded corner a point wider, each
-/// square one square.
+/// with a toolbar on its top: each rounded corner grown with the ring,
+/// each square one square.
 pub(crate) fn focus_ring_corners(
     painter: &Painter,
     rect: Rect,
     corners: CornerRadius,
     theme: &Tokens,
 ) {
+    let ring = theme.shape.focus_ring;
     let grow = |radius: u8| {
         if radius == 0 {
             0
         } else {
-            radius.saturating_add(1)
+            (f32::from(radius) + ring.offset).round().clamp(0.0, 255.0) as u8
         }
     };
     painter.rect_stroke(
-        rect.expand(1.0),
+        rect.expand(ring.offset),
         CornerRadius {
             nw: grow(corners.nw),
             ne: grow(corners.ne),
             sw: grow(corners.sw),
             se: grow(corners.se),
         },
-        Stroke::new(2.0, with_opacity(theme.ring, 0.6)),
+        Stroke::new(ring.width, with_opacity(theme.ring, ring.opacity)),
         StrokeKind::Outside,
     );
 }
@@ -814,6 +831,41 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The ring a look sets is the one drawn: its width, its gap from the
+    /// control and its strength, with corners grown to stay concentric.
+    #[test]
+    fn the_focus_ring_follows_the_look() {
+        let rect = Rect::from_min_size(pos2(10.0, 10.0), vec2(40.0, 20.0));
+        let mut theme = crate::Tokens::light();
+        let ring_with = |theme: &crate::Tokens| {
+            let ctx = egui::Context::default();
+            let mut stroke = None;
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                focus_ring(ui.painter(), rect, 4.0, theme);
+            });
+            output.textures_delta.clear();
+            for clipped in &output.shapes {
+                if let Shape::Rect(shape) = &clipped.shape {
+                    stroke = Some((shape.rect, shape.corner_radius, shape.stroke));
+                }
+            }
+            stroke.expect("the ring is drawn")
+        };
+        let (at, corners, stroke) = ring_with(&theme);
+        assert_eq!(at, rect.expand(1.0));
+        assert_eq!(corners, CornerRadius::same(5));
+        assert_eq!(stroke, Stroke::new(2.0, with_opacity(theme.ring, 0.6)));
+        theme.shape.focus_ring = crate::FocusRing {
+            width: 3.0,
+            offset: 2.0,
+            opacity: 1.0,
+        };
+        let (at, corners, stroke) = ring_with(&theme);
+        assert_eq!(at, rect.expand(2.0));
+        assert_eq!(corners, CornerRadius::same(6));
+        assert_eq!(stroke, Stroke::new(3.0, with_opacity(theme.ring, 1.0)));
     }
 
     #[test]

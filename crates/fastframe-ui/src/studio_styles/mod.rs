@@ -90,6 +90,11 @@ fn shape(dark: bool) -> Shape {
         radius_lg: 6.0,
         shadow: true,
         font_size: 13.0,
+        // The signal colour at 85%.
+        focus_ring: crate::FocusRing {
+            opacity: 0.85,
+            ..crate::FocusRing::default()
+        },
         ..Shape::default()
     };
     shape.controls = ControlSizes {
@@ -347,13 +352,9 @@ pub(crate) fn snap(painter: &Painter, rect: Rect) -> Rect {
 
 /// The keyboard focus ring: two points of the signal colour one point
 /// clear of the control, square-ish like the control.
+/// The look's [`FocusRing`](crate::FocusRing) carries it.
 pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
-    painter.rect_stroke(
-        rect.expand(1.0),
-        CornerRadius::from(radius + 1.0),
-        Stroke::new(2.0, with_opacity(theme.ring, 0.85)),
-        StrokeKind::Outside,
-    );
+    crate::paint::focus_ring(painter, rect, radius, theme);
 }
 
 /// The edge round a control: in dark themes a seam darker than both the

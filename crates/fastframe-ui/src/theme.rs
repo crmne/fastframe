@@ -316,6 +316,40 @@ pub struct Shape {
     /// The room between items: inside a section, between sections, in a
     /// form ([`Spacing`]).
     pub spacing: Spacing,
+    /// The keyboard focus ring round a control ([`FocusRing`]), which
+    /// [`paint::focus_ring`](crate::paint::focus_ring) draws.
+    pub focus_ring: FocusRing,
+}
+
+/// A look's keyboard focus ring: a line of the theme's
+/// [`ring`](Colors::ring) colour just outside a control's edge, following
+/// its corners. [`paint::focus_ring`](crate::paint::focus_ring) draws it,
+/// for the components and for an app's own widgets alike.
+///
+/// ```
+/// let ring = fastframe_ui::Shape::default().focus_ring;
+/// assert_eq!((ring.width, ring.offset, ring.opacity), (2.0, 1.0, 0.6));
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FocusRing {
+    /// The line's width, in points (2).
+    pub width: f32,
+    /// The gap between the control's edge and the line, in points (1).
+    pub offset: f32,
+    /// How strongly the ring colour shows, from 0 to 1 (0.6).
+    pub opacity: f32,
+}
+
+impl Default for FocusRing {
+    /// shadcn's ring: two points of the ring colour at 60%, one point clear
+    /// of the control.
+    fn default() -> Self {
+        Self {
+            width: 2.0,
+            offset: 1.0,
+            opacity: 0.6,
+        }
+    }
 }
 
 /// The current look's spacing scale, for a component laying out its
@@ -401,6 +435,7 @@ impl Default for Shape {
             controls: ControlSizes::default(),
             metrics: crate::Metrics::default(),
             spacing: Spacing::default(),
+            focus_ring: FocusRing::default(),
         }
     }
 }

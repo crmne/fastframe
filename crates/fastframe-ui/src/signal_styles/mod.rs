@@ -85,6 +85,11 @@ fn shape(dark: bool) -> crate::Shape {
         radius_lg: 10.0,
         shadow: true,
         font_size: 14.0,
+        // The signal at full strength; dark themes add a glow round it.
+        focus_ring: crate::FocusRing {
+            opacity: 1.0,
+            ..crate::FocusRing::default()
+        },
         ..crate::Shape::default()
     };
     shape.controls = ControlSizes {
@@ -475,7 +480,6 @@ pub(crate) fn lit_bar(painter: &Painter, rect: Rect, color: Color32, theme: &Tok
 /// one point clear, with its glow, so the focused thing reads as lit.
 pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tokens) {
     let ring = rect.expand(1.0);
-    let corners = CornerRadius::from(radius + 1.0);
     if theme.dark {
         // The glow as a wide faint stroke outside the ring, so it never
         // covers the control.
@@ -486,12 +490,7 @@ pub(crate) fn focus_ring(painter: &Painter, rect: Rect, radius: f32, theme: &Tok
             StrokeKind::Outside,
         );
     }
-    painter.rect_stroke(
-        ring,
-        corners,
-        Stroke::new(2.0, theme.ring),
-        StrokeKind::Outside,
-    );
+    crate::paint::focus_ring(painter, rect, radius, theme);
 }
 
 /// The hairline round a light surface: the ink at 14 %.

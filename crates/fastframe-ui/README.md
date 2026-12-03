@@ -190,7 +190,10 @@ Messages balloon (`messages_balloon`, filled with `fill_outline`), a
 raised surface with a lit top edge (`raised` for a frame, `raised_rect`
 for a rectangle), a message's delivery mark (`message_status`: a clock,
 one tick, two equal ticks for delivered, read and played, or a failure
-mark) and where a line's capitals sit (`cap_middle`).
+mark), where a line's capitals sit (`cap_middle`) and the look's keyboard
+focus ring (`focus_ring`), so an app's own widget rings the way the
+components do. A look sets that ring in `Shape::focus_ring`: its width, its
+gap from the control and how strongly the theme's ring colour shows.
 
 ## Looks and themes
 
