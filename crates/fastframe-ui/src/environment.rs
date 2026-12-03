@@ -255,7 +255,7 @@ pub trait BuiltInStyle: Any {
 
 built_in!(AlertStyleKey: crate::alert_styles::Banner, crate::alert_styles::Callout, crate::alert_styles::Standard);
 built_in!(BadgeStyleKey: crate::badge_styles::Standard);
-built_in!(ButtonStyleKey: crate::button_styles::Ghost, crate::button_styles::Link, crate::button_styles::Outline, crate::button_styles::Plain, crate::button_styles::Standard);
+built_in!(ButtonStyleKey: crate::button_styles::Ghost, crate::button_styles::Link, crate::button_styles::Outline, crate::button_styles::Pill, crate::button_styles::Plain, crate::button_styles::Standard);
 built_in!(DatePickerStyleKey: crate::date_picker_styles::Field, crate::date_picker_styles::Graphical);
 built_in!(DisclosureStyleKey: crate::disclosure_styles::Accordion, crate::disclosure_styles::Row);
 built_in!(DragStyleKey: crate::drag_styles::Outline, crate::drag_styles::Row, crate::drag_styles::Standard);

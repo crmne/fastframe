@@ -49,6 +49,10 @@ One button can also leave the look's table: `.height(56.0)` and
 `Rounded::Full`), and `.colors(ButtonColors { .. })` draws it in its own
 background and foreground, at rest and hovered, in whichever look, so a button with
 colours of its own needs no style of its own.
+Besides gpui-kit's, `button_styles::Pill` draws a pill (filled with the
+primary colour for the main action, outlined otherwise) and
+`button_styles::FramelessIcon { size, color, hover }` a bare icon that
+lights up under the pointer and shrinks a little while pressed.
 An `Input` given an `.id(id)` takes the keyboard from anywhere with
 `Input::focus(ctx, id)`, as a shortcut that jumps to search does.
 Status bars, toolbars, sidebars, popovers and dialogs hand down the

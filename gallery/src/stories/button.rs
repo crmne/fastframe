@@ -222,4 +222,23 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         );
         // docs:end
     });
+
+    section(ui, "Pill and bare icon", |ui| {
+        // docs:begin pill
+        ui.add(Button::primary("Play").style(&button_styles::Pill));
+        ui.add(Button::new("Follow").style(&button_styles::Pill));
+        // An icon with no frame, in colours of its own.
+        let theme = tokens(ui.ctx());
+        let bare = button_styles::FramelessIcon {
+            size: 18.0,
+            color: theme.muted_foreground,
+            hover: theme.foreground,
+        };
+        ui.add(
+            Button::icon_only(glyph(ui.ctx(), "plus"))
+                .tooltip("Add")
+                .style(&bare),
+        );
+        // docs:end
+    });
 }

@@ -461,10 +461,13 @@ impl ButtonConfiguration<'_> {
 /// Each reads the button's [`Tint`], which its [`ButtonRole`] gives when
 /// the button names none.
 pub mod button_styles {
-    use egui::Color32;
+    use egui::{Color32, Rect, Stroke, StrokeKind, Vec2};
 
-    use super::{ButtonConfiguration, ButtonStyle, Scheme, Tint, paint_scheme, split_divider};
-    use crate::{ControlSizes, Size, Tokens};
+    use super::{
+        ButtonConfiguration, ButtonRole, ButtonStyle, Scheme, Tint, paint_scheme, split_divider,
+    };
+    use crate::color::with_opacity;
+    use crate::{ControlSizes, Size, Tokens, TypeStyle, Weight, paint, tokens};
 
     /// gpui-kit's standard button, and the default: outlined, or filled
     /// with its tint.
@@ -487,6 +490,47 @@ pub mod button_styles {
     /// Plain text that dims while pressed, with no padding.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Plain;
+
+    /// A pill, rounded to its height with a semibold label: filled with
+    /// the primary colour for the primary action (tinted
+    /// [`Tint::Primary`] or in the [`ButtonRole::Primary`] role), outlined
+    /// in muted ink that turns to the text colour under the pointer
+    /// otherwise. Extracted from ZapFast's and Spotifast's main buttons.
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct Pill;
+
+    /// The button's icon bare, with no frame, at its own size: in
+    /// `color`, in `hover` under the pointer or with focus, half as strong
+    /// while disabled, and a little smaller while pressed. Each one
+    /// carries its colours, so it is set per button with
+    /// [`Button::style`](crate::Button::style) rather than in a look.
+    /// Extracted from ZapFast's and Spotifast's icon buttons.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, close: egui::Image<'static>) {
+    /// use egui::Color32;
+    /// use fastframe_ui::{Button, button_styles::FramelessIcon};
+    ///
+    /// static CLOSE: FramelessIcon = FramelessIcon {
+    ///     size: 18.0,
+    ///     color: Color32::GRAY,
+    ///     hover: Color32::WHITE,
+    /// };
+    /// ui.add(Button::icon_only(close).style(&CLOSE));
+    /// # }
+    /// ```
+    #[derive(Clone, Copy, Debug)]
+    pub struct FramelessIcon {
+        /// The icon's size, in points.
+        pub size: f32,
+        /// Its colour at rest.
+        pub color: Color32,
+        /// Its colour under the pointer or with focus.
+        pub hover: Color32,
+    }
+
+    /// How much a pressed [`FramelessIcon`] shrinks.
+    const PRESSED_SCALE: f32 = 0.92;
 
     fn tinted(tint: Option<Tint>) -> Scheme {
         tint.map_or(Scheme::Default, Scheme::from)
@@ -551,6 +595,100 @@ pub mod button_styles {
 
         fn padding(&self, _: &ControlSizes, _: Size, _: bool) -> f32 {
             0.0
+        }
+
+        fn cursor(&self) -> Option<egui::CursorIcon> {
+            Some(egui::CursorIcon::PointingHand)
+        }
+    }
+
+    impl ButtonStyle for Pill {
+        fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+            let theme = tokens(ui.ctx());
+            let radius = button.rect.height() / 2.0;
+            if button.paint_colors(ui, &theme, radius) {
+                return;
+            }
+            let state = button.state;
+            let hovered = state.enabled && state.hovered;
+            let primary = button.tint == Some(Tint::Primary) || button.role == ButtonRole::Primary;
+            let text = if primary {
+                let fill = if hovered {
+                    theme.primary.hover
+                } else {
+                    theme.primary.background
+                };
+                button.paint_frame(radius, fill, None);
+                theme.primary.foreground
+            } else {
+                let edge = if hovered {
+                    theme.foreground
+                } else {
+                    theme.muted_foreground
+                };
+                button.painter().rect_stroke(
+                    button.rect,
+                    radius,
+                    Stroke::new(1.0, edge),
+                    StrokeKind::Inside,
+                );
+                theme.foreground
+            };
+            let text = if state.enabled {
+                text
+            } else {
+                with_opacity(text, 0.5)
+            };
+            button.paint_focus_ring(&theme, radius);
+            button.paint_content(ui, text, false);
+        }
+
+        fn font(
+            &self,
+            ctx: &egui::Context,
+            theme: &Tokens,
+            size: Size,
+            _tint: Option<Tint>,
+        ) -> egui::FontId {
+            TypeStyle::new(theme.shape.controls.text_sizes[size], Weight::SemiBold).font_id(ctx)
+        }
+
+        fn cursor(&self) -> Option<egui::CursorIcon> {
+            Some(egui::CursorIcon::PointingHand)
+        }
+    }
+
+    impl FramelessIcon {
+        /// The icon's colour in `state`.
+        pub(super) fn tint(&self, state: crate::ControlState) -> Color32 {
+            if !state.enabled {
+                with_opacity(self.color, 0.5)
+            } else if state.hovered || state.focused {
+                self.hover
+            } else {
+                self.color
+            }
+        }
+    }
+
+    impl ButtonStyle for FramelessIcon {
+        fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
+            let state = button.state;
+            let size = if state.pressed && state.enabled {
+                self.size * PRESSED_SCALE
+            } else {
+                self.size
+            };
+            // Painted at its own size: the look's icon sizes are one per
+            // control size, and bare icons come in more.
+            let rect = Rect::from_center_size(button.rect.center(), Vec2::splat(size));
+            if let Some(icon) = &button.icon {
+                icon.clone().tint(self.tint(state)).paint_at(ui, rect);
+            }
+            if state.keyboard_focused {
+                let theme = tokens(ui.ctx());
+                paint::focus_ring(button.painter(), button.rect, button.corner_radius, &theme);
+            }
         }
 
         fn cursor(&self) -> Option<egui::CursorIcon> {
@@ -1565,6 +1703,45 @@ impl egui::Widget for Button<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bare icon takes its hover colour under the pointer or with focus,
+    /// and fades while disabled.
+    #[test]
+    fn a_bare_icon_lights_up_and_fades_with_its_state() {
+        let bare = button_styles::FramelessIcon {
+            size: 18.0,
+            color: Color32::GRAY,
+            hover: Color32::WHITE,
+        };
+        let rest = ControlState {
+            enabled: true,
+            ..ControlState::default()
+        };
+        assert_eq!(bare.tint(rest), Color32::GRAY);
+        let hovered = ControlState {
+            hovered: true,
+            ..rest
+        };
+        assert_eq!(bare.tint(hovered), Color32::WHITE);
+        let focused = ControlState {
+            focused: true,
+            ..rest
+        };
+        assert_eq!(bare.tint(focused), Color32::WHITE);
+        let disabled = ControlState::default();
+        assert!(bare.tint(disabled).a() < Color32::GRAY.a());
+    }
+
+    /// A pill's label is the look's control text size, and a look can
+    /// put it in place of a built-in style.
+    #[test]
+    fn a_pill_takes_the_looks_text_size() {
+        let ctx = egui::Context::default();
+        let theme = Tokens::light();
+        let font = button_styles::Pill.font(&ctx, &theme, Size::Medium, None);
+        assert!((font.size - theme.shape.controls.text_sizes[Size::Medium]).abs() < f32::EPSILON);
+        let _look = crate::Look::shadcn().replace(button_styles::Standard, button_styles::Pill);
+    }
 
     #[test]
     fn a_primary_button_uses_the_primary_fill() {
