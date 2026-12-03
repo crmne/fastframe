@@ -2,7 +2,7 @@
 //! headless, so fastframe-ui stays fast.
 //!
 //! ```sh
-//! cargo test --locked --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 frame_bench
+//! cargo test --locked --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::frame_bench
 //! ```
 //!
 //! Each test app runs in every look, light and dark, and each story in
@@ -28,7 +28,9 @@
 //! - `uis`: containers in the frame's accessibility tree, one per child
 //!   [`egui::Ui`], counted on one extra frame after the measurement;
 //! - `idle`: at rest, how many measured frames asked for another (should be
-//!   0), and the first cause.
+//!   0), and the first `cause`;
+//! - `relaid`: at rest, the first texts laid out anew, each with its wrap
+//!   width (should be none).
 //!
 //! Knobs, as environment variables: `FASTFRAME_BENCH_FRAMES` (frames
 //! measured a scenario, 300), `FASTFRAME_BENCH_ONLY` (run only targets whose
@@ -46,12 +48,12 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::backtrace::Backtrace;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::collections::HashSet;
 use std::fmt::Write as _;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
-use egui::epaint::{ClippedShape, Primitive, Shape};
+use egui::epaint::{ClippedShape, Galley, Primitive, Shape};
 
 use crate::stories::test_apps::{self, Probe};
 use crate::stories::{self, State};
@@ -254,8 +256,11 @@ struct Bench {
     time: f64,
     ppp: f32,
     /// The galleys the last frame painted, by address, to tell a cache
-    /// hit (the same galley) from a new layout.
-    galleys: HashSet<usize>,
+    /// hit (the same galley) from a new layout. Held, so no new galley
+    /// takes a freed one's address.
+    galleys: HashMap<usize, Arc<Galley>>,
+    /// The texts of the galleys the last frame laid out anew.
+    new_texts: Vec<String>,
 }
 
 impl Bench {
@@ -276,7 +281,8 @@ impl Bench {
             target,
             time: 0.0,
             ppp,
-            galleys: HashSet::new(),
+            galleys: HashMap::new(),
+            new_texts: Vec::new(),
         }
     }
 
@@ -298,7 +304,18 @@ impl Bench {
 
         let shapes = std::mem::take(&mut output.shapes);
         let (count, texts, galleys) = walk(&shapes);
-        let laid_out = galleys.difference(&self.galleys).count();
+        self.new_texts = galleys
+            .iter()
+            .filter(|(address, _)| !self.galleys.contains_key(address))
+            .map(|(_, galley)| {
+                format!(
+                    "{:?}@{}",
+                    galley.text().chars().take(24).collect::<String>(),
+                    galley.job.wrap.max_width
+                )
+            })
+            .collect();
+        let laid_out = self.new_texts.len();
         self.galleys = galleys;
 
         let before_tess = allocated();
@@ -372,8 +389,13 @@ impl Bench {
 
 /// How many shapes `shapes` holds (a `Vec` counts its members), how many
 /// of them are text, and the addresses of their galleys.
-fn walk(shapes: &[ClippedShape]) -> (usize, usize, HashSet<usize>) {
-    fn visit(shape: &Shape, count: &mut usize, texts: &mut usize, galleys: &mut HashSet<usize>) {
+fn walk(shapes: &[ClippedShape]) -> (usize, usize, HashMap<usize, Arc<Galley>>) {
+    fn visit(
+        shape: &Shape,
+        count: &mut usize,
+        texts: &mut usize,
+        galleys: &mut HashMap<usize, Arc<Galley>>,
+    ) {
         match shape {
             Shape::Vec(shapes) => {
                 for shape in shapes {
@@ -383,12 +405,12 @@ fn walk(shapes: &[ClippedShape]) -> (usize, usize, HashSet<usize>) {
             Shape::Text(text) => {
                 *count += 1;
                 *texts += 1;
-                galleys.insert(std::sync::Arc::as_ptr(&text.galley) as usize);
+                galleys.insert(Arc::as_ptr(&text.galley) as usize, Arc::clone(&text.galley));
             }
             _ => *count += 1,
         }
     }
-    let (mut count, mut texts, mut galleys) = (0, 0, HashSet::new());
+    let (mut count, mut texts, mut galleys) = (0, 0, HashMap::new());
     for clipped in shapes {
         visit(&clipped.shape, &mut count, &mut texts, &mut galleys);
     }
@@ -415,6 +437,7 @@ struct Row {
     containers: usize,
     idle: usize,
     cause: String,
+    relaid: String,
 }
 
 fn mean(samples: &[Sample], value: impl Fn(&Sample) -> f64) -> f64 {
@@ -440,17 +463,37 @@ fn measure(
     if scenario == Scenario::Rest {
         bench.settle();
     }
-    let mut cause = String::new();
+    let (mut cause, mut relaid) = (String::new(), String::new());
     let samples: Vec<Sample> = (0..frames)
         .map(|frame| {
             let sample = bench.frame(scenario.events(60 + frame, size));
-            if sample.repaint && cause.is_empty() && scenario == Scenario::Rest {
-                cause = bench
-                    .ctx
-                    .repaint_causes()
-                    .first()
-                    .map(|cause| format!("{}:{} {}", cause.file, cause.line, cause.reason))
-                    .unwrap_or_default();
+            if scenario == Scenario::Rest {
+                if sample.repaint && cause.is_empty() {
+                    cause = bench
+                        .ctx
+                        .repaint_causes()
+                        .first()
+                        .map(|cause| {
+                            // From the crate's name on, not the registry's path.
+                            let file = cause
+                                .file
+                                .rsplit_once("/src/index.crates.io-")
+                                .map_or(cause.file, |(_, file)| {
+                                    file.split_once('/').map_or(file, |(_, file)| file)
+                                });
+                            format!("{file}:{} {}", cause.line, cause.reason)
+                        })
+                        .unwrap_or_default();
+                }
+                if relaid.is_empty() && !bench.new_texts.is_empty() {
+                    relaid = bench
+                        .new_texts
+                        .iter()
+                        .take(3)
+                        .cloned()
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                }
             }
             sample
         })
@@ -488,16 +531,17 @@ fn measure(
             0
         },
         cause,
+        relaid,
     }
 }
 
-const HEADER: [&str; 18] = [
+const HEADER: [&str; 19] = [
     "target", "look", "mode", "scenario", "ui", "ui95", "tess", "pass", "alloc", "KB", "tessal",
-    "shapes", "text", "lay", "vtx", "uis", "idle", "cause",
+    "shapes", "text", "lay", "vtx", "uis", "idle", "cause", "relaid",
 ];
 
 impl Row {
-    fn cells(&self) -> [String; 18] {
+    fn cells(&self) -> [String; 19] {
         [
             self.target.clone(),
             self.look.to_lowercase(),
@@ -517,6 +561,7 @@ impl Row {
             self.containers.to_string(),
             self.idle.to_string(),
             self.cause.clone(),
+            self.relaid.clone(),
         ]
     }
 }
@@ -551,7 +596,7 @@ fn frame_bench() {
             .is_none_or(|only| target.name().contains(only))
     });
 
-    let widths = [20, 9, 5, 6, 8, 8, 7, 5, 6, 7, 6, 6, 5, 5, 7, 5, 4, 0];
+    let widths = [20, 9, 5, 6, 8, 8, 7, 5, 6, 7, 6, 6, 5, 5, 7, 5, 4, 0, 0];
     let line = |cells: &[String]| {
         let mut out = String::new();
         for (cell, width) in cells.iter().zip(widths) {
@@ -678,7 +723,7 @@ fn sites(traces: &[(Backtrace, usize)]) -> HashMap<(String, String), (usize, usi
 
 /// Where a frame's allocations come from, for each test app at rest and
 /// hovering, in one look:
-/// `cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 allocation_sites`.
+/// `cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::allocation_sites`.
 /// `FASTFRAME_BENCH_ONLY` and `FASTFRAME_BENCH_LOOK` (shadcn) pick what
 /// runs, `FASTFRAME_BENCH_TOP` how many sites each lists (25).
 #[test]

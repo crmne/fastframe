@@ -69,10 +69,10 @@ elsewhere, `FASTFRAME_SHEETS_PPP=2` paints at 2x and
 # Every test app (each look, light and dark) and every story, at rest,
 # hovering and scrolling: UI pass and tessellation time, passes,
 # allocations, shapes, new text layouts, child Uis and idle repaints.
-cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 frame_bench
+cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::frame_bench
 
 # Where each test app's per-frame allocations come from.
-cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 allocation_sites
+cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::allocation_sites
 ```
 
 `FASTFRAME_BENCH_ONLY=mail` runs only the targets whose name contains
