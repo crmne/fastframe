@@ -230,13 +230,13 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // An icon with no frame, in colours of its own.
         let theme = tokens(ui.ctx());
         let bare = button_styles::FramelessIcon {
-            size: 18.0,
             color: theme.muted_foreground,
             hover: theme.foreground,
         };
         ui.add(
             Button::icon_only(glyph(ui.ctx(), "plus"))
                 .tooltip("Add")
+                .icon_size(18.0)
                 .style(&bare),
         );
         // docs:end

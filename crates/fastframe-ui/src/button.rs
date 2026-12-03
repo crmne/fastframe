@@ -505,11 +505,13 @@ pub mod button_styles {
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Pill;
 
-    /// The button's icon bare, with no frame, at its own size: in
-    /// `color`, in `hover` under the pointer or with focus, half as strong
-    /// while disabled, and a little smaller while pressed. Each one
-    /// carries its colours, so it is set per button with
-    /// [`Button::style`](crate::Button::style) rather than in a look.
+    /// The button's icon bare, with no frame, at the button's icon size
+    /// (its [`icon_size`](crate::Button::icon_size), else the look's for
+    /// its [`Size`]): in `color`, in `hover` under the pointer or with
+    /// focus, half as strong while disabled, and a little smaller while
+    /// pressed. The image is drawn into that square, so its own size does
+    /// not matter. Each one carries its colours, so it is set per button
+    /// with [`Button::style`](crate::Button::style) rather than in a look.
     /// Extracted from ZapFast's and Spotifast's icon buttons.
     ///
     /// ```
@@ -518,17 +520,15 @@ pub mod button_styles {
     /// use fastframe_ui::{Button, button_styles::FramelessIcon};
     ///
     /// static CLOSE: FramelessIcon = FramelessIcon {
-    ///     size: 18.0,
     ///     color: Color32::GRAY,
     ///     hover: Color32::WHITE,
     /// };
-    /// ui.add(Button::icon_only(close).style(&CLOSE));
+    /// // An 18-point icon in a 30-point square.
+    /// ui.add(Button::icon_only(close).icon_size(18.0).height(30.0).style(&CLOSE));
     /// # }
     /// ```
     #[derive(Clone, Copy, Debug)]
     pub struct FramelessIcon {
-        /// The icon's size, in points.
-        pub size: f32,
         /// Its colour at rest.
         pub color: Color32,
         /// Its colour under the pointer or with focus.
@@ -681,12 +681,10 @@ pub mod button_styles {
         fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
             let state = button.state;
             let size = if state.pressed && state.enabled {
-                self.size * PRESSED_SCALE
+                button.icon_size * PRESSED_SCALE
             } else {
-                self.size
+                button.icon_size
             };
-            // Painted at its own size: the look's icon sizes are one per
-            // control size, and bare icons come in more.
             let rect = Rect::from_center_size(button.rect.center(), Vec2::splat(size));
             if let Some(icon) = &button.icon {
                 icon.clone().tint(self.tint(state)).paint_at(ui, rect);
@@ -1715,7 +1713,6 @@ mod tests {
     #[test]
     fn a_bare_icon_lights_up_and_fades_with_its_state() {
         let bare = button_styles::FramelessIcon {
-            size: 18.0,
             color: Color32::GRAY,
             hover: Color32::WHITE,
         };
@@ -1736,6 +1733,64 @@ mod tests {
         assert_eq!(bare.tint(focused), Color32::WHITE);
         let disabled = ControlState::default();
         assert!(bare.tint(disabled).a() < Color32::GRAY.a());
+    }
+
+    /// A bare icon is drawn at the button's icon size, its own or the
+    /// look's for its size, whatever size its image says, and shrinks a
+    /// little while pressed.
+    #[test]
+    fn a_bare_icon_takes_the_buttons_icon_size() {
+        static BARE: button_styles::FramelessIcon = button_styles::FramelessIcon {
+            color: Color32::GRAY,
+            hover: Color32::WHITE,
+        };
+        /// The sides of the images painted, a pass after the pointer
+        /// comes over the button and presses it or not.
+        fn drawn(button: fn() -> Button<'static>, press: bool) -> Vec<f32> {
+            let ctx = egui::Context::default();
+            let mut sides = Vec::new();
+            for pass in 0..3 {
+                let at = egui::pos2(15.0, 15.0);
+                let events = match pass {
+                    1 => vec![egui::Event::PointerMoved(at)],
+                    2 if press => vec![egui::Event::PointerButton {
+                        pos: at,
+                        button: egui::PointerButton::Primary,
+                        pressed: true,
+                        modifiers: egui::Modifiers::NONE,
+                    }],
+                    _ => Vec::new(),
+                };
+                let input = egui::RawInput {
+                    events,
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    ui.add(button().style(&BARE));
+                });
+                output.textures_delta.clear();
+                sides = output
+                    .shapes
+                    .into_iter()
+                    .filter_map(|clipped| match clipped.shape {
+                        egui::Shape::Rect(rect) if rect.brush.is_some() => Some(rect.rect.width()),
+                        _ => None,
+                    })
+                    .collect();
+            }
+            sides
+        }
+        fn icon() -> Button<'static> {
+            let texture =
+                egui::load::SizedTexture::new(egui::TextureId::Managed(0), Vec2::splat(64.0));
+            Button::icon_only(Image::from_texture(texture))
+        }
+        assert_eq!(drawn(|| icon().icon_size(18.0).height(30.0), false), [18.0]);
+        let look = Tokens::light().shape.controls.icon_sizes[Size::Medium];
+        assert_eq!(drawn(icon, false), [look]);
+        let pressed = drawn(|| icon().icon_size(20.0), true);
+        assert_eq!(pressed.len(), 1);
+        assert!(pressed[0] < 20.0, "{pressed:?}");
     }
 
     /// A pill's label is the look's control text size, and a look can
