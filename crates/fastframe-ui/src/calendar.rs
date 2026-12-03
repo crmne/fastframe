@@ -948,8 +948,10 @@ impl Calendar<'_> {
                         enabled && !disabled,
                     );
                     let active = selection.is_active(date);
-                    let label = long_date(labels, date);
+                    // Named only when asked: most frames have no screen
+                    // reader, and a month is 42 days.
                     response.widget_info(|| {
+                        let label = long_date(labels, date);
                         WidgetInfo::selected(Role::Button, enabled && !disabled, active, &label)
                     });
                     if response.clicked() {

@@ -1506,9 +1506,9 @@ impl egui::Widget for Button<'_> {
         };
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), sense);
 
-        let name = self.accessible_name();
+        // Named only when asked: most frames have no screen reader.
         response.widget_info(|| {
-            let mut info = WidgetInfo::labeled(Role::Button, enabled, &name);
+            let mut info = WidgetInfo::labeled(Role::Button, enabled, self.accessible_name());
             info.selected = self.selected.then_some(true);
             info
         });

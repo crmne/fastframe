@@ -1092,10 +1092,9 @@ impl<'a> TabBar<'a> {
                 Sense::CLICK
             };
             let response = ui.interact(visible, tab_id(index), sense);
-            let name = tab.name().to_owned();
             let chosen = index == *self.selected;
             response.widget_info(|| {
-                let mut info = WidgetInfo::labeled(Role::Tab, active, &name);
+                let mut info = WidgetInfo::labeled(Role::Tab, active, tab.name());
                 info.selected = Some(chosen);
                 info
             });
