@@ -17,7 +17,8 @@ const PULSE_SECONDS: f64 = 2.0;
 /// It is as wide as the available space and 16 points tall unless sized,
 /// with square corners unless rounded. It repaints at 30 frames a second
 /// only while on screen, and holds still when the app asks for reduced
-/// motion (an [`egui::Style::animation_time`] of zero).
+/// motion (an [`egui::Style::animation_time`] of zero) or the skeleton is
+/// [`still`](Skeleton::still).
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {
@@ -33,6 +34,7 @@ pub struct Skeleton {
     height: f32,
     radius: f32,
     secondary: bool,
+    still: bool,
 }
 
 impl Default for Skeleton {
@@ -49,6 +51,7 @@ impl Skeleton {
             height: 16.0,
             radius: 0.0,
             secondary: false,
+            still: false,
         }
     }
 
@@ -86,6 +89,13 @@ impl Skeleton {
         self.secondary = true;
         self
     }
+
+    /// Holds still at full strength instead of pulsing, and asks for no
+    /// frames, for placeholders that should not draw the eye.
+    pub fn still(mut self) -> Self {
+        self.still = true;
+        self
+    }
 }
 
 /// The opacity of a pulse `time` seconds in: from 1 down to 0.5 and back
@@ -112,7 +122,7 @@ impl egui::Widget for Skeleton {
         } else {
             theme.skeleton
         };
-        let opacity = if reduced_motion(ui) {
+        let opacity = if self.still || reduced_motion(ui) {
             1.0
         } else {
             request_frame(ui);
@@ -130,6 +140,19 @@ impl egui::Widget for Skeleton {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_skeleton_asked_to_hold_still_asks_for_no_frames() {
+        use crate::spinner::repaint_delay;
+        let pulsing = repaint_delay(false, |ui| {
+            ui.add(Skeleton::new().width(80.0));
+        });
+        assert!(pulsing < std::time::Duration::from_secs(1));
+        let still = repaint_delay(false, |ui| {
+            ui.add(Skeleton::new().width(80.0).still());
+        });
+        assert_eq!(still, std::time::Duration::MAX);
+    }
 
     #[test]
     fn the_pulse_fades_to_half_and_back_every_two_seconds() {
