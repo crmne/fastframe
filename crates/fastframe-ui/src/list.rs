@@ -1089,55 +1089,60 @@ pub(crate) fn list_item_with(
     let background = ui.painter().add(Shape::Noop);
     let inner = ui.scope_builder(UiBuilder::new().sense(sense), |ui| {
         let hovered = ui.response().contains_pointer();
-        egui::Frame::new()
-            .inner_margin(egui::Margin {
-                left: left.round() as i8,
-                right: right.round() as i8,
-                top: vertical as i8,
-                bottom: vertical as i8,
-            })
-            .show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.set_min_height((metrics.height - 2.0 * vertical).max(0.0));
-                let gap = crate::theme::spacing(ui.ctx()).xsmall;
-                let text = if look.disabled {
-                    theme.muted_foreground
-                } else {
-                    theme.foreground
-                };
-                // One style for every row alike, not a copy each.
-                let key = (
-                    "fastframe_ui::list_row",
-                    gap.to_bits(),
-                    look.draggable,
-                    text,
-                );
-                crate::derived_style::set_derived_style(ui, key, |style| {
-                    style.spacing.item_spacing.x = gap;
-                    if look.draggable {
-                        // A drag on the row moves it rather than selecting
-                        // its text.
-                        style.interaction.selectable_labels = false;
-                    }
-                    style.visuals.override_text_color = Some(text);
-                });
-                // A row's height, not all the height on offer: a virtual
-                // list measures rows in a `Ui` of unbounded height. Its
-                // content is centred in the row's inner height, which
-                // `ui.horizontal` would round up to egui's interact size.
-                let inner = (metrics.height - 2.0 * vertical).max(0.0);
-                ui.allocate_ui_with_layout(
-                    vec2(ui.available_width(), inner),
-                    egui::Layout::left_to_right(egui::Align::Center),
-                    |ui| {
-                        // The labels the row's content adds, centred on
-                        // their capitals as the controls' are.
-                        let start = crate::paint::shape_count(ui);
-                        add(ui, hovered);
-                        crate::paint::centre_capitals(ui, start, ui.max_rect().center().y);
-                    },
-                );
-            });
+        // The row's padding and its line of content in one child `Ui`, where
+        // an `egui::Frame` (a child of its own, and a transparent rectangle
+        // to tessellate) round a row's `Ui` used to take two, on every row.
+        let margin = egui::Margin {
+            left: left.round() as i8,
+            right: right.round() as i8,
+            top: vertical as i8,
+            bottom: vertical as i8,
+        };
+        let mut room = ui.available_rect_before_wrap() - margin;
+        room.max.x = room.max.x.max(room.min.x);
+        room.max.y = room.max.y.max(room.min.y);
+        // A row's height, not all the height on offer: a virtual list
+        // measures rows in a `Ui` of unbounded height. Its content is
+        // centred in the row's inner height, which `ui.horizontal` would
+        // round up to egui's interact size.
+        let inner = (metrics.height - 2.0 * vertical).max(0.0);
+        let line = egui::Rect::from_min_size(room.min, vec2(room.width(), inner));
+        let mut row = ui.new_child(
+            UiBuilder::new()
+                .max_rect(line)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        let gap = crate::theme::spacing(row.ctx()).xsmall;
+        let text = if look.disabled {
+            theme.muted_foreground
+        } else {
+            theme.foreground
+        };
+        // One style for every row alike, not a copy each.
+        let key = (
+            "fastframe_ui::list_row",
+            gap.to_bits(),
+            look.draggable,
+            text,
+        );
+        crate::derived_style::set_derived_style(&mut row, key, |style| {
+            style.spacing.item_spacing.x = gap;
+            if look.draggable {
+                // A drag on the row moves it rather than selecting its
+                // text.
+                style.interaction.selectable_labels = false;
+            }
+            style.visuals.override_text_color = Some(text);
+        });
+        // The labels the row's content adds, centred on their capitals as
+        // the controls' are.
+        let start = crate::paint::shape_count(&row);
+        add(&mut row, hovered);
+        crate::paint::centre_capitals(&row, start, row.max_rect().center().y);
+        // The padded row spans the width and the row's inner height, and
+        // grows with content that does not fit.
+        let content = row.min_rect().union(line);
+        ui.allocate_rect(content + margin, Sense::hover());
     });
     let response = inner.response;
     // On whole pixels, so a row filling a pane of any width (a dock's
