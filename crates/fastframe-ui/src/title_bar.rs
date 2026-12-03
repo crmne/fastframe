@@ -29,10 +29,6 @@ use egui::{
 use crate::status_bar::{Slot, SlotBar};
 use crate::theme;
 
-/// gpui-kit's title bar height, in points. A look sets its own in
-/// [`Metrics::title_bar`](crate::Metrics::title_bar), which a
-/// [`TitleBar`] takes unless given a [`height`](TitleBar::height).
-pub const TITLE_BAR_HEIGHT: f32 = 34.0;
 
 /// The room gpui-kit leaves before the title on macOS, for the traffic
 /// lights. Elsewhere the title starts at the look's content inset.

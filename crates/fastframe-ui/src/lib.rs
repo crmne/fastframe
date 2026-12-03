@@ -238,7 +238,7 @@ pub use sidebar::{
     SidebarSide, SidebarSubmenuResponse, SidebarToggleButton, SidebarUi,
 };
 pub use status_bar::{StatusBar, StatusBarUi};
-pub use title_bar::{TITLE_BAR_HEIGHT, TitleBar, TitleBarUi};
+pub use title_bar::{TitleBar, TitleBarUi};
 pub use toolbar::{Toolbar, ToolbarUi};
 // Wave 2, media:
 pub use calendar::{CalendarLabels, Date, DateRange, Weekday, days_in_month, is_leap_year};
@@ -296,7 +296,7 @@ pub use editable_text::{
 };
 pub use list::ListMove;
 pub use modifiers::ResponseExt;
-pub use scrollable::{LOAD_MORE_DISTANCE, ScrollOutputExt};
+pub use scrollable::ScrollOutputExt;
 pub use split_view::{
     Inspector, InspectorPane, SplitColumn, SplitView, SplitViewResponse, SplitViewState,
 };

@@ -346,7 +346,7 @@ pub(crate) fn autoscroll_speed(y: f32, top: f32, bottom: f32) -> f32 {
 
 /// How near the end of its content a [`Scrollable`] asks for more, by
 /// default, in points.
-pub const LOAD_MORE_DISTANCE: f32 = 900.0;
+const LOAD_MORE_DISTANCE: f32 = 900.0;
 
 /// Modifiers on what a [`Scrollable`] (or any [`egui::ScrollArea`])
 /// showed.

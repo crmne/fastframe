@@ -61,7 +61,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ui.add_space(8.0);
             // docs:begin titlebar
             // In an app:
-            // let room = fastframe_titlebar::footprint(ui.ctx(), TITLE_BAR_HEIGHT);
+            // let height = theme(ui.ctx()).shape.metrics.title_bar.height;
+            // let room = fastframe_titlebar::footprint(ui.ctx(), height);
             let (left, right) = (12.0, 108.0); // room.left, room.right
             let shown = TitleBar::new()
                 .title("Untitled")
