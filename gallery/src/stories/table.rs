@@ -244,6 +244,17 @@ impl TableDelegate for Crate<'_> {
         }
     }
 
+    fn row_tint(&self, row: usize) -> Option<egui::Color32> {
+        // A DJ's colour on some tracks, from the track's data.
+        let colours = [
+            egui::Color32::from_rgb(0xe0, 0x4f, 0x5f),
+            egui::Color32::from_rgb(0x3f, 0x9f, 0x6f),
+            egui::Color32::from_rgb(0x4f, 0x7f, 0xe0),
+        ];
+        let id = self.tracks[row].id as usize;
+        (id % 5 == 2).then(|| colours[id / 5 % 3].gamma_multiply(0.18))
+    }
+
     fn column_widths(&mut self, widths: &mut ColumnWidths<'_>) {
         // Every column keeps its width; the title, unless the person set
         // its own, takes what the others leave.
@@ -827,6 +838,15 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     egui::Color32::TRANSPARENT
                 };
                 row.paint_fill(fill);
+                // The track's colour, fainter on a selected row.
+                if let Some(tint) = row.state.tint {
+                    let tint = if row.state.selected {
+                        tint.gamma_multiply(0.35)
+                    } else {
+                        tint
+                    };
+                    row.painter().rect_filled(row.rect, 0.0, tint);
+                }
                 row.paint_divider(theme.table.row_border);
                 if row.state.primary && !row.fixed {
                     let edge = egui::Rect::from_min_size(

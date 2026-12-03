@@ -176,6 +176,10 @@ pub struct RowState {
     /// The table has the keyboard's focus, for a style that marks the
     /// selection more firmly while it does.
     pub focused: bool,
+    /// The colour the app tints the row with, from its data
+    /// ([`TableDelegate::row_tint`](crate::TableDelegate::row_tint)), such
+    /// as a DJ's colour for a track or a failed analysis.
+    pub tint: Option<Color32>,
 }
 
 /// Everything a [`TableStyle`] needs to paint one row, or the part of it
@@ -489,8 +493,9 @@ pub mod table_styles {
     /// gpui-kit's `DataTable`, and the default: selected rows in the
     /// table's active colour, the hovered row in its hover colour, striped
     /// rows in its even colour, the current row in a wash of the primary
-    /// colour, and a sortable column's arrow at the right edge of its
-    /// header.
+    /// colour, the app's [tint](super::RowState::tint) over the row (a
+    /// third as strong on a selected row, so the selection still reads),
+    /// and a sortable column's arrow at the right edge of its header.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Standard;
 
@@ -498,6 +503,10 @@ pub mod table_styles {
         fn paint_row(&self, row: &TableRowConfiguration<'_>) {
             let theme = row.theme;
             row.paint_fill(super::super::row_fill(theme, row.state));
+            if let Some(tint) = super::super::row_tint(row.state) {
+                row.painter()
+                    .rect_filled(row.rect, CornerRadius::ZERO, tint);
+            }
             row.paint_divider(theme.table.row_border);
             if row.state.cursor && !row.fixed {
                 row.painter().rect_stroke(

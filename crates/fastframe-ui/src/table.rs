@@ -233,6 +233,17 @@ pub trait TableDelegate {
         false
     }
 
+    /// The colour to tint row `row` with, from what is in it: a DJ's
+    /// colour for a track, a wash of the danger colour for one whose
+    /// analysis failed. The table's style paints it
+    /// ([`RowState::tint`]); the built-in one washes it over the row,
+    /// fainter on a selected row. Give it the strength to show at, in its
+    /// alpha. None, by default.
+    fn row_tint(&self, row: usize) -> Option<Color32> {
+        let _ = row;
+        None
+    }
+
     /// Paints over row `row` once all its cells are drawn: `rect` is the
     /// whole row across the table, as scrolled, and `painter` is clipped
     /// to where the rows show, not to a cell. For what reads across the
@@ -646,6 +657,20 @@ pub(crate) fn row_fill(theme: &Tokens, state: RowState) -> Color32 {
         Color32::TRANSPARENT
     }
 }
+
+/// The app's tint over a row in the built-in style: as given, or a third
+/// as strong on a selected row, so the selection still reads under it.
+pub(crate) fn row_tint(state: RowState) -> Option<Color32> {
+    let tint = state.tint?;
+    Some(if state.selected {
+        tint.gamma_multiply(SELECTED_TINT)
+    } else {
+        tint
+    })
+}
+
+/// How much of the app's tint the built-in style keeps on a selected row.
+const SELECTED_TINT: f32 = 1.0 / 3.0;
 
 /// How strongly the built-in style washes the current row with the
 /// primary colour.

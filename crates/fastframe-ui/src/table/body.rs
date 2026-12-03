@@ -162,6 +162,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
                     on_cursor
                 },
             focused: self.focused,
+            tint: self.delegate.row_tint(row),
         };
         let divider = row + 1 < self.rows || self.rows as f32 * self.row_height < self.rows_height;
         if self.fixed_pass {

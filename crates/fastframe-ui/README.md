@@ -388,6 +388,10 @@ fn library(
 
 `TableDelegate::is_current(row)` names the current row (the song playing,
 the track loaded), which the table marks whether or not it is selected.
+`TableDelegate::row_tint(row)` tints a row from its data (a DJ's colour
+for a track, a failed analysis), with the strength in the colour's
+alpha: the style hears it as `RowState::tint`, and the built-in one
+washes it over the row, a third as strong on a selected row.
 How a table draws is a `TableStyle`, like every component's: it paints
 each row (a `TableRowConfiguration` with a `RowState` of selected,
 hovered, striped, current, the keyboard's cursor, the selection's

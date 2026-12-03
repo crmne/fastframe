@@ -463,3 +463,79 @@ fn an_app_names_its_selections_primary_row() {
     assert_eq!(primary, vec![false, false, false, true]);
     assert!((0..4).all(|row| !style.state(row).focused));
 }
+
+/// A track's colour, from the app's data: rows 1 and 2 are red, and row
+/// 2 is selected.
+struct Coloured;
+
+/// The colour the coloured rows are tinted with.
+const RED: Color32 = Color32::from_rgba_premultiplied(60, 0, 0, 60);
+
+impl TableDelegate for Coloured {
+    fn row_count(&self) -> usize {
+        4
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        cell.label(ui, "x");
+    }
+
+    fn is_selected(&self, row: usize) -> bool {
+        row == 2
+    }
+
+    fn row_tint(&self, row: usize) -> Option<Color32> {
+        (row == 1 || row == 2).then_some(RED)
+    }
+}
+
+/// The app tints rows from their data: the style hears the tint, and
+/// the built-in one washes it over the row, a third as strong on a
+/// selected row.
+#[test]
+fn an_app_tints_rows_from_their_data() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let style = Noting::default();
+    for _ in 0..2 {
+        window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .style(&style)
+                .app_selection(true)
+                .show(ui, &mut Coloured);
+        });
+    }
+    let tints: Vec<Option<Color32>> = (0..4).map(|row| style.state(row).tint).collect();
+    assert_eq!(tints, vec![None, Some(RED), Some(RED), None]);
+
+    let mut shapes = Vec::new();
+    let mut rect = Rect::NOTHING;
+    for _ in 0..2 {
+        (rect, shapes) = window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .app_selection(true)
+                .show(ui, &mut Coloured)
+                .response
+                .rect
+        });
+    }
+    let fills = |color: Color32| -> Vec<Rect> {
+        shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(shape) if shape.fill == color => Some(shape.rect),
+                _ => None,
+            })
+            .collect()
+    };
+    let header = window.header_height();
+    let row = crate::tokens(&window.ctx).shape.metrics.table.row_heights[Size::Medium];
+    let top = |index: f32| rect.top() + 1.0 + header + index * row;
+    let full = fills(RED);
+    assert_eq!(full.len(), 1, "{full:?}");
+    assert_eq!(full[0].top(), top(1.0));
+    let faint = fills(RED.gamma_multiply(1.0 / 3.0));
+    assert_eq!(faint.len(), 1, "{faint:?}");
+    assert_eq!(faint[0].top(), top(2.0));
+}
