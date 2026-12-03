@@ -809,11 +809,46 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Views of a crate", |ui| {
         // docs:begin views
+        /// Solco's library, as a table style: the primary row filled, with
+        /// an accent edge, and the other selected rows in a softer fill,
+        /// whether or not the table has the focus.
+        struct Deck;
+
+        impl TableStyle for Deck {
+            fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+                let theme = row.theme;
+                let fill = if row.state.primary {
+                    theme.table.active
+                } else if row.state.selected {
+                    theme.table.active.gamma_multiply(0.45)
+                } else if row.state.hovered {
+                    theme.table.hover
+                } else {
+                    egui::Color32::TRANSPARENT
+                };
+                row.paint_fill(fill);
+                row.paint_divider(theme.table.row_border);
+                if row.state.primary && !row.fixed {
+                    let edge = egui::Rect::from_min_size(
+                        row.row_rect.min,
+                        egui::vec2(3.0, row.row_rect.height()),
+                    );
+                    row.painter()
+                        .rect_filled(edge, 0.0, theme.primary.background);
+                }
+            }
+
+            fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+                header.paint_title(None);
+            }
+        }
+
         ui.vertical(|ui| {
             ui.set_width(420.0);
             ui.label(
                 "The title takes the room the others leave; drag an edge to keep a width, \
-                 double-click it to fit the column to its content.",
+                 double-click it to fit the column to its content. Shift and Ctrl or Cmd \
+                 select several; the one picked last stays marked as the primary row.",
             );
             ui.add(Toggle::new(&mut state.compact, "Compact"));
             let columns = [
@@ -833,6 +868,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             };
             Table::new(&mut state.crates_table, &columns)
                 .id_salt("crate")
+                .style(&Deck)
+                .multi_select(true)
                 .row_height(height)
                 .cell_padding(padding)
                 .max_height(260.0)

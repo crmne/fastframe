@@ -143,19 +143,25 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         // part egui_table draws in this pass.
         let hovered = self.enabled && ui.ctx().rect_contains_pointer(ui.layer_id(), shown_rect);
         let app = self.table.app_selection;
+        let selected = if app {
+            self.delegate.is_selected(row)
+        } else {
+            self.state.selection.contains(self.key)
+        };
+        let on_cursor = !app && self.state.selection.cursor() == Some(self.key);
         self.row_state = RowState {
-            selected: if app {
-                self.delegate.is_selected(row)
-            } else {
-                self.state.selection.contains(self.key)
-            },
+            selected,
             hovered,
             striped: self.table.stripe && row % 2 == 1,
             current: self.delegate.is_current(row),
-            cursor: !app
-                && self.focused
-                && self.table.multi_select
-                && self.state.selection.cursor() == Some(self.key),
+            cursor: on_cursor && self.focused && self.table.multi_select,
+            primary: selected
+                && if app {
+                    self.delegate.is_primary(row)
+                } else {
+                    on_cursor
+                },
+            focused: self.focused,
         };
         let divider = row + 1 < self.rows || self.rows as f32 * self.row_height < self.rows_height;
         if self.fixed_pass {

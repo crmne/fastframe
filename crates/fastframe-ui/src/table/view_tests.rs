@@ -1,7 +1,9 @@
 //! What a library with views of its own asks of a table, as Solco's
 //! does: rows and padding of the view's own, column widths the app
-//! decides, and drags that tell one track twice in a playlist apart.
-//! Headless.
+//! decides, drags that tell one track twice in a playlist apart, and the
+//! primary row marked whether or not the table has focus. Headless.
+
+use std::sync::{Arc, Mutex};
 
 use egui::epaint::ClippedShape;
 use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
@@ -344,4 +346,120 @@ fn a_row_drag_carries_its_rows_and_the_apps_tag() {
     assert_eq!(payload.rows, vec![1, 3]);
     assert_eq!(payload.keys, vec![51, 53]);
     assert_eq!(payload.tag, 42);
+}
+
+/// A style that notes each row's state as it paints the whole row.
+#[derive(Clone, Default)]
+struct Noting(Arc<Mutex<Vec<(usize, RowState)>>>);
+
+impl Noting {
+    /// The state row `row` was last painted in.
+    fn state(&self, row: usize) -> RowState {
+        let seen = self.0.lock().expect("the style's notes");
+        seen.iter()
+            .rev()
+            .find(|(seen, _)| *seen == row)
+            .map(|(_, state)| *state)
+            .expect("the row was painted")
+    }
+}
+
+impl TableStyle for Noting {
+    fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+        if !row.fixed {
+            let mut seen = self.0.lock().expect("the style's notes");
+            seen.push((row.row, row.state));
+        }
+    }
+
+    fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+        header.paint_title(None);
+    }
+}
+
+/// The row clicked last is the selection's primary row whether or not
+/// the table has the focus, which the row state says apart.
+#[test]
+fn the_primary_row_stays_marked_without_the_focus() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let style = Noting::default();
+    let mut focus = true;
+    let mut show = |ui: &mut Ui| {
+        let shown = Table::new(&mut state, &columns)
+            .style(&style)
+            .multi_select(true)
+            .show_cells(ui, 4, |ui, cell| {
+                cell.label(ui, "x");
+            });
+        // Once: asking again would drop the filter that keeps the arrows
+        // with it.
+        if std::mem::take(&mut focus) {
+            ui.memory_mut(|memory| memory.request_focus(shown.response.id));
+        }
+    };
+    let down = || Event::Key {
+        key: Key::ArrowDown,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    };
+    window.frame(Vec::new(), &mut show);
+    window.frame(Vec::new(), &mut show);
+    // Down to the third row.
+    for _ in 0..3 {
+        window.frame(vec![down()], &mut show);
+    }
+    window.frame(Vec::new(), &mut show);
+    let primary = style.state(2);
+    assert!(primary.selected && primary.primary && primary.focused);
+    assert!(primary.cursor);
+    assert!(!style.state(1).primary && style.state(1).focused);
+
+    // Focus elsewhere: still the primary row, no longer focused.
+    window.frame(Vec::new(), |ui| {
+        ui.memory_mut(|memory| memory.request_focus(egui::Id::unique("elsewhere")));
+    });
+    window.frame(Vec::new(), &mut show);
+    let primary = style.state(2);
+    assert!(primary.selected && primary.primary);
+    assert!(!primary.focused && !primary.cursor);
+}
+
+/// A selection the app keeps names its primary row; a row it names that
+/// is not selected is not one.
+#[test]
+fn an_app_names_its_selections_primary_row() {
+    struct Picked;
+    impl TableDelegate for Picked {
+        fn row_count(&self) -> usize {
+            4
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            cell.label(ui, "x");
+        }
+        fn is_selected(&self, row: usize) -> bool {
+            row == 1 || row == 3
+        }
+        fn is_primary(&self, row: usize) -> bool {
+            row == 3 || row == 0
+        }
+    }
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let style = Noting::default();
+    for _ in 0..2 {
+        window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .style(&style)
+                .app_selection(true)
+                .show(ui, &mut Picked);
+        });
+    }
+    let primary: Vec<bool> = (0..4).map(|row| style.state(row).primary).collect();
+    assert_eq!(primary, vec![false, false, false, true]);
+    assert!((0..4).all(|row| !style.state(row).focused));
 }

@@ -390,7 +390,11 @@ fn library(
 the track loaded), which the table marks whether or not it is selected.
 How a table draws is a `TableStyle`, like every component's: it paints
 each row (a `TableRowConfiguration` with a `RowState` of selected,
-hovered, striped, current and the keyboard's cursor) and each header cell
+hovered, striped, current, the keyboard's cursor, the selection's
+`primary` row whether or not the table has the focus, and `focused`, so
+a style can mark the primary row and soften the others while the focus
+is elsewhere; `TableDelegate::is_primary` names it when the app keeps the
+selection) and each header cell
 (a `TableHeaderConfiguration` with the column's sort, the pointer's
 `ControlState` and where its title is laid out, so an indicator can sit
 after the title; a delegate's own header content shows over it), and can

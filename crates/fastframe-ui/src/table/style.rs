@@ -166,6 +166,16 @@ pub struct RowState {
     /// [multi-select](crate::Table::multi_select) table, where the cursor
     /// and the selection part ways.
     pub cursor: bool,
+    /// It is the selection's primary row, focused or not: the selected row
+    /// clicked or stepped to last, which the arrow keys move from and
+    /// which a library shows in full (its detail, its deck) while the
+    /// other selected rows go along. The app names it
+    /// ([`TableDelegate::is_primary`](crate::TableDelegate::is_primary))
+    /// when it keeps the selection.
+    pub primary: bool,
+    /// The table has the keyboard's focus, for a style that marks the
+    /// selection more firmly while it does.
+    pub focused: bool,
 }
 
 /// Everything a [`TableStyle`] needs to paint one row, or the part of it

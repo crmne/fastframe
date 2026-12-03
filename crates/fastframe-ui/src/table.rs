@@ -223,6 +223,16 @@ pub trait TableDelegate {
         false
     }
 
+    /// Whether row `row` is the selection's primary row
+    /// ([`RowState::primary`]), for a table whose app keeps the selection
+    /// ([`Table::app_selection`]): the one shown in full while the other
+    /// selected rows go along. Only a selected row is. A table that keeps
+    /// its own takes the row its cursor is on. No row is, by default.
+    fn is_primary(&self, row: usize) -> bool {
+        let _ = row;
+        false
+    }
+
     /// Paints over row `row` once all its cells are drawn: `rect` is the
     /// whole row across the table, as scrolled, and `painter` is clipped
     /// to where the rows show, not to a cell. For what reads across the
@@ -2115,7 +2125,7 @@ mod tests {
             current,
             hovered,
             striped,
-            cursor: false,
+            ..RowState::default()
         };
         assert_eq!(
             row_fill(&theme, state(true, true, true, true)),
