@@ -175,7 +175,7 @@ impl TabViewer for Panes<'_> {
                         ui.spacing_mut().item_spacing.x = spacing.small;
                         // The severities share one column, as wide as the
                         // widest, so the messages start in one line.
-                        let caption = tokens(ui.ctx()).shape.text_styles.caption.font_id(ui.ctx());
+                        let caption = tokens(ui.ctx()).shape.type_scale.caption.font_id(ui.ctx());
                         let column = PROBLEMS
                             .iter()
                             .map(|(kind, _)| {

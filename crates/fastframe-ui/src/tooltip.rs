@@ -212,7 +212,7 @@ impl Tooltip {
                     let space = crate::theme::spacing(ui.ctx());
                     ui.spacing_mut().item_spacing.x = space.medium;
                     ui.style_mut().override_font_id =
-                        Some(theme.shape.text_styles.body.font_id(ui.ctx()));
+                        Some(theme.shape.type_scale.body.font_id(ui.ctx()));
                     let wrap = if width.is_some() {
                         egui::TextWrapMode::Wrap
                     } else {
@@ -228,7 +228,7 @@ impl Tooltip {
                         ui.label(crate::bidi::label_text(
                             ui,
                             egui::RichText::new(shortcut)
-                                .font(theme.shape.text_styles.caption.font_id(ui.ctx()))
+                                .font(theme.shape.type_scale.caption.font_id(ui.ctx()))
                                 .color(theme.muted_foreground),
                             egui::TextWrapMode::Extend,
                         ));
@@ -243,7 +243,7 @@ impl Tooltip {
             if let Some(width) = width {
                 ui.set_max_width(width);
             }
-            ui.style_mut().override_font_id = Some(theme.shape.text_styles.body.font_id(ui.ctx()));
+            ui.style_mut().override_font_id = Some(theme.shape.type_scale.body.font_id(ui.ctx()));
             ui.visuals_mut().override_text_color = Some(theme.popover_foreground);
             add(ui);
         });

@@ -420,7 +420,7 @@ fn check(
 
     // Text sizes from the look.
     let shape = &tokens.shape;
-    let styles = &shape.text_styles;
+    let styles = &shape.type_scale;
     let mut sizes: Vec<f32> = fastframe_ui::TextRole::ALL
         .iter()
         .map(|role| styles.get(*role).size)

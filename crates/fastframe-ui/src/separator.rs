@@ -109,7 +109,7 @@ impl egui::Widget for Separator {
         let galley: Option<Arc<Galley>> = self.label.as_ref().map(|label| {
             crate::bidi::reorder(ui.painter().layout_no_wrap(
                 label.clone(),
-                theme.shape.text_styles.caption.font_id(ui.ctx()),
+                theme.shape.type_scale.caption.font_id(ui.ctx()),
                 theme.muted_foreground,
             ))
         });

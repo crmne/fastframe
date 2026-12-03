@@ -617,8 +617,8 @@ fn header(
     if title.is_none() && description.is_none() && icon.is_none() {
         return false;
     }
-    let title_font = theme.shape.text_styles.title3.font_id(ui.ctx());
-    let body_font = theme.shape.text_styles.body.font_id(ui.ctx());
+    let title_font = theme.shape.type_scale.title3.font_id(ui.ctx());
+    let body_font = theme.shape.type_scale.body.font_id(ui.ctx());
     ui.allocate_ui_with_layout(vec2(width, 0.0), Layout::left_to_right(Align::Min), |ui| {
         let space = crate::theme::spacing(ui.ctx());
         ui.spacing_mut().item_spacing = vec2(space.small, space.xsmall);

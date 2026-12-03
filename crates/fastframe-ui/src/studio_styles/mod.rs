@@ -67,7 +67,7 @@ use crate::metrics::{
     SurfaceMetrics, TableMetrics, bar,
 };
 use crate::motion::{Curve, Motion};
-use crate::typography::{TextStyle, TextStyles, Weight};
+use crate::typography::{TypeScale, TypeStyle, Weight};
 use crate::{
     ControlSizes, Elevation, Look, Shape, Theme, Tokens, alert_styles, badge_styles, button_styles,
     date_picker_styles, disclosure_styles, drag_styles, editable_text_styles, group_box_styles,
@@ -100,7 +100,7 @@ fn shape() -> Shape {
         icon_sizes: PerSize::new(12.0, 14.0, 16.0, 16.0),
         gaps: PerSize::new(4.0, 6.0, 6.0, 8.0),
     };
-    shape.text_styles = text_styles();
+    shape.type_scale = type_scale();
     shape.metrics = metrics();
     // A 4-point grid with 6 as its half step: 1-point seams, 4 and 6
     // insets, 8 between bar items, 12 bar edges, 20 between sections.
@@ -230,10 +230,10 @@ fn metrics() -> Metrics {
 /// text, a step under the other looks, and titles close together (a
 /// tool's titles label panels, they do not announce pages); the section
 /// caption is 12-point semibold in mixed case.
-fn text_styles() -> TextStyles {
+fn type_scale() -> TypeScale {
     let style =
-        |size: f32, weight: Weight, line: f32| TextStyle::new(size, weight).with_line_height(line);
-    TextStyles {
+        |size: f32, weight: Weight, line: f32| TypeStyle::new(size, weight).with_line_height(line);
+    TypeScale {
         large_title: style(22.0, Weight::SemiBold, 28.0),
         title: style(18.0, Weight::SemiBold, 24.0),
         title2: style(15.0, Weight::SemiBold, 20.0),
@@ -440,7 +440,7 @@ pub(crate) fn caret(painter: &Painter, rect: Rect, color: Color32) {
 /// Inter at `size` points in `weight`, or regular when the app did not
 /// register that weight.
 pub(crate) fn font(ctx: &egui::Context, size: f32, weight: Weight) -> egui::FontId {
-    TextStyle::new(size, weight).font_id(ctx)
+    TypeStyle::new(size, weight).font_id(ctx)
 }
 
 /// The control height for `size`.
@@ -483,10 +483,10 @@ mod tests {
                 < crate::ControlSizes::default().heights[Size::Medium],
             "a step under shadcn's controls"
         );
-        assert_eq!(look.shape().text_styles.body.size, 13.0);
-        assert_eq!(look.shape().text_styles.subheadline.size, 12.0);
+        assert_eq!(look.shape().type_scale.body.size, 13.0);
+        assert_eq!(look.shape().type_scale.subheadline.size, 12.0);
         // Mixed-case section titles.
-        assert!(!look.shape().text_styles.section.uppercase);
+        assert!(!look.shape().type_scale.section.uppercase);
         // Rows a little taller than the small controls in them.
         assert_eq!(look.shape().metrics.list_row.height, 28.0);
         assert_eq!(look.shape().metrics.table.row_heights[Size::Medium], 28.0);

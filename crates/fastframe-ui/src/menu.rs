@@ -234,7 +234,7 @@ impl MenuItemConfiguration<'_> {
                 let style = theme.shape.keycap;
                 let size = crate::kbd::keycap_size(
                     hint.size(),
-                    theme.shape.text_styles.caption.size,
+                    theme.shape.type_scale.caption.size,
                     style.border(),
                 );
                 let cap =
@@ -1132,7 +1132,7 @@ impl MenuUi<'_> {
         let galley = elided(
             &painter,
             &title,
-            theme.shape.text_styles.headline.font_id(&ctx),
+            theme.shape.type_scale.headline.font_id(&ctx),
             theme.foreground,
             (self.max_width - 2.0 * menu.padding - fixed).max(0.0),
         );
@@ -1494,7 +1494,7 @@ impl MenuUi<'_> {
         let hint_font = if item.keycap {
             keycap.font_id(&theme, self.ui.ctx())
         } else {
-            theme.shape.text_styles.caption.font_id(self.ui.ctx())
+            theme.shape.type_scale.caption.font_id(self.ui.ctx())
         };
 
         let hint = item.hint.as_ref().map(|hint| match hint {
@@ -1638,7 +1638,7 @@ fn hint_width(hint: &Galley, font_size: f32, keycap: Option<crate::KeycapStyle>)
 /// The font of a menu's rows and headings: the look's body style, in its
 /// family and weight.
 fn label_font(theme: &Tokens, ctx: &egui::Context) -> FontId {
-    theme.shape.text_styles.body.font_id(ctx)
+    theme.shape.type_scale.body.font_id(ctx)
 }
 
 /// `text` on one line in `font`, ending in an ellipsis past `max_width`.
@@ -2411,8 +2411,8 @@ mod tests {
             output.textures_delta.clear();
         }
         let mut tokens = (*tokens(&ctx)).clone();
-        tokens.shape.text_styles.body.weight = crate::Weight::Medium;
-        let size = tokens.shape.text_styles.body.size;
+        tokens.shape.type_scale.body.weight = crate::Weight::Medium;
+        let size = tokens.shape.type_scale.body.size;
         assert_eq!(label_font(&tokens, &ctx), FontId::new(size, medium));
     }
 

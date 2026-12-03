@@ -1147,7 +1147,7 @@ impl<'a> Input<'a> {
                 let label = counter_text(count, self.char_limit);
                 let galley = ui.painter().layout_no_wrap(
                     label,
-                    theme.shape.text_styles.caption.font_id(ui.ctx()),
+                    theme.shape.type_scale.caption.font_id(ui.ctx()),
                     theme.muted_foreground,
                 );
                 let pos = pos2(inner.right() - galley.size().x, bottom + 4.0).round_to_pixels(ppp);

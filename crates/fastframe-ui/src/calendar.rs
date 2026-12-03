@@ -295,8 +295,8 @@ pub(crate) fn metrics(theme: &Tokens, size: Size) -> Metrics {
     let calendar = theme.shape.metrics.calendar;
     let cell = calendar.cells[size];
     let text = match size {
-        Size::Small | Size::XSmall => theme.shape.text_styles.caption.size,
-        Size::Medium | Size::Large => theme.shape.text_styles.body.size,
+        Size::Small | Size::XSmall => theme.shape.type_scale.caption.size,
+        Size::Medium | Size::Large => theme.shape.type_scale.body.size,
     };
     Metrics {
         cell,
@@ -746,9 +746,9 @@ impl Calendar<'_> {
             }
         }
 
-        let font = crate::TextStyle {
+        let font = crate::TypeStyle {
             weight: crate::Weight::Medium,
-            ..theme.shape.text_styles.body
+            ..theme.shape.type_scale.body
         }
         .font_id(ui.ctx());
         if self.months > 1 && state.view == View::Day {
@@ -908,7 +908,7 @@ impl Calendar<'_> {
         let day_ink = crate::paint::cap_ink(ui.ctx(), &day_font);
         // Days drawn round (a look's pill corners) join a range into a band.
         let joined = m.radius * 2.0 >= m.cell - 0.5;
-        let weekday_font = theme.shape.text_styles.caption.font_id(ui.ctx());
+        let weekday_font = theme.shape.type_scale.caption.font_id(ui.ctx());
         // Measured once for the whole grid, not once a day.
         let weekday_ink = crate::paint::cap_ink(ui.ctx(), &weekday_font);
         for offset in 0..self.months {
@@ -1174,7 +1174,7 @@ fn picker_grid(
 ) -> Option<i32> {
     let enabled = ui.is_enabled();
     let width = (body.width() - PICKER_GAP * (columns as f32 - 1.0)) / columns as f32;
-    let font = theme.shape.text_styles.caption.font_id(ui.ctx());
+    let font = theme.shape.type_scale.caption.font_id(ui.ctx());
     let mut clicked = None;
     for (index, (value, text)) in items.iter().enumerate() {
         let (row, column) = (index / columns, index % columns);

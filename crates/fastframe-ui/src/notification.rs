@@ -791,7 +791,7 @@ struct Laid {
 fn lay_out(ctx: &Context, notification: &Notification, width: f32) -> Laid {
     let theme = crate::tokens(ctx);
     let padding = theme.shape.metrics.notification.padding;
-    let styles = theme.shape.text_styles;
+    let styles = theme.shape.type_scale;
     let title_font = styles.headline.font_id(ctx);
     let font = styles.body.font_id(ctx);
     let action = notification.action.as_ref().map(|label| {

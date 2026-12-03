@@ -8,7 +8,7 @@
 //! [`Look`](crate::Look) sets its own, as
 //! [`Look::fastframe`](crate::Look::fastframe) does. Colours stay in the
 //! theme, shadows in [`Elevation`](crate::Elevation) and text in
-//! [`TextStyles`](crate::TextStyles); what is here is the geometry.
+//! [`TypeScale`](crate::TypeScale); what is here is the geometry.
 //!
 //! ```
 //! use fastframe_ui::metrics::Corner;
@@ -500,8 +500,8 @@ mod tests {
             );
             assert_eq!(metrics.toolbars[Size::Small].gap, 8.0);
             // shadcn's 14-point body text, on an 18-point line.
-            assert_eq!(look.shape().text_styles.body.size, 14.0);
-            assert_eq!(look.shape().text_styles.body.line_height, 18.0);
+            assert_eq!(look.shape().type_scale.body.size, 14.0);
+            assert_eq!(look.shape().type_scale.body.line_height, 18.0);
         }
     }
 

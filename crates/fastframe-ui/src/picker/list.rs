@@ -316,7 +316,7 @@ fn heading(ui: &mut Ui, text: &str, metrics: Metrics) {
     };
     // A look that sets its section captions in capitals sets a group's
     // heading so too.
-    let section = theme.shape.text_styles.section;
+    let section = theme.shape.type_scale.section;
     let galley = if section.uppercase {
         section.layout(ui.ctx(), text, theme.muted_foreground)
     } else {
@@ -509,7 +509,7 @@ fn paint_row(
 fn keycap_galley(painter: &Painter, text: &str, theme: &Tokens) -> Arc<Galley> {
     painter.layout_no_wrap(
         text.to_owned(),
-        theme.shape.text_styles.caption.font_id(painter.ctx()),
+        theme.shape.type_scale.caption.font_id(painter.ctx()),
         theme.muted_foreground,
     )
 }
@@ -578,7 +578,7 @@ pub(crate) fn empty(ui: &mut Ui, text: Option<&str>) {
     let galley = text.map(|text| {
         crate::bidi::reorder(ui.painter().layout(
             text.to_owned(),
-            theme.shape.text_styles.body.font_id(ui.ctx()),
+            theme.shape.type_scale.body.font_id(ui.ctx()),
             theme.muted_foreground,
             ui.available_width(),
         ))

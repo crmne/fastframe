@@ -2,7 +2,7 @@
 //! `.font(.headline)`.
 //!
 //! A [`TextRole`] says what a piece of text is (a title, body text, a
-//! caption); the theme's [`TextStyles`] say how large and heavy each role
+//! caption); the look's [`TypeScale`] says how large and heavy each role
 //! is and how tall its lines are, sized off the look's base font size.
 //!
 //! ```
@@ -94,8 +94,8 @@ impl TextRole {
 
     /// The role's style in the theme `ctx` draws with.
     #[must_use]
-    pub fn style(self, ctx: &Context) -> TextStyle {
-        crate::tokens(ctx).shape.text_styles.get(self)
+    pub fn style(self, ctx: &Context) -> TypeStyle {
+        crate::tokens(ctx).shape.type_scale.get(self)
     }
 
     /// The font the role draws with in `ctx`'s theme, for egui's own text:
@@ -108,7 +108,7 @@ impl TextRole {
 
 /// How one [`TextRole`] draws: its size, weight and line height.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TextStyle {
+pub struct TypeStyle {
     /// The text size, in points.
     pub size: f32,
     /// The weight of the interface face. A weight the app did not register
@@ -122,7 +122,7 @@ pub struct TextStyle {
     pub uppercase: bool,
 }
 
-impl TextStyle {
+impl TypeStyle {
     /// A style of `size` points in `weight`, with gpui-kit's line height:
     /// a quarter more than the size, and at least four points more,
     /// rounded to a whole point.
@@ -192,34 +192,34 @@ pub(crate) fn line_height(size: f32) -> f32 {
     (size * 1.25).max(size + 4.0).round()
 }
 
-/// The type scale: a [`TextStyle`] for every [`TextRole`].
+/// The type scale: a [`TypeStyle`] for every [`TextRole`].
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TextStyles {
+pub struct TypeScale {
     /// [`TextRole::LargeTitle`].
-    pub large_title: TextStyle,
+    pub large_title: TypeStyle,
     /// [`TextRole::Title`].
-    pub title: TextStyle,
+    pub title: TypeStyle,
     /// [`TextRole::Title2`].
-    pub title2: TextStyle,
+    pub title2: TypeStyle,
     /// [`TextRole::Title3`].
-    pub title3: TextStyle,
+    pub title3: TypeStyle,
     /// [`TextRole::Headline`].
-    pub headline: TextStyle,
+    pub headline: TypeStyle,
     /// [`TextRole::Body`].
-    pub body: TextStyle,
+    pub body: TypeStyle,
     /// [`TextRole::Callout`].
-    pub callout: TextStyle,
+    pub callout: TypeStyle,
     /// [`TextRole::Subheadline`].
-    pub subheadline: TextStyle,
+    pub subheadline: TypeStyle,
     /// [`TextRole::Caption`].
-    pub caption: TextStyle,
+    pub caption: TypeStyle,
     /// The caption over a group of controls or rows, such as a settings
     /// section's or a sidebar group's title, where a look draws one of its
-    /// own ([`TextStyle::caps`]). Not a role a label takes.
-    pub section: TextStyle,
+    /// own ([`TypeStyle::caps`]). Not a role a label takes.
+    pub section: TypeStyle,
 }
 
-impl TextStyles {
+impl TypeScale {
     /// The scale for a base font size of `base` points, as every theme
     /// builds it from its own: titles 12, 8, 4 and 2 points larger, the
     /// headline and body at the base, callout a point smaller, subheadline
@@ -227,8 +227,8 @@ impl TextStyles {
     /// 13, 12 and 12, the sizes fastframe-ui's components already draw.
     #[must_use]
     pub fn for_base_size(base: f32) -> Self {
-        let semibold = |step: f32| TextStyle::new(base + step, Weight::SemiBold);
-        let regular = |step: f32| TextStyle::new(base + step, Weight::Regular);
+        let semibold = |step: f32| TypeStyle::new(base + step, Weight::SemiBold);
+        let regular = |step: f32| TypeStyle::new(base + step, Weight::Regular);
         Self {
             large_title: semibold(12.0),
             title: semibold(8.0),
@@ -245,12 +245,12 @@ impl TextStyles {
 
     /// The style of `role`.
     #[must_use]
-    pub fn get(&self, role: TextRole) -> TextStyle {
+    pub fn get(&self, role: TextRole) -> TypeStyle {
         *self.get_ref(role)
     }
 
     /// The style of `role`, to change it.
-    pub fn get_mut(&mut self, role: TextRole) -> &mut TextStyle {
+    pub fn get_mut(&mut self, role: TextRole) -> &mut TypeStyle {
         match role {
             TextRole::LargeTitle => &mut self.large_title,
             TextRole::Title => &mut self.title,
@@ -264,7 +264,7 @@ impl TextStyles {
         }
     }
 
-    fn get_ref(&self, role: TextRole) -> &TextStyle {
+    fn get_ref(&self, role: TextRole) -> &TypeStyle {
         match role {
             TextRole::LargeTitle => &self.large_title,
             TextRole::Title => &self.title,
@@ -279,7 +279,7 @@ impl TextStyles {
     }
 }
 
-impl Default for TextStyles {
+impl Default for TypeScale {
     fn default() -> Self {
         Self::for_base_size(14.0)
     }
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn the_default_scale_draws_the_sizes_the_components_use() {
-        let scale = TextStyles::default();
+        let scale = TypeScale::default();
         let sizes: Vec<f32> = TextRole::ALL.iter().map(|r| scale.get(*r).size).collect();
         assert_eq!(
             sizes,
@@ -334,7 +334,7 @@ mod tests {
 
     #[test]
     fn the_scale_follows_the_base_size() {
-        let scale = TextStyles::for_base_size(16.0);
+        let scale = TypeScale::for_base_size(16.0);
         assert_eq!(scale.body.size, 16.0);
         assert_eq!(scale.title3.size, 18.0);
         assert_eq!(scale.caption.size, 14.0);

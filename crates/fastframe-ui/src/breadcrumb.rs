@@ -175,7 +175,7 @@ impl Breadcrumb {
             Some(salt) => ui.make_persistent_id(salt),
             None => ui.next_auto_id(),
         };
-        let font = theme.shape.text_styles.body.font_id(ui.ctx());
+        let font = theme.shape.type_scale.body.font_id(ui.ctx());
         let line = list::line_height(font.size);
         let gap = 6.0;
         let chevron = 14.0;

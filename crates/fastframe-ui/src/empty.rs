@@ -182,9 +182,9 @@ impl<'a> Empty<'a> {
                     if header {
                         ui.add_space(HEADER_GAP);
                     }
-                    let font = crate::TextStyle {
+                    let font = crate::TypeStyle {
                         weight: crate::Weight::Medium,
-                        ..theme.shape.text_styles.body
+                        ..theme.shape.type_scale.body
                     }
                     .font_id(ui.ctx());
                     let galley = centred_text(ui, title, font, text_width, None);
@@ -198,10 +198,10 @@ impl<'a> Empty<'a> {
                     let galley = centred_text(
                         ui,
                         description,
-                        theme.shape.text_styles.body.font_id(ui.ctx()),
+                        theme.shape.type_scale.body.font_id(ui.ctx()),
                         text_width,
                         // Tailwind's relaxed leading.
-                        Some(theme.shape.text_styles.body.size * 1.625),
+                        Some(theme.shape.type_scale.body.size * 1.625),
                     );
                     paint_text(ui, galley, theme.muted_foreground);
                     header = true;

@@ -57,9 +57,9 @@ pub trait GroupBoxStyle: Send + Sync + std::any::Any {
     }
 
     /// The text style the title is set in, such as the theme's
-    /// [`section`](crate::TextStyles::section) caption, or `None` for the
+    /// [`section`](crate::TypeScale::section) caption, or `None` for the
     /// title as given, wrapping, in the muted colour.
-    fn title_style(&self, theme: &crate::Tokens) -> Option<crate::TextStyle> {
+    fn title_style(&self, theme: &crate::Tokens) -> Option<crate::TypeStyle> {
         let _ = theme;
         None
     }
@@ -327,7 +327,7 @@ impl<'a> GroupBox<'a> {
                 ui.add_space(space.small);
                 ui.scope(|ui| {
                     ui.style_mut().override_font_id =
-                        Some(theme.shape.text_styles.body.font_id(ui.ctx()));
+                        Some(theme.shape.type_scale.body.font_id(ui.ctx()));
                     ui.add(
                         egui::Label::new(crate::bidi::label_text(
                             ui,

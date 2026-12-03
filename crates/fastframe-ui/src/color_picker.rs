@@ -593,9 +593,9 @@ fn paint_field(
         Align2::LEFT_CENTER,
         text,
         if size == Size::XSmall {
-            theme.shape.text_styles.caption.font_id(ui.ctx())
+            theme.shape.type_scale.caption.font_id(ui.ctx())
         } else {
-            theme.shape.text_styles.body.font_id(ui.ctx())
+            theme.shape.type_scale.body.font_id(ui.ctx())
         },
         color,
     );
@@ -826,7 +826,7 @@ fn panel_tabs(ui: &mut Ui, theme: &Tokens, panel: &mut Panel, width: f32) {
             rect.center(),
             Align2::CENTER_CENTER,
             label,
-            theme.shape.text_styles.body.font_id(ui.ctx()),
+            theme.shape.type_scale.body.font_id(ui.ctx()),
             color,
         );
         if crate::keyboard_focused(&response) {
@@ -962,7 +962,7 @@ fn slider_row(
     let width = ui.available_width();
     let (row, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
     let painter = ui.painter();
-    let font = theme.shape.text_styles.caption.font_id(ui.ctx());
+    let font = theme.shape.type_scale.caption.font_id(ui.ctx());
     crate::paint::text(
         painter,
         pos2(row.left(), row.center().y),
@@ -1176,7 +1176,7 @@ fn hex_row(
             StrokeKind::Inside,
         );
         // One line of the font, its capitals centred (`paint::line_rect`).
-        let font = theme.shape.text_styles.body.font_id(ui.ctx());
+        let font = theme.shape.type_scale.body.font_id(ui.ctx());
         let line = crate::paint::line_rect(
             ui.ctx(),
             field.center().y,

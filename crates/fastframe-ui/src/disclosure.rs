@@ -70,7 +70,7 @@ pub trait DisclosureStyle: Send + Sync + std::any::Any {
     /// beside the title. A plain title in the body size by default.
     fn header(&self, ctx: &Context, size: Size) -> DisclosureHeader {
         let _ = size;
-        DisclosureHeader::new(crate::tokens(ctx).shape.text_styles.body.font_id(ctx))
+        DisclosureHeader::new(crate::tokens(ctx).shape.type_scale.body.font_id(ctx))
     }
 
     /// How the content is inset under the header. Not at all by default.
@@ -248,7 +248,7 @@ pub mod disclosure_styles {
                 min_height: 28.0,
                 wrap: TextWrapMode::Truncate,
                 leading: CHEVRON + ROW_GAP,
-                ..DisclosureHeader::new(crate::tokens(ctx).shape.text_styles.body.font_id(ctx))
+                ..DisclosureHeader::new(crate::tokens(ctx).shape.type_scale.body.font_id(ctx))
             }
         }
     }

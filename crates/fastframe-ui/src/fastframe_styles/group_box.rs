@@ -2,12 +2,12 @@
 
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Tokens, tokens};
+use crate::{GroupBoxConfiguration, GroupBoxStyle, Tokens, TypeStyle, tokens};
 
 /// fastframe's group boxes. [`GroupBox::Card`] is the look's default;
 /// the rest draw what the [`group_box_styles`](crate::group_box_styles)
 /// style of the same name asks for. Every one sets its title as the
-/// theme's [`section`](crate::TextStyles::section) caption: 11-point
+/// theme's [`section`](crate::TypeScale::section) caption: 11-point
 /// semibold capitals, tracked, in the secondary colour (Solco's and
 /// TonePush's).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -66,8 +66,8 @@ impl GroupBoxStyle for GroupBox {
         8.0
     }
 
-    fn title_style(&self, theme: &Tokens) -> Option<TextStyle> {
-        Some(theme.shape.text_styles.section)
+    fn title_style(&self, theme: &Tokens) -> Option<TypeStyle> {
+        Some(theme.shape.type_scale.section)
     }
 }
 

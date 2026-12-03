@@ -14,7 +14,7 @@ use egui::{Color32, Context, Id};
 
 use crate::PerSize;
 use crate::color::{self, blend, darken, lighten, with_opacity};
-use crate::{Motion, TextStyles};
+use crate::{Motion, TypeScale};
 
 /// A filled surface's colours at rest, under the pointer and pressed, and
 /// the colour drawn on it.
@@ -508,8 +508,8 @@ pub struct Shape {
     /// The type scale: each [`TextRole`](crate::TextRole)'s size, weight
     /// and line height. Its body size is the look's base font size
     /// ([`Shape::font_size`]); build one for another base with
-    /// [`TextStyles::for_base_size`].
-    pub text_styles: TextStyles,
+    /// [`TypeScale::for_base_size`].
+    pub type_scale: TypeScale,
     /// The motion tokens: transition durations and the default curve.
     pub motion: Motion,
     /// How far each surface stands off the window: its shadow's offset,
@@ -660,10 +660,10 @@ impl Default for Spacing {
 
 impl Shape {
     /// The base font size, in points: the body text's
-    /// ([`text_styles`](Self::text_styles)), 14 by default.
+    /// ([`type_scale`](Self::type_scale)), 14 by default.
     #[must_use]
     pub fn font_size(&self) -> f32 {
-        self.text_styles.body.size
+        self.type_scale.body.size
     }
 }
 
@@ -674,7 +674,7 @@ impl Default for Shape {
         Self {
             radius: 6.0,
             radius_lg: 8.0,
-            text_styles: TextStyles::for_base_size(14.0),
+            type_scale: TypeScale::for_base_size(14.0),
             motion: Motion::default(),
             elevation: Elevation::default(),
             controls: ControlSizes::default(),

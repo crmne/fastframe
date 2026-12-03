@@ -435,7 +435,7 @@ fn setting_row(
             egui::Label::new(crate::bidi::label_text(
                 ui,
                 egui::RichText::new(&item.title)
-                    .font(FontId::proportional(theme.shape.text_styles.body.size))
+                    .font(FontId::proportional(theme.shape.type_scale.body.size))
                     .color(theme.foreground),
                 egui::TextWrapMode::Wrap,
             ))
@@ -447,7 +447,7 @@ fn setting_row(
                     ui,
                     egui::RichText::new(description)
                         .font(FontId::proportional(
-                            theme.shape.text_styles.subheadline.size,
+                            theme.shape.type_scale.subheadline.size,
                         ))
                         .color(theme.muted_foreground),
                     egui::TextWrapMode::Wrap,
@@ -458,7 +458,7 @@ fn setting_row(
     };
     // Rows the look sets taller than their content: text and controls
     // centred in them.
-    let body_line = theme.shape.text_styles.body.line_height;
+    let body_line = theme.shape.type_scale.body.line_height;
     let pad = |content: f32| {
         ((metrics.row_height - content) / 2.0)
             .max(metrics.row_padding)
@@ -606,7 +606,7 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
                 egui::Label::new(crate::bidi::label_text(
                     ui,
                     egui::RichText::new(&page.title)
-                        .font(theme.shape.text_styles.title2.font_id(ui.ctx()))
+                        .font(theme.shape.type_scale.title2.font_id(ui.ctx()))
                         .color(theme.foreground),
                     egui::TextWrapMode::Wrap,
                 ))
@@ -617,7 +617,7 @@ fn page_header(ui: &mut Ui, page: &PageInfo) {
                     egui::Label::new(crate::bidi::label_text(
                         ui,
                         egui::RichText::new(description)
-                            .font(FontId::proportional(theme.shape.text_styles.body.size))
+                            .font(FontId::proportional(theme.shape.type_scale.body.size))
                             .color(theme.muted_foreground),
                         egui::TextWrapMode::Wrap,
                     ))
@@ -918,7 +918,7 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
     let field = crate::paint::line_rect(
         ui.ctx(),
         field.center().y,
-        &FontId::proportional(theme.shape.text_styles.body.size),
+        &FontId::proportional(theme.shape.type_scale.body.size),
         field.x_range(),
     );
     let mut child = ui.new_child(
@@ -938,10 +938,10 @@ fn search_field(ui: &mut Ui, query: &mut String, placeholder: &str) {
             .hint_text(
                 egui::RichText::new(placeholder)
                     .color(theme.muted_foreground)
-                    .font(FontId::proportional(theme.shape.text_styles.body.size)),
+                    .font(FontId::proportional(theme.shape.type_scale.body.size)),
             )
             .text_color(theme.foreground)
-            .font(FontId::proportional(theme.shape.text_styles.body.size))
+            .font(FontId::proportional(theme.shape.type_scale.body.size))
             .desired_width(field.width()),
     );
     if response.has_focus() {

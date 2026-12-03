@@ -372,7 +372,7 @@ impl StatusBar {
         let slots = SlotBar::new(ui, id, content, bar.gap)
             .clip_to(rect)
             .text_style(
-                theme.shape.text_styles.caption.font_id(ui.ctx()),
+                theme.shape.type_scale.caption.font_id(ui.ctx()),
                 theme.muted_foreground,
             );
         // What is in the bar cuts itself out of the bar's colour.

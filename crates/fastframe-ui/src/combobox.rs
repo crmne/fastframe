@@ -608,7 +608,7 @@ impl<T: PartialEq + Clone> egui::Widget for Combobox<'_, T> {
             if shown < values.len() {
                 let more = ui.painter().layout_no_wrap(
                     format!("+{}", values.len() - shown),
-                    theme.shape.text_styles.caption.font_id(ui.ctx()),
+                    theme.shape.type_scale.caption.font_id(ui.ctx()),
                     theme.muted_foreground,
                 );
                 let position = pos2(left, rect.center().y - more.size().y / 2.0);

@@ -271,7 +271,7 @@ impl egui::Widget for Label {
         {
             (Some(size), _) => (FontId::proportional(size), line_height(size)),
             (None, Some(role)) => {
-                let style = theme.shape.text_styles.get(role);
+                let style = theme.shape.type_scale.get(role);
                 (style.font_id(ui.ctx()), style.line_height)
             }
             (None, None) => match inherited {
@@ -280,7 +280,7 @@ impl egui::Widget for Label {
                     (font, height)
                 }
                 None => {
-                    let style = theme.shape.text_styles.get(TextRole::Body);
+                    let style = theme.shape.type_scale.get(TextRole::Body);
                     (style.font_id(ui.ctx()), style.line_height)
                 }
             },
@@ -403,7 +403,7 @@ mod tests {
             });
         });
         let theme = crate::Tokens::light();
-        let caption = theme.shape.text_styles.caption;
+        let caption = theme.shape.type_scale.caption;
         let (plain, titled) = fonts[0];
         assert!(
             (plain - line_height(caption.size)).abs() < 0.5,

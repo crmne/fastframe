@@ -216,8 +216,8 @@ impl egui::Widget for DescriptionList {
         let border = if self.bordered { 1.0 } else { 0.0 };
         let width = ui.available_width();
         let inner_width = width - 2.0 * border;
-        let label_font = theme.shape.text_styles.body.font_id(ui.ctx());
-        let value_font = theme.shape.text_styles.body.font_id(ui.ctx());
+        let label_font = theme.shape.type_scale.body.font_id(ui.ctx());
+        let value_font = theme.shape.type_scale.body.font_id(ui.ctx());
         let separator_height = 8.0;
         let spans: Vec<Option<usize>> = self.items.iter().map(Entry::span).collect();
         let rows = group_rows(&spans, self.columns);

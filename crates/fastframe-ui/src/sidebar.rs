@@ -570,7 +570,7 @@ impl SidebarUi<'_> {
                     );
                     let label: WidgetText = label.into();
                     let color = with_opacity(theme.sidebar.foreground, 0.7);
-                    let section = theme.shape.text_styles.section;
+                    let section = theme.shape.type_scale.section;
                     if section.uppercase {
                         // A look that sets its section captions in
                         // capitals sets the sidebar's group labels so too.
@@ -581,7 +581,7 @@ impl SidebarUi<'_> {
                             egui::Label::new(crate::bidi::label_text(
                                 &row,
                                 egui::RichText::new(label.text())
-                                    .font(theme.shape.text_styles.caption.font_id(row.ctx()))
+                                    .font(theme.shape.type_scale.caption.font_id(row.ctx()))
                                     .color(color),
                                 egui::TextWrapMode::Truncate,
                             ))
@@ -980,7 +980,7 @@ impl<'a> SidebarMenuItem<'a> {
             );
             right -= width + 8.0;
         }
-        let body = crate::tokens(ui.ctx()).shape.text_styles.body.size;
+        let body = crate::tokens(ui.ctx()).shape.type_scale.body.size;
         let font = if active {
             weighted_font(ui.ctx(), body, "inter-medium")
         } else {
@@ -1017,7 +1017,7 @@ fn truncated(
     color: Color32,
     medium: bool,
 ) -> std::sync::Arc<egui::Galley> {
-    let body = crate::tokens(ui.ctx()).shape.text_styles.body.size;
+    let body = crate::tokens(ui.ctx()).shape.type_scale.body.size;
     let font = if medium {
         weighted_font(ui.ctx(), body, "inter-medium")
     } else {
@@ -1267,7 +1267,7 @@ impl<'a> SidebarHeader<'a> {
             chevrons_up_down(ui.painter(), chevron, foreground);
             right = chevron.left() - 8.0;
         }
-        let title_font = theme.shape.text_styles.body.font_id(ui.ctx());
+        let title_font = theme.shape.type_scale.body.font_id(ui.ctx());
         let title_galley = {
             let mut job = egui::text::LayoutJob::simple_singleline(title, title_font, foreground);
             job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(0.0));
@@ -1276,7 +1276,7 @@ impl<'a> SidebarHeader<'a> {
         let subtitle_galley = self.subtitle.map(|subtitle| {
             let mut job = egui::text::LayoutJob::simple_singleline(
                 subtitle.text().to_owned(),
-                theme.shape.text_styles.subheadline.font_id(ui.ctx()),
+                theme.shape.type_scale.subheadline.font_id(ui.ctx()),
                 foreground,
             );
             job.wrap = egui::text::TextWrapping::truncate_at_width((right - x).max(0.0));

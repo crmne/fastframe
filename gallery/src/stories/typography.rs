@@ -1,5 +1,5 @@
 use eframe::egui;
-use fastframe_ui::{Label, TextRole, TextStyles, UiExt, tokens};
+use fastframe_ui::{Label, TextRole, TypeScale, UiExt, tokens};
 
 use super::{Story, section};
 
@@ -76,10 +76,10 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
             // Larger text: build the scale from another base size, then
             // set it on the look's shape.
             let mut larger = (*tokens(ui.ctx())).clone();
-            larger.shape.text_styles = TextStyles::for_base_size(16.0);
+            larger.shape.type_scale = TypeScale::for_base_size(16.0);
             // docs:end
             for role in [TextRole::Title3, TextRole::Body, TextRole::Caption] {
-                let style = larger.shape.text_styles.get(role);
+                let style = larger.shape.type_scale.get(role);
                 ui.label(
                     egui::RichText::new(format!("{} at {} points", role.name(), style.size))
                         .font(style.font_id(ui.ctx())),

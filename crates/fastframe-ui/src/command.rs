@@ -562,10 +562,10 @@ impl<'a> Command<'a> {
             height: row.height,
             padding_x: row.padding.x,
             gap: 8.0,
-            text_size: theme.shape.text_styles.body.size,
+            text_size: theme.shape.type_scale.body.size,
             radius: item_radius,
             hover_fill: false,
-            heading_text: theme.shape.text_styles.caption.size,
+            heading_text: theme.shape.type_scale.caption.size,
             heading_height: 28.0,
             heading_medium: true,
         };
@@ -697,7 +697,7 @@ fn search_row(
 ) {
     let height = theme.shape.controls.heights[crate::Size::Medium];
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    let font = theme.shape.text_styles.body.font_id(ui.ctx());
+    let font = theme.shape.type_scale.body.font_id(ui.ctx());
     let icon = Rect::from_center_size(
         pos2(rect.left() + 12.0 + 8.0, rect.center().y),
         Vec2::splat(16.0),

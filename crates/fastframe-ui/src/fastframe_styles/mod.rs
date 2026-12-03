@@ -63,7 +63,7 @@ use crate::metrics::{
     SurfaceMetrics, TableMetrics, bar,
 };
 use crate::motion::{Curve, Motion};
-use crate::typography::{TextStyle, TextStyles, Weight};
+use crate::typography::{TypeScale, TypeStyle, Weight};
 use crate::{
     ControlSizes, Elevation, Look, Metrics, Shape, Theme, Tokens, alert_styles, badge_styles,
     button_styles, date_picker_styles, disclosure_styles, drag_styles, editable_text_styles,
@@ -83,7 +83,7 @@ fn shape() -> Shape {
     Shape {
         radius: 8.0,
         radius_lg: 12.0,
-        text_styles: text_styles(),
+        type_scale: type_scale(),
         motion: Motion {
             quick: 0.12,
             standard: 0.2,
@@ -249,10 +249,10 @@ pub(crate) fn metrics() -> Metrics {
 /// The type scale: Inter at 14 points for body text (shadcn's size, a
 /// step over macOS's 13), titles a step apart, and the section caption in
 /// tracked capitals (Solco's and TonePush's semibold, +0.8 points).
-fn text_styles() -> TextStyles {
+fn type_scale() -> TypeScale {
     let style =
-        |size: f32, weight: Weight, line: f32| TextStyle::new(size, weight).with_line_height(line);
-    TextStyles {
+        |size: f32, weight: Weight, line: f32| TypeStyle::new(size, weight).with_line_height(line);
+    TypeScale {
         large_title: style(28.0, Weight::SemiBold, 34.0),
         title: style(22.0, Weight::SemiBold, 28.0),
         title2: style(18.0, Weight::SemiBold, 24.0),
@@ -401,7 +401,7 @@ pub(crate) fn selection_wash(theme: &Tokens, accent: Color32) -> Color32 {
 /// Inter at `size` points in `weight`, or regular when the app did not
 /// register that weight.
 pub(crate) fn font(ctx: &egui::Context, size: f32, weight: Weight) -> egui::FontId {
-    TextStyle::new(size, weight).font_id(ctx)
+    TypeStyle::new(size, weight).font_id(ctx)
 }
 
 /// The control height for `size`.
@@ -436,8 +436,8 @@ mod tests {
             look.shape().controls.heights,
             Shape::default().controls.heights
         );
-        assert_eq!(look.shape().text_styles.body.size, 14.0);
-        assert!(look.shape().text_styles.section.uppercase);
+        assert_eq!(look.shape().type_scale.body.size, 14.0);
+        assert!(look.shape().type_scale.section.uppercase);
         assert!(look.shape().elevation.casts_shadows());
         assert_eq!(look.shape().metrics.list_row.height, 32.0);
         // macOS's table rows scaled, shorter than its controls.

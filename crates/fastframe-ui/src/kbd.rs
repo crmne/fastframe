@@ -38,7 +38,7 @@ impl KeycapStyle {
     /// The font a keycap's text draws with under `theme`: the caption
     /// style, in this style's weight when it sets one.
     pub(crate) fn font_id(self, theme: &crate::Tokens, ctx: &egui::Context) -> egui::FontId {
-        let mut caption = theme.shape.text_styles.caption;
+        let mut caption = theme.shape.type_scale.caption;
         if let Some(weight) = self.weight {
             caption.weight = weight;
         }
@@ -238,7 +238,7 @@ impl egui::Widget for Kbd {
         }
         // Plain text is a menu row's plain hint: the caption as it is.
         let font = if self.plain {
-            theme.shape.text_styles.caption.font_id(ui.ctx())
+            theme.shape.type_scale.caption.font_id(ui.ctx())
         } else {
             style.font_id(&theme, ui.ctx())
         };
@@ -481,7 +481,7 @@ mod tests {
         let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
         output.textures_delta.clear();
         let theme = crate::Tokens::light();
-        let caption = theme.shape.text_styles.caption;
+        let caption = theme.shape.type_scale.caption;
         assert_eq!(
             KeycapStyle::default().font_id(&theme, &ctx),
             caption.font_id(&ctx)

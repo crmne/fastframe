@@ -775,7 +775,7 @@ fn surface(
 }
 
 fn text_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32, rtl: bool) -> Arc<Galley> {
-    let size = crate::tokens(ui.ctx()).shape.text_styles.body.size;
+    let size = crate::tokens(ui.ctx()).shape.type_scale.body.size;
     let mut job = text.clone().into_layout_job(
         ui.style(),
         egui::FontSelection::FontId(FontId::proportional(size)),
@@ -859,7 +859,7 @@ fn paint_reactions(
         .map(|text| {
             crate::bidi::reorder(ui.painter().layout_no_wrap(
                 text.clone(),
-                theme.shape.text_styles.body.font_id(ui.ctx()),
+                theme.shape.type_scale.body.font_id(ui.ctx()),
                 theme.foreground,
             ))
         })

@@ -276,7 +276,7 @@ impl<'a> Sheet<'a> {
                 let row = Rect::from_min_size(rect.min, vec2(rect.width(), 40.0));
                 ui.allocate_rect(row, Sense::hover());
                 if let Some(title) = title {
-                    let font = crate::tokens(&ctx).shape.text_styles.title3.font_id(&ctx);
+                    let font = crate::tokens(&ctx).shape.type_scale.title3.font_id(&ctx);
                     let galley = crate::bidi::reorder(title.into_galley(
                         ui,
                         Some(egui::TextWrapMode::Truncate),

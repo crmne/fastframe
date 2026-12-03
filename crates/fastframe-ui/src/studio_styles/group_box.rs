@@ -3,14 +3,14 @@
 
 use egui::{Color32, CornerRadius, Stroke, StrokeKind, Ui};
 
-use crate::{GroupBoxConfiguration, GroupBoxStyle, TextStyle, Tokens, tokens};
+use crate::{GroupBoxConfiguration, GroupBoxStyle, Tokens, TypeStyle, tokens};
 
 /// Studio's group boxes. The look draws [`GroupBox::Plain`] by default,
 /// so settings and panels are grouped by space and hairlines, not boxes;
 /// the rest draw what the [`group_box_styles`](crate::group_box_styles)
 /// style of the same name asks for, and [`GroupBox::Panel`] is there to
 /// ask for by name. Every one sets its title as the theme's
-/// [`section`](crate::TextStyles::section) caption: semibold in mixed
+/// [`section`](crate::TypeScale::section) caption: semibold in mixed
 /// case.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum GroupBox {
@@ -60,7 +60,7 @@ impl GroupBoxStyle for GroupBox {
         6.0
     }
 
-    fn title_style(&self, theme: &Tokens) -> Option<TextStyle> {
-        Some(theme.shape.text_styles.section)
+    fn title_style(&self, theme: &Tokens) -> Option<TypeStyle> {
+        Some(theme.shape.type_scale.section)
     }
 }

@@ -273,10 +273,10 @@ impl FormUi<'_> {
             self.ui.ctx(),
             self.form
                 .label_text_size
-                .unwrap_or(theme.shape.text_styles.body.size),
+                .unwrap_or(theme.shape.type_scale.body.size),
             "inter-medium",
         );
-        let small = theme.shape.text_styles.caption.font_id(self.ui.ctx());
+        let small = theme.shape.type_scale.caption.font_id(self.ui.ctx());
         let wrap = |ui: &Ui, text: WidgetText, font: FontId, width: f32| {
             crate::bidi::reorder(text.into_galley(ui, Some(egui::TextWrapMode::Wrap), width, font))
         };

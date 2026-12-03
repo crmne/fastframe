@@ -63,7 +63,7 @@ use crate::color::with_opacity;
 use crate::environment::GroupBoxStyleKey;
 use crate::metrics::{Corner, Metrics, RowMetrics};
 use crate::motion::{Curve, Motion};
-use crate::typography::{TextStyle, TextStyles, Weight};
+use crate::typography::{TypeScale, TypeStyle, Weight};
 use crate::{
     ControlSizes, Elevation, Look, Size, Theme, Tokens, alert_styles, badge_styles, button_styles,
     date_picker_styles, disclosure_styles, drag_styles, editable_text_styles, group_box_styles,
@@ -95,7 +95,7 @@ fn shape() -> crate::Shape {
         icon_sizes: PerSize::new(14.0, 16.0, 16.0, 18.0),
         gaps: PerSize::new(4.0, 6.0, 8.0, 8.0),
     };
-    shape.text_styles = text_styles();
+    shape.type_scale = type_scale();
     shape.metrics = metrics();
     // shadcn's steps: the 4-point grid the keys sit on.
     shape.spacing = crate::Spacing::default();
@@ -143,14 +143,14 @@ fn metrics() -> Metrics {
 /// The type scale: Inter at 14 points; titles bold and set tight, a
 /// confident voice (ZapFast's and Spotifast's bold titles); captions in
 /// widely tracked capitals, like the silkscreen labels on a panel.
-fn text_styles() -> TextStyles {
+fn type_scale() -> TypeScale {
     let style =
-        |size: f32, weight: Weight, line: f32| TextStyle::new(size, weight).with_line_height(line);
-    let tight = |size: f32, line: f32, tracking: f32| TextStyle {
+        |size: f32, weight: Weight, line: f32| TypeStyle::new(size, weight).with_line_height(line);
+    let tight = |size: f32, line: f32, tracking: f32| TypeStyle {
         tracking,
         ..style(size, Weight::Bold, line)
     };
-    TextStyles {
+    TypeScale {
         large_title: tight(30.0, 36.0, -0.6),
         title: tight(24.0, 30.0, -0.45),
         title2: tight(19.0, 24.0, -0.3),
@@ -499,9 +499,9 @@ mod tests {
         assert!(!look.tokens(false).dark);
         assert!(look.tokens(true).dark);
         assert_eq!(look.shape().controls.heights[Size::Medium], 36.0);
-        assert_eq!(look.shape().text_styles.body.size, 14.0);
-        assert!(look.shape().text_styles.section.uppercase);
-        assert!(look.shape().text_styles.title.tracking < 0.0);
+        assert_eq!(look.shape().type_scale.body.size, 14.0);
+        assert!(look.shape().type_scale.section.uppercase);
+        assert!(look.shape().type_scale.title.tracking < 0.0);
         assert!(look.shape().elevation.casts_shadows());
     }
 

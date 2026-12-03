@@ -290,7 +290,7 @@ pub use themes::{Theme, ThemeError};
 pub use tooltip::{Tooltip, TooltipPlacement};
 // Foundations:
 pub use motion::{Curve, Motion, Speed};
-pub use typography::{TextRole, TextStyle, TextStyles, Weight};
+pub use typography::{TextRole, TypeScale, TypeStyle, Weight};
 pub use view_that_fits::ViewThatFits;
 // Modifiers and the app shell:
 pub use drag::{DragGhost, DragStyle, DropConfiguration, DropState, drag_styles};

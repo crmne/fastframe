@@ -277,7 +277,7 @@ impl egui::Widget for Marker<'_> {
 }
 
 fn marker_galley(ui: &Ui, text: &WidgetText, width: f32, color: Color32) -> Arc<Galley> {
-    let size = crate::tokens(ui.ctx()).shape.text_styles.body.size;
+    let size = crate::tokens(ui.ctx()).shape.type_scale.body.size;
     let mut job = text.clone().into_layout_job(
         ui.style(),
         egui::FontSelection::FontId(FontId::proportional(size)),

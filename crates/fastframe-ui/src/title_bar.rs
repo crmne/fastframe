@@ -257,14 +257,14 @@ impl<'a> TitleBar<'a> {
         let slots = SlotBar::new(ui, id, content, measures.gap)
             .clip_to(rect)
             .text_style(
-                theme.shape.text_styles.body.font_id(ui.ctx()),
+                theme.shape.type_scale.body.font_id(ui.ctx()),
                 theme.foreground,
             );
         let mut bar = TitleBarUi { ui, slots, rect };
         if let Some(title) = self.title {
-            let font = crate::TextStyle {
+            let font = crate::TypeStyle {
                 weight: crate::Weight::Medium,
-                ..theme.shape.text_styles.body
+                ..theme.shape.type_scale.body
             }
             .font_id(bar.ui.ctx());
             bar.left(|ui| {

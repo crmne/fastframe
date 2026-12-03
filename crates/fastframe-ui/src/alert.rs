@@ -105,8 +105,8 @@ impl AlertLayout {
             gap: metrics.gap,
             icon_size: 16.0,
             line_gap: 4.0,
-            title_font: theme.shape.text_styles.headline.font_id(ui.ctx()),
-            message_font: theme.shape.text_styles.body.font_id(ui.ctx()),
+            title_font: theme.shape.type_scale.headline.font_id(ui.ctx()),
+            message_font: theme.shape.type_scale.body.font_id(ui.ctx()),
             title_color: look.foreground,
             message_color: look.foreground,
             shows_title: true,
@@ -304,12 +304,12 @@ pub mod alert_styles {
                 gap: 8.0,
                 icon_size: 14.0,
                 line_gap: 2.0,
-                title_font: crate::TextStyle {
+                title_font: crate::TypeStyle {
                     weight: crate::Weight::SemiBold,
-                    ..theme.shape.text_styles.caption
+                    ..theme.shape.type_scale.caption
                 }
                 .font_id(ui.ctx()),
-                message_font: theme.shape.text_styles.caption.font_id(ui.ctx()),
+                message_font: theme.shape.type_scale.caption.font_id(ui.ctx()),
                 title_color: theme.foreground,
                 message_color: soft,
                 shows_title: true,

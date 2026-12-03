@@ -1194,16 +1194,16 @@ fn section_text(ui: &mut Ui, theme: &Tokens, text: &str, header: bool) {
         ))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let section = theme.shape.text_styles.section;
+            let section = theme.shape.type_scale.section;
             if header && section.uppercase {
                 let galley = section.layout(ui.ctx(), text, theme.muted_foreground);
                 ui.add(egui::Label::new(galley).selectable(false));
                 return;
             }
             let role = if header {
-                theme.shape.text_styles.callout
+                theme.shape.type_scale.callout
             } else {
-                theme.shape.text_styles.caption
+                theme.shape.type_scale.caption
             };
             let font = role.font_id(ui.ctx());
             ui.label(
