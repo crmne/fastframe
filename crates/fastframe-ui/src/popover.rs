@@ -225,8 +225,20 @@ pub(crate) fn show_area<R>(
         .order(Order::Foreground)
         .fixed_pos(pos)
         .constrain(false)
+        .default_size(measuring_size(ctx))
         .sizing_pass(measuring)
         .show(ctx, add)
+}
+
+/// The room a floating area is measured in: egui's default width, and the
+/// window's height. egui measures an area in its `default_area_size`,
+/// 400 points tall, so a scroll area inside (every menu has one) stopped
+/// there and a longer menu lost its last rows. The window's height is as
+/// tall as any surface is placed, and raising it here leaves egui's own
+/// windows and dialogs as they were.
+fn measuring_size(ctx: &egui::Context) -> Vec2 {
+    let default = ctx.global_style().spacing.default_area_size;
+    vec2(default.x, default.y.max(ctx.content_rect().height()))
 }
 
 /// The floating surfaces open now, in the order they opened, so a press

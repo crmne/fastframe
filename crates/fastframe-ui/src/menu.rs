@@ -2717,6 +2717,55 @@ mod tests {
         );
     }
 
+    /// ZapFast's chat menu, taller than the 400 points egui measures a
+    /// floating area in: it shows every row, the last one included, with
+    /// nothing to scroll.
+    #[test]
+    fn a_menu_taller_than_four_hundred_points_shows_every_row() {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("tall menu");
+        let frame = |open: bool| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 900.0))),
+                ..Default::default()
+            };
+            let mut rows = Vec::new();
+            let mut rect = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Chat"));
+                if open {
+                    Menu::open_at(ui.ctx(), id, pos2(100.0, 40.0));
+                }
+                Menu::new().id(id).show_context(&button, |menu| {
+                    for row in 0..16 {
+                        rows.push(menu.item(format!("Row {row}")).rect);
+                    }
+                });
+                rect = Menu::rect(ui.ctx(), id);
+            });
+            output.textures_delta.clear();
+            (rect, rows)
+        };
+        frame(false);
+        frame(true);
+        for _ in 0..3 {
+            let (menu, rows) = frame(false);
+            let menu = menu.expect("open");
+            let last = *rows.last().expect("rows");
+            assert!(menu.height() > 400.0, "{menu:?}");
+            assert!(menu.contains_rect(last), "{last:?} is cut off by {menu:?}");
+            let rows_height = last.bottom() - rows[0].top();
+            // The padding and the frame's hairline on either side, and no
+            // room held back for scrolling.
+            let padding = 2.0 * crate::Metrics::default().menu.padding;
+            let extra = menu.height() - rows_height - padding;
+            assert!(
+                (0.0..=2.5).contains(&extra),
+                "{menu:?} holds rows {rows_height} tall"
+            );
+        }
+    }
+
     #[test]
     fn a_context_menu_opens_on_a_secondary_click_and_from_the_keyboard() {
         use std::cell::Cell;
