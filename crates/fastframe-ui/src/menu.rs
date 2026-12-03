@@ -125,7 +125,7 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
 /// What a row shows, laid out by the menu.
 struct RowContent<'a> {
     label: Arc<Galley>,
-    icon: Option<Image<'a>>,
+    leading: Option<Leading<'a>>,
     left_check: bool,
     slot: bool,
     hint: Option<Arc<Galley>>,
@@ -228,9 +228,9 @@ impl MenuItemConfiguration<'_> {
         ));
     }
 
-    /// Paints the row's icon or check mark, label, shortcut, check mark
-    /// and submenu or link arrow where they go, in `colors`. A custom row
-    /// has none.
+    /// Paints the row's icon, swatch or check mark, label, shortcut, check
+    /// mark and submenu or link arrow where they go, in `colors`. A custom
+    /// row has none.
     pub fn paint_content(&self, ui: &Ui, colors: MenuItemColors) {
         let Some(content) = &self.content else {
             return;
@@ -248,8 +248,10 @@ impl MenuItemConfiguration<'_> {
         if content.slot {
             let icon_rect =
                 Rect::from_min_size(pos2(x, rect.center().y - icon / 2.0), Vec2::splat(icon));
-            if let Some(icon) = &content.icon {
+            if let Some(Leading::Icon(icon)) = &content.leading {
                 icon.clone().tint(icon_color).paint_at(ui, icon_rect);
+            } else if let Some(Leading::Swatch(fill)) = content.leading {
+                paint_swatch(painter, icon_rect, fill, self.state.enabled);
             } else if content.left_check {
                 icons::check(painter, icon_rect, color);
             }
@@ -842,7 +844,7 @@ pub(crate) fn is_open(ctx: &egui::Context, id: Id) -> bool {
 #[derive(Debug)]
 pub struct MenuItem<'a> {
     label: Cow<'a, str>,
-    icon: Option<Image<'a>>,
+    leading: Option<Leading<'a>>,
     hint: Option<Hint<'a>>,
     checked: Option<bool>,
     disabled: bool,
@@ -852,6 +854,32 @@ pub struct MenuItem<'a> {
     accessible_name: Option<Cow<'a, str>>,
     trailing: Trailing,
     keycap: bool,
+}
+
+/// What a row shows before its label, in the menu's icon column.
+#[derive(Clone, Debug)]
+enum Leading<'a> {
+    Icon(Image<'a>),
+    Swatch(Color32),
+}
+
+/// A row's colour swatch in its icon column `slot`: a rounded square of
+/// `fill` three quarters of the column wide, edged a shade darker so a
+/// colour as light as the menu still shows, and faded with a disabled
+/// row.
+fn paint_swatch(painter: &Painter, slot: Rect, fill: Color32, enabled: bool) {
+    let side = (slot.width() * 0.75).round();
+    let rect = Rect::from_center_size(slot.center(), Vec2::splat(side))
+        .round_to_pixels(painter.pixels_per_point());
+    let (fill, edge) = crate::color_picker::swatch_look(fill, false, false);
+    let opacity = if enabled { 1.0 } else { 0.5 };
+    painter.rect(
+        rect,
+        CornerRadius::from(side / 4.0),
+        with_opacity(fill, opacity),
+        Stroke::new(1.0, with_opacity(edge, opacity)),
+        egui::StrokeKind::Inside,
+    );
 }
 
 /// A shortcut beside a row's label.
@@ -874,7 +902,7 @@ impl<'a> MenuItem<'a> {
     pub fn new(label: impl Into<Cow<'a, str>>) -> Self {
         Self {
             label: label.into(),
-            icon: None,
+            leading: None,
             hint: None,
             checked: None,
             disabled: false,
@@ -887,9 +915,18 @@ impl<'a> MenuItem<'a> {
         }
     }
 
-    /// An icon before the label, tinted with the text.
+    /// An icon before the label, tinted with the text. It takes the place
+    /// of a [swatch](MenuItem::swatch).
     pub fn icon(mut self, icon: impl Into<Image<'a>>) -> Self {
-        self.icon = Some(icon.into());
+        self.leading = Some(Leading::Icon(icon.into()));
+        self
+    }
+
+    /// A swatch of `color` before the label, where an icon goes: a row
+    /// that shows a colour, such as Solco's Colour row and the colours in
+    /// its submenu. It takes the place of an [icon](MenuItem::icon).
+    pub fn swatch(mut self, color: Color32) -> Self {
+        self.leading = Some(Leading::Swatch(color));
         self
     }
 
@@ -1530,7 +1567,7 @@ impl MenuUi<'_> {
         let usable = self.usable();
         let focusable = usable && (!item.disabled || item.focusable);
         let left_check = item.checked == Some(true) && !config.checks_right;
-        if item.icon.is_some() || left_check {
+        if item.leading.is_some() || left_check {
             self.slot = true;
             if let Some(level) = self.build.levels.get_mut(self.depth) {
                 level.slot = true;
@@ -1637,7 +1674,7 @@ impl MenuUi<'_> {
                 behind,
                 content: Some(RowContent {
                     label,
-                    icon: item.icon,
+                    leading: item.leading,
                     left_check,
                     slot,
                     hint,
@@ -2774,7 +2811,7 @@ mod tests {
                 behind: painter.add(Shape::Noop),
                 content: Some(RowContent {
                     label,
-                    icon: Some(Image::from_texture(texture)),
+                    leading: Some(Leading::Icon(Image::from_texture(texture))),
                     left_check: false,
                     slot: true,
                     hint: None,
@@ -4153,6 +4190,82 @@ mod tests {
             label.left() - start > menu.icon,
             "the label sits past the icon column: {label:?} {row:?}"
         );
+    }
+
+    /// Solco's Colour row opens a submenu of colours, and shows the
+    /// track's colour in its icon column, as a plain row can.
+    #[test]
+    fn a_submenu_row_shows_a_swatch_where_an_icon_goes() {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("swatch menu");
+        let orange = Color32::from_rgb(0xf5, 0x9e, 0x0b);
+        let mut last = None;
+        // A second apart, so the menu has faded in and paints the swatch
+        // in its own colour.
+        for (second, open) in [false, true, false, false].into_iter().enumerate() {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                time: Some(second as f64),
+                ..Default::default()
+            };
+            let (mut colour, mut find) = (Rect::NOTHING, Rect::NOTHING);
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = ui.add(crate::Button::new("Track"));
+                if open {
+                    Menu::open_at(ui.ctx(), id, pos2(100.0, 100.0));
+                }
+                Menu::new().id(id).show_context(&button, |menu| {
+                    find = menu.item("Find similar").rect;
+                    let row = MenuItem::new("Colour").swatch(orange);
+                    colour = menu
+                        .submenu(row, |menu| {
+                            menu.add(MenuItem::new("Orange").swatch(orange));
+                        })
+                        .response
+                        .rect;
+                });
+            });
+            output.textures_delta.clear();
+            last = Some((colour, find, output));
+        }
+        let (colour, find, output) = last.expect("four frames ran");
+        let texts = painted_texts(&output);
+        let mut stack: Vec<Shape> = output
+            .shapes
+            .into_iter()
+            .map(|clipped| clipped.shape)
+            .collect();
+        let mut swatches = Vec::new();
+        while let Some(shape) = stack.pop() {
+            match shape {
+                Shape::Vec(shapes) => stack.extend(shapes),
+                Shape::Rect(rect) if rect.fill == orange => swatches.push(rect.rect),
+                _ => {}
+            }
+        }
+        let menu = crate::Metrics::default().menu;
+        let column = egui::Rangef::new(
+            colour.left() + menu.inset,
+            colour.left() + menu.inset + menu.icon,
+        );
+        assert!(
+            swatches
+                .iter()
+                .any(|swatch| colour.contains(swatch.center())
+                    && column.contains(swatch.left())
+                    && column.contains(swatch.right())),
+            "no swatch in the Colour row's icon column: {swatches:?} {colour:?}"
+        );
+        // The swatch opens the icon column for every row, as an icon does.
+        let left = |text: &str| {
+            texts
+                .iter()
+                .find(|(painted, _)| painted == text)
+                .map(|(_, rect)| rect.left())
+                .unwrap_or_else(|| panic!("{text} was not painted: {texts:?}"))
+        };
+        assert!(left("Find similar") - find.left() > menu.inset + menu.icon);
+        assert!((left("Find similar") - left("Colour")).abs() < 1.5);
     }
 
     /// TonePush's device card: a chevron at the card's right end opens a

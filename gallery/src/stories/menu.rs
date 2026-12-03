@@ -104,6 +104,17 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     menu.separator();
                     menu.link("Zed", "https://zed.dev");
                 });
+                let colours = [
+                    ("Orange", egui::Color32::from_rgb(0xf5, 0x9e, 0x0b)),
+                    ("Green", egui::Color32::from_rgb(0x22, 0xc5, 0x5e)),
+                    ("Blue", egui::Color32::from_rgb(0x3b, 0x82, 0xf6)),
+                ];
+                let colour = MenuItem::new("Colour").swatch(colours[0].1);
+                menu.submenu(colour, |menu| {
+                    for (name, colour) in colours {
+                        menu.add(MenuItem::new(name).swatch(colour));
+                    }
+                });
                 let folder = glyph(menu.ui().ctx(), "folder");
                 menu.submenu(MenuItem::new("Other links").icon(folder), |menu| {
                     menu.link("Crates", "https://crates.io");

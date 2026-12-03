@@ -176,7 +176,9 @@ acts on, in the headline style, and a quieter aside at the row's end;
 whose rows have icons, a label lines up with the rows' labels, as a macOS
 section heading does, while the header and a `menu.custom(...)` row start
 at the row's start: the header heads the whole menu, and a custom row
-(a rating, a slider) is the app's to lay out. A row's
+(a rating, a slider) is the app's to lay out. `MenuItem::swatch(color)`
+puts a colour swatch where an icon goes, on a plain row or a submenu's
+(`menu.submenu(MenuItem::new("Colour").swatch(orange), ...)`). A row's
 shortcut is plain grey text; `MenuItem::keycap()` draws it on a keycap,
 as `Kbd` does, in the look's `shape.keycap` style. That `KeycapStyle`
 outlines the caps or fills them, sets their text's weight, and can name
