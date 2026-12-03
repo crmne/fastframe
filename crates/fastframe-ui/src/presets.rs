@@ -1,6 +1,8 @@
 //! The themes gpui-kit bundles, as it ships them: Ayu, Catppuccin, Gruvbox,
 //! Solarized, Tokyo Night and the rest, each in its light and dark forms.
 
+use std::sync::OnceLock;
+
 use crate::Theme;
 
 /// Every bundled theme file, by file name.
@@ -36,7 +38,7 @@ pub const FILES: &[(&str, &str)] = &[
 
 /// The bundled theme file called `name` (`"catppuccin.json"`), for
 /// reading its themes one by one with
-/// [`Colors::parse_file`](crate::Colors::parse_file).
+/// [`Colors::from_json`](crate::Colors::from_json).
 #[must_use]
 pub fn file(name: &str) -> Option<&'static str> {
     FILES
@@ -46,19 +48,23 @@ pub fn file(name: &str) -> Option<&'static str> {
 }
 
 /// Every bundled theme, one per file, in file order: each file's first
-/// light and first dark theme ([`Theme::from_file`]).
+/// light and first dark theme ([`Theme::from_json`]). Parsed once, on the
+/// first call.
 #[must_use]
-pub fn themes() -> Vec<Theme> {
-    FILES
-        .iter()
-        .filter_map(|(file, json)| match Theme::from_file(json) {
-            Ok(theme) => Some(theme),
-            Err(error) => {
-                log::warn!("bundled theme {file} does not parse: {error}");
-                None
-            }
-        })
-        .collect()
+pub fn themes() -> &'static [Theme] {
+    static THEMES: OnceLock<Vec<Theme>> = OnceLock::new();
+    THEMES.get_or_init(|| {
+        FILES
+            .iter()
+            .filter_map(|(file, json)| match Theme::from_json(json) {
+                Ok(theme) => Some(theme),
+                Err(error) => {
+                    log::warn!("bundled theme {file} does not parse: {error}");
+                    None
+                }
+            })
+            .collect()
+    })
 }
 
 #[cfg(test)]
@@ -69,7 +75,7 @@ mod tests {
     #[test]
     fn every_bundled_theme_parses() {
         for (name, json) in FILES {
-            let colors = Colors::parse_file(json).unwrap_or_else(|error| panic!("{name}: {error}"));
+            let colors = Colors::from_json(json).unwrap_or_else(|error| panic!("{name}: {error}"));
             assert!(!colors.is_empty(), "{name} has themes");
         }
         assert_eq!(themes().len(), FILES.len());
@@ -78,7 +84,7 @@ mod tests {
     #[test]
     fn a_theme_takes_its_files_light_and_dark() {
         let catppuccin = themes()
-            .into_iter()
+            .iter()
             .find(|theme| theme.name == "Catppuccin")
             .expect("bundled");
         assert_eq!(catppuccin.light.name, "Catppuccin Latte");

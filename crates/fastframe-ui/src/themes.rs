@@ -8,6 +8,43 @@ use egui::Color32;
 use crate::Colors;
 use crate::theme::Fill;
 
+/// Why a theme file's text gave no theme.
+#[derive(Debug)]
+#[non_exhaustive]
+pub enum ThemeError {
+    /// The text is not a gpui-kit theme file.
+    Json(serde_json::Error),
+    /// The file holds no light or dark theme.
+    Empty {
+        /// The name the file gives itself.
+        name: String,
+    },
+}
+
+impl std::fmt::Display for ThemeError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Json(error) => write!(f, "not a theme file: {error}"),
+            Self::Empty { name } => write!(f, "{name} holds no theme"),
+        }
+    }
+}
+
+impl std::error::Error for ThemeError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::Json(error) => Some(error),
+            Self::Empty { .. } => None,
+        }
+    }
+}
+
+impl From<serde_json::Error> for ThemeError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
+    }
+}
+
 /// An app's colours, in a light and a dark appearance: what a look is
 /// drawn in.
 ///
@@ -43,9 +80,9 @@ use crate::theme::Fill;
 /// [`blue`](Self::blue), [`green`](Self::green), [`violet`](Self::violet),
 /// [`rose`](Self::rose), [`cyan`](Self::cyan)), then the colours Signal had
 /// before its default turned neutral
-/// ([`signal_orange`](Self::signal_orange)). [`all`](Self::all) adds the
-/// gpui-kit themes in [`presets`](crate::presets), and any gpui-kit theme
-/// file loads with [`from_file`](Self::from_file).
+/// ([`signal_orange`](Self::signal_orange)). The gpui-kit themes in
+/// [`presets`](crate::presets) come after them in a switcher, and any
+/// gpui-kit theme file loads with [`from_json`](Self::from_json).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     /// The theme's name, as a switcher shows it.
@@ -64,7 +101,7 @@ impl Theme {
     ///
     /// // Catppuccin with Mocha, not the file's first dark theme, Frappé.
     /// let json = fastframe_ui::presets::file("catppuccin.json").unwrap();
-    /// let colors = Colors::parse_file(json).unwrap();
+    /// let colors = Colors::from_json(json).unwrap();
     /// let named = |name: &str| colors.iter().find(|c| c.name == name).unwrap().clone();
     /// let mocha = Theme::new(
     ///     "Catppuccin Mocha",
@@ -88,28 +125,26 @@ impl Theme {
         if dark { &self.dark } else { &self.light }
     }
 
-    /// The theme in a gpui-kit theme file, named as the file names itself:
-    /// its first light and first dark theme. A file with only one
-    /// appearance uses it for both, as gpui-kit does.
+    /// The theme in the text of a gpui-kit theme file, named as the file
+    /// names itself: its first light and first dark theme. A file with
+    /// only one appearance uses it for both, as gpui-kit does.
     ///
     /// # Errors
     ///
-    /// Returns the JSON error when the file is not a theme file, or says
-    /// it holds no theme.
-    pub fn from_file(json: &str) -> Result<Self, String> {
+    /// [`ThemeError::Json`] when the text is not a theme file, and
+    /// [`ThemeError::Empty`] when it holds no theme.
+    pub fn from_json(json: &str) -> Result<Self, ThemeError> {
         #[derive(serde::Deserialize)]
         struct Named {
             name: String,
         }
-        let name = serde_json::from_str::<Named>(json)
-            .map_err(|error| error.to_string())?
-            .name;
-        let colors = Colors::parse_file(json)?;
+        let name = serde_json::from_str::<Named>(json)?.name;
+        let colors = Colors::from_json(json)?;
         let first = |dark: bool| colors.iter().find(|colors| colors.dark == dark);
         let (light, dark) = match (first(false), first(true)) {
             (Some(light), Some(dark)) => (light.clone(), dark.clone()),
             (Some(only), None) | (None, Some(only)) => (only.clone(), only.clone()),
-            (None, None) => return Err(format!("{name} holds no theme")),
+            (None, None) => return Err(ThemeError::Empty { name }),
         };
         Ok(Self::new(name, light, dark))
     }
@@ -125,13 +160,16 @@ impl Theme {
         if wanted == "studio-cyan" {
             return Some(Self::studio());
         }
-        Self::all()
+        Self::built_in()
             .into_iter()
+            .chain(crate::presets::themes().iter().cloned())
             .find(|theme| slug(&theme.name) == wanted)
     }
 
     /// Every built-in theme, as a switcher lists them: each look's own,
-    /// shadcn/ui's colour themes, then Signal's and Studio's colours.
+    /// shadcn/ui's colour themes, then Signal's and Studio's colours. A
+    /// switcher lists the bundled [`presets::themes`](crate::presets::themes)
+    /// after them.
     #[must_use]
     pub fn built_in() -> [Self; 11] {
         [
@@ -147,15 +185,6 @@ impl Theme {
             Self::cyan(),
             Self::signal_orange(),
         ]
-    }
-
-    /// The built-in themes, then every bundled preset
-    /// ([`presets::themes`](crate::presets::themes)).
-    #[must_use]
-    pub fn all() -> Vec<Self> {
-        let mut all = Self::built_in().to_vec();
-        all.extend(crate::presets::themes());
-        all
     }
 
     /// fastframe, the fastframe look's own: stone greys in light and
@@ -401,7 +430,7 @@ fn cached(cell: &'static OnceLock<Theme>, build: impl FnOnce() -> Theme) -> Them
 
 /// A bundled theme file's theme.
 fn load(json: &str) -> Theme {
-    Theme::from_file(json).unwrap_or_else(|error| panic!("a bundled theme parses: {error}"))
+    Theme::from_json(json).unwrap_or_else(|error| panic!("a bundled theme parses: {error}"))
 }
 
 /// A name as [`Theme::named`] compares it: lower case, words joined by
@@ -541,6 +570,14 @@ mod tests {
     /// stay under a floor as the presets do.
     const OLD_THEMES: [&str; 2] = ["Signal orange", "Studio cyan"];
 
+    /// Every theme a switcher lists: the built-in ones, then the presets.
+    fn all() -> Vec<Theme> {
+        Theme::built_in()
+            .into_iter()
+            .chain(crate::presets::themes().iter().cloned())
+            .collect()
+    }
+
     #[test]
     fn every_theme_reads() {
         use std::fmt::Write as _;
@@ -552,7 +589,7 @@ mod tests {
         let mut report = String::new();
         let mut failures = Vec::new();
         let mut seen = Vec::new();
-        for theme in Theme::all() {
+        for theme in all() {
             for colors in [&theme.light, &theme.dark] {
                 if seen.contains(&colors.name) {
                     continue;
@@ -625,7 +662,7 @@ mod tests {
         );
         // Studio lights state in its own cyan; the old name finds it.
         assert_eq!(Theme::named("Studio cyan"), Some(Theme::studio()));
-        assert!(Theme::all().iter().all(|theme| theme.name != "Studio cyan"));
+        assert!(all().iter().all(|theme| theme.name != "Studio cyan"));
         assert_ne!(Theme::studio().dark.primary, neutral.dark.primary);
         assert_eq!(Theme::cyan().light.primary, Theme::studio().light.primary);
         assert_eq!(Theme::cyan().light.background, neutral.light.background);
@@ -633,7 +670,7 @@ mod tests {
 
     #[test]
     fn names_are_unique_and_found_by_slug() {
-        let all = Theme::all();
+        let all = all();
         let mut names: Vec<_> = all.iter().map(|theme| slug(&theme.name)).collect();
         names.sort_unstable();
         let count = names.len();

@@ -53,7 +53,10 @@ impl Gallery {
                     .position(|look| look.eq_ignore_ascii_case(name))
             })
             .unwrap_or(0);
-        let themes = Theme::all();
+        let themes: Vec<Theme> = Theme::built_in()
+            .into_iter()
+            .chain(fastframe_ui::presets::themes().iter().cloned())
+            .collect();
         let theme = theme.and_then(|name| {
             themes
                 .iter()

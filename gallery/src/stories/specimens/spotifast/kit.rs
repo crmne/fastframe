@@ -10,7 +10,7 @@ use egui::{
 use fastframe_ui::{Icon, theme};
 
 /// Spotifast's palette names (`theme::Palette`, theme.rs:17), each read
-/// from the theme field `Colors::from_base_colors` maps it onto.
+/// from the theme field `Colors::from_base` maps it onto.
 #[derive(Clone, Copy)]
 pub(super) struct Palette {
     pub dark: bool,

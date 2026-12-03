@@ -14,7 +14,7 @@ use super::track::{self, LOW_WAVEFORM_COLOR, MID_WAVEFORM_COLOR};
 /// light palette.
 pub(crate) fn families() -> Vec<(String, [Pal; 2])> {
     std::iter::once(fastframe_ui::Theme::neutral())
-        .chain(fastframe_ui::presets::themes().into_iter().take(5))
+        .chain(fastframe_ui::presets::themes().iter().take(5).cloned())
         .map(|theme| {
             let palettes = [Pal::from_theme(&theme.dark), Pal::from_theme(&theme.light)];
             (theme.name, palettes)

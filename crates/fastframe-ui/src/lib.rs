@@ -13,7 +13,7 @@
 //! - a [`Theme`] decides colour, in a light and a dark appearance. Every
 //!   look has its own, and takes any other: the built-in ones
 //!   ([`Theme::built_in`]) or any gpui-kit theme file
-//!   ([`presets`], [`Theme::from_file`]).
+//!   ([`presets`], [`Theme::from_json`]).
 //!
 //! ```
 //! use fastframe_ui::{Button, Look, Theme};
@@ -38,7 +38,7 @@
 //! with [`theme`]. With nothing set they draw the shadcn look in the
 //! Neutral theme, following egui's own appearance. An app with its own
 //! palette builds colours from fastframe's shared colour names with
-//! [`Colors::from_base_colors`].
+//! [`Colors::from_base`].
 //!
 //! Labels holding Hebrew, Arabic or other right-to-left text read in visual
 //! order in an app built against the apps' egui fork: see [`bidi`].
@@ -279,10 +279,10 @@ pub use speech::{
 };
 pub use text_view::{TextView, TextViewResponse};
 pub use theme::{
-    ButtonFills, Colors, ControlSizes, Elevation, Fill, FocusRing, Hues, SegmentFill, Shape,
-    Spacing, Tokens, apply, set_tokens, theme,
+    BaseColors, ButtonFills, Colors, ControlSizes, Elevation, Fill, FocusRing, Hues, SegmentFill,
+    Shape, Spacing, Tokens, apply, set_tokens, theme,
 };
-pub use themes::Theme;
+pub use themes::{Theme, ThemeError};
 pub use tooltip::{Tooltip, TooltipPlacement};
 // Foundations:
 pub use motion::{Curve, Motion, Speed};

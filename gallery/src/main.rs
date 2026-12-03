@@ -104,8 +104,9 @@ fn test_app(args: Args) -> eframe::Result {
             cc.egui_ctx
                 .set_fonts(fastframe_fonts::FontSetup::default().definitions());
             let theme = args.theme.as_deref().and_then(|name| {
-                fastframe_ui::Theme::all()
+                fastframe_ui::Theme::built_in()
                     .into_iter()
+                    .chain(fastframe_ui::presets::themes().iter().cloned())
                     .find(|theme| app::slug(&theme.name) == app::slug(name))
             });
             let look = app::look_named(args.look.as_deref().unwrap_or("shadcn"), theme);

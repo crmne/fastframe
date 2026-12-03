@@ -306,18 +306,20 @@ logo's), `blue()`, `green()`, `violet()`, `rose()` and `cyan()`; and the
 colours Signal had before turning neutral, `signal_orange()`. Each keeps text on its primary at WCAG AA, and every
 look's own keeps its focus ring at 3:1 against the page.
 
-- `Theme::built_in()`, `Theme::all()` (with the presets) and
-  `Theme::named("Gruvbox")`: the themes a switcher lists.
+- `Theme::built_in()` and `Theme::named("Gruvbox")` (which also finds the
+  presets): the themes a switcher lists.
 - `presets::themes()`: the gpui-kit themes bundled with the crate, one per
-  file, each with its light and dark forms.
-- `Theme::from_file(json)` and `Colors::parse_file(json)`: any gpui-kit
-  theme file, whole or one appearance at a time. Colours a theme leaves
-  out derive from the ones it sets, as gpui-kit derives them.
-- `Colors::from_base_colors(name, dark, lookup)`: colours from the sixteen
+  file, each with its light and dark forms, parsed once.
+- `Theme::from_json(json)` and `Colors::from_json(json)`: any gpui-kit
+  theme file's text, whole or one appearance at a time, or a
+  `ThemeError`. Colours a theme leaves out derive from the ones it sets,
+  as gpui-kit derives them.
+- `Colors::from_base(name, dark, &BaseColors { .. })`: colours from the
   names every fastframe app's palette understands (see
   [fastframe-theme](../fastframe-theme)), so an app's own palette drives the
-  components. The palette's `overlay`, its raised surface, fills popovers,
-  menus and dialogs, and its `shadow` dims the page under a dialog.
+  components; `..BaseColors::neutral(dark)` fills the ones it leaves out.
+  The palette's `overlay`, its raised surface, fills popovers, menus and
+  dialogs, and its `shadow` dims the page under a dialog.
 
 Every colour is a public field, so an app can adjust a theme after loading
 it. Components read the result, `Tokens` (the theme's `Colors` and the

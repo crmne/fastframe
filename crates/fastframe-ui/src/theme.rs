@@ -98,9 +98,95 @@ pub struct Hues {
     pub cyan_light: Color32,
 }
 
+/// An app's palette in the colour names every fastframe app's palette
+/// understands (fastframe-theme's `BASE_COLORS`), for
+/// [`Colors::from_base`]. Start from [`neutral`](Self::neutral) to set
+/// only some of them.
+///
+/// ```
+/// use egui::Color32;
+/// use fastframe_ui::{BaseColors, Colors};
+///
+/// let green = Color32::from_rgb(0x1d, 0xb9, 0x54);
+/// let colors = Colors::from_base(
+///     "Spotifast",
+///     true,
+///     &BaseColors {
+///         window: Color32::from_rgb(0x12, 0x12, 0x12),
+///         accent: green,
+///         on_accent: Color32::BLACK,
+///         ..BaseColors::neutral(true)
+///     },
+/// );
+/// assert_eq!(colors.primary.background, green);
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BaseColors {
+    /// The window's background: also lists, popovers and the title bar.
+    pub window: Color32,
+    /// A panel beside the content: the sidebar, group boxes, tab bars and
+    /// the status bar.
+    pub panel: Color32,
+    /// A quiet raised surface: secondary buttons, muted fills, skeletons.
+    pub surface: Color32,
+    /// [`surface`](Self::surface) under the pointer: also the accent a
+    /// hovered row takes.
+    pub surface_hover: Color32,
+    /// [`surface`](Self::surface) while pressed, and a switch's track.
+    pub surface_active: Color32,
+    /// Borders and a field's edge.
+    pub outline: Color32,
+    /// Text.
+    pub text: Color32,
+    /// Secondary, muted text.
+    pub secondary: Color32,
+    /// The accent: the primary colour, the focus ring, links and the
+    /// selection.
+    pub accent: Color32,
+    /// [`accent`](Self::accent) under the pointer.
+    pub accent_hover: Color32,
+    /// Text and icons on the accent.
+    pub on_accent: Color32,
+    /// The danger colour.
+    pub danger: Color32,
+    /// The warning colour.
+    pub warning: Color32,
+    /// The raised surface menus, popovers and dialogs sit on.
+    pub overlay: Color32,
+    /// The dark wash under a dialog: the scrim.
+    pub shadow: Color32,
+}
+
+impl BaseColors {
+    /// The Neutral theme's colours under these names, in a dark (`true`)
+    /// or light appearance.
+    #[must_use]
+    pub fn neutral(dark: bool) -> Self {
+        let theme = crate::Theme::neutral();
+        let colors = theme.colors(dark);
+        Self {
+            window: colors.background,
+            panel: colors.sidebar,
+            surface: colors.secondary.background,
+            surface_hover: colors.secondary.hover,
+            surface_active: colors.secondary.active,
+            outline: colors.border,
+            text: colors.foreground,
+            secondary: colors.muted_foreground,
+            accent: colors.primary.background,
+            accent_hover: colors.primary.hover,
+            on_accent: colors.primary.foreground,
+            danger: colors.danger.background,
+            warning: colors.warning.background,
+            overlay: colors.popover,
+            shadow: colors.overlay,
+        }
+    }
+}
+
 /// One appearance of a [`Theme`](crate::Theme): every colour components
 /// read, by gpui-kit's names. A theme file's light or dark theme loads
-/// into one ([`Colors::parse_file`]).
+/// into one ([`Colors::from_json`]).
 ///
 /// Fields are public so an app can adjust colours after loading them.
 #[derive(Clone, Debug, PartialEq)]
@@ -695,57 +781,50 @@ impl Colors {
     ///
     /// # Errors
     ///
-    /// Returns the JSON error when the file is not a theme file.
-    pub fn parse_file(json: &str) -> Result<Vec<Self>, String> {
-        let file: ThemeFile = serde_json::from_str(json).map_err(|error| error.to_string())?;
+    /// [`ThemeError::Json`](crate::ThemeError::Json) when the text is not
+    /// a theme file.
+    pub fn from_json(json: &str) -> Result<Vec<Self>, crate::ThemeError> {
+        let file: ThemeFile = serde_json::from_str(json)?;
         Ok(file.themes.into_iter().map(Self::from_entry).collect())
     }
 
-    /// Colours built from the sixteen colour names every fastframe app's
-    /// palette understands ([`fastframe-theme`'s `BASE_COLORS`]), so an
-    /// app's own palette drives the components.
-    ///
-    /// `lookup` returns the app's colour for a name (`window`, `surface`,
-    /// `accent` and so on) or `None` when the app has none; everything else
-    /// derives from those, then from the Neutral theme of that appearance.
-    /// The palette's `overlay`, its raised surface, fills popovers, menus
-    /// and dialogs (the window colour when it has none), and its `shadow`
-    /// dims the page under a dialog.
+    /// Colours built from an app's palette in the colour names every
+    /// fastframe app's palette understands ([`BaseColors`], the names of
+    /// [`fastframe-theme`'s `BASE_COLORS`]), so the app's own palette
+    /// drives the components. Everything else derives from those, then
+    /// from the Neutral theme of that appearance.
     ///
     /// [`fastframe-theme`'s `BASE_COLORS`]: https://fastframe.dev/fastframe-theme/
     #[must_use]
-    pub fn from_base_colors(
-        name: impl Into<String>,
-        dark: bool,
-        lookup: impl Fn(&str) -> Option<Color32>,
-    ) -> Self {
+    pub fn from_base(name: impl Into<String>, dark: bool, base: &BaseColors) -> Self {
         let mut colors = RawColors::new();
-        let mut map = |base: &str, fields: &[&str]| {
-            if let Some(color) = lookup(base) {
-                for field in fields {
-                    colors.insert((*field).to_owned(), color);
-                }
+        let mut map = |color: Color32, fields: &[&str]| {
+            for field in fields {
+                colors.insert((*field).to_owned(), color);
             }
         };
-        map("window", &["background", "list", "popover", "title_bar"]);
-        map("panel", &["sidebar", "group_box", "tab_bar", "status_bar"]);
+        map(base.window, &["background", "list", "popover", "title_bar"]);
         map(
-            "surface",
+            base.panel,
+            &["sidebar", "group_box", "tab_bar", "status_bar"],
+        );
+        map(
+            base.surface,
             &["secondary", "muted", "skeleton", "tab_bar_segmented"],
         );
         map(
-            "surface_hover",
+            base.surface_hover,
             &["secondary_hover", "accent", "list_hover", "sidebar_accent"],
         );
-        map("surface_active", &["secondary_active", "switch"]);
-        map("outline", &["border", "input"]);
+        map(base.surface_active, &["secondary_active", "switch"]);
+        map(base.outline, &["border", "input"]);
         map(
-            "text",
+            base.text,
             &["foreground", "secondary_foreground", "accent_foreground"],
         );
-        map("secondary", &["muted_foreground"]);
+        map(base.secondary, &["muted_foreground"]);
         map(
-            "accent",
+            base.accent,
             &[
                 "primary",
                 "ring",
@@ -754,14 +833,14 @@ impl Colors {
                 "list_highlight_foreground",
             ],
         );
-        map("accent_hover", &["primary_hover"]);
-        map("on_accent", &["primary_foreground"]);
-        map("danger", &["danger"]);
-        map("warning", &["warning"]);
+        map(base.accent_hover, &["primary_hover"]);
+        map(base.on_accent, &["primary_foreground"]);
+        map(base.danger, &["danger"]);
+        map(base.warning, &["warning"]);
         // In fastframe palettes `overlay` is the raised surface menus and
         // dialogs sit on, and `shadow` the dark wash under them: the scrim.
-        map("overlay", &["popover"]);
-        map("shadow", &["overlay"]);
+        map(base.overlay, &["popover"]);
+        map(base.shadow, &["overlay"]);
         let mode = if dark { Mode::Dark } else { Mode::Light };
         resolve(name.into(), mode, &colors, base_colors(mode))
     }
@@ -1313,7 +1392,7 @@ mod tests {
         assert!(crate::contrast_ratio(light.button.danger.foreground, pressed) >= 4.5);
         assert_eq!(light.button.primary, light.primary);
         // A theme that sets the text keeps it.
-        let set = &Colors::parse_file(
+        let set = &Colors::from_json(
             r##"{"themes":[{"name":"Set","mode":"light",
                 "colors":{"button.danger.foreground":"#ff0000"}}]}"##,
         )
@@ -1323,7 +1402,7 @@ mod tests {
 
     #[test]
     fn a_theme_file_fills_what_it_leaves_out() {
-        let themes = Colors::parse_file(
+        let themes = Colors::from_json(
             r##"{"themes":[{"name":"Plum","mode":"dark",
                 "colors":{"primary.background":"#7c3aed","background":"#000000","link.foreground":"nonsense"}}]}"##,
         )
@@ -1347,8 +1426,16 @@ mod tests {
 
     #[test]
     fn a_file_that_is_not_a_theme_file_fails() {
-        assert!(Colors::parse_file("{}").is_err());
-        assert!(Colors::parse_file("not json").is_err());
+        assert!(matches!(
+            Colors::from_json("{}"),
+            Err(crate::ThemeError::Json(_))
+        ));
+        assert!(Colors::from_json("not json").is_err());
+        let empty = r#"{"name":"Nothing","themes":[]}"#;
+        assert!(matches!(
+            crate::Theme::from_json(empty),
+            Err(crate::ThemeError::Empty { name }) if name == "Nothing"
+        ));
     }
 
     #[test]
@@ -1369,12 +1456,16 @@ mod tests {
     #[test]
     fn base_colours_drive_the_theme() {
         let accent = from_rgb(0x1db954);
-        let theme = Colors::from_base_colors("Spotifast", true, |name| match name {
-            "window" => Some(from_rgb(0x121212)),
-            "accent" => Some(accent),
-            "on_accent" => Some(Color32::BLACK),
-            _ => None,
-        });
+        let theme = Colors::from_base(
+            "Spotifast",
+            true,
+            &BaseColors {
+                window: from_rgb(0x121212),
+                accent,
+                on_accent: Color32::BLACK,
+                ..BaseColors::neutral(true)
+            },
+        );
         assert!(theme.dark);
         assert_eq!(theme.background, from_rgb(0x121212));
         assert_eq!(theme.primary.background, accent);
@@ -1382,8 +1473,31 @@ mod tests {
         assert_eq!(theme.button.primary.background, accent);
         assert_eq!(theme.ring, accent);
         assert_eq!(theme.border, Tokens::dark().border);
-        assert_eq!(theme.popover, from_rgb(0x121212));
+        assert_eq!(theme.popover, Tokens::dark().popover);
         assert_eq!(theme.overlay, Tokens::dark().overlay);
+    }
+
+    /// The Neutral theme's own colours under the base names give back
+    /// the Neutral theme where it maps them.
+    #[test]
+    fn neutral_base_colours_are_the_neutral_themes() {
+        for dark in [false, true] {
+            let neutral = if dark {
+                Tokens::dark()
+            } else {
+                Tokens::light()
+            };
+            let theme = Colors::from_base("Neutral", dark, &BaseColors::neutral(dark));
+            assert_eq!(theme.background, neutral.background);
+            assert_eq!(theme.sidebar, neutral.sidebar);
+            assert_eq!(theme.secondary.background, neutral.secondary.background);
+            assert_eq!(theme.border, neutral.border);
+            assert_eq!(theme.foreground, neutral.foreground);
+            assert_eq!(theme.primary.background, neutral.primary.background);
+            assert_eq!(theme.primary.foreground, neutral.primary.foreground);
+            assert_eq!(theme.popover, neutral.popover);
+            assert_eq!(theme.overlay, neutral.overlay);
+        }
     }
 
     /// A fastframe palette's `overlay` is its raised surface, not the
@@ -1392,12 +1506,16 @@ mod tests {
     fn base_overlay_is_the_raised_surface_and_shadow_the_scrim() {
         let raised = from_rgb(0x2a2a2a);
         let shadow = Color32::from_black_alpha(140);
-        let theme = Colors::from_base_colors("ZapFast", true, |name| match name {
-            "window" => Some(from_rgb(0x121212)),
-            "overlay" => Some(raised),
-            "shadow" => Some(shadow),
-            _ => None,
-        });
+        let theme = Colors::from_base(
+            "ZapFast",
+            true,
+            &BaseColors {
+                window: from_rgb(0x121212),
+                overlay: raised,
+                shadow,
+                ..BaseColors::neutral(true)
+            },
+        );
         assert_eq!(theme.popover, raised);
         assert_eq!(theme.overlay, shadow);
         assert_eq!(theme.background, from_rgb(0x121212));

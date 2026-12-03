@@ -29,7 +29,6 @@ use egui::{
 use crate::status_bar::{Slot, SlotBar};
 use crate::theme;
 
-
 /// The room gpui-kit leaves before the title on macOS, for the traffic
 /// lights. Elsewhere the title starts at the look's content inset.
 const MAC_LEADING: f32 = 80.0;
