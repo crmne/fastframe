@@ -141,15 +141,17 @@ impl Tooltip {
         let ctx = response.ctx.clone();
         let hover_id = response.id.with("fastframe-tooltip-since");
         let enter_id = response.id.with("fastframe-tooltip-enter");
-        let now = ctx.input(|input| input.time);
         let hovered = response.hovered() || (!response.enabled() && response.contains_pointer());
-        let since = if hovered {
-            let start = ctx.data_mut(|data| *data.get_temp_mut_or_insert_with(hover_id, || now));
-            (now - start) as f32
-        } else {
+        if !hovered {
+            // Hidden, as `decide` says of anything not hovered, and ready
+            // to slide in again: the rest of the reading is not needed.
             ctx.data_mut(|data| data.remove::<f64>(hover_id));
-            0.0
-        };
+            ctx.animate_bool_with_time(enter_id, false, 0.0);
+            return response;
+        }
+        let now = ctx.input(|input| input.time);
+        let start = ctx.data_mut(|data| *data.get_temp_mut_or_insert_with(hover_id, || now));
+        let since = (now - start) as f32;
         let open_last_frame = egui::Tooltip::was_tooltip_open_last_frame(&ctx, response.id);
         let since_last_tooltip = egui::Tooltip::seconds_since_last_tooltip(&ctx);
         let timing = ctx.input(|input| Timing {
@@ -458,6 +460,43 @@ mod tests {
         });
         output.textures_delta.clear();
         assert!(!ran);
+    }
+
+    /// A tooltip shown and left slides in again next time, though an
+    /// unhovered control skips the rest of the reading.
+    #[test]
+    fn a_tooltip_left_slides_in_again() {
+        let ctx = egui::Context::default();
+        let mut id = egui::Id::NULL;
+        for (frame, at) in [(40.0, 228.0), (40.0, 228.0), (40.0, 228.0), (900.0, 20.0)]
+            .into_iter()
+            .enumerate()
+        {
+            let input = egui::RawInput {
+                events: vec![egui::Event::PointerMoved(egui::pos2(at.0, at.1))],
+                time: Some(frame as f64),
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    vec2(1000.0, 600.0),
+                )),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                ui.add_space(200.0);
+                let response = ui.add_sized([80.0, 40.0], egui::Button::new("Save"));
+                id = response.id;
+                let _ = Tooltip::new("Saves the file")
+                    .delay(Duration::ZERO)
+                    .show(response);
+            });
+            output.textures_delta.clear();
+            if frame == 2 {
+                assert!(shown(&ctx, id), "it shows while hovered");
+            }
+        }
+        // Where the slide-in starts from next time: the start, not shown.
+        let enter = ctx.animate_bool_with_time(id.with("fastframe-tooltip-enter"), true, 100.0);
+        assert_eq!(enter, 0.0);
     }
 
     #[test]
