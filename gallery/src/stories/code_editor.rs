@@ -52,7 +52,7 @@ const SAMPLES: [(Language, &str); 7] = [
     ),
     (
         Language::Toml,
-        "[package]\nname = \"fastframe-ui-editor\"\nversion.workspace = true\n\n[dependencies]\negui = { version = \"0.37\", default-features = false } # no fonts\n",
+        "[package]\nname = \"fastframe-ui-editor\"\nversion.workspace = true\n\n[dependencies]\negui = { version = \"0.38\", default-features = false } # no fonts\n",
     ),
     (
         Language::Yaml,

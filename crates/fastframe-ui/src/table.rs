@@ -839,6 +839,9 @@ impl<'a> Table<'a> {
         // jumps to the row the keys moved to.
         body_ui.spacing_mut().scroll = hidden_scroll_bars(ui.spacing().scroll);
         body_ui.style_mut().scroll_animation = egui::style::ScrollAnimation::none();
+        // The table paints its own header, stripes and selected and hovered
+        // rows: egui_table paints none of its own under them.
+        body_ui.visuals_mut().table = no_table_fills(ui.visuals().table);
         let pending_id = id.with("scroll_pending");
         if let Some(delta) = ui.data_mut(|data| data.remove_temp::<Vec2>(pending_id)) {
             // Taken by egui_table's scroll area, the next to end.
@@ -1370,6 +1373,20 @@ fn fixed_column(width: f32) -> egui_table::Column {
         .resizable(false)
 }
 
+/// egui's table style without the fills egui_table paints (the header, the
+/// stripes, and the selected and hovered rows): the table paints the look's
+/// own.
+fn no_table_fills(style: egui::style::TableStyle) -> egui::style::TableStyle {
+    egui::style::TableStyle {
+        striped: false,
+        stripe_fill: Some(Color32::TRANSPARENT),
+        header_fill: Color32::TRANSPARENT,
+        hovered_row_fill: Some(Color32::TRANSPARENT),
+        selected_row_fill: Some(Color32::TRANSPARENT),
+        ..style
+    }
+}
+
 /// egui's scroll style with its scrollbars out of sight, for egui_table's
 /// scroll area: the table draws the look's own over it.
 fn hidden_scroll_bars(style: egui::style::ScrollStyle) -> egui::style::ScrollStyle {
@@ -1547,6 +1564,51 @@ mod tests {
                 },
                 "{name}: square on top, round below"
             );
+        }
+    }
+
+    /// egui_table paints a header fill and stripes from egui's table style;
+    /// the table paints the look's own, so none of egui's shows under them,
+    /// even when an app's style stripes tables and colours their headers.
+    #[test]
+    fn egui_tables_own_fills_stay_off() {
+        let marker = Color32::from_rgb(255, 0, 255);
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, crate::Look::shadcn());
+        ctx.all_styles_mut(|style| {
+            style.visuals.table = egui::style::TableStyle {
+                striped: true,
+                stripe_fill: Some(marker),
+                header_fill: marker,
+                hovered_row_fill: Some(marker),
+                selected_row_fill: Some(marker),
+                ..style.visuals.table
+            };
+        });
+        let columns = [Column::new("name", "Name"), Column::new("size", "Size")];
+        let mut state = TableState::default();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events: vec![egui::Event::PointerMoved(pos2(40.0, 60.0))],
+                    ..Default::default()
+                },
+                |ui| {
+                    let _ = Table::new(&columns).stripe(true).show_cells(
+                        ui,
+                        &mut state,
+                        6,
+                        |ui, cell| {
+                            cell.label(ui, "Row");
+                        },
+                    );
+                },
+            );
+            let painted = output.shapes.iter().any(
+                |clipped| matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.fill == marker),
+            );
+            output.textures_delta.clear();
+            assert!(!painted, "egui_table painted a fill of its own");
         }
     }
 

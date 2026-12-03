@@ -944,7 +944,7 @@ fn highlighted(
     let atlas = ui.fonts(|fonts| {
         (
             fonts.font_atlas_fill_ratio(),
-            fonts.font_image_size(),
+            fonts.font_image_resolution(),
             *fonts.options(),
         )
     });
@@ -971,7 +971,7 @@ fn highlighted(
     let atlas = ui.fonts(|fonts| {
         (
             fonts.font_atlas_fill_ratio(),
-            fonts.font_image_size(),
+            fonts.font_image_resolution(),
             *fonts.options(),
         )
     });
@@ -995,11 +995,10 @@ fn layout_job(text: &str, language: Language, palette: &Palette, font: &FontId) 
     job.wrap.max_width = f32::INFINITY;
     let mut run: Option<(Range<usize>, Color32)> = None;
     let push = |range: Range<usize>, color: Color32, job: &mut LayoutJob| {
-        job.sections.push(LayoutSection {
-            leading_space: 0.0,
-            byte_range: egui::text::ByteIndex(range.start)..egui::text::ByteIndex(range.end),
-            format: TextFormat::simple(font.clone(), color),
-        });
+        job.sections.push(LayoutSection::new(
+            egui::text::ByteIndex(range.start)..egui::text::ByteIndex(range.end),
+            TextFormat::simple(font.clone(), color),
+        ));
     };
     tokens(text, language, |range, kind| {
         // Spaces take the colour around them, so runs stay long.

@@ -336,20 +336,12 @@ impl FontSetup {
             fonts.families.insert(weight.family(), family);
         }
 
-        // The fallbacks are aligned to Inter's baseline; another interface
-        // face moves them onto its own.
-        let realign = interface.map_or(0.0, |interface| {
-            let regular = interface.face(Weight::Regular);
-            system::baseline_center(regular.bytes, regular.index)
-                .map_or(0.0, |center| center - system::INTER_BASELINE_CENTER)
-        });
         // Installed fonts come last, so they never replace the interface
         // face's Latin or the companions' glyphs.
         for fallback in fallbacks {
             let mut data = FontData::from_static(fallback.bytes);
             data.index = fallback.index;
             data.tweak.scale = fallback.scale;
-            data.tweak.y_offset_factor = fallback.y_offset_factor + realign;
             // A variable CJK face can default to Thin (100). Installed
             // fallbacks are selected as regular faces, so draw them at 400.
             if let Ok(font) = skrifa::FontRef::from_index(fallback.bytes, fallback.index)
@@ -372,26 +364,11 @@ impl FontSetup {
                 family.push(fallback.name.clone());
             }
         }
+        // epaint puts every fallback glyph on the leading face's baseline,
+        // so the fallbacks follow a local face as they follow the interface
+        // face, without a shift of their own.
         if let Some(font) = &self.local_font {
             font.lead(&mut fonts);
-            // Only interface families move to the local baseline. Monospace
-            // keeps the same fallback data and metrics it had before.
-            for fallback in fallbacks {
-                let key = format!("fastframe-local-{}", fallback.name);
-                let mut data = (*fonts.font_data[&fallback.name]).clone();
-                data.tweak.y_offset_factor +=
-                    font.baseline - system::INTER_BASELINE_CENTER - realign;
-                fonts.font_data.insert(key.clone(), Arc::new(data));
-                for weight in Weight::ALL {
-                    if let Some(family) = fonts.families.get_mut(&weight.family()) {
-                        for name in family {
-                            if *name == fallback.name {
-                                *name = key.clone();
-                            }
-                        }
-                    }
-                }
-            }
         }
         fonts
     }
@@ -522,15 +499,16 @@ mod system_primary_tests {
         }
     }
 
+    /// epaint puts fallback glyphs on the leading face's baseline itself, so
+    /// a system interface face leaves the fallbacks' data as it was.
     #[test]
-    fn fallbacks_move_onto_the_system_faces_baseline() {
+    fn fallbacks_follow_the_system_face_without_a_shift() {
         let fallbacks = system::tests_support::tall_yi_fallback();
-        let interface = stand_in();
-        let fonts = FontSetup::default().definitions_with(fallbacks, Some(interface), None);
-        let shift = fonts.font_data[&fallbacks[0].name].tweak.y_offset_factor
-            - fallbacks[0].y_offset_factor;
-        // The stand-in is Inter, so its baseline is Inter's.
-        assert!(shift.abs() < 1e-4, "{shift}");
+        let before = FontSetup::default().definitions_with(fallbacks, None, None);
+        let after = FontSetup::default().definitions_with(fallbacks, Some(stand_in()), None);
+        let name = &fallbacks[0].name;
+        assert_eq!(after.font_data[name].tweak, before.font_data[name].tweak);
+        assert!(after.font_data[name].tweak.y_offset_factor.abs() < f32::EPSILON);
     }
 
     /// How epaint lays out `text` with `fallbacks`: each glyph's character,
@@ -725,7 +703,6 @@ mod tests {
             bytes,
             index: 0,
             scale: 1.0,
-            y_offset_factor: 0.05,
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -744,7 +721,6 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/cjk/CjkMediumToBlackTest.otf"),
             index: 0,
             scale: 1.0,
-            y_offset_factor: 0.05,
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -765,7 +741,6 @@ mod tests {
                 bytes,
                 index,
                 scale: 1.0,
-                y_offset_factor: 0.05,
             }]));
             let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
             let data = &fonts.font_data["fallback-han"];
@@ -781,7 +756,6 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/yi/YiTest.ttf"),
             index: 0,
             scale: 1.0,
-            y_offset_factor: 0.05,
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -797,7 +771,6 @@ mod tests {
             bytes: INTER,
             index: 0,
             scale: 1.1,
-            y_offset_factor: 0.05,
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         for names in fonts.families.values() {
@@ -805,7 +778,10 @@ mod tests {
         }
         let tweak = &fonts.font_data["fallback-arabic"].tweak;
         assert!((tweak.scale - 1.1).abs() < f32::EPSILON);
-        assert!((tweak.y_offset_factor - 0.05).abs() < f32::EPSILON);
+        assert!(
+            tweak.y_offset_factor.abs() < f32::EPSILON,
+            "no shift of its own"
+        );
     }
 
     #[test]
@@ -838,8 +814,9 @@ mod tests {
     /// `FontTweak`, which moves the glyph's texture.
     #[test]
     fn fallback_glyphs_are_painted_on_the_latin_baseline() {
+        // A 0.5 em line gap, as Hiragino Sans declares: egui 0.37 centred
+        // such a face's line box on Inter's and drew it a quarter em low.
         let yi = system::tests_support::tall_yi_fallback();
-        assert!(yi[0].y_offset_factor.abs() > 0.1, "a real shift is tested");
         let character = '\u{a248}';
         for pixels_per_point in [1.0, 1.5, 2.0] {
             let ctx = egui::Context::default();

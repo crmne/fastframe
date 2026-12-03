@@ -19,10 +19,10 @@ fastframe-ui = { path = "../fastframe-ui" }
 # The docking itself: tab bars, splits, drop targets, floating windows and
 # keyboard focus. Chosen over egui_tiles for its IDE behaviour (closing,
 # floating windows, drop overlays) and because its whole look is one data
-# struct a style fills from the theme. Built on egui 0.37 with its default
+# struct a style fills from the theme. Built on egui 0.38 with its default
 # features off; its own dependencies (thiserror, and the duplicate and paste
 # macros at build time) are small and build for wasm32.
-egui_dock = { version = "0.22", default-features = false }
+egui_dock = { version = "0.23", default-features = false }
 
 [lints]
 workspace = true

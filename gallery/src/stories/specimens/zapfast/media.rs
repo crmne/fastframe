@@ -512,7 +512,7 @@ fn show_lightbox(ui: &mut egui::Ui, state: &mut Gallery) {
         .pictures
         .get(ui.ctx())
         .iter()
-        .map(|texture| (texture.id(), texture.size_vec2()))
+        .map(|texture| (texture.id(), texture.resolution_vec2()))
         .collect();
     let viewer = &mut zapfast.media.viewer;
     section(ui, "In a window", |ui| {
@@ -901,7 +901,7 @@ fn show_cropper(ui: &mut egui::Ui, state: &mut Gallery) {
     let zapfast = &mut state.specimens.zapfast;
     let palette = Palette::of(ui);
     let texture = &zapfast.pictures.get(ui.ctx())[2];
-    let (texture, original) = (texture.id(), texture.size_vec2());
+    let (texture, original) = (texture.id(), texture.resolution_vec2());
     let crop = &mut zapfast.media.crop;
     section(ui, "Over the window", |ui| {
         let size = vec2(ui.available_width().min(820.0), 520.0);

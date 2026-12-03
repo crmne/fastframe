@@ -28,10 +28,10 @@ fastframe-fonts = { path = "../fastframe-fonts", default-features = false }
 # right-to-left runs.
 unicode-bidi = "0.3.18"
 # The table's layout and scrolling: sticky header and fixed columns, rows
-# laid out only in view, and the rows about to show for prefetching. Rerun's table for egui, on egui 0.37; Solco already builds
-# this version. It brings vec1 and turns on egui's serde feature, which the
-# apps' eframe persistence already does.
-egui_table = "0.11"
+# laid out only in view, and the rows about to show for prefetching. Rerun's
+# table for egui, on egui 0.38. It brings vec1 and turns on egui's serde
+# feature, which the apps' eframe persistence already does.
+egui_table = "0.12"
 
 [dev-dependencies]
 # Grapheme boundaries in the bidi caret tests. Already in the tree through

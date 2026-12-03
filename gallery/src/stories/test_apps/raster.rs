@@ -153,7 +153,7 @@ fn edge(a: (i64, i64), b: (i64, i64), c: (i64, i64)) -> i64 {
 
 /// The texture's premultiplied colour at `u`, `v`, bilinearly.
 fn sample(texture: &egui::ColorImage, u: f32, v: f32) -> [f32; 4] {
-    let [w, h] = texture.size;
+    let [w, h] = texture.resolution();
     let x = (u * w as f32 - 0.5).clamp(0.0, (w - 1) as f32);
     let y = (v * h as f32 - 0.5).clamp(0.0, (h - 1) as f32);
     let (x0, y0) = (x.floor() as usize, y.floor() as usize);

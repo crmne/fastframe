@@ -72,7 +72,8 @@ impl egui::Plugin for EmojiPlugin {
             return;
         }
         let mut lookup = |cluster: &str| {
-            texture(ctx, cluster).map(|ready| ready.map(|handle| (handle.id(), handle.size_vec2())))
+            texture(ctx, cluster)
+                .map(|ready| ready.map(|handle| (handle.id(), handle.resolution_vec2())))
         };
         let mut spelled = false;
         let mut layout = |job: LayoutJob| {

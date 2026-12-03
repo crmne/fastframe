@@ -63,7 +63,6 @@ impl std::error::Error for FontError {
 #[derive(Clone, Debug)]
 pub struct LocalFont {
     faces: [Arc<FontData>; 4],
-    pub(crate) baseline: f32,
 }
 
 impl LocalFont {
@@ -109,7 +108,9 @@ impl LocalFont {
             .axes()
             .iter()
             .any(|axis| axis.tag() == skrifa::Tag::new(b"wght"));
-        let baseline = system::baseline_center(&bytes, index).ok_or(FontError::UnsupportedFace)?;
+        if !system::has_line_metrics(&bytes, index) {
+            return Err(FontError::UnsupportedFace);
+        }
         let mut data = FontData::from_owned(bytes);
         data.index = index;
         let data = Arc::new(data);
@@ -123,7 +124,7 @@ impl LocalFont {
                 Arc::clone(&data)
             }
         });
-        Ok(Self { faces, baseline })
+        Ok(Self { faces })
     }
 
     pub(crate) fn lead(&self, fonts: &mut FontDefinitions) {
@@ -235,13 +236,12 @@ mod tests {
     }
 
     #[test]
-    fn local_baselines_leave_monospace_fallback_metrics_unchanged() {
+    fn a_local_face_leaves_the_fallbacks_and_monospace_unchanged() {
         let fallback = system::Fallback {
             name: "fallback-yi".into(),
             bytes: include_bytes!("../tests/fixtures/yi/YiTest.ttf"),
             index: 0,
             scale: 1.0,
-            y_offset_factor: 0.25,
         };
         let fallbacks = Box::leak(Box::new([fallback]));
         let setup = FontSetup::default().primary(crate::TESTED_PRIMARY);
@@ -257,10 +257,11 @@ mod tests {
             after.families[&egui::FontFamily::Monospace],
             before.families[&egui::FontFamily::Monospace]
         );
-        assert!(
-            after.families[&Weight::Regular.family()]
-                .contains(&"fastframe-local-fallback-yi".into())
-        );
+        // epaint puts the fallback on the local face's baseline itself, so
+        // every family keeps the one fallback, behind the local face.
+        let regular = &after.families[&Weight::Regular.family()];
+        assert_eq!(regular[0], "fastframe-local-inter");
+        assert_eq!(regular.last().map(String::as_str), Some("fallback-yi"));
     }
 
     #[test]

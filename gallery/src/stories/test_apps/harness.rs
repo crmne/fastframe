@@ -100,7 +100,7 @@ pub(crate) fn draw(app: &TestApp, look: &str, dark: bool, ppp: f32, label: Optio
                     }
                     Some([x, y]) => {
                         if let Some(target) = textures.get_mut(&id) {
-                            let [w, h] = image.size;
+                            let [w, h] = image.resolution();
                             for row in 0..h {
                                 for col in 0..w {
                                     target[(x + col, y + row)] = image[(col, row)];

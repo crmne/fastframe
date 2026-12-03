@@ -13,10 +13,9 @@
 //!   paths only there), the XDG data directories, Flatpak's host fonts and
 //!   the per-user directories.
 //!
-//! Each chosen face is then adjusted to sit with Inter: its baseline is
-//! aligned (epaint centres a fallback's line box on Inter's, which shifts
-//! faces with other vertical metrics), and Arabic is enlarged so it reads as
-//! large as Latin text beside it.
+//! Each chosen face then sits with Inter: epaint puts every fallback glyph on
+//! the primary face's baseline, whatever the fallback's own vertical metrics,
+//! and Arabic is enlarged so it reads as large as Latin text beside it.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -54,8 +53,6 @@ pub struct Fallback {
     /// Size relative to Inter, so the script reads as large as Latin text
     /// (above 1 only for small Arabic faces).
     pub scale: f32,
-    /// Vertical shift, in ems, that puts the face's baseline on Inter's.
-    pub y_offset_factor: f32,
 }
 
 /// A script Inter does not cover: its name, a character to probe for, and a
@@ -162,11 +159,10 @@ fn adjusted(found: Found) -> Fallback {
     } else {
         1.0
     };
-    let y_offset_factor = baseline_offset(found.bytes, found.index);
     // At info, so a user's ordinary log says which face draws each script
     // when one looks wrong.
     log::info!(
-        "{} fallback: {} ({}, face {}), scale {scale:.2}, baseline {y_offset_factor:+.3} em",
+        "{} fallback: {} ({}, face {}), scale {scale:.2}",
         found.script,
         family_name(found.bytes, found.index).unwrap_or_else(|| "unnamed".into()),
         found.path.display(),
@@ -177,7 +173,6 @@ fn adjusted(found: Found) -> Fallback {
         bytes: found.bytes,
         index: found.index,
         scale,
-        y_offset_factor,
     }
 }
 
@@ -268,43 +263,21 @@ pub(crate) fn map_for_life(path: &Path) -> Option<&'static [u8]> {
     Some(Box::leak(Box::new(map(path)?)))
 }
 
-/// Inter's baseline measured from the centre of its line box, in ems:
-/// ascender 1984, descender -494, no line gap, 2048 units per em.
-pub(crate) const INTER_BASELINE_CENTER: f32 = (1984.0 / 2048.0) - 0.5 * ((1984.0 + 494.0) / 2048.0);
-
 /// Inter's x-height in ems (the top of `x`, 1118 units of 2048), which
 /// Arabic faces are measured against.
 const INTER_X_HEIGHT: f32 = 1118.0 / 2048.0;
 
-/// The shift that puts a fallback face's baseline on Inter's.
-///
-/// epaint places a fallback glyph at
-/// `fallback.ascent + 0.5 * (primary.row_height - fallback.row_height)`, which
-/// centres the two line boxes. A face with other vertical metrics (Hiragino
-/// Sans declares a 0.5 em line gap) then sits above or below Latin text.
-/// Offsetting by the difference in baseline-to-centre distances undoes the
-/// centring at every size.
-fn baseline_offset(bytes: &[u8], index: u32) -> f32 {
-    let Some(center) = baseline_center(bytes, index) else {
-        return 0.0;
+/// Whether a face has the vertical metrics epaint lays a line out with: units
+/// per em and a line box of some height.
+pub(crate) fn has_line_metrics(bytes: &[u8], index: u32) -> bool {
+    let Ok(font) = skrifa::FontRef::from_index(bytes, index) else {
+        return false;
     };
-    let offset = INTER_BASELINE_CENTER - center;
-    if offset.abs() > 0.001 { offset } else { 0.0 }
-}
-
-/// A face's baseline measured from the centre of its line box, in ems.
-pub(crate) fn baseline_center(bytes: &[u8], index: u32) -> Option<f32> {
-    let font = skrifa::FontRef::from_index(bytes, index).ok()?;
     let metrics = font.metrics(
         skrifa::instance::Size::unscaled(),
         skrifa::instance::LocationRef::default(),
     );
-    let units = f32::from(metrics.units_per_em);
-    let height = metrics.ascent - metrics.descent + metrics.leading;
-    if units <= 0.0 || height <= 0.0 {
-        return None;
-    }
-    Some((metrics.ascent - 0.5 * height) / units)
+    metrics.units_per_em > 0 && metrics.ascent - metrics.descent + metrics.leading > 0.0
 }
 
 /// How much to enlarge an Arabic face so it reads as large as Inter.
@@ -1520,35 +1493,17 @@ mod tests {
         assert!((bounds.y_max / 2048.0 - INTER_X_HEIGHT).abs() < 1e-6);
     }
 
-    #[cfg(feature = "inter")]
     #[test]
-    fn inters_own_baseline_needs_no_shift() {
-        assert!(baseline_offset(crate::INTER, 0).abs() < f32::EPSILON);
-        let font = skrifa::FontRef::new(crate::INTER).unwrap();
-        let metrics = font.metrics(
-            skrifa::instance::Size::unscaled(),
-            skrifa::instance::LocationRef::default(),
-        );
-        assert_eq!(metrics.units_per_em, 2048);
-        assert!((metrics.ascent - 1984.0).abs() < f32::EPSILON);
-        assert!((metrics.descent + 494.0).abs() < f32::EPSILON);
-        assert!(metrics.leading.abs() < f32::EPSILON);
-    }
-
-    #[test]
-    fn a_face_with_a_tall_line_box_is_shifted() {
+    fn a_face_without_heh_is_not_scaled_and_line_metrics_are_read() {
         let yi = include_bytes!("../tests/fixtures/yi/YiTest.ttf");
         let tall = include_bytes!("../tests/fixtures/yi/YiTallLineGap.ttf");
-        let offset = baseline_offset(yi, 0);
-        assert!(offset.abs() < 0.05, "close to Inter's metrics: {offset}");
-        // A 0.5 em line gap centres the face 0.25 em lower in its box.
-        let shifted = baseline_offset(tall, 0) - offset;
-        assert!((shifted - 0.25).abs() < 1e-4, "{shifted}");
         assert!(
             (arabic_scale(yi, 0) - 1.0).abs() < f32::EPSILON,
             "no heh, no scaling"
         );
-        assert!((baseline_offset(b"not a font", 0)).abs() < f32::EPSILON);
+        assert!(has_line_metrics(yi, 0));
+        assert!(has_line_metrics(tall, 0));
+        assert!(!has_line_metrics(b"not a font", 0));
     }
 
     #[test]
@@ -1622,11 +1577,10 @@ mod tests {
     fn which_scripts_have_faces_here() {
         for fallback in fallbacks() {
             println!(
-                "{} ({} KB, scale {}, baseline {:+.3})",
+                "{} ({} KB, scale {})",
                 fallback.name,
                 fallback.bytes.len() / 1024,
-                fallback.scale,
-                fallback.y_offset_factor
+                fallback.scale
             );
         }
     }

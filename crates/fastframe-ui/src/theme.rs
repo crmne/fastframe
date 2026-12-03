@@ -791,7 +791,7 @@ impl Tokens {
         visuals.menu_corner_radius = radius;
         visuals.faint_bg_color = self.list_even;
         visuals.extreme_bg_color = self.background;
-        visuals.code_bg_color = self.muted;
+        visuals.code.bg_color = self.muted;
         visuals.hyperlink_color = self.link;
         visuals.warn_fg_color = self.warning.background;
         visuals.error_fg_color = self.danger.background;

@@ -14,11 +14,11 @@
 //!
 //! # The apps' egui fork
 //!
-//! Reordering needs what only the apps' egui fork (crmne/egui `apps-0.37`)
+//! Reordering needs what only the apps' egui fork (crmne/egui `apps-0.38`)
 //! gives a galley: each glyph's byte offset in the text (`Glyph::cluster`),
 //! runs split where the bidi level changes and shaped in their own direction,
 //! and hit-testing that follows the `Glyph::rtl` flag set here. Stock egui
-//! 0.37 has none of these, and Cargo cannot tell a library which egui it is
+//! 0.38 has none of these, and Cargo cannot tell a library which egui it is
 //! built against. An app that patches egui to the fork turns reordering on in
 //! its `.cargo/config.toml`:
 //!

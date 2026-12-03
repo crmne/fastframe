@@ -13,12 +13,12 @@ categories = ["gui"]
 
 [dependencies]
 egui.workspace = true
-# Reads the emoji fonts' bitmap strikes and metrics. The parser epaint 0.37
-# uses, at a newer version than its 0.44, so the apps build both until egui
+# Reads the emoji fonts' bitmap strikes and metrics. The parser epaint 0.38
+# uses, at a newer version than its 0.49, so the apps build both until egui
 # moves.
 skrifa = "0.50"
 # Joins emoji sequences: GSUB ligatures (Noto) and AAT `morx` (Apple). The
-# shaper epaint 0.37 uses, at a newer version than its 0.12, so the apps
+# shaper epaint 0.38 uses, at a newer version than its 0.15, so the apps
 # build both until egui moves.
 harfrust = "0.16"
 # Decodes the PNGs inside CBDT and sbix strikes. Already in the apps' trees

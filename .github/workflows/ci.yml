@@ -91,16 +91,22 @@ jobs:
         run: mbx test --locked -p fastframe-log --no-default-features
 
   # fastframe-ui reorders right-to-left labels (src/bidi.rs) only against
-  # the egui fork the apps patch in, crmne/egui `apps-0.37`: it reads glyph
-  # clusters and sets the bidi flag that stock epaint 0.37 does not have, so
+  # the egui fork the apps patch in, crmne/egui `apps-0.38`: it reads glyph
+  # clusters and sets the bidi flag that stock epaint 0.38 does not have, so
   # that code sits behind the `egui_bidi` cfg and the jobs above never build
   # it. This job builds and tests it against the revision the apps pin,
   # patched in from a temporary Cargo config on the command line, so the
   # workspace itself stays on crates.io egui. Not `--locked`: the patch
   # changes the lock file in this job only. Move the revision when the apps
   # move theirs.
+  #
+  # Off until `apps-0.38` exists: the revision below is on `apps-0.37`, whose
+  # 0.37 crates cannot patch the workspace's egui 0.38, so Cargo would skip
+  # the patch and build the bidi code against stock egui, which fails. Set
+  # EGUI_FORK_REV to an `apps-0.38` revision and remove the `if`.
   egui-fork:
     name: egui fork (bidi)
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:

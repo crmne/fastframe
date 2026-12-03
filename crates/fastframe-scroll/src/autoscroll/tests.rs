@@ -898,8 +898,13 @@ fn a_moving_list_repaints_every_frame_or_at_the_chosen_interval() {
             anchor + egui::vec2(0.0, 50.0),
         )]);
         // Input repaints at once on its own until the frame after the
-        // pointer stops, so the next says how the moving list repaints.
-        render(vec![]);
+        // pointer stops, and egui (since 0.38) fades in a hovered scroll
+        // area's highlight over `animation_time`, repainting at once until it
+        // has. The frame after both says how the moving list repaints.
+        let fade_frames = (ctx.global_style().animation_time * 60.0).ceil() as usize;
+        for _ in 0..=fade_frames {
+            render(vec![]);
+        }
         let delay = render(vec![]);
         match interval {
             None => assert_eq!(delay, Duration::ZERO),

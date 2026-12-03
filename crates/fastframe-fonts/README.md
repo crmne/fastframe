@@ -17,8 +17,8 @@ fonts for every other script, for egui.
   face draws them), each falling back like the regular one.
 - **System fallbacks**: one installed face per script Inter lacks (CJK,
   Arabic, Hebrew, Indic scripts, Thai, Yi, symbols and more), chosen the way
-  the desktop would, aligned to Inter's baseline, and Arabic enlarged to
-  read as large as Latin text.
+  the desktop would, on Inter's baseline, and Arabic enlarged to read as
+  large as Latin text.
 
 ## Usage
 
@@ -115,15 +115,16 @@ that happens to map it.
 
 Han fallback preserves a broad face first and fills regional gaps. On macOS,
 CoreText's cascade supplies up to four complementary faces, each with its own
-font key and baseline adjustment. Short Korean hanja faces stay behind broad
+font key. Short Korean hanja faces stay behind broad
 Han faces, and Japanese and simplified Chinese gaps get later faces that draw
 them. Faces without rasterizable outlines are skipped. Linux and Windows add
 a simplified Chinese probe only when the registered Han face cannot draw it.
 
-Each chosen face gets `y_offset_factor` so its baseline sits on Inter's
-(epaint centres a fallback's line box on the primary's, which shifts faces
-with other vertical metrics), and an Arabic face drawn small beside Inter is
-scaled up by at most 25%.
+egui 0.38 puts every fallback glyph on the primary face's baseline, whatever
+the fallback's own vertical metrics, so a chosen face needs no shift (egui
+0.37 centred the two line boxes, and fastframe 0.18 and earlier undid that
+with `y_offset_factor`). An Arabic face drawn small beside Inter is scaled
+up by at most 25%.
 
 ## Why a crate of its own
 
