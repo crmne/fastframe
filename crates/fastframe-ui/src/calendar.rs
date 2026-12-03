@@ -233,6 +233,15 @@ pub(crate) fn item_look(theme: &Tokens, state: ItemState) -> (Color32, Color32) 
     (background, foreground)
 }
 
+/// Fills a calendar item with its background, when it has one: most days
+/// of a month have none, and a transparent fill is a shape made for
+/// nothing.
+fn fill_item(painter: &Painter, rect: Rect, radius: f32, background: Color32) {
+    if background != Color32::TRANSPARENT {
+        painter.rect_filled(rect, CornerRadius::from(radius), background);
+    }
+}
+
 /// How the keyboard moves the cursor day.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Nav {
@@ -724,7 +733,7 @@ impl Calendar<'_> {
                 ..ItemState::default()
             };
             let (background, foreground) = item_look(theme, look);
-            painter.rect_filled(rect, CornerRadius::from(m.radius), background);
+            fill_item(painter, rect, m.radius, background);
             let color = if ok {
                 foreground
             } else {
@@ -829,7 +838,7 @@ impl Calendar<'_> {
                 ..ItemState::default()
             };
             let (background, foreground) = item_look(theme, look);
-            painter.rect_filled(rect, CornerRadius::from(m.radius), background);
+            fill_item(painter, rect, m.radius, background);
             painter.galley_with_override_text_color(
                 rect.center() - galley.size() / 2.0,
                 galley,
@@ -930,6 +939,12 @@ impl Calendar<'_> {
                     i64::from(self.first_day.days_from_monday()) + column,
                 );
                 let center = pos2(left + (column as f32 + 0.5) * m.cell, top + m.cell / 2.0);
+                if !painter
+                    .clip_rect()
+                    .intersects(Rect::from_center_size(center, vec2(2.0 * m.cell, m.cell)))
+                {
+                    continue;
+                }
                 crate::paint::text_with_ink(
                     painter,
                     center,
@@ -969,6 +984,11 @@ impl Calendar<'_> {
                         state.cursor = date;
                         grid.request_focus();
                     }
+                    // A day the clip hides (a calendar scrolled out of
+                    // view) paints nothing, its focus ring included.
+                    if !painter.clip_rect().intersects(cell.expand(m.cell / 2.0)) {
+                        continue;
+                    }
                     let look = ItemState {
                         active: selection.is_active(date),
                         in_range: selection.in_range(date),
@@ -1006,7 +1026,7 @@ impl Calendar<'_> {
                             background = Color32::TRANSPARENT;
                         }
                     }
-                    painter.rect_filled(cell, CornerRadius::from(m.radius), background);
+                    fill_item(painter, cell, m.radius, background);
                     crate::paint::text_with_ink(
                         painter,
                         cell.center(),
@@ -1204,7 +1224,7 @@ fn picker_grid(
             ..ItemState::default()
         };
         let (background, foreground) = item_look(theme, look);
-        painter.rect_filled(rect, CornerRadius::from(m.radius), background);
+        fill_item(painter, rect, m.radius, background);
         crate::paint::text(
             painter,
             rect.center(),
@@ -1388,6 +1408,61 @@ mod tests {
         );
         assert_eq!(sizes[1].x, 7.0 * 28.0 + 24.0);
         assert_eq!(sizes[2].x, 2.0 * 7.0 * 32.0 + 24.0 + 24.0);
+    }
+
+    /// Days with no background paint no fill, and a selected day still
+    /// paints its own.
+    #[test]
+    fn plain_days_paint_no_fill() {
+        let ctx = egui::Context::default();
+        let theme = crate::tokens(&ctx);
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let mut day = Some(date(2026, 11, 24));
+            ui.add(Calendar::new(&mut day));
+        });
+        output.textures_delta.clear();
+        let fills: Vec<Color32> = output
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => Some(rect.fill),
+                _ => None,
+            })
+            .collect();
+        assert!(!fills.contains(&Color32::TRANSPARENT));
+        assert!(fills.contains(&theme.primary.background));
+    }
+
+    /// A calendar the clip hides, scrolled out of view, paints none of
+    /// its days or weekdays; in view, it paints them.
+    #[test]
+    fn days_out_of_the_clip_paint_nothing() {
+        let texts = |clip: Option<Rect>| {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                if let Some(clip) = clip {
+                    ui.set_clip_rect(clip);
+                }
+                let mut day = Some(date(2026, 11, 24));
+                ui.add(Calendar::new(&mut day));
+            });
+            output.textures_delta.clear();
+            output
+                .shapes
+                .iter()
+                .filter_map(|clipped| match &clipped.shape {
+                    egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        let shown = texts(None);
+        assert!(shown.iter().any(|text| text == "24"));
+        let hidden = texts(Some(Rect::from_min_size(
+            pos2(5000.0, 5000.0),
+            vec2(10.0, 10.0),
+        )));
+        assert!(!hidden.iter().any(|text| text == "24" || text == "Mo"));
     }
 
     #[test]
