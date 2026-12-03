@@ -22,6 +22,13 @@ struct Derived {
 ///
 /// `key` must name everything `edit` reads besides the style.
 pub(crate) fn set_derived_style(ui: &mut Ui, key: impl Hash, edit: impl FnOnce(&mut Style)) {
+    let style = derived_style(ui, key, edit);
+    ui.set_style(style);
+}
+
+/// `ui`'s style changed by `edit`, shared as [`set_derived_style`] shares
+/// it, for a child to be built with.
+pub(crate) fn derived_style(ui: &Ui, key: impl Hash, edit: impl FnOnce(&mut Style)) -> Arc<Style> {
     let id = Id::unique("fastframe_ui::derived_styles");
     let key = std::hash::BuildHasherDefault::<std::collections::hash_map::DefaultHasher>::default()
         .hash_one(key);
@@ -39,8 +46,7 @@ pub(crate) fn set_derived_style(ui: &mut Ui, key: impl Hash, edit: impl FnOnce(&
             .map(|(_, _, style)| Arc::clone(style))
     });
     if let Some(style) = found {
-        ui.set_style(style);
-        return;
+        return style;
     }
     let base = Arc::clone(base);
     let mut style = Style::clone(&base);
@@ -54,7 +60,7 @@ pub(crate) fn set_derived_style(ui: &mut Ui, key: impl Hash, edit: impl FnOnce(&
         }
         derived.styles.push((base, key, Arc::clone(&style)));
     });
-    ui.set_style(style);
+    style
 }
 
 #[cfg(test)]

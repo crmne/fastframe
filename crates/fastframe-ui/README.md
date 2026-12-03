@@ -187,6 +187,8 @@ or state field, off until asked for:
 - `TableDelegate::header` draws a header cell's content (an icon, a
   checkbox), and `TableDelegate::prefetch` hears which rows are about to
   show, to load their pages or artwork first.
+- `TableCell::gap(ui, gap)` sets the gap between a cell's items (a title
+  and its tag) without copying the whole style for every cell.
 
 ```rust
 use egui::DragAndDrop;

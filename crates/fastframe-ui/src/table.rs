@@ -5,7 +5,6 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::ops::Range;
-use std::sync::Arc;
 
 use egui::{
     Align, Color32, CornerRadius, Key, Layout, Modifiers, Rect, Response, Role, Sense, Stroke,
@@ -248,6 +247,18 @@ impl TableCell<'_> {
     pub fn label(&self, ui: &mut Ui, text: impl Into<egui::WidgetText>) -> Response {
         let text = crate::bidi::label_text(ui, text, egui::TextWrapMode::Truncate);
         ui.add(egui::Label::new(text).truncate().selectable(false))
+    }
+
+    /// Sets the gap between the items of a cell that holds more than one
+    /// (a title and its tag, an avatar and a name), as
+    /// `ui.spacing_mut().item_spacing.x = gap` would, without copying the
+    /// whole style for every cell of every frame.
+    pub fn gap(&self, ui: &mut Ui, gap: f32) {
+        crate::derived_style::set_derived_style(
+            ui,
+            ("fastframe_ui::table_cell_gap", gap.to_bits()),
+            |style| style.spacing.item_spacing.x = gap,
+        );
     }
 }
 
@@ -825,11 +836,11 @@ impl<'a> Table<'a> {
             .filter(|_| reveal)
             .and_then(|cursor| (0..rows).find(|&row| delegate.row_key(row) == cursor));
         let body_rect = Rect::from_min_max(inner.min, pos2(inner.right(), body_bottom));
-        let cell_style = {
-            let mut style = (**ui.style()).clone();
-            style.override_font_id = Some(font.clone());
-            Arc::new(style)
-        };
+        let cell_style = crate::derived_style::derived_style(
+            ui,
+            ("fastframe_ui::table_cells", &font),
+            |style| style.override_font_id = Some(font.clone()),
+        );
         let mut body_ui = ui.new_child(
             UiBuilder::new()
                 .max_rect(body_rect)
@@ -839,11 +850,17 @@ impl<'a> Table<'a> {
         body_ui.set_clip_rect(body_rect.intersect(ui.clip_rect()));
         // The table draws its own scrollbars over egui_table's area, and
         // jumps to the row the keys moved to.
-        body_ui.spacing_mut().scroll = hidden_scroll_bars(ui.spacing().scroll);
-        body_ui.style_mut().scroll_animation = egui::style::ScrollAnimation::none();
         // The table paints its own header, stripes and selected and hovered
         // rows: egui_table paints none of its own under them.
-        body_ui.visuals_mut().table = no_table_fills(ui.visuals().table);
+        crate::derived_style::set_derived_style(
+            &mut body_ui,
+            "fastframe_ui::table_body",
+            |style| {
+                style.spacing.scroll = hidden_scroll_bars(style.spacing.scroll);
+                style.scroll_animation = egui::style::ScrollAnimation::none();
+                style.visuals.table = no_table_fills(style.visuals.table);
+            },
+        );
         let pending_id = id.with("scroll_pending");
         if let Some(delta) = ui.data_mut(|data| data.remove_temp::<Vec2>(pending_id)) {
             // Taken by egui_table's scroll area, the next to end.
@@ -1203,8 +1220,18 @@ impl<'a> Table<'a> {
                     .layout(cell_layout(self.columns[column].align)),
             );
             cell_ui.set_clip_rect(clip.intersect(rect));
-            cell_ui.style_mut().override_font_id = Some(font.clone());
-            cell_ui.visuals_mut().override_text_color = Some(theme.table.foot_foreground);
+            crate::derived_style::set_derived_style(
+                &mut cell_ui,
+                (
+                    "fastframe_ui::table_footer",
+                    &font,
+                    theme.table.foot_foreground,
+                ),
+                |style| {
+                    style.override_font_id = Some(font.clone());
+                    style.visuals.override_text_color = Some(theme.table.foot_foreground);
+                },
+            );
             delegate.footer(&mut cell_ui, column, &self.columns[column].key);
         }
     }
@@ -1499,6 +1526,8 @@ impl Events {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     /// The rectangles a table drew in `look` with its border's stroke.
@@ -1531,6 +1560,26 @@ mod tests {
             })
             .collect();
         (borders, theme)
+    }
+
+    /// A cell's gap spaces its items as setting the item spacing would,
+    /// and every cell given the same gap shares one style.
+    #[test]
+    fn cells_with_the_same_gap_share_one_style() {
+        let ctx = egui::Context::default();
+        let columns = [Column::new("name", "Name")];
+        let mut state = TableState::default();
+        let mut styles = Vec::new();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = Table::new(&mut state, &columns).show_cells(ui, 3, |ui, cell| {
+                cell.gap(ui, 7.0);
+                assert_eq!(ui.spacing().item_spacing.x, 7.0);
+                styles.push(Arc::clone(ui.style()));
+            });
+        });
+        output.textures_delta.clear();
+        assert_eq!(styles.len(), 3);
+        assert!(styles.iter().all(|style| Arc::ptr_eq(style, &styles[0])));
     }
 
     /// A table with a toolbar attached to its top keeps its bottom

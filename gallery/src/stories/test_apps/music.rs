@@ -235,7 +235,7 @@ fn songs(ui: &mut egui::Ui, state: &mut State, probe: &mut Probe) {
                     let (title, artist, album, time, plays, lossless) = *shown[cell.row];
                     match cell.column {
                         0 => {
-                            ui.spacing_mut().item_spacing.x = spacing.xsmall;
+                            cell.gap(ui, spacing.xsmall);
                             let name = cell.label(ui, title);
                             if lossless {
                                 let tag = ui.add(

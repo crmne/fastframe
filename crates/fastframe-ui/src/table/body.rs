@@ -504,7 +504,11 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 .style(Arc::clone(&self.cell_style)),
         );
         header_ui.set_clip_rect(clip.intersect(rect));
-        header_ui.visuals_mut().override_text_color = Some(self.theme.table.head_foreground);
+        crate::derived_style::set_derived_style(
+            &mut header_ui,
+            ("fastframe_ui::table_head", self.theme.table.head_foreground),
+            |style| style.visuals.override_text_color = Some(self.theme.table.head_foreground),
+        );
         self.delegate.header(&mut header_ui, column, &spec.key)
     }
 

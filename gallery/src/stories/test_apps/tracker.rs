@@ -248,7 +248,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
                 .max_height(ui.available_height() - 48.0)
                 .show_cells(ui, shown.len(), |ui, cell| {
                     let (number, title, status, label, assignee, updated) = *shown[cell.row];
-                    ui.spacing_mut().item_spacing.x = spacing.small;
+                    cell.gap(ui, spacing.small);
                     match cell.column {
                         0 => {
                             cell.label(ui, format!("{number}"));
