@@ -222,33 +222,40 @@ impl CodeEditorUiExt for Ui {
     }
 }
 
-/// The find bar's words, for apps that translate them.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FindLabels {
+/// The find bar's words, for apps that translate them. They borrow the
+/// app's strings, so giving them each frame allocates nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FindLabels<'a> {
     /// The field's placeholder.
-    pub placeholder: String,
+    pub placeholder: &'a str,
     /// Shown when nothing matches.
-    pub no_results: String,
+    pub no_results: &'a str,
     /// Between the current match's number and the count: "3 of 12".
-    pub of: String,
+    pub of: &'a str,
     /// The previous-match button, for screen readers.
-    pub previous: String,
+    pub previous: &'a str,
     /// The next-match button, for screen readers.
-    pub next: String,
+    pub next: &'a str,
     /// The close button, for screen readers.
-    pub close: String,
+    pub close: &'a str,
 }
 
-impl Default for FindLabels {
+impl FindLabels<'static> {
+    /// The English words, which an editor without
+    /// [`find_labels`](CodeEditor::find_labels) shows.
+    pub const ENGLISH: Self = Self {
+        placeholder: "Find",
+        no_results: "No results",
+        of: "of",
+        previous: "Previous match",
+        next: "Next match",
+        close: "Close find",
+    };
+}
+
+impl Default for FindLabels<'static> {
     fn default() -> Self {
-        Self {
-            placeholder: "Find".to_owned(),
-            no_results: "No results".to_owned(),
-            of: "of".to_owned(),
-            previous: "Previous match".to_owned(),
-            next: "Next match".to_owned(),
-            close: "Close find".to_owned(),
-        }
+        Self::ENGLISH
     }
 }
 
@@ -312,7 +319,7 @@ pub struct CodeEditor<'a> {
     max_height: f32,
     font: Option<FontId>,
     id_salt: egui::IdSalt,
-    labels: Option<&'a FindLabels>,
+    labels: FindLabels<'a>,
     open_find: bool,
 }
 
@@ -345,7 +352,7 @@ impl<'a> CodeEditor<'a> {
             max_height: 360.0,
             font: None,
             id_salt: egui::IdSalt::new("fastframe_code_editor"),
-            labels: None,
+            labels: FindLabels::ENGLISH,
             open_find: false,
         }
     }
@@ -406,8 +413,8 @@ impl<'a> CodeEditor<'a> {
     }
 
     /// The find bar's words, for a translated app.
-    pub fn find_labels(mut self, labels: &'a FindLabels) -> Self {
-        self.labels = Some(labels);
+    pub fn find_labels(mut self, labels: FindLabels<'a>) -> Self {
+        self.labels = labels;
         self
     }
 
@@ -442,13 +449,6 @@ impl<'a> CodeEditor<'a> {
         let colors = style.colors(&theme);
         let palette = Palette::new(style, &theme);
         let font = font.unwrap_or_else(|| FontId::monospace(theme.shape.font_size - 1.0));
-        let default_labels;
-        let labels = if let Some(labels) = labels {
-            labels
-        } else {
-            default_labels = FindLabels::default();
-            &default_labels
-        };
 
         let id = ui.make_persistent_id(id_salt);
         let text_id = id.with("text");
@@ -502,7 +502,7 @@ impl<'a> CodeEditor<'a> {
             let mut matches = search(&find);
             let mut action = FindAction::None;
             if find.open {
-                action = find_bar(ui, id, &mut find, matches.len(), labels, &theme);
+                action = find_bar(ui, id, &mut find, matches.len(), &labels, &theme);
                 if action == FindAction::Search {
                     matches = search(&find);
                     // The count beside the field catches up next frame.
@@ -667,7 +667,7 @@ fn find_bar(
     id: Id,
     find: &mut FindState,
     count: usize,
-    labels: &FindLabels,
+    labels: &FindLabels<'_>,
     theme: &Tokens,
 ) -> FindAction {
     let mut action = FindAction::None;
@@ -680,8 +680,8 @@ fn find_bar(
                     .small()
                     .width(220.0)
                     .id_salt(id.with("find"))
-                    .placeholder(labels.placeholder.as_str())
-                    .accessibility_label(labels.placeholder.as_str())
+                    .placeholder(labels.placeholder)
+                    .accessibility_label(labels.placeholder)
                     .show(ui);
                 if find.focus {
                     field.response.request_focus();
@@ -702,7 +702,7 @@ fn find_bar(
                 find.had_focus = field.response.has_focus();
                 if !find.query.is_empty() {
                     let label = if count == 0 {
-                        labels.no_results.clone()
+                        labels.no_results.to_owned()
                     } else {
                         format!("{} {} {count}", find.current.min(count - 1) + 1, labels.of)
                     };
@@ -714,13 +714,13 @@ fn find_bar(
                     );
                 }
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    if icon_button(ui, Icon::X, &labels.close, theme).clicked() {
+                    if icon_button(ui, Icon::X, labels.close, theme).clicked() {
                         action = FindAction::Close;
                     }
-                    if icon_button(ui, Icon::ChevronDown, &labels.next, theme).clicked() {
+                    if icon_button(ui, Icon::ChevronDown, labels.next, theme).clicked() {
                         action = FindAction::Next;
                     }
-                    if icon_button(ui, Icon::ChevronUp, &labels.previous, theme).clicked() {
+                    if icon_button(ui, Icon::ChevronUp, labels.previous, theme).clicked() {
                         action = FindAction::Previous;
                     }
                 });
@@ -1205,6 +1205,54 @@ mod tests {
             !run(vec![key(Key::Escape)], false).0,
             "Escape closes the bar"
         );
+    }
+
+    /// The find bar says what the app gives it, borrowed from strings the
+    /// app holds (a translation's, say) for just that frame.
+    #[test]
+    fn the_find_bar_says_the_apps_words() {
+        fn texts(shape: &egui::Shape, out: &mut Vec<String>) {
+            match shape {
+                egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),
+                egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts(shape, out)),
+                _ => {}
+            }
+        }
+        let ctx = egui::Context::default();
+        let mut code = String::from("one two\n");
+        let mut drawn = Vec::new();
+        for (events, open) in [
+            (vec![], true),
+            (vec![egui::Event::Text("zzz".into())], false),
+        ] {
+            let no_results = String::from("Keine Treffer");
+            let labels = FindLabels {
+                no_results: &no_results,
+                ..FindLabels::ENGLISH
+            };
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..Default::default()
+                },
+                |ui| {
+                    CodeEditor::new(&mut code)
+                        .find_labels(labels)
+                        .open_find(open)
+                        .show(ui);
+                },
+            );
+            output.textures_delta.clear();
+            drawn.clear();
+            for clipped in &output.shapes {
+                texts(&clipped.shape, &mut drawn);
+            }
+        }
+        assert!(
+            drawn.iter().any(|text| text == "Keine Treffer"),
+            "{drawn:?}"
+        );
+        assert_eq!(FindLabels::default(), FindLabels::ENGLISH);
     }
 
     #[test]
