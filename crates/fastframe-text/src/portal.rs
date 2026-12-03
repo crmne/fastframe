@@ -16,20 +16,20 @@
 use crate::{Hinting, TextRendering};
 
 /// The settings namespace holding the font keys.
-pub const NAMESPACE: &str = "org.gnome.desktop.interface";
+pub(crate) const NAMESPACE: &str = "org.gnome.desktop.interface";
 /// The hinting key in [`NAMESPACE`].
-pub const HINTING_KEY: &str = "font-hinting";
+pub(crate) const HINTING_KEY: &str = "font-hinting";
 /// The antialiasing key in [`NAMESPACE`].
-pub const ANTIALIASING_KEY: &str = "font-antialiasing";
+pub(crate) const ANTIALIASING_KEY: &str = "font-antialiasing";
 /// The text size key in [`NAMESPACE`].
-pub const TEXT_SCALING_KEY: &str = "text-scaling-factor";
+pub(crate) const TEXT_SCALING_KEY: &str = "text-scaling-factor";
 
 /// The text sizes followed: GNOME's own range for the key.
 const TEXT_SCALES: std::ops::RangeInclusive<f64> = 0.5..=3.0;
 
 /// Parses a `font-hinting` value.
 #[must_use]
-pub fn parse_hinting(value: &str) -> Option<Hinting> {
+pub(crate) fn parse_hinting(value: &str) -> Option<Hinting> {
     match value.trim() {
         "none" => Some(Hinting::None),
         "slight" => Some(Hinting::Slight),
@@ -42,7 +42,7 @@ pub fn parse_hinting(value: &str) -> Option<Hinting> {
 /// Parses a `font-antialiasing` value. `rgba` (sub-pixel) counts as
 /// antialiased: egui renders grayscale only.
 #[must_use]
-pub fn parse_antialiasing(value: &str) -> Option<bool> {
+pub(crate) fn parse_antialiasing(value: &str) -> Option<bool> {
     match value.trim() {
         "none" => Some(false),
         "grayscale" | "rgba" => Some(true),
@@ -55,7 +55,7 @@ pub fn parse_antialiasing(value: &str) -> Option<bool> {
 /// Returns `None` when neither key holds a known value, so the next source
 /// gets its turn; a missing or unknown key keeps its default.
 #[must_use]
-pub fn from_settings(hinting: Option<&str>, antialiasing: Option<&str>) -> Option<TextRendering> {
+pub(crate) fn from_settings(hinting: Option<&str>, antialiasing: Option<&str>) -> Option<TextRendering> {
     let hinting = hinting.and_then(parse_hinting);
     let antialias = antialiasing.and_then(parse_antialiasing);
     if hinting.is_none() && antialias.is_none() {
@@ -74,7 +74,7 @@ pub fn from_settings(hinting: Option<&str>, antialiasing: Option<&str>) -> Optio
 /// Returns `None` for a value outside GNOME's range for the key (0.5 to 3),
 /// including zero, negatives and values that are not finite.
 #[must_use]
-pub fn parse_text_scale(factor: f64) -> Option<f32> {
+pub(crate) fn parse_text_scale(factor: f64) -> Option<f32> {
     TEXT_SCALES.contains(&factor).then_some(factor as f32)
 }
 
@@ -85,7 +85,7 @@ pub fn parse_text_scale(factor: f64) -> Option<f32> {
 /// activated cannot stall startup for long.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 #[must_use]
-pub fn read() -> Option<TextRendering> {
+pub(crate) fn read() -> Option<TextRendering> {
     let connection = bus::connect().ok()?;
     let proxy = bus::settings(&connection).ok()?;
     let hinting = bus::read_string(&proxy, HINTING_KEY);
@@ -99,7 +99,7 @@ pub fn read() -> Option<TextRendering> {
 /// `text-scaling-factor`. The call gives up after about a second.
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 #[must_use]
-pub fn read_text_scale() -> Option<f32> {
+pub(crate) fn read_text_scale() -> Option<f32> {
     let connection = bus::connect().ok()?;
     let proxy = bus::settings(&connection).ok()?;
     bus::read_text_scale(&proxy).and_then(parse_text_scale)
@@ -120,7 +120,7 @@ fn read_compatible<T, E>(
 /// No desktop portal is available on this platform.
 #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
 #[must_use]
-pub fn read_text_scale() -> Option<f32> {
+pub(crate) fn read_text_scale() -> Option<f32> {
     None
 }
 

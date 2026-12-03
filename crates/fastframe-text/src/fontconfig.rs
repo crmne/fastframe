@@ -17,12 +17,12 @@ use std::time::{Duration, Instant};
 use crate::{Hinting, TextRendering};
 
 /// The `fc-match` format `read` asks for and [`parse_fc_match`] expects.
-pub const FORMAT: &str = "%{hintstyle}|%{hinting}|%{antialias}";
+pub(crate) const FORMAT: &str = "%{hintstyle}|%{hinting}|%{antialias}";
 
 /// Maps fontconfig's `hintstyle` (`0`..`3`, or the `hintslight` style
 /// constants) to a hinting level.
 #[must_use]
-pub fn parse_hintstyle(value: &str) -> Option<Hinting> {
+pub(crate) fn parse_hintstyle(value: &str) -> Option<Hinting> {
     match value.trim() {
         "0" | "hintnone" => Some(Hinting::None),
         "1" | "hintslight" => Some(Hinting::Slight),
@@ -35,7 +35,7 @@ pub fn parse_hintstyle(value: &str) -> Option<Hinting> {
 /// Parses a fontconfig boolean as `fc-match` prints it (`True`, `False`;
 /// `DontCare` and anything else is no answer).
 #[must_use]
-pub fn parse_bool(value: &str) -> Option<bool> {
+pub(crate) fn parse_bool(value: &str) -> Option<bool> {
     match value.trim().to_ascii_lowercase().as_str() {
         "true" | "1" | "yes" => Some(true),
         "false" | "0" | "no" => Some(false),
@@ -47,7 +47,7 @@ pub fn parse_bool(value: &str) -> Option<bool> {
 ///
 /// Returns `None` when no field holds a known value.
 #[must_use]
-pub fn parse_fc_match(output: &str) -> Option<TextRendering> {
+pub(crate) fn parse_fc_match(output: &str) -> Option<TextRendering> {
     let line = output.lines().next()?;
     let mut fields = line.split('|');
     let hintstyle = fields.next().and_then(parse_hintstyle);
@@ -100,7 +100,7 @@ const PAUSE: Duration = Duration::from_millis(1);
 /// or has not answered within a second.
 #[cfg(unix)]
 #[must_use]
-pub fn read(family: &str) -> Option<TextRendering> {
+pub(crate) fn read(family: &str) -> Option<TextRendering> {
     let child = std::process::Command::new("fc-match")
         .arg("-f")
         .arg(FORMAT)
