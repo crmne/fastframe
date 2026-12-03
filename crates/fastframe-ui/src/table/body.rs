@@ -136,7 +136,10 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         let response = ui.interact(shown_rect, self.id.with(("row", self.key)), sense);
         let mut painter = ui.painter().clone();
         painter.set_clip_rect(self.rows_clip);
-        painter.rect_filled(row_rect, CornerRadius::ZERO, self.fill);
+        // Most rows have no fill: nothing to tessellate.
+        if self.fill != Color32::TRANSPARENT {
+            painter.rect_filled(row_rect, CornerRadius::ZERO, self.fill);
+        }
         if row + 1 < self.rows || self.rows as f32 * self.row_height < self.rows_height {
             painter.hline(
                 row_rect.x_range(),
@@ -267,8 +270,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             // fill and its line, cell by cell.
             let mut painter = ui.painter().clone();
             painter.set_clip_rect(self.rows_clip);
-            painter.rect_filled(rect, CornerRadius::ZERO, self.theme.table);
-            painter.rect_filled(rect, CornerRadius::ZERO, self.fill);
+            crate::paint::fill_layers(&painter, rect, self.theme.table, self.fill);
             painter.hline(
                 rect.x_range(),
                 rect.bottom() - 0.5,
@@ -333,8 +335,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
         }
         if position < self.fixed_count {
             let painter = ui.painter_at(clip);
-            painter.rect_filled(rect, CornerRadius::ZERO, theme.table);
-            painter.rect_filled(rect, CornerRadius::ZERO, theme.table_head);
+            crate::paint::fill_layers(&painter, rect, theme.table, theme.table_head);
             painter.hline(
                 rect.x_range(),
                 rect.bottom() - 0.5,

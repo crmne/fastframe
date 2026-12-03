@@ -1151,10 +1151,14 @@ pub(crate) fn list_item_with(
     };
     let radius = metrics.radius.resolve(theme, rect.height());
     let fill = row_background(theme, look, response.contains_pointer());
-    ui.painter().set(
-        background,
-        Shape::rect_filled(rect, CornerRadius::from(radius), fill),
-    );
+    // Most rows are neither hovered nor selected: their background stays
+    // the no-op, rather than a transparent rectangle to tessellate.
+    if fill != Color32::TRANSPARENT {
+        ui.painter().set(
+            background,
+            Shape::rect_filled(rect, CornerRadius::from(radius), fill),
+        );
+    }
     if look.outlined {
         ui.painter().rect_stroke(
             rect,

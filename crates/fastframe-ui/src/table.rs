@@ -807,8 +807,7 @@ impl<'a> Table<'a> {
         // The header's background, under egui_table's header cells.
         let header = Rect::from_min_size(inner.min, vec2(inner.width(), header_height));
         let painter = ui.painter_at(header.intersect(clip));
-        painter.rect_filled(header, CornerRadius::ZERO, theme.table);
-        painter.rect_filled(header, CornerRadius::ZERO, theme.table_head);
+        crate::paint::fill_layers(&painter, header, theme.table, theme.table_head);
         painter.hline(
             header.x_range(),
             header.bottom() - 0.5,
@@ -1164,8 +1163,7 @@ impl<'a> Table<'a> {
         let fixed_width: f32 = widths[..fixed_count].iter().sum();
         let footer = Rect::from_min_max(pos2(view.left(), view.bottom() - height), view.max);
         let painter = ui.painter_at(footer.intersect(ui.clip_rect()));
-        painter.rect_filled(footer, CornerRadius::ZERO, theme.table);
-        painter.rect_filled(footer, CornerRadius::ZERO, theme.table_foot);
+        crate::paint::fill_layers(&painter, footer, theme.table, theme.table_foot);
         painter.hline(
             footer.x_range(),
             footer.top() + 0.5,
@@ -1187,8 +1185,7 @@ impl<'a> Table<'a> {
         let mut x = view.left();
         for (&column, &width) in shown.iter().zip(widths).take(fixed_count) {
             let rect = Rect::from_min_size(pos2(x, footer.top()), vec2(width, height));
-            painter.rect_filled(rect, CornerRadius::ZERO, theme.table);
-            painter.rect_filled(rect, CornerRadius::ZERO, theme.table_foot);
+            crate::paint::fill_layers(&painter, rect, theme.table, theme.table_foot);
             cells.push((column, rect, footer.intersect(ui.clip_rect())));
             x += width;
         }

@@ -543,6 +543,19 @@ pub(crate) fn translate_range(
     }
 }
 
+/// Fills `rect` with `base`, then `over` on top, as two square fills: only
+/// the top one when it is opaque (it hides the base), only the base when
+/// the top is transparent. Tables paint a cell's surface and its row's
+/// tint this way on every row, every frame.
+pub(crate) fn fill_layers(painter: &egui::Painter, rect: egui::Rect, base: Color32, over: Color32) {
+    if !over.is_opaque() && base != Color32::TRANSPARENT {
+        painter.rect_filled(rect, egui::CornerRadius::ZERO, base);
+    }
+    if over != Color32::TRANSPARENT {
+        painter.rect_filled(rect, egui::CornerRadius::ZERO, over);
+    }
+}
+
 /// Lays `add` out left to right in a row `height` points tall: the height
 /// of the controls it holds, which a group knows before it draws them.
 ///
