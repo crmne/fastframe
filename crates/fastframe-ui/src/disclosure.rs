@@ -144,6 +144,10 @@ pub struct DisclosureState {
 pub struct DisclosureConfiguration<'a> {
     /// Where the header is.
     pub rect: Rect,
+    /// Its widget id, the one its [`Response`](egui::Response) carries:
+    /// for registering the control with something of the app's own, such
+    /// as a focus outline it draws itself.
+    pub id: egui::Id,
     /// Whether it is open.
     pub is_open: bool,
     /// How far it has opened, from 0 to 1, over egui's animation time.
@@ -737,6 +741,7 @@ impl<'a> Header<'a> {
         if ui.is_rect_visible(response.rect) {
             let configuration = DisclosureConfiguration {
                 rect: response.rect,
+                id: response.id,
                 is_open: open,
                 openness,
                 size,

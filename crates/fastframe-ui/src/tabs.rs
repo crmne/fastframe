@@ -389,6 +389,10 @@ pub struct TabItemState {
 pub struct TabConfiguration<'a> {
     /// Where the tab is. Part of it may be scrolled out of the strip.
     pub rect: Rect,
+    /// Its widget id, the one its [`Response`](egui::Response) carries:
+    /// for registering the control with something of the app's own, such
+    /// as a focus outline it draws itself.
+    pub id: egui::Id,
     /// Its place in the bar, from zero.
     pub index: usize,
     /// What it is doing.
@@ -1207,6 +1211,7 @@ impl<'a> TabBar<'a> {
                 ui,
                 &TabConfiguration {
                     rect,
+                    id: response.id,
                     index,
                     state: TabItemState {
                         selected: index == selected,

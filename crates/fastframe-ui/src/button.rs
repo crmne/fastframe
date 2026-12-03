@@ -220,6 +220,10 @@ pub struct ButtonState {
 pub struct ButtonConfiguration<'a> {
     /// Where the button is.
     pub rect: Rect,
+    /// Its widget id, the one its [`Response`](egui::Response) carries:
+    /// for registering the control with something of the app's own, such
+    /// as a focus outline it draws itself.
+    pub id: egui::Id,
     /// What pressing it does.
     pub role: ButtonRole,
     /// The colour to draw it in: the one it names, or its role's.
@@ -924,6 +928,7 @@ impl<'a> Button<'a> {
         let size = self.resolved_size(ui.ctx());
         ButtonConfiguration {
             rect,
+            id: ui.next_auto_id(),
             role: self.role,
             tint: self.resolved_tint(),
             size,
@@ -1319,6 +1324,7 @@ impl egui::Widget for Button<'_> {
 
         let configuration = ButtonConfiguration {
             rect,
+            id: response.id,
             role: self.role,
             tint: self.resolved_tint(),
             size,
@@ -1592,6 +1598,27 @@ mod tests {
             .map(|state| (state.focused, state.keyboard_focused))
             .collect();
         assert_eq!(seen, [(false, false), (true, false), (true, true)]);
+    }
+
+    /// Records the ids it is asked to paint.
+    struct Ids(std::sync::Mutex<Vec<egui::Id>>);
+
+    impl ButtonStyle for &'static Ids {
+        fn paint(&self, _: &Ui, button: &ButtonConfiguration<'_>) {
+            self.0.lock().unwrap().push(button.id);
+        }
+    }
+
+    #[test]
+    fn a_style_gets_the_buttons_widget_id() {
+        static SEEN: Ids = Ids(std::sync::Mutex::new(Vec::new()));
+        let style: &'static Ids = &SEEN;
+        let mut ids = Vec::new();
+        crate::test_ui(|ui| {
+            ids.push(ui.add(Button::new("Save").style(&style)).id);
+            ids.push(ui.add(Button::new("Open").style(&style)).id);
+        });
+        assert_eq!(*SEEN.0.lock().unwrap(), ids);
     }
 
     #[test]

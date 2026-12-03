@@ -115,6 +115,10 @@ pub struct ToggleState {
 pub struct ToggleConfiguration<'a> {
     /// The whole toggle, label included.
     pub rect: Rect,
+    /// Its widget id, the one its [`Response`](egui::Response) carries:
+    /// for registering the control with something of the app's own, such
+    /// as a focus outline it draws itself.
+    pub id: egui::Id,
     /// The indicator the style asked for with
     /// [`ToggleLayout::Indicator`], or the whole button.
     pub indicator: Rect,
@@ -840,6 +844,7 @@ impl egui::Widget for Toggle<'_> {
             .animate_bool_responsive(response.id.with("toggle"), on || mixed);
         let configuration = ToggleConfiguration {
             rect,
+            id: response.id,
             indicator: placed.indicator,
             is_on: on,
             mixed,
@@ -897,6 +902,41 @@ mod tests {
             );
         });
         assert_eq!(widths[0], widths[1]);
+    }
+
+    /// Records the ids and states it is asked to paint.
+    struct Seen(std::sync::Mutex<Vec<(egui::Id, ToggleState)>>);
+
+    impl ToggleStyle for &'static Seen {
+        fn paint(&self, _: &Ui, toggle: &ToggleConfiguration<'_>) {
+            self.0.lock().unwrap().push((toggle.id, toggle.state));
+        }
+    }
+
+    #[test]
+    fn a_style_gets_the_toggles_id_and_keyboard_focus() {
+        static SEEN: Seen = Seen(std::sync::Mutex::new(Vec::new()));
+        let style: &'static Seen = &SEEN;
+        let ctx = egui::Context::default();
+        let mut ids = Vec::new();
+        for events in [vec![], vec![crate::focus::testing::key(egui::Key::A)]] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let mut on = false;
+                let response = ui.add(Toggle::new(&mut on, "Wi-Fi").style(&style));
+                response.request_focus();
+                ids.push(response.id);
+            });
+            output.textures_delta.clear();
+        }
+        let seen = SEEN.0.lock().unwrap();
+        assert_eq!(seen.iter().map(|(id, _)| *id).collect::<Vec<_>>(), ids);
+        // Focused by request, then by a key press too.
+        assert!(!seen[0].1.keyboard_focused);
+        assert!(seen[1].1.focused && seen[1].1.keyboard_focused);
     }
 
     #[test]

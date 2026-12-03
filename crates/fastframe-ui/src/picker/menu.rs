@@ -573,6 +573,7 @@ pub(super) fn show<T: PartialEq + Clone>(
         if ui.is_rect_visible(rect) {
             let trigger = PickerConfiguration {
                 rect,
+                id: response.id,
                 size,
                 tint: picker.tint,
                 state: PickerState {

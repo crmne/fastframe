@@ -317,6 +317,10 @@ pub struct PickerState {
 pub struct PickerConfiguration<'a> {
     /// Where the option is. Unknown while the style measures it.
     pub rect: Rect,
+    /// Its widget id, the one its [`Response`](egui::Response) carries:
+    /// for registering the control with something of the app's own, such
+    /// as a focus outline it draws itself.
+    pub id: egui::Id,
     /// Its size.
     pub size: Size,
     /// The colour to mark the choice in, if the picker names one: see
@@ -803,6 +807,7 @@ impl<T: PartialEq + Clone> Picker<'_, T> {
             let item = &items[index];
             PickerConfiguration {
                 rect: Rect::NOTHING,
+                id: item_id(index),
                 size,
                 tint,
                 state: PickerState {
