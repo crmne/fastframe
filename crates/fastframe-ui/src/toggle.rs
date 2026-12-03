@@ -196,8 +196,8 @@ pub mod toggle_styles {
 
     /// gpui-kit's switch, and the default: a pill track whose thumb slides
     /// across when it turns on, in the primary colour or the toggle's
-    /// tint. A 28 by 16, 36 by 20 or 44 by 24 point track; `XSmall` draws
-    /// as `Small`.
+    /// tint. A 24 by 14 (`Small`), 32 by 18 (`Medium`) or 44
+    /// by 24 (`Large`) point track, shadcn's; `XSmall` draws as `Small`.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Switch;
 
@@ -863,6 +863,24 @@ mod tests {
     use super::*;
     use crate::UiExt;
     use crate::color::with_opacity;
+
+    /// The tracks the switch's documentation gives: shadcn's, with
+    /// `XSmall` drawing as `Small` (Solco asked for a small switch and
+    /// found it smaller than its own).
+    #[test]
+    fn a_switch_draws_shadcns_tracks() {
+        let tracks = [Size::XSmall, Size::Small, Size::Medium, Size::Large]
+            .map(|size| switch_metrics(size).0);
+        assert_eq!(
+            tracks,
+            [
+                vec2(24.0, 14.0),
+                vec2(24.0, 14.0),
+                vec2(32.0, 18.0),
+                vec2(44.0, 24.0)
+            ]
+        );
+    }
 
     #[test]
     fn an_off_switch_uses_the_switch_colour_and_an_on_one_the_primary() {
