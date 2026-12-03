@@ -214,6 +214,8 @@ fn a_row_drag_carries_the_selection_or_the_row_under_the_pointer() {
     let payload = payload.expect("the drag carries the rows");
     assert_eq!(payload.table, response.id);
     assert_eq!(payload.keys, vec![10, 30]);
+    assert_eq!(payload.rows, vec![1, 3]);
+    assert_eq!(payload.tag, 0);
     window.frame(vec![button(pos2(x, row_y(4)), false)], |ui| {
         show(ui, &mut state);
     });

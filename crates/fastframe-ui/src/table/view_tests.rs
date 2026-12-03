@@ -1,6 +1,7 @@
 //! What a library with views of its own asks of a table, as Solco's
-//! does: rows and padding of the view's own, and column widths the app
-//! decides. Headless.
+//! does: rows and padding of the view's own, column widths the app
+//! decides, and drags that tell one track twice in a playlist apart.
+//! Headless.
 
 use egui::epaint::ClippedShape;
 use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
@@ -273,4 +274,74 @@ fn a_double_click_on_a_columns_edge_fits_it_to_its_content() {
         Some(137.0 + 2.0 * padding.x)
     );
     assert!(!state.widths.contains_key("bpm"));
+}
+
+/// A playlist with one track twice, its selection kept by the app: each
+/// entry has a key of its own, and a track.
+struct Playlist {
+    entries: Vec<(u64, u64)>,
+    selected: Vec<usize>,
+}
+
+impl TableDelegate for Playlist {
+    fn row_count(&self) -> usize {
+        self.entries.len()
+    }
+
+    fn row_key(&self, row: usize) -> u64 {
+        self.entries[row].0
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        cell.label(ui, format!("Track {}", self.entries[cell.row].1));
+    }
+
+    fn is_selected(&self, row: usize) -> bool {
+        self.selected.contains(&row)
+    }
+}
+
+/// A drag of rows carries where they are as well as their keys, so two
+/// rows of one track stay two, and the app's tag to tell a stale drag.
+#[test]
+fn a_row_drag_carries_its_rows_and_the_apps_tag() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let header = window.header_height();
+    let row = crate::tokens(&window.ctx).shape.metrics.table.row_heights[Size::Medium];
+    let mut playlist = Playlist {
+        entries: vec![(50, 5), (51, 7), (52, 9), (53, 7)],
+        selected: vec![1, 3],
+    };
+    let mut payload = None;
+    let mut show = |ui: &mut Ui| {
+        let shown = Table::new(&mut state, &columns)
+            .multi_select(true)
+            .app_selection(true)
+            .drag_rows(true)
+            .drag_tag(42)
+            .show(ui, &mut playlist);
+        if let Some(rows) = DragAndDrop::payload::<TableRows>(ui.ctx()) {
+            payload = Some(rows);
+        }
+        shown.response.rect
+    };
+    let (rect, _) = window.frame(Vec::new(), &mut show);
+    let from = pos2(rect.left() + 60.0, rect.top() + 1.0 + header + 1.5 * row);
+    let press = Event::PointerButton {
+        pos: from,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    };
+    window.frame(vec![Event::PointerMoved(from), press], &mut show);
+    for step in 1..4 {
+        let at = from + vec2(0.0, 15.0 * step as f32);
+        window.frame(vec![Event::PointerMoved(at)], &mut show);
+    }
+    let payload = payload.expect("the drag carries the rows");
+    assert_eq!(payload.rows, vec![1, 3]);
+    assert_eq!(payload.keys, vec![51, 53]);
+    assert_eq!(payload.tag, 42);
 }

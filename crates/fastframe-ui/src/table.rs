@@ -199,8 +199,10 @@ pub trait TableDelegate {
     fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>);
 
     /// A key for row `row` that stays with it when the rows are sorted, so
-    /// the selection and the widgets in its cells follow it. The row's
-    /// index by default.
+    /// the selection and the widgets in its cells follow it. No two rows
+    /// share one: two rows of one item, such as a track twice in a
+    /// playlist, take keys of their own (the playlist entries'). The
+    /// row's index by default.
     fn row_key(&self, row: usize) -> u64 {
         row as u64
     }
@@ -596,9 +598,10 @@ pub struct TableResponse {
 
 /// The rows a drag out of a [`Table`] carries ([`Table::drag_rows`]), as
 /// egui's [`DragAndDrop`] payload: the selection when the drag starts on
-/// a selected row, else the row dragged, by their keys
-/// ([`TableDelegate::row_key`]), in the order shown. Take it where it is
-/// dropped, with `DragAndDrop::take_payload::<TableRows>` or
+/// a selected row, else the row dragged, by their places in the order
+/// shown and their keys ([`TableDelegate::row_key`]), in the order shown.
+/// Take it where it is dropped, with
+/// `DragAndDrop::take_payload::<TableRows>` or
 /// [`ResponseExt::drop_target`](crate::ResponseExt::drop_target).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TableRows {
@@ -608,6 +611,14 @@ pub struct TableRows {
     pub table: egui::Id,
     /// The rows' keys.
     pub keys: Vec<u64>,
+    /// The rows themselves, in the order shown when the drag started,
+    /// beside their keys: what tells apart two rows of one item, such as
+    /// a track twice in a playlist.
+    pub rows: Vec<usize>,
+    /// The app's own value for the drag ([`Table::drag_tag`]), such as
+    /// the generation of the search that listed the rows: a drop whose
+    /// tag is no longer the app's is of rows that have since moved.
+    pub tag: u64,
 }
 
 /// A row's background in the built-in style: selected, else current,
@@ -695,6 +706,7 @@ pub struct Table<'a> {
     salt: egui::IdSalt,
     reorder_columns: bool,
     drag_rows: bool,
+    drag_tag: u64,
     drop_rows: bool,
     style: Option<&'a (dyn TableStyle + 'static)>,
     app_selection: bool,
@@ -737,6 +749,7 @@ impl<'a> Table<'a> {
             salt: egui::IdSalt::new("fastframe_table"),
             reorder_columns: false,
             drag_rows: false,
+            drag_tag: 0,
             drop_rows: false,
             style: None,
             app_selection: false,
@@ -922,6 +935,15 @@ impl<'a> Table<'a> {
     /// folder).
     pub fn drag_rows(mut self, drag: bool) -> Self {
         self.drag_rows = drag;
+        self
+    }
+
+    /// A value of the app's own that a drag of rows out of the table
+    /// carries in [`TableRows::tag`] (0): the generation of the search or
+    /// page that listed the rows, say, so a drop can tell rows dragged
+    /// from a list since replaced.
+    pub fn drag_tag(mut self, tag: u64) -> Self {
+        self.drag_tag = tag;
         self
     }
 
@@ -1560,25 +1582,29 @@ impl<'a> Table<'a> {
     ) {
         let ghost_id = id.with("row_drag");
         if let Some(row) = started {
-            let key = delegate.row_key(row);
-            let keys = if self.app_selection {
+            let dragged: Vec<usize> = if self.app_selection {
                 if delegate.is_selected(row) {
-                    (0..rows)
-                        .filter(|&row| delegate.is_selected(row))
-                        .map(|row| delegate.row_key(row))
-                        .collect()
+                    (0..rows).filter(|&row| delegate.is_selected(row)).collect()
                 } else {
-                    vec![key]
+                    vec![row]
                 }
-            } else if state.selection.contains(key) {
+            } else if state.selection.contains(delegate.row_key(row)) {
                 (0..rows)
-                    .map(|row| delegate.row_key(row))
-                    .filter(|key| state.selection.contains(*key))
+                    .filter(|&row| state.selection.contains(delegate.row_key(row)))
                     .collect()
             } else {
-                vec![key]
+                vec![row]
             };
-            DragAndDrop::set_payload(ui.ctx(), TableRows { table: id, keys });
+            let keys = dragged.iter().map(|&row| delegate.row_key(row)).collect();
+            DragAndDrop::set_payload(
+                ui.ctx(),
+                TableRows {
+                    table: id,
+                    keys,
+                    rows: dragged,
+                    tag: self.drag_tag,
+                },
+            );
             ui.data_mut(|data| data.insert_temp(ghost_id, row));
         }
         let Some(payload) =

@@ -143,15 +143,20 @@ fn queue() -> Vec<Song> {
     .collect()
 }
 
-/// Moves the songs with `keys` to the gap before row `index`, keeping
-/// their order: a reorder by drag.
-fn move_songs(songs: &mut Vec<Song>, keys: &[u64], index: usize) {
-    let before = songs[..index.min(songs.len())]
-        .iter()
-        .filter(|song| keys.contains(&song.key))
-        .count();
-    let (moved, mut rest): (Vec<Song>, Vec<Song>) =
-        songs.drain(..).partition(|song| keys.contains(&song.key));
+/// Moves the songs at `rows` to the gap before row `index`, keeping
+/// their order: a reorder by drag. By place rather than by key, so a song
+/// queued twice moves only where it was dragged from.
+fn move_songs(songs: &mut Vec<Song>, rows: &[usize], index: usize) {
+    let before = rows.iter().filter(|&&row| row < index).count();
+    let mut moved = Vec::new();
+    let mut rest = Vec::new();
+    for (row, song) in songs.drain(..).enumerate() {
+        if rows.contains(&row) {
+            moved.push(song);
+        } else {
+            rest.push(song);
+        }
+    }
     let at = (index - before).min(rest.len());
     rest.splice(at..at, moved);
     *songs = rest;
@@ -491,7 +496,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         && let Some(rows) = egui::DragAndDrop::take_payload::<TableRows>(ui.ctx())
                         && rows.table == response.response.id
                     {
-                        move_songs(&mut state.queue, &rows.keys, index);
+                        move_songs(&mut state.queue, &rows.rows, index);
                     }
                 });
                 let (rect, target) =

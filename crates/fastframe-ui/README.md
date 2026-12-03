@@ -267,8 +267,12 @@ or state field, off until asked for:
   both. `Column::fixed` columns stay pinned at the left and move among
   themselves.
 - `Table::drag_rows(true)`: drag rows out of the table. egui's
-  `DragAndDrop` carries a `TableRows` with their keys (the selection when
-  the drag starts on a selected row), and the app takes it where it lands.
+  `DragAndDrop` carries a `TableRows` with their keys and their places in
+  the order shown (the selection when the drag starts on a selected row),
+  so a track twice in a playlist is two rows, and the app takes it where
+  it lands. `Table::drag_tag(tag)` puts a value of the app's own in it,
+  such as the generation of the search that listed the rows, to tell a
+  drop of rows that have since moved.
 - `Table::drop_between_rows(true)`: a drag over the rows shows the gap it
   would land in, and `TableResponse::dropped` reports that gap on release.
   With `drag_rows`, that reorders rows.
