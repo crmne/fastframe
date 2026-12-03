@@ -10,7 +10,7 @@ use egui::{
 
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{Size, Tokens, environment, paint, theme};
+use crate::{ControlState, Size, Tokens, environment, paint, theme};
 
 /// gpui-kit's tab variants, which the built-in styles draw.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -373,24 +373,6 @@ impl TabBarConfiguration<'_> {
     }
 }
 
-/// What a tab is doing, for its style to draw.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct TabItemState {
-    /// It is the chosen tab.
-    pub selected: bool,
-    /// The pointer is over it.
-    pub hovered: bool,
-    /// It can be chosen.
-    pub enabled: bool,
-    /// It has focus, from the keyboard, a click that asked for it or the
-    /// app.
-    pub focused: bool,
-    /// It has focus and the person is using the keyboard, so it shows a
-    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
-    /// never shows one.
-    pub keyboard_focused: bool,
-}
-
 /// Everything a [`TabBarStyle`] needs to draw one tab.
 pub struct TabConfiguration<'a> {
     /// Where the tab is. Part of it may be scrolled out of the strip.
@@ -402,7 +384,7 @@ pub struct TabConfiguration<'a> {
     /// Its place in the bar, from zero.
     pub index: usize,
     /// What it is doing.
-    pub state: TabItemState,
+    pub state: ControlState,
     /// Its size.
     pub size: Size,
     /// The height of its content box, from [`TabMetrics::inner_height`].
@@ -1218,13 +1200,7 @@ impl<'a> TabBar<'a> {
                     rect,
                     id: response.id,
                     index,
-                    state: TabItemState {
-                        selected: index == selected,
-                        hovered: response.hovered(),
-                        enabled: enabled_tabs[index],
-                        focused: response.has_focus(),
-                        keyboard_focused: crate::keyboard_focused(response),
-                    },
+                    state: ControlState::of(response, enabled_tabs[index], index == selected),
                     size,
                     inner_height,
                     painter: &strip_painter,

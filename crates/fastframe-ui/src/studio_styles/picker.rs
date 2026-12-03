@@ -83,7 +83,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let painter = ui.painter_at(rect.expand(4.0));
     let radius = CornerRadius::from(theme.shape.radius);
     let fade = if state.enabled { 1.0 } else { 0.4 };
-    let fill = if state.enabled && (state.pressed || state.open) {
+    let fill = if state.enabled && (state.pressed || trigger.open) {
         theme.secondary.active
     } else if state.enabled && state.hovered {
         theme.secondary.hover

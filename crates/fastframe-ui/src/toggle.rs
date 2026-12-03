@@ -17,7 +17,7 @@ use egui::{
 
 use crate::checkbox::{RowLayout, allocate_row, indicator_size, toggled};
 use crate::environment;
-use crate::{Size, Tint, Tokens, paint, theme};
+use crate::{ControlState, Size, Tint, Tokens, paint, theme};
 
 /// Draws a [`Toggle`], like SwiftUI's `ToggleStyle`.
 ///
@@ -93,24 +93,6 @@ pub enum ToggleLayout {
     },
 }
 
-/// What a toggle is doing, for its style to draw.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ToggleState {
-    /// The pointer is over it.
-    pub hovered: bool,
-    /// It is being pressed.
-    pub pressed: bool,
-    /// It can be clicked. A disabled toggle is faded.
-    pub enabled: bool,
-    /// It has focus, from the keyboard, a click that asked for it or the
-    /// app.
-    pub focused: bool,
-    /// It has focus and the person is using the keyboard, so it shows a
-    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
-    /// never shows one.
-    pub keyboard_focused: bool,
-}
-
 /// Everything a [`ToggleStyle`] needs to draw one toggle.
 pub struct ToggleConfiguration<'a> {
     /// The whole toggle, label included.
@@ -134,8 +116,8 @@ pub struct ToggleConfiguration<'a> {
     pub tint: Option<Tint>,
     /// Its size.
     pub size: Size,
-    /// What it is doing.
-    pub state: ToggleState,
+    /// What it is doing: selected while it is on.
+    pub state: ControlState,
     painter: Painter,
     label: Option<(Pos2, Arc<Galley>)>,
     description: Option<(Pos2, Arc<Galley>)>,
@@ -851,13 +833,7 @@ impl egui::Widget for Toggle<'_> {
             progress,
             tint: self.tint,
             size,
-            state: ToggleState {
-                hovered: response.hovered(),
-                pressed: response.is_pointer_button_down_on(),
-                enabled,
-                focused: response.has_focus(),
-                keyboard_focused: crate::keyboard_focused(response),
-            },
+            state: ControlState::of(response, enabled, on),
             painter: ui.painter_at(rect.expand(4.0)),
             label: placed.label,
             description: placed.description,
@@ -905,7 +881,7 @@ mod tests {
     }
 
     /// Records the ids and states it is asked to paint.
-    struct Seen(std::sync::Mutex<Vec<(egui::Id, ToggleState)>>);
+    struct Seen(std::sync::Mutex<Vec<(egui::Id, ControlState)>>);
 
     impl ToggleStyle for &'static Seen {
         fn paint(&self, _: &Ui, toggle: &ToggleConfiguration<'_>) {

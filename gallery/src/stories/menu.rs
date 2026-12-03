@@ -255,7 +255,7 @@ struct Square;
 impl MenuStyle for Square {
     fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
         let theme = theme(ui.ctx());
-        let lit = item.state.highlighted && item.state.enabled;
+        let lit = item.highlighted && item.state.enabled;
         if lit {
             item.paint_behind(egui::Shape::rect_filled(
                 item.rect,
@@ -270,7 +270,7 @@ impl MenuStyle for Square {
     fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
         if !item.state.enabled {
             theme.muted_foreground
-        } else if item.state.highlighted {
+        } else if item.highlighted {
             theme.primary.foreground
         } else {
             theme.foreground

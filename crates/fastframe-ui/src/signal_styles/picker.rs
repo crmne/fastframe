@@ -84,11 +84,11 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let painter = ui.painter_at(rect.expand(4.0));
     let radius = CornerRadius::from(theme.shape.radius);
     let fade = if state.enabled { 1.0 } else { 0.45 };
-    let mut colors = neutral_key(&theme, state.enabled && state.hovered && !state.open);
+    let mut colors = neutral_key(&theme, state.enabled && state.hovered && !trigger.open);
     colors.face = with_opacity(colors.face, fade);
     colors.lip = with_opacity(colors.lip, fade);
     colors.edge = colors.edge.map(|edge| with_opacity(edge, fade));
-    let down = state.enabled && (state.pressed || state.open);
+    let down = state.enabled && (state.pressed || trigger.open);
     let depth = super::lip(size);
     let face = key(
         &painter,

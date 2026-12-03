@@ -93,7 +93,7 @@ fn radius(button: &ButtonConfiguration<'_>) -> f32 {
 fn fade(button: &ButtonConfiguration<'_>) -> f32 {
     if !button.state.enabled {
         0.4
-    } else if button.state.loading {
+    } else if button.loading {
         0.7
     } else {
         1.0
@@ -101,7 +101,7 @@ fn fade(button: &ButtonConfiguration<'_>) -> f32 {
 }
 
 fn live(button: &ButtonConfiguration<'_>) -> bool {
-    button.state.enabled && !button.state.loading
+    button.state.enabled && !button.loading
 }
 
 /// Whether the button stands alone: one in a

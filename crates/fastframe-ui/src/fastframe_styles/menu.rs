@@ -17,7 +17,7 @@ impl MenuStyle for Menu {
     fn paint(&self, ui: &Ui, item: &MenuItemConfiguration<'_>) {
         let theme = theme(ui.ctx());
         let s = item.state;
-        if s.enabled && (s.highlighted || s.open) {
+        if s.enabled && (item.highlighted || item.open) {
             item.paint_highlight(highlight(&theme, item.role == ButtonRole::Destructive));
         }
         let secondary = if s.enabled {

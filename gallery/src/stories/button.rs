@@ -202,10 +202,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .height(44.0)
                 .rounded(Rounded::Full)
                 .colors(ButtonColors {
-                    fill: green,
-                    text: egui::Color32::BLACK,
-                    hover_fill: green.gamma_multiply(0.85),
-                    hover_text: egui::Color32::BLACK,
+                    background: green,
+                    foreground: egui::Color32::BLACK,
+                    hover_background: green.gamma_multiply(0.85),
+                    hover_foreground: egui::Color32::BLACK,
                 }),
         );
         // docs:end

@@ -9,10 +9,10 @@ use egui::{
 };
 
 use super::list::{self, Mark, Metrics, Trailing};
-use super::{Picker, PickerConfiguration, PickerState, PickerStyle};
+use super::{Picker, PickerConfiguration, PickerStyle};
 use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
-use crate::{Size, Tokens, paint, theme};
+use crate::{ControlState, Size, Tokens, paint, theme};
 
 /// What only a menu needs: the settings for its trigger and list.
 pub(super) struct Settings<'a, T> {
@@ -177,7 +177,7 @@ pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     let state = trigger.state;
     let padding = list::input_padding(ui.ctx(), size);
     let caret = caret_size(size);
-    let look = trigger_look(&theme, state.open || state.focused, !state.enabled);
+    let look = trigger_look(&theme, trigger.open || state.focused, !state.enabled);
     paint_trigger_box(ui, rect, &look, state.keyboard_focused, &theme);
     let right = rect.right() - padding - caret - 4.0;
     let color = if trigger.placeholder {
@@ -576,15 +576,8 @@ pub(super) fn show<T: PartialEq + Clone>(
                 id: response.id,
                 size,
                 tint: picker.tint,
-                state: PickerState {
-                    hovered: response.hovered(),
-                    pressed: response.is_pointer_button_down_on(),
-                    selected: false,
-                    enabled,
-                    focused: response.has_focus(),
-                    keyboard_focused: crate::keyboard_focused(&response),
-                    open: memory.open,
-                },
+                state: ControlState::of(&response, enabled, false),
+                open: memory.open,
                 selection: 0.0,
                 index: chosen.unwrap_or(0),
                 count: picker.options.items.len(),

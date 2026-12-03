@@ -3,18 +3,16 @@
 //! state, its focus ring and its tooltip. The app paints the rest.
 
 use egui::emath::GuiRounding as _;
-use egui::{Color32, Id, Painter, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, WidgetText};
+use egui::{Color32, Painter, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, WidgetText};
 
 use crate::{Fill, paint, theme};
 
-/// What a control is doing, for whoever paints it: the same reading the
-/// components' own buttons and toggles take.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// What a control is doing, for whoever paints it. Every component hands
+/// its style this one reading (a button, a toggle, a picker's option, a
+/// tab, a disclosure's header and a menu row), and [`Control`] hands it to
+/// an app's own widget.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ControlState {
-    /// Its widget id.
-    pub id: Id,
-    /// Where it is, on whole pixels.
-    pub rect: Rect,
     /// The pointer is over it.
     pub hovered: bool,
     /// It is being pressed.
@@ -36,8 +34,6 @@ impl ControlState {
     #[must_use]
     pub fn of(response: &Response, enabled: bool, selected: bool) -> Self {
         Self {
-            id: response.id,
-            rect: response.rect,
             hovered: response.hovered(),
             pressed: response.is_pointer_button_down_on(),
             selected,
@@ -80,10 +76,10 @@ impl ControlState {
 ///     .selected(*on)
 ///     .tooltip("Shuffle")
 ///     .corner_radius(14.0)
-///     .show(ui, |painter, state| {
+///     .show(ui, |painter, rect, state| {
 ///         let theme = fastframe_ui::theme(painter.ctx());
 ///         let fill = state.fill(&theme.secondary);
-///         painter.circle_filled(state.rect.center(), 14.0, fill);
+///         painter.circle_filled(rect.center(), 14.0, fill);
 ///     });
 /// if response.clicked() {
 ///     *on = !*on;
@@ -169,8 +165,9 @@ impl Control {
     }
 
     /// Takes the control's space and paints it with `paint`, handed a
-    /// painter clipped to the control with room for a ring, and its state.
-    pub fn show(self, ui: &mut Ui, paint: impl FnOnce(&Painter, &ControlState)) -> Response {
+    /// painter clipped to the control with room for a ring, where the
+    /// control is (on whole pixels) and its state.
+    pub fn show(self, ui: &mut Ui, paint: impl FnOnce(&Painter, Rect, &ControlState)) -> Response {
         let enabled = ui.is_enabled() && !self.disabled;
         let sense = if enabled { self.sense } else { Sense::hover() };
         let (rect, response) = ui.allocate_exact_size(self.size, sense);
@@ -191,14 +188,14 @@ impl Control {
             response.scroll_to_me(None);
         }
         if ui.is_rect_visible(rect) {
-            let mut state = ControlState::of(&response, enabled, selected.unwrap_or(false));
-            state.rect = rect.round_to_pixels(ui.pixels_per_point());
-            let painter = ui.painter_at(state.rect.expand(4.0));
-            paint(&painter, &state);
+            let state = ControlState::of(&response, enabled, selected.unwrap_or(false));
+            let rect = rect.round_to_pixels(ui.pixels_per_point());
+            let painter = ui.painter_at(rect.expand(4.0));
+            paint(&painter, rect, &state);
             if self.focus_ring && state.keyboard_focused {
                 let theme = theme(ui.ctx());
                 let radius = self.corner_radius.unwrap_or(theme.shape.radius);
-                paint::focus_ring(&painter, state.rect, radius, &theme);
+                paint::focus_ring(&painter, rect, radius, &theme);
             }
         }
         match self.tooltip {
@@ -226,8 +223,8 @@ mod tests {
             ..Default::default()
         };
         let mut output = ctx.run_ui(input, |ui| {
-            let shown = control().show(ui, |painter, state| {
-                painter.rect_filled(state.rect, 0.0, Color32::RED);
+            let shown = control().show(ui, |painter, rect, state| {
+                painter.rect_filled(rect, 0.0, Color32::RED);
                 seen = Some(*state);
             });
             response = Some(shown);
@@ -247,7 +244,6 @@ mod tests {
         let (state, shapes, response) = frame(&ctx, Vec::new(), control);
         assert_eq!(shapes.len(), 1, "only the app's fill");
         assert!(state.enabled && !state.focused);
-        assert_eq!(state.id, response.id);
         // Focused by a click: no ring.
         response.request_focus();
         let (state, shapes, _) = frame(&ctx, Vec::new(), control);
@@ -263,14 +259,14 @@ mod tests {
     fn a_control_is_named_and_can_be_disabled() {
         let ctx = egui::Context::default();
         ctx.enable_accesskit();
-        let mut id = Id::NULL;
+        let mut id = egui::Id::NULL;
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             id = Control::new(Vec2::splat(24.0), Sense::click())
                 .tooltip("Shuffle")
                 .role(Role::Switch)
                 .selected(true)
                 .disabled(true)
-                .show(ui, |_, state| {
+                .show(ui, |_, _, state| {
                     assert!(!state.enabled && state.selected);
                 })
                 .id;
@@ -297,8 +293,6 @@ mod tests {
             foreground: Color32::WHITE,
         };
         let rest = ControlState {
-            id: Id::NULL,
-            rect: Rect::NOTHING,
             hovered: false,
             pressed: false,
             selected: false,

@@ -23,7 +23,7 @@ use egui::{
     Vec2, WidgetInfo, WidgetText, vec2,
 };
 
-use crate::{Size, Tint, Tokens, environment, paint};
+use crate::{ControlState, Size, Tint, Tokens, environment, paint};
 
 pub(crate) mod list;
 pub(crate) mod menu;
@@ -290,28 +290,6 @@ pub trait PickerStyle: Send + Sync + std::any::Any {
     }
 }
 
-/// What an option (or a menu's trigger) is doing, for its style to draw.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PickerState {
-    /// The pointer is over it.
-    pub hovered: bool,
-    /// It is being pressed.
-    pub pressed: bool,
-    /// It is the chosen option.
-    pub selected: bool,
-    /// It can be chosen. A disabled option is greyed out.
-    pub enabled: bool,
-    /// It has focus, from the keyboard, a click that asked for it or the
-    /// app.
-    pub focused: bool,
-    /// It has focus and the person is using the keyboard, so it shows a
-    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
-    /// never shows one.
-    pub keyboard_focused: bool,
-    /// A menu's list is open.
-    pub open: bool,
-}
-
 /// Everything a [`PickerStyle`] needs to measure and draw one option, or a
 /// [`PickerLayout::Menu`]'s trigger.
 pub struct PickerConfiguration<'a> {
@@ -326,8 +304,10 @@ pub struct PickerConfiguration<'a> {
     /// The colour to mark the choice in, if the picker names one: see
     /// [`Self::accent`].
     pub tint: Option<Tint>,
-    /// What it is doing.
-    pub state: PickerState,
+    /// What it is doing: selected when it is the chosen option.
+    pub state: ControlState,
+    /// A menu's list is open (a menu's trigger only).
+    pub open: bool,
     /// How far the choice has animated onto it, from 0 to 1.
     pub selection: f32,
     /// Which option it is, from 0. A menu's trigger has the chosen
@@ -810,11 +790,12 @@ impl<T: PartialEq + Clone> Picker<'_, T> {
                 id: item_id(index),
                 size,
                 tint,
-                state: PickerState {
+                state: ControlState {
                     selected: selected == Some(index),
                     enabled: enabled(index),
-                    ..PickerState::default()
+                    ..ControlState::default()
                 },
+                open: false,
                 selection: 0.0,
                 index,
                 count,

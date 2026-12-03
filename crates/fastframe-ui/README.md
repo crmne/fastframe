@@ -47,7 +47,7 @@ more, and `.chevron()` adds a menu button's chevron after the content.
 One button can also leave the look's table: `.height(56.0)` and
 `.icon_size(24.0)` size it (a round icon button of any size with
 `Rounded::Full`), and `.colors(ButtonColors { .. })` draws it in its own
-fill and text, at rest and hovered, in whichever look, so a button with
+background and foreground, at rest and hovered, in whichever look, so a button with
 colours of its own needs no style of its own.
 An `Input` given an `.id(id)` takes the keyboard from anywhere with
 `Input::focus(ctx, id)`, as a shortcut that jumps to search does.
@@ -129,12 +129,13 @@ the keyboard, however they got it.
 
 A widget of the app's own gets the rest of what the components share from
 `Control`: `Control::new(size, Sense::click()).accessibility_label("Shuffle")
-.selected(on).tooltip("Shuffle").show(ui, |painter, state| ...)` takes its
-space, names it to screen readers, hands the painter a `ControlState`
-(hovered, pressed, selected, enabled, keyboard-focused, and `state.fill`
-to pick a `Fill`'s colour), scrolls it into view when the keyboard reaches
-it, draws the look's one focus ring and shows the tooltip. It paints
-nothing else.
+.selected(on).tooltip("Shuffle").show(ui, |painter, rect, state| ...)` takes
+its space, names it to screen readers, hands the painter its rect and a
+`ControlState` (hovered, pressed, selected, enabled, keyboard-focused,
+and `state.fill` to pick a `Fill`'s colour), scrolls it into view when
+the keyboard reaches it, draws the look's one focus ring and shows the
+tooltip. It paints nothing else. Every component's style gets the same
+`ControlState` in its configuration.
 
 A table's filters and actions can sit on the table itself, as in a data
 table: show `Toolbar::new().attached()` right above

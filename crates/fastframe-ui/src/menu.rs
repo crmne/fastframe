@@ -38,7 +38,7 @@ use crate::popover::{
     area_size, forget_overlay, mark_expanded, note_overlay, place, pressed_outside, show_area,
     surface_frame,
 };
-use crate::{Kbd, PopoverPlacement, Size, Tokens, environment, theme};
+use crate::{ControlState, Kbd, PopoverPlacement, Size, Tokens, environment, theme};
 
 /// Draws a [`Menu`]: its frame and its rows, as SwiftUI's `MenuStyle`
 /// draws a menu.
@@ -56,7 +56,7 @@ use crate::{Kbd, PopoverPlacement, Size, Tokens, environment, theme};
 /// impl MenuStyle for Bold {
 ///     fn paint(&self, ui: &egui::Ui, item: &MenuItemConfiguration<'_>) {
 ///         let theme = fastframe_ui::theme(ui.ctx());
-///         if item.state.highlighted && item.state.enabled {
+///         if item.highlighted && item.state.enabled {
 ///             item.paint_highlight(theme.primary.background);
 ///         }
 ///         let color = self.foreground(&theme, item);
@@ -64,7 +64,7 @@ use crate::{Kbd, PopoverPlacement, Size, Tokens, environment, theme};
 ///     }
 ///
 ///     fn foreground(&self, theme: &fastframe_ui::Tokens, item: &MenuItemConfiguration<'_>) -> egui::Color32 {
-///         if item.state.highlighted && item.state.enabled {
+///         if item.highlighted && item.state.enabled {
 ///             theme.primary.foreground
 ///         } else {
 ///             theme.foreground
@@ -86,7 +86,7 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
     fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> Color32 {
         row_look(
             theme,
-            item.state.highlighted,
+            item.highlighted,
             item.state.enabled,
             item.role == ButtonRole::Destructive,
         )
@@ -114,17 +114,6 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
     }
 }
 
-/// What a menu row is doing, for its style to draw.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct MenuItemState {
-    /// It has the keyboard focus or the pointer, or its submenu is open.
-    pub highlighted: bool,
-    /// It can be chosen.
-    pub enabled: bool,
-    /// Its submenu is open.
-    pub open: bool,
-}
-
 /// What a row shows, laid out by the menu.
 struct RowContent<'a> {
     label: Arc<Galley>,
@@ -146,7 +135,12 @@ pub struct MenuItemConfiguration<'a> {
     /// deletes.
     pub role: ButtonRole,
     /// What it is doing.
-    pub state: MenuItemState,
+    pub state: ControlState,
+    /// It has the keyboard focus or the pointer, or its submenu is open:
+    /// the row a style highlights.
+    pub highlighted: bool,
+    /// Its submenu is open.
+    pub open: bool,
     /// The menu's size: [`Size::Small`] for a small menu.
     pub size: Size,
     /// The radius a highlight's corners take.
@@ -278,7 +272,7 @@ pub mod menu_styles {
             let s = item.state;
             let (background, foreground) = row_look(
                 &theme,
-                s.highlighted,
+                item.highlighted,
                 s.enabled,
                 item.role == ButtonRole::Destructive,
             );
@@ -1289,11 +1283,14 @@ impl MenuUi<'_> {
         let mut item = MenuItemConfiguration {
             rect: Rect::NOTHING,
             role: ButtonRole::Normal,
-            state: MenuItemState {
-                highlighted,
+            state: ControlState {
+                hovered: last.as_ref().is_some_and(Response::hovered),
                 enabled,
-                open: false,
+                focused,
+                ..ControlState::default()
             },
+            highlighted,
+            open: false,
             size: self.build.config.size.unwrap_or_default(),
             corner_radius: radius,
             custom: true,
@@ -1560,11 +1557,9 @@ impl MenuUi<'_> {
             let configuration = MenuItemConfiguration {
                 rect,
                 role: item.role,
-                state: MenuItemState {
-                    highlighted,
-                    enabled,
-                    open,
-                },
+                state: ControlState::of(&response, enabled, false),
+                highlighted,
+                open,
                 size: config.size.unwrap_or_default(),
                 corner_radius: config.radius(&theme),
                 custom: false,

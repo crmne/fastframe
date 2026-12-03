@@ -115,7 +115,7 @@ fn alone(button: &ButtonConfiguration<'_>, radius: f32) -> bool {
 fn fade(button: &ButtonConfiguration<'_>) -> f32 {
     if !button.state.enabled {
         0.45
-    } else if button.state.loading {
+    } else if button.loading {
         0.7
     } else {
         1.0
@@ -131,7 +131,7 @@ fn paint_filled(
 ) {
     let fill = tint.fill(theme);
     let s = button.state;
-    let live = s.enabled && !s.loading;
+    let live = s.enabled && !button.loading;
     let background = if live && s.pressed {
         fill.active
     } else if s.selected {
@@ -164,7 +164,7 @@ fn paint_filled(
 
 fn paint_neutral(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
-    let live = s.enabled && !s.loading;
+    let live = s.enabled && !button.loading;
     let surface = if theme.dark {
         theme.secondary.background
     } else {
@@ -196,7 +196,7 @@ fn paint_neutral(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radi
 
 fn paint_outline(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
-    let live = s.enabled && !s.loading;
+    let live = s.enabled && !button.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
     let ink = tint.map_or(theme.foreground, |tint| tint.fill(theme).background);
     let border = match tint {
@@ -218,7 +218,7 @@ fn paint_outline(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radi
 
 fn paint_ghost(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
-    let live = s.enabled && !s.loading;
+    let live = s.enabled && !button.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
     let ink = tint.map_or(theme.foreground, |tint| tint.fill(theme).background);
     let background = if s.selected {

@@ -91,7 +91,7 @@ fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
     };
     let fill = if state.enabled && state.pressed {
         theme.secondary.active
-    } else if state.enabled && state.hovered && !state.open {
+    } else if state.enabled && state.hovered && !trigger.open {
         if theme.dark {
             theme.secondary.hover
         } else {

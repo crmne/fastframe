@@ -16,7 +16,7 @@ use egui::{
 };
 
 use crate::color::with_opacity;
-use crate::{ControlSizes, Size, Tokens, environment, paint, theme};
+use crate::{ControlSizes, ControlState, Size, Tokens, environment, paint, theme};
 
 /// A button's padding, `padding`, or three quarters of it in whole points
 /// when `compact`, so its label lands on the pixel grid.
@@ -127,36 +127,40 @@ pub enum Rounded {
 ///         .icon_size(24.0)
 ///         .rounded(Rounded::Full)
 ///         .colors(ButtonColors {
-///             fill: green,
-///             text: Color32::BLACK,
-///             hover_fill: green.gamma_multiply(0.9),
-///             hover_text: Color32::BLACK,
+///             background: green,
+///             foreground: Color32::BLACK,
+///             hover_background: green.gamma_multiply(0.9),
+///             hover_foreground: Color32::BLACK,
 ///         }),
 /// );
 /// # }
 /// ```
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ButtonColors {
-    /// The fill at rest. Transparent for a frameless button.
-    pub fill: Color32,
+    /// The background at rest. Transparent for a frameless button.
+    pub background: Color32,
     /// The text and icon at rest.
-    pub text: Color32,
-    /// The fill while hovered, pressed or selected.
-    pub hover_fill: Color32,
+    pub foreground: Color32,
+    /// The background while hovered, pressed or selected.
+    pub hover_background: Color32,
     /// The text and icon while hovered, pressed or selected.
-    pub hover_text: Color32,
+    pub hover_foreground: Color32,
 }
 
 impl ButtonColors {
-    /// The fill and text for a button in `state`: the hover pair while it
-    /// is hovered, pressed or selected, both at half strength while
+    /// The background and foreground for a button in `state`: the hover
+    /// pair while it is hovered, pressed or selected (where a [`Fill`]
+    /// picked by [`ControlState::fill`] takes its active colour for pressed
+    /// and selected, these colours have none), both at half strength while
     /// disabled.
+    ///
+    /// [`Fill`]: crate::Fill
     #[must_use]
-    pub fn for_state(&self, state: ButtonState) -> (Color32, Color32) {
+    pub fn for_state(&self, state: ControlState) -> (Color32, Color32) {
         let (fill, text) = if state.enabled && (state.hovered || state.pressed || state.selected) {
-            (self.hover_fill, self.hover_text)
+            (self.hover_background, self.hover_foreground)
         } else {
-            (self.fill, self.text)
+            (self.background, self.foreground)
         };
         if state.enabled {
             (fill, text)
@@ -251,28 +255,6 @@ pub trait ButtonStyle: Send + Sync + std::any::Any {
     }
 }
 
-/// What a button is doing, for its style to draw.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ButtonState {
-    /// The pointer is over it.
-    pub hovered: bool,
-    /// It is being pressed.
-    pub pressed: bool,
-    /// It is the current choice, or a toggle that is on.
-    pub selected: bool,
-    /// It can be pressed. A disabled button is greyed out.
-    pub enabled: bool,
-    /// It is busy: it shows a spinner and ignores presses.
-    pub loading: bool,
-    /// It has focus, from the keyboard, a click that asked for it or the
-    /// app.
-    pub focused: bool,
-    /// It has focus and the person is using the keyboard, so it shows a
-    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
-    /// never shows one.
-    pub keyboard_focused: bool,
-}
-
 /// Everything a [`ButtonStyle`] needs to draw one button.
 pub struct ButtonConfiguration<'a> {
     /// Where the button is.
@@ -287,8 +269,11 @@ pub struct ButtonConfiguration<'a> {
     pub tint: Option<Tint>,
     /// Its size.
     pub size: Size,
-    /// What it is doing.
-    pub state: ButtonState,
+    /// What it is doing: selected when it is the current choice or a
+    /// toggle that is on.
+    pub state: ControlState,
+    /// It is busy: it shows a spinner and ignores presses.
+    pub loading: bool,
     /// The radius its corners ask for, from [`Button::rounded`].
     pub corner_radius: f32,
     /// The colours it asks to be drawn in, from [`Button::colors`]; the
@@ -324,7 +309,7 @@ impl ButtonConfiguration<'_> {
     /// Whether it shows an icon (or a spinner while loading).
     #[must_use]
     pub fn has_icon(&self) -> bool {
-        self.icon.is_some() || self.glyph.is_some() || self.state.loading
+        self.icon.is_some() || self.glyph.is_some() || self.loading
     }
 
     /// The corners to round, so a button inside a
@@ -433,7 +418,7 @@ impl ButtonConfiguration<'_> {
             .round_to_pixels(ui.pixels_per_point());
             let has_label = self.label.is_some();
             let trailing =
-                has_label && !self.state.loading && self.glyph.is_some_and(|glyph| glyph.trailing);
+                has_label && !self.loading && self.glyph.is_some_and(|glyph| glyph.trailing);
             if trailing {
                 let text_width = self.label.as_ref().map_or(0.0, |galley| galley.size().x);
                 let icon_rect = icon_rect.translate(Vec2::new(text_width + self.gap, 0.0));
@@ -441,7 +426,7 @@ impl ButtonConfiguration<'_> {
                     (glyph.paint)(painter, icon_rect, color);
                 }
             } else {
-                if self.state.loading {
+                if self.loading {
                     paint::spinner(ui, painter, icon_rect, color);
                 } else if let Some(icon) = &self.icon {
                     icon.clone().tint(color).paint_at(ui, icon_rect);
@@ -606,7 +591,7 @@ fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outli
         State::Disabled
     } else if s.selected {
         State::Selected
-    } else if s.loading {
+    } else if button.loading {
         State::Normal
     } else if s.pressed {
         State::Active
@@ -616,7 +601,7 @@ fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outli
         State::Normal
     };
     let mut look = look(&theme, scheme, outline, state);
-    if s.loading {
+    if button.loading {
         look = Look {
             background: with_opacity(look.background, 0.6),
             border: with_opacity(look.border, 0.6),
@@ -645,7 +630,7 @@ fn tinted_text(
     theme: &Tokens,
     scheme: Scheme,
     tint: Option<Tint>,
-    state: ButtonState,
+    state: ControlState,
 ) -> Option<Color32> {
     let text_only = matches!(scheme, Scheme::Ghost | Scheme::Link | Scheme::Text);
     let tint = tint.filter(|tint| *tint != Tint::Secondary)?;
@@ -1122,12 +1107,12 @@ impl<'a> Button<'a> {
             role: self.role,
             tint: self.resolved_tint(),
             size,
-            state: ButtonState {
+            state: ControlState {
                 enabled: ui.is_enabled() && !self.disabled,
                 selected: self.selected,
-                loading: self.loading,
-                ..ButtonState::default()
+                ..ControlState::default()
             },
+            loading: self.loading,
             corner_radius: {
                 let theme = theme(ui.ctx());
                 let height = self.measures(&theme.shape.controls, size).0;
@@ -1530,15 +1515,15 @@ impl egui::Widget for Button<'_> {
             role: self.role,
             tint: self.resolved_tint(),
             size,
-            state: ButtonState {
+            state: ControlState {
                 hovered: response.hovered(),
                 pressed: response.is_pointer_button_down_on(),
                 selected: self.selected,
                 enabled,
-                loading: self.loading,
                 focused: response.has_focus(),
                 keyboard_focused: crate::keyboard_focused(&response),
             },
+            loading: self.loading,
             corner_radius: corner_radius(&theme, self.rounded, height),
             painter: ui.painter_at(rect.expand(4.0)),
             label: galley,
@@ -1743,9 +1728,9 @@ mod tests {
     #[test]
     fn a_tinted_text_only_button_takes_its_tints_colour() {
         let theme = Tokens::light();
-        let enabled = ButtonState {
+        let enabled = ControlState {
             enabled: true,
-            ..ButtonState::default()
+            ..ControlState::default()
         };
         for scheme in [Scheme::Ghost, Scheme::Link, Scheme::Text] {
             assert_eq!(
@@ -1754,7 +1739,7 @@ mod tests {
             );
             assert_eq!(tinted_text(&theme, scheme, None, enabled), None);
             assert_eq!(
-                tinted_text(&theme, scheme, Some(Tint::Danger), ButtonState::default()),
+                tinted_text(&theme, scheme, Some(Tint::Danger), ControlState::default()),
                 None,
                 "a disabled one greys out as any other"
             );
@@ -1766,7 +1751,7 @@ mod tests {
     }
 
     /// Records the states it is asked to paint.
-    struct States(std::sync::Mutex<Vec<ButtonState>>);
+    struct States(std::sync::Mutex<Vec<ControlState>>);
 
     impl ButtonStyle for &'static States {
         fn paint(&self, _: &Ui, button: &ButtonConfiguration<'_>) {
@@ -1925,10 +1910,10 @@ mod tests {
     #[test]
     fn a_button_drawn_in_its_own_colours() {
         let colors = ButtonColors {
-            fill: Color32::from_rgb(1, 2, 3),
-            text: Color32::from_rgb(4, 5, 6),
-            hover_fill: Color32::from_rgb(7, 8, 9),
-            hover_text: Color32::from_rgb(10, 11, 12),
+            background: Color32::from_rgb(1, 2, 3),
+            foreground: Color32::from_rgb(4, 5, 6),
+            hover_background: Color32::from_rgb(7, 8, 9),
+            hover_foreground: Color32::from_rgb(10, 11, 12),
         };
         for look in [
             crate::Look::shadcn(),
@@ -1948,25 +1933,25 @@ mod tests {
                 });
                 output.textures_delta.clear();
                 let filled = output.shapes.iter().any(|clipped| {
-                    matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.fill == colors.fill && rect.stroke.width == 0.0)
+                    matches!(&clipped.shape, egui::Shape::Rect(rect) if rect.fill == colors.background && rect.stroke.width == 0.0)
                 });
                 assert!(filled, "{}", look.name);
             }
         }
-        let hovered = ButtonState {
+        let hovered = ControlState {
             enabled: true,
             hovered: true,
-            ..ButtonState::default()
+            ..ControlState::default()
         };
         assert_eq!(
             colors.for_state(hovered),
-            (colors.hover_fill, colors.hover_text)
+            (colors.hover_background, colors.hover_foreground)
         );
         assert_eq!(
-            colors.for_state(ButtonState::default()),
+            colors.for_state(ControlState::default()),
             (
-                with_opacity(colors.fill, 0.5),
-                with_opacity(colors.text, 0.5)
+                with_opacity(colors.background, 0.5),
+                with_opacity(colors.foreground, 0.5)
             )
         );
     }

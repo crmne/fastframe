@@ -21,7 +21,7 @@ use egui::{
 };
 
 use crate::environment;
-use crate::{Size, Tokens, paint, theme};
+use crate::{ControlState, Size, Tokens, paint, theme};
 
 /// Draws a [`Disclosure`]'s header, like SwiftUI's `DisclosureGroupStyle`.
 ///
@@ -124,24 +124,6 @@ pub struct DisclosureBody {
     pub text_size: Option<f32>,
 }
 
-/// What a disclosure's header is doing, for its style to draw.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct DisclosureState {
-    /// The pointer is over it.
-    pub hovered: bool,
-    /// It is being pressed.
-    pub pressed: bool,
-    /// It can open and close.
-    pub enabled: bool,
-    /// It has focus, from the keyboard, a click that asked for it or the
-    /// app.
-    pub focused: bool,
-    /// It has focus and the person is using the keyboard, so it shows a
-    /// focus ring ([`keyboard_focused`](crate::keyboard_focused)). A click
-    /// never shows one.
-    pub keyboard_focused: bool,
-}
-
 /// Everything a [`DisclosureStyle`] needs to draw one header.
 pub struct DisclosureConfiguration<'a> {
     /// Where the header is.
@@ -157,7 +139,7 @@ pub struct DisclosureConfiguration<'a> {
     /// Its size.
     pub size: Size,
     /// What it is doing.
-    pub state: DisclosureState,
+    pub state: ControlState,
     painter: Painter,
     title: (Pos2, Arc<Galley>),
     icon: Option<(Rect, Image<'a>)>,
@@ -747,13 +729,7 @@ impl<'a> Header<'a> {
                 is_open: open,
                 openness,
                 size,
-                state: DisclosureState {
-                    hovered: response.hovered(),
-                    pressed: response.is_pointer_button_down_on(),
-                    enabled,
-                    focused: response.has_focus(),
-                    keyboard_focused: crate::keyboard_focused(&response),
-                },
+                state: ControlState::of(&response, enabled, false),
                 painter: ui.painter().clone(),
                 title: self.title,
                 icon: self.icon,

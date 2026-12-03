@@ -101,7 +101,7 @@ fn radius(theme: &Tokens, button: &ButtonConfiguration<'_>) -> f32 {
 fn fade(button: &ButtonConfiguration<'_>) -> f32 {
     if !button.state.enabled {
         0.45
-    } else if button.state.loading {
+    } else if button.loading {
         0.7
     } else {
         1.0
@@ -110,7 +110,7 @@ fn fade(button: &ButtonConfiguration<'_>) -> f32 {
 
 fn paint_key(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
-    let live = s.enabled && !s.loading;
+    let live = s.enabled && !button.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
     let opacity = fade(button);
     let (colors, ink) = match tint {
@@ -170,7 +170,7 @@ fn paint_key(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: 
 
 fn paint_outline(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
-    let live = s.enabled && !s.loading;
+    let live = s.enabled && !button.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
     let ink = tint.map_or(theme.foreground, |tint| {
         signal_ink(theme, tint.fill(theme).background)
@@ -194,7 +194,7 @@ fn paint_outline(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radi
 
 fn paint_ghost(ui: &Ui, theme: &Tokens, button: &ButtonConfiguration<'_>, radius: f32) {
     let s = button.state;
-    let live = s.enabled && !s.loading;
+    let live = s.enabled && !button.loading;
     let tint = button.tint.filter(|tint| *tint != Tint::Secondary);
     let ink = tint.map_or(theme.foreground, |tint| {
         signal_ink(theme, tint.fill(theme).background)

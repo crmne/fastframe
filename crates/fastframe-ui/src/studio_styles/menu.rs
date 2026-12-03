@@ -21,7 +21,7 @@ impl MenuStyle for Menu {
         let theme = theme(ui.ctx());
         let s = item.state;
         let destructive = item.role == ButtonRole::Destructive;
-        if s.enabled && (s.highlighted || s.open) {
+        if s.enabled && (item.highlighted || item.open) {
             let fill = if destructive {
                 theme.danger.background
             } else {
