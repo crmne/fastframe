@@ -101,8 +101,10 @@ pub struct Hues {
 
 /// An app's palette in the colour names every fastframe app's palette
 /// understands (fastframe-theme's `BASE_COLORS`), for
-/// [`Colors::from_base`]. Start from [`neutral`](Self::neutral) to set
-/// only some of them.
+/// [`Colors::from_base`]. Two are named here for what they fill rather
+/// than as a palette file names them: [`popover`](Self::popover) is a
+/// palette's `overlay`, and [`scrim`](Self::scrim) its `shadow`. Start
+/// from [`neutral`](Self::neutral) to set only some of them.
 ///
 /// ```
 /// use egui::Color32;
@@ -152,10 +154,15 @@ pub struct BaseColors {
     pub danger: Color32,
     /// The warning colour.
     pub warning: Color32,
-    /// The raised surface menus, popovers and dialogs sit on.
-    pub overlay: Color32,
-    /// The dark wash under a dialog: the scrim.
-    pub shadow: Color32,
+    /// The raised surface menus, popovers and dialogs sit on: the
+    /// [`popover`](Colors::popover) colour. fastframe-theme's palettes
+    /// call it `overlay`.
+    pub popover: Color32,
+    /// The wash that dims the page under a dialog or sheet: the
+    /// [`overlay`](Colors::overlay) colour. fastframe-theme's palettes
+    /// call it `shadow`; the shadows themselves take
+    /// [`Colors::shadows`].
+    pub scrim: Color32,
 }
 
 impl BaseColors {
@@ -179,8 +186,8 @@ impl BaseColors {
             on_accent: colors.primary.foreground,
             danger: colors.danger.background,
             warning: colors.warning.background,
-            overlay: colors.popover,
-            shadow: colors.overlay,
+            popover: colors.popover,
+            scrim: colors.overlay,
         }
     }
 }
@@ -1077,10 +1084,8 @@ impl Colors {
         map(base.on_accent, &["primary_foreground"]);
         map(base.danger, &["danger"]);
         map(base.warning, &["warning"]);
-        // In fastframe palettes `overlay` is the raised surface menus and
-        // dialogs sit on, and `shadow` the dark wash under them: the scrim.
-        map(base.overlay, &["popover"]);
-        map(base.shadow, &["overlay"]);
+        map(base.popover, &["popover"]);
+        map(base.scrim, &["overlay"]);
         // A switch's thumb is white on every track, as on macOS and iOS:
         // every app that set its own colours chose it.
         map(Color32::WHITE, &["switch_thumb"]);
@@ -1871,24 +1876,25 @@ mod tests {
         }
     }
 
-    /// A fastframe palette's `overlay` is its raised surface, not the
-    /// scrim: it fills popovers, and `shadow` dims the page.
+    /// A base palette's `popover` fills popovers, and its `scrim` dims
+    /// the page under a dialog (a fastframe-theme palette's `overlay`
+    /// and `shadow`).
     #[test]
-    fn base_overlay_is_the_raised_surface_and_shadow_the_scrim() {
+    fn base_popover_fills_popovers_and_scrim_dims_the_page() {
         let raised = from_rgb(0x2a2a2a);
-        let shadow = Color32::from_black_alpha(140);
+        let scrim = Color32::from_black_alpha(140);
         let theme = Colors::from_base(
             "ZapFast",
             true,
             &BaseColors {
                 window: from_rgb(0x121212),
-                overlay: raised,
-                shadow,
+                popover: raised,
+                scrim,
                 ..BaseColors::neutral(true)
             },
         );
         assert_eq!(theme.popover, raised);
-        assert_eq!(theme.overlay, shadow);
+        assert_eq!(theme.overlay, scrim);
         assert_eq!(theme.background, from_rgb(0x121212));
     }
 

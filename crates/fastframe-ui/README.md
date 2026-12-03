@@ -529,8 +529,9 @@ look's own keeps its focus ring at 3:1 against the page.
   names every fastframe app's palette understands (see
   [fastframe-theme](../fastframe-theme)), so an app's own palette drives the
   components; `..BaseColors::neutral(dark)` fills the ones it leaves out.
-  The palette's `overlay`, its raised surface, fills popovers, menus and
-  dialogs, and its `shadow` dims the page under a dialog. Links take the
+  `popover`, the raised surface (a palette file's `overlay`), fills
+  popovers, menus and dialogs, and `scrim` (a palette file's `shadow`)
+  dims the page under a dialog. Links take the
   accent's hover under the pointer, and switches white thumbs.
 - `Theme::uniform(name, colors)`: one palette in both appearances, for an
   app whose palette is a setting of its own rather than the system's.
