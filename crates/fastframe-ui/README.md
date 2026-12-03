@@ -126,6 +126,55 @@ fn issues(ui: &mut egui::Ui, state: &mut TableState, search: &mut String) {
 }
 ```
 
+`Table` lays out its rows and columns with
+[egui_table](https://crates.io/crates/egui_table): it builds only the rows
+and columns in view, so a frame of 100,000 rows costs about what one of
+500 does, and it asks for no frames while nothing happens. Beyond
+sorting, selection, editing and paging, each of these is one builder call
+or state field, off until asked for:
+
+- `Table::reorder_columns(true)`: drag a header to move its column. The
+  order goes in `TableState::order`, beside `TableState::widths`; persist
+  both. `Column::fixed` columns stay pinned at the left and move among
+  themselves.
+- `Table::drag_rows(true)`: drag rows out of the table. egui's
+  `DragAndDrop` carries a `TableRows` with their keys (the selection when
+  the drag starts on a selected row), and the app takes it where it lands.
+- `Table::drop_between_rows(true)`: a drag over the rows shows the gap it
+  would land in, and `TableResponse::dropped` reports that gap on release.
+  With `drag_rows`, that reorders rows.
+- `Column::hide_below(width)`: the column leaves a table narrower than
+  `width`, and a `fill` column takes its room.
+- `TableDelegate::header` draws a header cell's content (an icon, a
+  checkbox), and `TableDelegate::prefetch` hears which rows are about to
+  show, to load their pages or artwork first.
+
+```rust
+use egui::DragAndDrop;
+use fastframe_ui::{Column, Table, TableRows, TableState};
+
+fn queue(ui: &mut egui::Ui, state: &mut TableState, songs: &mut Vec<(u64, String)>) {
+    let columns = [
+        Column::new("title", "Title").fill(),
+        Column::new("artist", "Artist").hide_below(480.0),
+    ];
+    let response = Table::new(&columns)
+        .multi_select(true)
+        .reorder_columns(true)
+        .drag_rows(true)
+        .drop_between_rows(true)
+        .show_cells(ui, state, songs.len(), |ui, cell| {
+            cell.label(ui, &songs[cell.row].1);
+        });
+    if let Some(gap) = response.dropped
+        && let Some(rows) = DragAndDrop::take_payload::<TableRows>(ui.ctx())
+    {
+        // Move the songs whose keys are in `rows.keys` to `gap`.
+        let _ = (gap, rows);
+    }
+}
+```
+
 `fastframe_ui::paint` holds the painters the components draw with, for an
 app painting its own surfaces the same way in its own colours: Apple's
 Messages balloon (`messages_balloon`, filled with `fill_outline`), a
