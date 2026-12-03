@@ -221,8 +221,7 @@ pub(crate) fn on_circle(center: egui::Pos2, radius: f32, angle: f32) -> egui::Po
 /// ink of a capital "H" in `font`, so it holds for any font and size, and
 /// cheap: egui caches the layout.
 pub(crate) fn cap_offset(ctx: &egui::Context, font: &egui::FontId) -> f32 {
-    let galley =
-        ctx.fonts_mut(|fonts| fonts.layout_no_wrap("H".to_owned(), font.clone(), Color32::WHITE));
+    let galley = capital(ctx, font);
     let Some(glyph) = galley.rows.first().and_then(|row| row.glyphs.first()) else {
         return 0.0;
     };
@@ -287,13 +286,53 @@ pub fn cap_middle(ctx: &egui::Context, galley: &egui::Galley) -> f32 {
 /// many texts in one font, such as a calendar's days, measures it once
 /// and passes it to [`text_with_ink`].
 pub(crate) fn cap_ink(ctx: &egui::Context, font: &egui::FontId) -> Option<f32> {
-    let h =
-        ctx.fonts_mut(|fonts| fonts.layout_no_wrap("H".to_owned(), font.clone(), Color32::WHITE));
-    h.rows
+    capital(ctx, font)
+        .rows
         .first()
         .and_then(|row| row.glyphs.first())
         .filter(|glyph| !glyph.uv_rect.is_nothing())
         .map(|glyph| glyph.uv_rect.offset.y + glyph.uv_rect.size.y / 2.0)
+}
+
+/// A capital "H" laid out in `font`, which [`cap_ink`] and [`cap_offset`]
+/// measure for every label a component centres. Kept for the pass, so a
+/// screen of buttons lays it out once per font rather than once a label;
+/// the next pass lays it out again, in case the fonts or the scale
+/// changed.
+fn capital(ctx: &egui::Context, font: &egui::FontId) -> Arc<Galley> {
+    #[derive(Clone, Default)]
+    struct Capitals {
+        pass: u64,
+        laid_out: Vec<(egui::FontId, Arc<Galley>)>,
+    }
+    let id = egui::Id::unique("fastframe_ui::paint::capitals");
+    let pass = ctx.cumulative_pass_nr();
+    let kept = ctx.data(|data| {
+        let capitals = data.get_temp::<Arc<Capitals>>(id)?;
+        if capitals.pass != pass {
+            return None;
+        }
+        capitals
+            .laid_out
+            .iter()
+            .find(|(laid, _)| laid == font)
+            .map(|(_, galley)| Arc::clone(galley))
+    });
+    if let Some(galley) = kept {
+        return galley;
+    }
+    let galley =
+        ctx.fonts_mut(|fonts| fonts.layout_no_wrap("H".to_owned(), font.clone(), Color32::WHITE));
+    ctx.data_mut(|data| {
+        let capitals = data.get_temp_mut_or_default::<Arc<Capitals>>(id);
+        let capitals = Arc::make_mut(capitals);
+        if capitals.pass != pass {
+            capitals.pass = pass;
+            capitals.laid_out.clear();
+        }
+        capitals.laid_out.push((font.clone(), Arc::clone(&galley)));
+    });
+    galley
 }
 
 /// [`cap_middle`] with the font's [`cap_ink`] already measured.
@@ -449,7 +488,18 @@ pub(crate) fn centre_capitals(ui: &Ui, start: ShapeIdx, centre_y: f32) {
 /// The space the block was given stays where it is.
 pub(crate) fn settle_on_capitals(ui: &Ui, range: std::ops::Range<ShapeIdx>) {
     let ctx = ui.ctx();
-    let Some((_, galley, top)) = texts_in(ui, range.clone()).into_iter().next() else {
+    let layer = ui.layer_id();
+    let first = ctx.graphics(|graphics| {
+        let list = graphics.get(layer)?;
+        list.all_entries()
+            .skip(range.start.0)
+            .take(range.end.0.saturating_sub(range.start.0))
+            .find_map(|clipped| match &clipped.shape {
+                Shape::Text(text) => Some((text.galley.clone(), text.pos.y)),
+                _ => None,
+            })
+    });
+    let Some((galley, top)) = first else {
         return;
     };
     let Some(first) = galley.rows.first() else {
@@ -459,7 +509,6 @@ pub(crate) fn settle_on_capitals(ui: &Ui, range: std::ops::Range<ShapeIdx>) {
     if dy == 0.0 {
         return;
     }
-    let layer = ui.layer_id();
     ctx.graphics_mut(|graphics| {
         graphics.entry(layer).transform_range(
             range.start,
@@ -618,6 +667,37 @@ pub(crate) mod testing {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The capital a label is centred by is laid out once a pass per font,
+    /// and again in the next pass, which sees a change of scale.
+    #[test]
+    fn a_capital_is_laid_out_once_a_pass() {
+        let ctx = egui::Context::default();
+        let font = egui::FontId::proportional(14.0);
+        let mut seen = Vec::new();
+        for ppp in [1.0, 2.0] {
+            let input = egui::RawInput {
+                viewports: std::iter::once((
+                    egui::ViewportId::ROOT,
+                    egui::ViewportInfo {
+                        native_pixels_per_point: Some(ppp),
+                        ..Default::default()
+                    },
+                ))
+                .collect(),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let first = capital(ui.ctx(), &font);
+                assert!(Arc::ptr_eq(&first, &capital(ui.ctx(), &font)));
+                let other = capital(ui.ctx(), &egui::FontId::proportional(20.0));
+                assert!(!Arc::ptr_eq(&first, &other));
+                seen.push((first, cap_offset(ui.ctx(), &font)));
+            });
+            output.textures_delta.clear();
+        }
+        assert!(!Arc::ptr_eq(&seen[0].0, &seen[1].0));
+    }
 
     /// Every filled rectangle painted, in paint order, looking inside
     /// grouped shapes (a frame groups its shadow with its fill).
