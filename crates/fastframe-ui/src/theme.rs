@@ -1287,6 +1287,12 @@ fn field_name(key: &str) -> String {
     clippy::too_many_lines,
     reason = "one line per theme colour, in gpui-kit's order"
 )]
+/// How much of the text colour a scrollbar's thumb takes when a theme
+/// sets none, at rest and under the pointer.
+const THUMB_OPACITY: f32 = 0.55;
+/// See [`THUMB_OPACITY`].
+const THUMB_HOVER_OPACITY: f32 = 0.75;
+
 fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Colors {
     let dark = mode == Mode::Dark;
     let set = |key: &str| colors.get(key).copied();
@@ -1474,7 +1480,18 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
     );
     let title_bar = or("title_bar", background);
     let title_bar_border = or("title_bar_border", border);
-    let scrollbar_thumb = or("scrollbar_thumb", accent);
+    // The thumb floats over the content, so it is drawn in the text colour,
+    // see-through enough to sit back yet 3:1 off the rows and their hover
+    // in every built-in theme; brighter under the pointer.
+    let scrollbar_thumb = or("scrollbar_thumb", with_opacity(foreground, THUMB_OPACITY));
+    let scrollbar_thumb_hover = or(
+        "scrollbar_thumb_hover",
+        if set("scrollbar_thumb").is_some() {
+            scrollbar_thumb
+        } else {
+            with_opacity(foreground, THUMB_HOVER_OPACITY)
+        },
+    );
     // gpui-kit keeps selections see-through: at most 20% for the selected
     // row and 30% for selected text.
     let cap_alpha = |color: Color32, max: f32| {
@@ -1601,7 +1618,7 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
         scrollbar: ScrollbarColors {
             track: or("scrollbar", background),
             thumb: scrollbar_thumb,
-            thumb_hover: or("scrollbar_thumb_hover", scrollbar_thumb),
+            thumb_hover: scrollbar_thumb_hover,
         },
         window_border: or("window_border", border),
         chart: ChartColors {

@@ -43,6 +43,7 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Adventure", "Signal switch track, off, on the page", 1.52),
     ("Adventure", "Studio unchecked checkbox on the page", 1.89),
     ("Adventure", "Studio switch thumb on the track, off", 1.38),
+    ("Adventure", "scrollbar thumb on a hovered list row", 2.75),
     // Alduin
     (
         "Alduin",
@@ -93,6 +94,8 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Alduin", "Signal switch thumb on the track, off", 2.8),
     ("Alduin", "Studio unchecked checkbox on the page", 2.06),
     ("Alduin", "Studio switch thumb on the track, off", 1.67),
+    ("Alduin", "scrollbar thumb on a hovered list row", 1.73),
+    ("Alduin", "scrollbar thumb on a striped table row", 1.72),
     // Asciinema
     ("Asciinema", "muted text on the page", 3.59),
     ("Asciinema", "muted text on cards", 3.53),
@@ -133,6 +136,9 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Asciinema", "Signal switch track, off, on the page", 1.35),
     ("Asciinema", "Studio unchecked checkbox on the page", 1.82),
     ("Asciinema", "Studio switch thumb on the track, off", 1.55),
+    ("Asciinema", "scrollbar thumb on a list row", 1.3),
+    ("Asciinema", "scrollbar thumb on a hovered list row", 1.14),
+    ("Asciinema", "scrollbar thumb on a striped table row", 1.2),
     // Aurora Light
     (
         "Aurora Light",
@@ -252,6 +258,32 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Aurora Light",
         "Studio switch thumb on the track, off",
         1.13,
+    ),
+    ("Aurora Light", "scrollbar thumb on a list row", 1.19),
+    (
+        "Aurora Light",
+        "scrollbar thumb on a hovered list row",
+        1.14,
+    ),
+    (
+        "Aurora Light",
+        "scrollbar thumb on a striped table row",
+        1.17,
+    ),
+    (
+        "Aurora Light",
+        "scrollbar thumb, hovered, on a list row",
+        1.26,
+    ),
+    (
+        "Aurora Light",
+        "scrollbar thumb, hovered, on a hovered list row",
+        1.19,
+    ),
+    (
+        "Aurora Light",
+        "scrollbar thumb, hovered, on a striped table row",
+        1.23,
     ),
     // Ayu Light
     ("Ayu Light", "muted text on the page", 2.58),
@@ -402,6 +434,9 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Ayu Light", "Signal switch track, off, on the page", 1.67),
     ("Ayu Light", "Studio switch thumb on the track, off", 1.16),
     ("Ayu Light", "shadcn switch thumb on the track, on", 2.31),
+    ("Ayu Light", "scrollbar thumb on a list row", 1.54),
+    ("Ayu Light", "scrollbar thumb on a hovered list row", 1.49),
+    ("Ayu Light", "scrollbar thumb on a striped table row", 1.49),
     // Ayu Dark
     ("Ayu Dark", "muted text on the page", 2.4),
     ("Ayu Dark", "muted text on cards", 2.31),
@@ -431,6 +466,9 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Ayu Dark", "Signal switch track, off, on the page", 1.51),
     ("Ayu Dark", "Studio unchecked checkbox on the page", 1.57),
     ("Ayu Dark", "Studio switch thumb on the track, off", 1.2),
+    ("Ayu Dark", "scrollbar thumb on a list row", 1.92),
+    ("Ayu Dark", "scrollbar thumb on a hovered list row", 1.97),
+    ("Ayu Dark", "scrollbar thumb on a striped table row", 1.96),
     // Catppuccin Latte
     ("Catppuccin Latte", "muted text on the page", 2.2),
     ("Catppuccin Latte", "links on the page", 2.61),
@@ -590,6 +628,16 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "shadcn switch thumb on the track, on",
         2.61,
     ),
+    (
+        "Catppuccin Latte",
+        "scrollbar thumb on a hovered list row",
+        1.62,
+    ),
+    (
+        "Catppuccin Latte",
+        "scrollbar thumb on a striped table row",
+        1.91,
+    ),
     // Catppuccin Frappe
     ("Catppuccin Frappe", "input border on the page", 2.1),
     (
@@ -636,6 +684,16 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Catppuccin Frappe",
         "Studio switch thumb on the track, off",
         1.59,
+    ),
+    (
+        "Catppuccin Frappe",
+        "scrollbar thumb on a hovered list row",
+        1.7,
+    ),
+    (
+        "Catppuccin Frappe",
+        "scrollbar thumb on a striped table row",
+        1.72,
     ),
     // Everforest Light
     ("Everforest Light", "muted text on the page", 2.76),
@@ -814,6 +872,17 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Studio switch thumb on the track, off",
         1.17,
     ),
+    ("Everforest Light", "scrollbar thumb on a list row", 1.43),
+    (
+        "Everforest Light",
+        "scrollbar thumb on a hovered list row",
+        1.27,
+    ),
+    (
+        "Everforest Light",
+        "scrollbar thumb on a striped table row",
+        1.3,
+    ),
     // Everforest Dark
     ("Everforest Dark", "muted text on the page", 3.01),
     ("Everforest Dark", "muted text on cards", 2.9),
@@ -900,6 +969,11 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Studio switch thumb on the track, off",
         1.48,
     ),
+    (
+        "Everforest Dark",
+        "scrollbar thumb on a hovered list row",
+        1.41,
+    ),
     // Fahrenheit
     ("Fahrenheit", "links on the page", 1.73),
     ("Fahrenheit", "links on cards", 1.63),
@@ -934,6 +1008,10 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Fahrenheit", "Studio switch thumb on the track, off", 1.29),
     ("Fahrenheit", "shadcn switch thumb on the track, on", 1.73),
     ("Fahrenheit", "Signal switch thumb on the track, on", 2.68),
+    ("Fahrenheit", "scrollbar thumb on a list row", 1.96),
+    ("Fahrenheit", "scrollbar thumb on a hovered list row", 1.77),
+    ("Fahrenheit", "scrollbar thumb on a striped table row", 1.86),
+    ("Fahrenheit", "scrollbar thumb on a hovered table row", 1.56),
     // Flexoki Light
     ("Flexoki Light", "links on the page", 2.78),
     ("Flexoki Light", "links on cards", 2.66),
@@ -1024,6 +1102,21 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "shadcn switch thumb on the track, on",
         2.78,
     ),
+    (
+        "Flexoki Light",
+        "scrollbar thumb on a hovered list row",
+        1.09,
+    ),
+    (
+        "Flexoki Light",
+        "scrollbar thumb, hovered, on a hovered list row",
+        1.23,
+    ),
+    (
+        "Flexoki Light",
+        "scrollbar thumb, hovered, on a striped table row",
+        1.25,
+    ),
     // Flexoki Dark
     ("Flexoki Dark", "links on the page", 4.2),
     ("Flexoki Dark", "links on cards", 4.03),
@@ -1099,6 +1192,31 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Flexoki Dark",
         "Studio switch thumb on the track, off",
         1.21,
+    ),
+    (
+        "Flexoki Dark",
+        "scrollbar thumb on a hovered list row",
+        1.16,
+    ),
+    (
+        "Flexoki Dark",
+        "scrollbar thumb on a striped table row",
+        1.15,
+    ),
+    (
+        "Flexoki Dark",
+        "scrollbar thumb, hovered, on a list row",
+        1.52,
+    ),
+    (
+        "Flexoki Dark",
+        "scrollbar thumb, hovered, on a hovered list row",
+        1.37,
+    ),
+    (
+        "Flexoki Dark",
+        "scrollbar thumb, hovered, on a striped table row",
+        1.36,
     ),
     // Gruvbox Light
     ("Gruvbox Light", "muted text on the page", 3.24),
@@ -1228,6 +1346,11 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Studio switch thumb on the track, off",
         1.25,
     ),
+    (
+        "Gruvbox Light",
+        "scrollbar thumb on a striped table row",
+        1.45,
+    ),
     // Gruvbox Dark
     ("Gruvbox Dark", "muted text on the page", 4.47),
     ("Gruvbox Dark", "muted text on cards", 4.34),
@@ -1276,6 +1399,11 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Gruvbox Dark",
         "Studio switch thumb on the track, off",
         1.67,
+    ),
+    (
+        "Gruvbox Dark",
+        "scrollbar thumb on a hovered list row",
+        1.64,
     ),
     // Harper
     ("Harper", "muted text on the page", 4.12),
@@ -1366,6 +1494,13 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Studio switch thumb on the track, off",
         1.21,
     ),
+    ("Hybrid Light", "scrollbar thumb on a list row", 2.54),
+    ("Hybrid Light", "scrollbar thumb on a hovered list row", 2.2),
+    (
+        "Hybrid Light",
+        "scrollbar thumb on a striped table row",
+        2.43,
+    ),
     // Hybrid Dark
     ("Hybrid Dark", "links on the page, hovered", 2.97),
     ("Hybrid Dark", "muted text on cards", 4.29),
@@ -1428,6 +1563,13 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Hybrid Dark", "Studio unchecked checkbox on the page", 1.59),
     ("Hybrid Dark", "Studio switch thumb on the track, off", 1.3),
     ("Hybrid Dark", "shadcn switch thumb on the track, on", 2.63),
+    ("Hybrid Dark", "scrollbar thumb on a list row", 2.59),
+    ("Hybrid Dark", "scrollbar thumb on a hovered list row", 2.14),
+    (
+        "Hybrid Dark",
+        "scrollbar thumb on a striped table row",
+        2.25,
+    ),
     // Jellybeans
     ("Jellybeans", "muted text on the page", 4.01),
     ("Jellybeans", "muted text on cards", 3.71),
@@ -1524,6 +1666,16 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "macOS Classic Light",
         "Studio switch thumb on the track, off",
         1.25,
+    ),
+    (
+        "macOS Classic Light",
+        "scrollbar thumb on a hovered list row",
+        1.35,
+    ),
+    (
+        "macOS Classic Light",
+        "scrollbar thumb on a striped table row",
+        1.46,
     ),
     // macOS Classic Dark
     (
@@ -1681,6 +1833,17 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Studio switch thumb on the track, off",
         1.25,
     ),
+    ("Mellifluous Light", "scrollbar thumb on a list row", 1.47),
+    (
+        "Mellifluous Light",
+        "scrollbar thumb on a hovered list row",
+        1.24,
+    ),
+    (
+        "Mellifluous Light",
+        "scrollbar thumb on a striped table row",
+        1.6,
+    ),
     // Mellifluous Dark
     ("Mellifluous Dark", "links on the page", 3.11),
     ("Mellifluous Dark", "links on cards", 2.98),
@@ -1772,6 +1935,16 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Studio switch thumb on the track, off",
         1.49,
     ),
+    (
+        "Mellifluous Dark",
+        "scrollbar thumb on a hovered list row",
+        1.53,
+    ),
+    (
+        "Mellifluous Dark",
+        "scrollbar thumb on a striped table row",
+        1.63,
+    ),
     // Molokai Light
     ("Molokai Light", "muted text on the page", 4.38),
     ("Molokai Light", "links on the page", 3.78),
@@ -1839,6 +2012,17 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Molokai Light",
         "Studio switch thumb on the track, off",
         1.29,
+    ),
+    ("Molokai Light", "scrollbar thumb on a list row", 2.16),
+    (
+        "Molokai Light",
+        "scrollbar thumb on a hovered list row",
+        1.93,
+    ),
+    (
+        "Molokai Light",
+        "scrollbar thumb on a striped table row",
+        2.05,
     ),
     // Molokai Dark
     ("Molokai Dark", "muted text on the page", 2.45),
@@ -1918,6 +2102,13 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Studio switch thumb on the track, off",
         1.25,
     ),
+    ("Molokai Dark", "scrollbar thumb on a list row", 1.94),
+    ("Molokai Dark", "scrollbar thumb on a hovered list row", 1.7),
+    (
+        "Molokai Dark",
+        "scrollbar thumb on a striped table row",
+        1.61,
+    ),
     // Solarized Light
     ("Solarized Light", "muted text on the page", 2.48),
     ("Solarized Light", "muted text on cards", 2.37),
@@ -1983,6 +2174,17 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "Studio switch thumb on the track, off",
         1.21,
     ),
+    ("Solarized Light", "scrollbar thumb on a list row", 1.5),
+    (
+        "Solarized Light",
+        "scrollbar thumb on a hovered list row",
+        1.36,
+    ),
+    (
+        "Solarized Light",
+        "scrollbar thumb on a striped table row",
+        1.39,
+    ),
     // Solarized Dark
     ("Solarized Dark", "links on the page", 2.29),
     ("Solarized Dark", "links on cards", 2.21),
@@ -2047,6 +2249,17 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
         "shadcn switch thumb on the track, on",
         2.3,
     ),
+    ("Solarized Dark", "scrollbar thumb on a list row", 2.79),
+    (
+        "Solarized Dark",
+        "scrollbar thumb on a hovered list row",
+        2.52,
+    ),
+    (
+        "Solarized Dark",
+        "scrollbar thumb on a striped table row",
+        2.61,
+    ),
     // Spaceduck
     ("Spaceduck", "muted text on the page", 3.04),
     ("Spaceduck", "muted text on cards", 2.87),
@@ -2107,6 +2320,9 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Spaceduck", "Signal switch thumb on the track, off", 2.97),
     ("Spaceduck", "Studio unchecked checkbox on the page", 1.49),
     ("Spaceduck", "Studio switch thumb on the track, off", 1.28),
+    ("Spaceduck", "scrollbar thumb on a list row", 1.4),
+    ("Spaceduck", "scrollbar thumb on a hovered list row", 1.23),
+    ("Spaceduck", "scrollbar thumb on a striped table row", 1.29),
     // Tokyo Night
     ("Tokyo Night", "muted text on the page", 2.76),
     ("Tokyo Night", "muted text on cards", 2.59),
@@ -2127,6 +2343,8 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Tokyo Night", "Signal switch track, off, on the page", 1.52),
     ("Tokyo Night", "Signal switch thumb on the track, off", 2.96),
     ("Tokyo Night", "Studio unchecked checkbox on the page", 1.43),
+    ("Tokyo Night", "scrollbar thumb on a list row", 1.91),
+    ("Tokyo Night", "scrollbar thumb on a hovered list row", 1.64),
     // Twilight
     ("Twilight", "matched text in a list", 1.97),
     ("Twilight", "input border on the page", 1.72),
@@ -2138,4 +2356,6 @@ pub(super) const PRESET_ALLOWLIST: &[(&str, &str, f32)] = &[
     ("Twilight", "Signal switch track, off, on the page", 1.57),
     ("Twilight", "Studio unchecked checkbox on the page", 1.95),
     ("Twilight", "Studio switch thumb on the track, off", 1.41),
+    ("Twilight", "scrollbar thumb on a hovered list row", 1.49),
+    ("Twilight", "scrollbar thumb on a striped table row", 1.63),
 ];

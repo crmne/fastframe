@@ -15,7 +15,7 @@ use crate::theme::Colors;
 
 /// A pair of colours a component draws that stands too close: text under
 /// 4.5:1 against what it sits on, or a focus ring, a control's edge or a
-/// switch's thumb under 3:1. [`Colors::contrast_issues`] lists them.
+/// switch's thumb, or a scrollbar's thumb on its rows, under 3:1. [`Colors::contrast_issues`] lists them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ContrastIssue {
     /// What is drawn on what, and in which state, such as "danger button
@@ -97,7 +97,9 @@ impl Colors {
     /// and input borders on the page; and, in each look, what someone must
     /// see to use a checkbox or a switch (WCAG 1.4.11): an unchecked box
     /// and an off track on the page, the thumb on its track off and on, and
-    /// the check mark on its fill. A part drawn with a border or a rim is
+    /// the check mark on its fill; and a scrollbar's thumb, at rest and
+    /// under the pointer, on the list and table rows it floats over, at
+    /// rest, striped and hovered. A part drawn with a border or a rim is
     /// seen by whichever of its colours stands furthest off. A see-through
     /// fill is painted over the surface it sits on first.
     ///
@@ -222,6 +224,38 @@ impl Pairs<'_> {
         );
 
         self.toggles();
+        self.scrollbars();
+    }
+
+    /// A scrollbar's thumb, at rest and under the pointer, on the rows it
+    /// floats over, at rest and hovered (the pointer on the bar lights the
+    /// row under it too), at 3:1.
+    fn scrollbars(&mut self) {
+        let c = self.colors;
+        let page = c.background;
+        let list = opaque(blend(page, c.list.background));
+        let table = opaque(blend(page, c.table.background));
+        let rows = [
+            ("a list row", list),
+            ("a hovered list row", opaque(blend(list, c.list.hover))),
+            ("a table row", table),
+            ("a striped table row", opaque(blend(table, c.table.even))),
+            ("a hovered table row", opaque(blend(table, c.table.hover))),
+        ];
+        for (thumb, state) in [
+            (c.scrollbar.thumb, ""),
+            (c.scrollbar.thumb_hover, ", hovered,"),
+        ] {
+            for (name, row) in rows {
+                self.pair(
+                    || format!("scrollbar thumb{state} on {name}"),
+                    thumb,
+                    row,
+                    row,
+                    ContrastIssue::EDGE,
+                );
+            }
+        }
     }
 
     /// Text on and in each tint: the looks' solid fills, the default
@@ -530,6 +564,63 @@ mod tests {
         pairs.part(|| "bare".to_owned(), Part::fill(page), page);
         assert!(issue(&issues, "outlined").is_none());
         assert!(issue(&issues, "bare").is_some());
+    }
+
+    /// A floating thumb stands 3:1 off the rows it floats over, at rest
+    /// and hovered, in every built-in theme in both appearances, and an
+    /// app's palette that names no scrollbar colours gets a thumb that
+    /// does too: one that took the hover colour vanished on a hovered row.
+    /// Under the pointer it stands further off than at rest.
+    #[test]
+    fn a_scrollbar_thumb_stands_off_its_rows() {
+        let base = |dark: bool| {
+            let grey = |v: u8| Color32::from_rgb(v, v, v);
+            let (window, surface, hover, text) = if dark {
+                (grey(19), grey(28), grey(37), grey(236))
+            } else {
+                (grey(250), grey(255), grey(240), grey(20))
+            };
+            Colors::from_base(
+                "an app's palette",
+                dark,
+                &crate::BaseColors {
+                    window,
+                    panel: window,
+                    surface,
+                    surface_hover: hover,
+                    surface_active: hover,
+                    outline: grey(128),
+                    text,
+                    secondary: grey(140),
+                    accent: Color32::from_rgb(0x3b, 0x82, 0xf6),
+                    accent_hover: Color32::from_rgb(0x25, 0x63, 0xeb),
+                    on_accent: Color32::WHITE,
+                    danger: Color32::from_rgb(0xdc, 0x26, 0x26),
+                    warning: Color32::from_rgb(0xea, 0xb3, 0x08),
+                    popover: surface,
+                    scrim: Color32::from_black_alpha(172),
+                },
+            )
+        };
+        let themes = Theme::built_in()
+            .into_iter()
+            .flat_map(|theme| [theme.light, theme.dark])
+            .chain([base(false), base(true)]);
+        for colors in themes {
+            let thumbs: Vec<_> = colors
+                .contrast_issues()
+                .into_iter()
+                .filter(|issue| issue.pair.starts_with("scrollbar thumb"))
+                .collect();
+            assert!(thumbs.is_empty(), "{}: {thumbs:#?}", colors.name);
+            let row = opaque(blend(colors.background, colors.list.hover));
+            let ratio = |thumb| contrast_ratio(opaque(blend(row, thumb)), row);
+            assert!(
+                ratio(colors.scrollbar.thumb_hover) > ratio(colors.scrollbar.thumb),
+                "{}",
+                colors.name
+            );
+        }
     }
 
     #[test]

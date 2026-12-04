@@ -617,7 +617,7 @@ pub(crate) struct BarLook {
     /// How wide the thumb is across the bar.
     pub(crate) thickness: f32,
     pub(crate) vertical: bool,
-    /// The pointer is on the thumb.
+    /// The pointer is on the bar.
     pub(crate) hovered: bool,
     /// The thumb is being dragged.
     pub(crate) pressed: bool,
@@ -798,15 +798,14 @@ pub(crate) fn paint_bars_at(
                 EXIT
             },
         );
-        let active = dragging || (response.hovered() && on_thumb);
+        // The pointer anywhere on the bar, not only on the thumb, lights
+        // and widens the thumb, as egui's floating bars do: the row under
+        // the pointer lights too, and the thumb has to stand off it.
+        let active = dragging || response.hovered();
         let width = ui.ctx().animate_value_with_time(
             id.with("width"),
-            if active || response.hovered() {
-                if active {
-                    THUMB_ACTIVE_WIDTH
-                } else {
-                    THUMB_WIDTH
-                }
+            if active {
+                THUMB_ACTIVE_WIDTH
             } else {
                 THUMB_WIDTH
             },
@@ -1003,6 +1002,69 @@ mod tests {
         let theme = Tokens::light();
         assert_eq!(thumb_color(&theme, false), theme.scrollbar.thumb);
         assert_eq!(thumb_color(&theme, true), theme.scrollbar.thumb_hover);
+    }
+
+    /// The thumb's fill and width after a second of the pointer at `at`
+    /// (from the area's top right) over a Hover-mode list.
+    fn settled_thumb(at: Vec2) -> (Color32, f32) {
+        let ctx = egui::Context::default();
+        ctx.set_theme(egui::Theme::Light);
+        let mut inner = Rect::NOTHING;
+        let mut thumb = None;
+        for frame in 1..=60 {
+            let pointer = inner.right_top() + at;
+            let input = egui::RawInput {
+                events: if inner.is_positive() {
+                    vec![egui::Event::PointerMoved(pointer)]
+                } else {
+                    Vec::new()
+                },
+                time: Some(f64::from(frame) / 60.0),
+                predicted_dt: 1.0 / 60.0,
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let shown = Scrollable::vertical()
+                    .max_height(100.0)
+                    .mode(ScrollbarMode::Hover)
+                    .show(ui, |ui| {
+                        for row in 0..50 {
+                            ui.label(format!("Row {row}"));
+                        }
+                    });
+                inner = shown.inner_rect;
+            });
+            output.textures_delta.clear();
+            let strip = inner.right() - TRACK_WIDTH..=inner.right();
+            thumb = output
+                .shapes
+                .iter()
+                .find_map(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(rect)
+                        if strip.contains(&rect.rect.left()) && rect.rect.width() <= 8.5 =>
+                    {
+                        Some((rect.fill, rect.rect.width()))
+                    }
+                    _ => None,
+                });
+        }
+        thumb.expect("a thumb is painted")
+    }
+
+    /// Over the rows, the thumb is the theme's at rest; anywhere on the
+    /// bar, on the thumb or below it, it lights and widens, as egui's
+    /// floating bars do, so it stands off the row the pointer lights too.
+    #[test]
+    fn the_pointer_on_the_bar_lights_and_widens_the_thumb() {
+        let theme = Tokens::light();
+        let over_rows = settled_thumb(vec2(-100.0, 50.0));
+        assert_eq!(over_rows, (theme.scrollbar.thumb, THUMB_WIDTH));
+        for on_bar in [vec2(-8.0, 10.0), vec2(-8.0, 90.0)] {
+            let (fill, width) = settled_thumb(on_bar);
+            assert_eq!(fill, theme.scrollbar.thumb_hover, "{on_bar:?}");
+            assert!((width - THUMB_ACTIVE_WIDTH).abs() < 0.01, "{on_bar:?}");
+        }
     }
 
     /// What a `Scrollable` sets for its own egui area stays with it: its

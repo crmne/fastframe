@@ -670,12 +670,12 @@ pub struct TableScrollbar<'a> {
     /// down the right edge below the header and above the footer, or
     /// along the bottom right of the fixed columns.
     pub track: Rect,
-    /// The thumb as the look draws it: 6 points across, 8 under the
-    /// pointer, inset from the track's outer edge.
+    /// The thumb as the look draws it: 6 points across, 8 while the
+    /// pointer is on the bar, inset from the track's outer edge.
     pub thumb: Rect,
     /// It runs down the right edge, rather than along the bottom.
     pub vertical: bool,
-    /// Hovered while the pointer is on the thumb, pressed while the thumb
+    /// Hovered while the pointer is on the bar, pressed while the thumb
     /// is dragged.
     pub state: ControlState,
     /// How far it has faded in, from 0 to 1: scale its colours' alpha by
