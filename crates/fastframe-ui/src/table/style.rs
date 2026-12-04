@@ -324,6 +324,10 @@ pub struct RowState {
     /// ([`TableDelegate::row_tint`](crate::TableDelegate::row_tint)), such
     /// as a DJ's colour for a track or a failed analysis.
     pub tint: Option<Color32>,
+    /// The app disabled it
+    /// ([`TableDelegate::row_enabled`](crate::TableDelegate::row_enabled)):
+    /// it takes no clicks. The built-in style shows no hover on it.
+    pub disabled: bool,
 }
 
 /// Everything a [`TableStyle`] needs to paint one row, or the part of it

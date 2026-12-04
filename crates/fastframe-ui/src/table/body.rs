@@ -189,6 +189,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
                 },
             focused: self.focused,
             tint: self.delegate.row_tint(row),
+            disabled: !self.delegate.row_enabled(row),
         };
         let divider = row + 1 < self.rows || self.rows as f32 * self.row_height < self.rows_height;
         if self.fixed_pass {
@@ -200,7 +201,8 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         self.scroll.x = self.view.left() - ui.max_rect().left();
         // A Tab stop of its own only when the app moves through the rows
         // with its keys; a table that keeps the selection is one.
-        let sense = if self.enabled {
+        let enabled = self.enabled && !self.row_state.disabled;
+        let sense = if enabled {
             let mut sense = Sense::CLICK;
             if self.table.drag_rows {
                 sense |= Sense::DRAG;
@@ -249,12 +251,14 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             ));
         }
         let selected = self.row_state.selected;
-        let (delegate, enabled) = (&*self.delegate, self.enabled);
+        let delegate = &*self.delegate;
         response.widget_info(|| {
+            let role = delegate.row_role(row);
             let mut info = match delegate.row_label(row) {
-                Some(label) => WidgetInfo::labeled(Role::Row, enabled, label),
-                None => WidgetInfo::new(Role::Row),
+                Some(label) => WidgetInfo::labeled(role, enabled, label),
+                None => WidgetInfo::new(role),
             };
+            info.enabled = enabled;
             info.selected = Some(selected);
             info
         });

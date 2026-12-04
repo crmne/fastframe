@@ -273,6 +273,25 @@ pub trait TableDelegate {
         None
     }
 
+    /// Whether row `row` can be used: a disabled row, such as a song that
+    /// cannot play, takes no clicks, picks and selects nothing, starts no
+    /// drag, and the arrow keys and Select All pass it by. It still shows,
+    /// hovers and draws its cells; its style hears it
+    /// ([`RowState::disabled`]), and screen readers hear it disabled.
+    /// Every row is enabled, by default.
+    fn row_enabled(&self, row: usize) -> bool {
+        let _ = row;
+        true
+    }
+
+    /// The role screen readers give row `row`: [`Role::Row`] by default,
+    /// or [`Role::Button`] for a row that acts when clicked, as a song
+    /// list's rows play their songs.
+    fn row_role(&self, row: usize) -> Role {
+        let _ = row;
+        Role::Row
+    }
+
     /// Whether row `row` is selected, for a table whose app keeps the
     /// selection ([`Table::app_selection`]); a table that keeps its own
     /// never asks. No row is, by default.
@@ -808,7 +827,7 @@ pub(crate) fn row_fill(theme: &Tokens, state: RowState) -> Color32 {
         theme.table.active
     } else if state.current {
         with_opacity(theme.primary.background, CURRENT_OPACITY)
-    } else if state.hovered {
+    } else if state.hovered && !state.disabled {
         theme.table.hover
     } else if state.striped {
         theme.table.even
@@ -1808,6 +1827,9 @@ impl<'a> Table<'a> {
                     .and_then(|anchor| (0..rows).find(|&row| key_of(row) == anchor));
                 let before = state.selection.clone();
                 state.selection.pick_from(row, pick, anchor_row, key_of);
+                if pick == Pick::Range {
+                    leave_out_disabled(&mut state.selection, delegate, rows);
+                }
                 events.selection_changed |= before != state.selection;
             }
             if double && events.edit_started.is_none() {
@@ -2171,6 +2193,23 @@ impl<'a> Table<'a> {
                 (crate::list::Step::Next, Some(row)) if row + 1 >= rows => Some(row),
                 _ => crate::list::step_ordinal(current, rows, step),
             };
+            // Past the disabled rows, on the way the key went; where none
+            // is left that way, the cursor stays.
+            let forward = match (step, current, next) {
+                (crate::list::Step::First, ..) => true,
+                (crate::list::Step::Last, ..) => false,
+                (_, Some(current), Some(next)) => next >= current,
+                _ => true,
+            };
+            let enabled = |row: &usize| delegate.row_enabled(*row);
+            let next = next.and_then(|next| {
+                if forward {
+                    (next..rows).find(enabled)
+                } else {
+                    (0..=next).rev().find(enabled)
+                }
+                .or(current.filter(enabled))
+            });
             if let Some(next) = next {
                 let before = state.selection.clone();
                 let pick = if shift && self.multi_select {
@@ -2180,6 +2219,9 @@ impl<'a> Table<'a> {
                 };
                 let anchor_row = position(state.selection.anchor);
                 state.selection.pick_from(next, pick, anchor_row, key_of);
+                if pick == Pick::Range {
+                    leave_out_disabled(&mut state.selection, delegate, rows);
+                }
                 events.selection_changed |= before != state.selection;
                 state.reveal = true;
             }
@@ -2198,9 +2240,22 @@ impl<'a> Table<'a> {
         if self.multi_select && ui.input_mut(|input| input.consume_key(Modifiers::COMMAND, Key::A))
         {
             let cursor = state.selection.cursor;
-            state.selection.keys = (0..rows).map(key_of).collect();
+            state.selection.keys = (0..rows)
+                .filter(|&row| delegate.row_enabled(row))
+                .map(key_of)
+                .collect();
             state.selection.cursor = cursor.or_else(|| (rows > 0).then(|| key_of(0)));
             events.selection_changed = true;
+        }
+    }
+}
+
+/// Takes the disabled rows ([`TableDelegate::row_enabled`]) out of a
+/// range just picked: the rows between its ends stay unselected.
+fn leave_out_disabled(selection: &mut Selection, delegate: &impl TableDelegate, rows: usize) {
+    for row in 0..rows {
+        if !delegate.row_enabled(row) {
+            selection.keys.remove(&delegate.row_key(row));
         }
     }
 }

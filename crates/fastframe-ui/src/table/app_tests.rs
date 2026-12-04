@@ -1237,3 +1237,121 @@ fn a_header_with_a_tooltip_stays_hovered() {
         "{texts:?}"
     );
 }
+
+/// A style that notes whether each row it paints is disabled.
+#[derive(Clone, Default)]
+struct NoteDisabled(Arc<Mutex<Vec<(usize, bool)>>>);
+
+impl NoteDisabled {
+    fn disabled(&self, row: usize) -> bool {
+        let noted = self.0.lock().expect("not poisoned");
+        noted
+            .iter()
+            .rev()
+            .find(|(noted, _)| *noted == row)
+            .is_some_and(|(_, disabled)| *disabled)
+    }
+}
+
+impl TableStyle for NoteDisabled {
+    fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+        self.0
+            .lock()
+            .expect("not poisoned")
+            .push((row.row, row.state.disabled));
+    }
+
+    fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+        header.paint_title(None);
+    }
+}
+
+/// Songs that play when their row is clicked, one of which cannot.
+struct Playable {
+    unplayable: usize,
+}
+
+impl TableDelegate for Playable {
+    fn row_count(&self) -> usize {
+        5
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        cell.label(ui, "x");
+    }
+
+    fn row_label(&self, row: usize) -> Option<String> {
+        Some(format!("Song {row}"))
+    }
+
+    fn row_enabled(&self, row: usize) -> bool {
+        row != self.unplayable
+    }
+
+    fn row_role(&self, _row: usize) -> Role {
+        Role::Button
+    }
+}
+
+/// A disabled row takes no click and no pick, the arrow keys and Select
+/// All pass it by, its style hears it, and screen readers hear it
+/// disabled, in the role the app gives its rows.
+#[test]
+fn a_disabled_row_picks_nothing_and_reads_disabled() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+    let columns = columns();
+    let style = NoteDisabled::default();
+    let mut harness = Harness::builder()
+        .with_size(vec2(600.0, 400.0))
+        // The tests' egui bundles no fonts: the labels draw as boxes.
+        .allow_missing_glyphs()
+        .build_ui_state(
+            |ui, state: &mut (TableState, Option<usize>)| {
+                let shown = Table::new(&mut state.0, &columns)
+                    .multi_select(true)
+                    .style(&style)
+                    .show(ui, &mut Playable { unplayable: 2 });
+                if shown.clicked.is_some() {
+                    state.1 = shown.clicked;
+                }
+            },
+            (TableState::default(), None),
+        );
+    harness.run();
+    let disabled = harness.get_by_label("Song 2");
+    assert_eq!(disabled.accesskit_node().role(), Role::Button);
+    assert!(disabled.accesskit_node().is_disabled());
+    let enabled = harness.get_by_label("Song 1");
+    assert_eq!(enabled.accesskit_node().role(), Role::Button);
+    assert!(!enabled.accesskit_node().is_disabled());
+    assert!(style.disabled(2) && !style.disabled(1));
+
+    harness.get_by_label("Song 2").click();
+    harness.run();
+    assert_eq!(harness.state().1, None, "a click on a disabled row");
+    assert!(harness.state().0.selection.is_empty());
+
+    harness.get_by_label("Song 1").click();
+    harness.run();
+    assert_eq!(harness.state().0.selection.cursor(), Some(1));
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run();
+    assert_eq!(
+        harness.state().0.selection.cursor(),
+        Some(3),
+        "Down past it"
+    );
+    harness.key_press(egui::Key::ArrowUp);
+    harness.run();
+    assert_eq!(harness.state().0.selection.cursor(), Some(1), "Up past it");
+    harness.key_press_modifiers(Modifiers::SHIFT, egui::Key::ArrowDown);
+    harness.run();
+    let picked: Vec<u64> = harness.state().0.selection.keys().collect();
+    assert_eq!(picked, vec![1, 3], "a range leaves it out");
+    harness.key_press_modifiers(Modifiers::COMMAND, egui::Key::A);
+    harness.run();
+    let all: Vec<u64> = harness.state().0.selection.keys().collect();
+    assert_eq!(all, vec![0, 1, 3, 4], "Select All leaves it out");
+}
