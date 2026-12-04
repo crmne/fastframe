@@ -220,3 +220,87 @@ fn a_click_on_a_row_names_its_column() {
     let (shown, _) = window.frame(Vec::new(), &mut show);
     assert_eq!(shown.clicked_column, None);
 }
+
+/// A page that scrolls, with a line above a table laid out at full
+/// height: how far the page is scrolled after the frame, and where its
+/// view starts.
+fn on_a_page(ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> (f32, f32) {
+    let page = egui::ScrollArea::vertical().animated(false).show(ui, |ui| {
+        ui.label("Above the table");
+        add(ui);
+    });
+    (page.state.unclamped_offset().y, page.inner_rect.top())
+}
+
+/// A table whose rows all fit, laid out at full height on a page that
+/// scrolls, scrolls the page to the row asked for: egui_table's own
+/// scroll area, with nothing to scroll, would keep the request.
+#[test]
+fn a_full_height_table_scrolls_its_page_to_a_row() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (_, row) = window.heights();
+    let mut table_top = 0.0;
+    let mut frame = |window: &mut Window, ask: Option<usize>| {
+        let ((offset, page_top), _) = window.frame(Vec::new(), |ui| {
+            on_a_page(ui, |ui| {
+                let mut table = Table::new(&mut state, &columns).max_height(f32::INFINITY);
+                if let Some(row) = ask {
+                    table = table.scroll_to_row(row, Some(Align::Min));
+                }
+                let shown = table.show_cells(ui, 100, |ui, cell| {
+                    cell.label(ui, "x");
+                });
+                table_top = shown.response.rect.top();
+            })
+        });
+        (offset, page_top)
+    };
+    frame(&mut window, None);
+    assert_eq!(frame(&mut window, None).0, 0.0);
+    frame(&mut window, Some(60));
+    let (offset, page_top) = frame(&mut window, None);
+    assert!(offset > 0.0, "the page did not scroll");
+    // Row 60 at the page's top, the item spacing below it, as egui aligns
+    // a rect there.
+    let (header, _) = window.heights();
+    let row_top = table_top + 1.0 + header + 60.0 * row;
+    let spacing = window.ctx.global_style().spacing.item_spacing.y;
+    assert!(
+        (row_top - page_top - spacing).abs() < 1.0,
+        "row 60 is at {row_top}, the page's view at {page_top}"
+    );
+}
+
+/// A drag held near the bottom of a full-height table's part of the page
+/// scrolls the page, not the table.
+#[test]
+fn a_drop_near_the_edge_scrolls_the_page_of_a_full_height_table() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut frame = |window: &mut Window, events: Vec<Event>| {
+        window
+            .frame(events, |ui| {
+                DragAndDrop::set_payload(ui.ctx(), "a song");
+                on_a_page(ui, |ui| {
+                    let _ = Table::new(&mut state, &columns)
+                        .max_height(f32::INFINITY)
+                        .drop_between_rows(true)
+                        .show_cells(ui, 100, |ui, cell| {
+                            cell.label(ui, "x");
+                        });
+                })
+            })
+            .0
+            .0
+    };
+    frame(&mut window, Vec::new());
+    let near_bottom = pos2(200.0, 595.0);
+    let mut offset = 0.0;
+    for _ in 0..10 {
+        offset = frame(&mut window, vec![Event::PointerMoved(near_bottom)]);
+    }
+    assert!(offset > 0.0, "the page did not scroll: {offset}");
+}

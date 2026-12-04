@@ -1025,8 +1025,9 @@ impl<'a> Table<'a> {
 
     /// Takes drops between rows (`false`): while anything is dragged with
     /// egui's [`DragAndDrop`] over the rows, a line shows the gap it would
-    /// land in and the table scrolls near its edges, and a drop reports
-    /// the gap in [`TableResponse::dropped`]. With
+    /// land in and the table scrolls near its edges (or the page, for a
+    /// table whose rows all fit), and a drop reports the gap in
+    /// [`TableResponse::dropped`]. With
     /// [`drag_rows`](Self::drag_rows), the person reorders rows.
     pub fn drop_between_rows(mut self, drop: bool) -> Self {
         self.drop_rows = drop;
@@ -1112,6 +1113,11 @@ impl<'a> Table<'a> {
             self.max_height
                 .max(header_height + footer_height + 2.0 * border),
         );
+        // Every row fits, as in a table laid out at full height on a page
+        // that scrolls: nothing scrolls inside the table, so revealing a
+        // row and the drop's auto-scroll scroll the page instead, which
+        // egui_table's own scroll area would keep from it.
+        let with_page = content_height + empty_height + 2.0 * border <= height + 0.5;
 
         // Columns: the ones shown at this width, fixed ones first, at the
         // widths the user left them, and the filling ones sharing what
@@ -1224,6 +1230,7 @@ impl<'a> Table<'a> {
         let offset_id = id.with("scroll_offset");
         if let Some((asked, align)) = self.scroll_to.clone()
             && drawn_rows > 0
+            && !with_page
         {
             let current = ui
                 .data(|data| data.get_temp::<Vec2>(offset_id))
@@ -1266,6 +1273,7 @@ impl<'a> Table<'a> {
             .headers([egui_table::HeaderRow::new(header_height)]);
         if let Some(row) = cursor_row
             && self.scroll_to.is_none()
+            && !with_page
         {
             table = table.scroll_to_row(row as u64, None);
         }
@@ -1324,6 +1332,25 @@ impl<'a> Table<'a> {
         .max(Vec2::ZERO);
         let scroll = scroll.clamp(Vec2::ZERO, max_scroll);
         ui.data_mut(|data| *data.get_temp_mut_or_default::<Vec2>(offset_id) = scroll);
+        if with_page {
+            // After egui_table's scroll area has ended, so the page's
+            // takes it.
+            let page_rows = self
+                .scroll_to
+                .clone()
+                .filter(|_| drawn_rows > 0)
+                .or_else(|| cursor_row.map(|row| (row..=row, None)));
+            if let Some((asked, align)) = page_rows {
+                let last = drawn_rows.saturating_sub(1);
+                let first = (*asked.start()).min(last);
+                let end = (*asked.end()).clamp(first, last);
+                let rect = Rect::from_x_y_ranges(
+                    inner.x_range(),
+                    rows_top + first as f32 * row_height..=rows_top + (end + 1) as f32 * row_height,
+                );
+                ui.scroll_to_rect(rect, align);
+            }
+        }
 
         if footer_height > 0.0 {
             let footer = Footer {
@@ -1459,6 +1486,15 @@ impl<'a> Table<'a> {
             paint_bars_at(ui, bars, Vec2b::TRUE, self.scrollbars, insets, &paint_bar)
         {
             scroll_by += target - scroll;
+        }
+        if with_page && scroll_by.y != 0.0 {
+            // The table does not scroll up and down: its page does.
+            ui.scroll_with_delta_animation(
+                vec2(0.0, -scroll_by.y),
+                egui::style::ScrollAnimation::none(),
+            );
+            ui.ctx().request_repaint();
+            scroll_by.y = 0.0;
         }
         if scroll_by != Vec2::ZERO {
             ui.data_mut(|data| data.insert_temp(pending_id, scroll_by));

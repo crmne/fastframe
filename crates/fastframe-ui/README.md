@@ -293,7 +293,11 @@ or state field, off until asked for:
 - `Table::scroll_to_row(row, align)` and `scroll_to_rows(rows, align)`:
   scroll rows into view on the frame they are asked for, as egui_table's
   do: `None` as little as it takes, `Some(Align::Min)` at the top, so
-  `row - 2..=row` shows a row with two above it. Never sideways.
+  `row - 2..=row` shows a row with two above it. Never sideways. A table
+  whose rows all fit, such as one laid out at full height
+  (`max_height(f32::INFINITY)`) on a page that scrolls, scrolls the page
+  instead, with `ui.scroll_to_rect`, as the keys' cursor and a drop's
+  auto-scroll do.
 - `Table::app_selection(true)`: the app keeps the selection. The rows
   `TableDelegate::is_selected` names show selected; clicks are only
   reported (`TableResponse::picked` says how: only that row, a toggle, or
