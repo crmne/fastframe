@@ -276,10 +276,14 @@ or state field, off until asked for:
   so a track twice in a playlist is two rows, and the app takes it where
   it lands. `Table::drag_tag(tag)` puts a value of the app's own in it,
   such as the generation of the search that listed the rows, to tell a
-  drop of rows that have since moved.
+  drop of rows that have since moved. `TableDelegate::row_drag_payload`
+  carries a payload of the app's own instead, and `row_drag_ghost` draws
+  what follows the pointer.
 - `Table::drop_between_rows(true)`: a drag over the rows shows the gap it
-  would land in, and `TableResponse::dropped` reports that gap on release.
-  With `drag_rows`, that reorders rows.
+  would land in (`TableStyle::paint_row_drop`), and
+  `TableResponse::dropped` reports that gap on release. With `drag_rows`,
+  that reorders rows. `TableDelegate::accepts_drop` refuses a payload,
+  or a gap: no line shows there, and nothing drops.
 - `Column::hide_below(width)`: the column leaves a table narrower than
   `width`, and a `fill` column takes its room.
 - `TableDelegate::header` draws a header cell's content (an icon, a

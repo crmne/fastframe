@@ -565,3 +565,135 @@ fn a_table_sets_its_scrollbars_gap_and_the_rows_inset() {
         (padding, 0.0)
     );
 }
+
+/// A tone of the app's own, which its drops take.
+#[derive(Debug, PartialEq, Eq)]
+struct Tone(u64);
+
+/// Rows that drag as the app's own payload and ghost, and take drops of
+/// it only below the first row.
+#[derive(Default)]
+struct Tones {
+    ghosts: usize,
+}
+
+impl TableDelegate for Tones {
+    fn row_count(&self) -> usize {
+        6
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        cell.label(ui, "x");
+    }
+
+    fn row_drag_payload(&mut self, ctx: &egui::Context, rows: &TableRows) -> bool {
+        DragAndDrop::set_payload(ctx, Tone(rows.keys[0]));
+        true
+    }
+
+    fn row_drag_ghost(&mut self, ui: &mut Ui, rows: &TableRows) -> bool {
+        self.ghosts += 1;
+        ui.label(format!("Tone {}", rows.keys[0]));
+        true
+    }
+
+    fn accepts_drop(&self, ctx: &egui::Context, row: usize) -> bool {
+        DragAndDrop::has_payload_of_type::<Tone>(ctx) && row > 0
+    }
+}
+
+/// An app carries its own payload and draws its own ghost in a drag of
+/// rows, and takes drops of it where it says.
+#[test]
+fn a_row_drag_carries_the_apps_payload_and_ghost() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let mut tones = Tones::default();
+    let carried = std::cell::Cell::new(None);
+    let mut show = |ui: &mut Ui, tones: &mut Tones| {
+        let shown = Table::new(&mut state, &columns)
+            .drag_rows(true)
+            .drop_between_rows(true)
+            .show(ui, tones);
+        if DragAndDrop::has_any_payload(ui.ctx()) {
+            carried.set(Some((
+                DragAndDrop::payload::<Tone>(ui.ctx()).map(|tone| tone.0),
+                DragAndDrop::has_payload_of_type::<TableRows>(ui.ctx()),
+            )));
+        }
+        shown
+    };
+    let (shown, _) = window.frame(Vec::new(), |ui| show(ui, &mut tones));
+    let rect = shown.response.rect;
+    let at = |rows: f32| pos2(rect.left() + 60.0, rect.top() + 1.0 + header + rows * row);
+    window.frame(
+        vec![
+            Event::PointerMoved(at(2.5)),
+            button(at(2.5), PointerButton::Primary, true),
+        ],
+        |ui| show(ui, &mut tones),
+    );
+    for step in 1..4 {
+        let to = at(2.5 + step as f32 * 0.5);
+        window.frame(vec![Event::PointerMoved(to)], |ui| show(ui, &mut tones));
+    }
+    assert_eq!(
+        carried.get(),
+        Some((Some(2), false)),
+        "the app's payload alone"
+    );
+    assert!(tones.ghosts > 0, "the app drew the ghost");
+    let (dropped, _) = window.frame(vec![button(at(4.0), PointerButton::Primary, false)], |ui| {
+        show(ui, &mut tones)
+    });
+    assert_eq!(dropped.dropped, Some(4));
+}
+
+/// The table shows no drop line and reports no drop where the delegate
+/// refuses the payload.
+#[test]
+fn a_drop_the_delegate_refuses_shows_no_line_and_is_not_reported() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let lines = Arc::new(Mutex::new(0));
+    struct Lines(Arc<Mutex<usize>>);
+    impl TableStyle for Lines {
+        fn paint_row(&self, _row: &TableRowConfiguration<'_>) {}
+        fn paint_header(&self, _header: &TableHeaderConfiguration<'_>) {}
+        fn paint_row_drop(&self, _painter: &egui::Painter, _theme: &Tokens, _rows: Rect, _y: f32) {
+            *self.0.lock().expect("not poisoned") += 1;
+        }
+    }
+    let style = Lines(Arc::clone(&lines));
+    let mut show = |ui: &mut Ui, payload: &'static str| {
+        DragAndDrop::set_payload(ui.ctx(), payload);
+        Table::new(&mut state, &columns)
+            .style(&style)
+            .drop_between_rows(true)
+            .show(ui, &mut Tones::default())
+    };
+    let (shown, _) = window.frame(Vec::new(), |ui| show(ui, "a song"));
+    let rect = shown.response.rect;
+    let at = pos2(
+        rect.left() + 60.0,
+        rect.top() + 1.0 + header + 2.0 * row + 3.0,
+    );
+    // Not a tone: refused.
+    window.frame(
+        vec![
+            Event::PointerMoved(at),
+            button(at, PointerButton::Primary, true),
+        ],
+        |ui| show(ui, "a song"),
+    );
+    *lines.lock().expect("not poisoned") = 0;
+    let (out, _) = window.frame(vec![button(at, PointerButton::Primary, false)], |ui| {
+        show(ui, "a song")
+    });
+    assert_eq!(out.dropped, None);
+    assert_eq!(*lines.lock().expect("not poisoned"), 0);
+}

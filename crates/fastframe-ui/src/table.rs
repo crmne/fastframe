@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::ops::{Range, RangeInclusive};
+use std::sync::Arc;
 
 use egui::{
     Align, Color32, CornerRadius, Key, Layout, Modifiers, Rect, Response, Role, Sense, Stroke,
@@ -266,6 +267,39 @@ pub trait TableDelegate {
     /// heading over empty cells. Nothing by default.
     fn row_overlay(&mut self, row: &TableRowOverlay<'_>) {
         let _ = row;
+    }
+
+    /// Starts a drag of rows out of the table ([`Table::drag_rows`]) with
+    /// a payload of the app's own: put it in egui's [`DragAndDrop`]
+    /// (`DragAndDrop::set_payload(ctx, ..)`) and return `true`, for an app
+    /// whose drops already take its own type (a playlist's tracks, a
+    /// tone). `rows` are the rows dragged, as the table would carry them.
+    /// The table carries `rows` itself when this returns `false`, as it
+    /// does by default.
+    fn row_drag_payload(&mut self, ctx: &egui::Context, rows: &TableRows) -> bool {
+        let _ = (ctx, rows);
+        false
+    }
+
+    /// Draws what follows the pointer while this table's rows are dragged,
+    /// in `ui`, a row laid out left to right beside the pointer; returns
+    /// whether it drew anything. The first cell of the row the drag
+    /// started on shows, with the count of the others, when it did not,
+    /// as by default.
+    fn row_drag_ghost(&mut self, ui: &mut Ui, rows: &TableRows) -> bool {
+        let _ = (ui, rows);
+        false
+    }
+
+    /// Whether what is dragged over the rows can be dropped in the gap
+    /// before row `row` (the row count for after the last), for a table
+    /// that takes drops between rows ([`Table::drop_between_rows`]): read
+    /// the payload with `DragAndDrop::payload::<T>(ctx)`. The table shows
+    /// no line where a drop is refused, and reports no drop there. Any
+    /// payload, anywhere, by default.
+    fn accepts_drop(&self, ctx: &egui::Context, row: usize) -> bool {
+        let _ = (ctx, row);
+        true
     }
 
     /// Whether the table has a footer row.
@@ -1029,9 +1063,10 @@ impl<'a> Table<'a> {
     /// Lets the person drag rows out of the table (`false`): the selection
     /// when the drag starts on a selected row, else the row under the
     /// pointer. egui's [`DragAndDrop`] carries their keys as
-    /// [`TableRows`], with the row's first cell beside the pointer, for
-    /// the app to take where they are dropped (a playlist, the queue, a
-    /// folder).
+    /// [`TableRows`], or the app's own payload
+    /// ([`TableDelegate::row_drag_payload`]), with the row's first cell
+    /// beside the pointer ([`TableDelegate::row_drag_ghost`]), for the app
+    /// to take where they are dropped (a playlist, the queue, a folder).
     pub fn drag_rows(mut self, drag: bool) -> Self {
         self.drag_rows = drag;
         self
@@ -1048,9 +1083,10 @@ impl<'a> Table<'a> {
 
     /// Takes drops between rows (`false`): while anything is dragged with
     /// egui's [`DragAndDrop`] over the rows, a line shows the gap it would
-    /// land in and the table scrolls near its edges (or the page, for a
-    /// table whose rows all fit), and a drop reports the gap in
-    /// [`TableResponse::dropped`]. With
+    /// land in ([`TableStyle::paint_row_drop`]) and the table scrolls near
+    /// its edges (or the page, for a table whose rows all fit), and a
+    /// drop reports the gap in [`TableResponse::dropped`].
+    /// [`TableDelegate::accepts_drop`] refuses a payload, or a gap. With
     /// [`drag_rows`](Self::drag_rows), the person reorders rows.
     pub fn drop_between_rows(mut self, drop: bool) -> Self {
         self.drop_rows = drop;
@@ -1519,13 +1555,15 @@ impl<'a> Table<'a> {
         {
             let first_top = rows_top - scroll.y;
             let index = layout::insertion_index(pointer.y, first_top, row_height, rows);
-            let y = (first_top + index as f32 * row_height).clamp(
-                rows_clip.top() + 1.0,
-                (rows_clip.bottom() - 1.0).max(rows_clip.top() + 1.0),
-            );
-            style.paint_row_drop(&ui.painter_at(rows_clip), &theme, rows_clip, y);
-            if ui.input(|input| input.pointer.any_released()) {
-                events.dropped = Some(index);
+            if delegate.accepts_drop(ui.ctx(), index) {
+                let y = (first_top + index as f32 * row_height).clamp(
+                    rows_clip.top() + 1.0,
+                    (rows_clip.bottom() - 1.0).max(rows_clip.top() + 1.0),
+                );
+                style.paint_row_drop(&ui.painter_at(rows_clip), &theme, rows_clip, y);
+                if ui.input(|input| input.pointer.any_released()) {
+                    events.dropped = Some(index);
+                }
             }
             let speed =
                 crate::scrollable::autoscroll_speed(pointer.y, rows_clip.top(), rows_clip.bottom());
@@ -1779,35 +1817,46 @@ impl<'a> Table<'a> {
                 vec![row]
             };
             let keys = dragged.iter().map(|&row| delegate.row_key(row)).collect();
-            DragAndDrop::set_payload(
-                ui.ctx(),
-                TableRows {
-                    table: id,
-                    keys,
-                    rows: dragged,
-                    tag: self.drag_tag,
-                },
-            );
-            ui.data_mut(|data| data.insert_temp(ghost_id, row));
+            let payload = TableRows {
+                table: id,
+                keys,
+                rows: dragged,
+                tag: self.drag_tag,
+            };
+            if !delegate.row_drag_payload(ui.ctx(), &payload) {
+                DragAndDrop::set_payload(ui.ctx(), payload.clone());
+            }
+            ui.data_mut(|data| data.insert_temp(ghost_id, (row, Arc::new(payload))));
         }
-        let Some(payload) =
-            DragAndDrop::payload::<TableRows>(ui.ctx()).filter(|payload| payload.table == id)
+        // This table's drag lasts while egui carries a payload: the
+        // table's rows, or the app's own.
+        if !DragAndDrop::has_any_payload(ui.ctx()) {
+            if started.is_none() {
+                ui.data_mut(|data| data.remove::<(usize, Arc<TableRows>)>(ghost_id));
+            }
+            return;
+        }
+        let Some((row, payload)) =
+            ui.data(|data| data.get_temp::<(usize, Arc<TableRows>)>(ghost_id))
         else {
             return;
         };
-        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-        let (Some(row), Some(&column), Some(&width)) = (
-            ui.data(|data| data.get_temp::<usize>(ghost_id)),
-            ghost.shown.first(),
-            ghost.widths.first(),
-        ) else {
-            return;
-        };
-        if row >= rows {
+        if DragAndDrop::payload::<TableRows>(ui.ctx()).is_some_and(|other| other.table != id) {
+            // Another table's rows, dragged since.
             return;
         }
-        let spec = &self.columns[column];
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
         crate::drag::ghost_at_pointer(ui.ctx(), None, |ui| {
+            if delegate.row_drag_ghost(ui, &payload) {
+                return;
+            }
+            let (Some(&column), Some(&width)) = (ghost.shown.first(), ghost.widths.first()) else {
+                return;
+            };
+            if row >= rows {
+                return;
+            }
+            let spec = &self.columns[column];
             ui.horizontal(|ui| {
                 let size = vec2(
                     (width - 2.0 * ghost.padding.x).max(0.0),
