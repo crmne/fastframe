@@ -275,6 +275,44 @@ fn a_full_height_table_scrolls_its_page_to_a_row() {
     );
 }
 
+/// Rows scrolled to the top show flush under the header, the first one
+/// asked for right at its line, whatever the item spacing: egui's own
+/// `scroll_to_rect` keeps a gap of the item spacing above a rect it
+/// aligns, which egui_table's scrolling did.
+#[test]
+fn rows_scrolled_to_the_top_sit_flush_under_the_header() {
+    for spacing in [0.0, 2.0, 6.0] {
+        let columns = columns();
+        let mut state = TableState::default();
+        let mut window = Window::new();
+        window
+            .ctx
+            .global_style_mut(|style| style.spacing.item_spacing.y = spacing);
+        let (header, _) = window.heights();
+        let padding = crate::tokens(&window.ctx).shape.metrics.table.cell_paddings[Size::Medium];
+        let mut tops = Vec::new();
+        let mut top = 0.0;
+        for frame in 0..4 {
+            tops.clear();
+            window.frame(Vec::new(), |ui| {
+                let mut table = Table::new(&mut state, &columns).max_height(300.0);
+                if frame == 1 {
+                    table = table.scroll_to_rows(28..=30, Some(Align::Min));
+                }
+                let shown = table.show_cells(ui, 100, |ui, cell| {
+                    if cell.column == 0 {
+                        tops.push((cell.row, ui.max_rect().top() - padding.y));
+                    }
+                    cell.label(ui, "x");
+                });
+                top = shown.response.rect.top();
+            });
+        }
+        let row_28 = tops.iter().find(|(row, _)| *row == 28).map(|(_, top)| *top);
+        assert_eq!(row_28, Some(top + 1.0 + header), "item spacing {spacing}");
+    }
+}
+
 /// A drag held near the bottom of a full-height table's part of the page
 /// scrolls the page, not the table.
 #[test]
