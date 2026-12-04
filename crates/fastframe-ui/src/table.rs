@@ -1152,9 +1152,11 @@ impl<'a> Table<'a> {
     /// Scrolls row `row` (in the order shown) into view this frame:
     /// `None` scrolls as little as it takes, `Some(Align::Min)` puts it at
     /// the top, `Some(Align::Center)` in the middle and `Some(Align::Max)`
-    /// at the bottom. Ask once, on the frame it should scroll, as with
-    /// egui_table's `scroll_to_row`; the rows move as egui scrolls to a
-    /// rect, and the table does not scroll sideways.
+    /// at the bottom. Ask on the frame it should scroll, as with
+    /// egui_table's `scroll_to_row`; asking again on the next frames, as
+    /// an app that keeps its current row in view every frame does, keeps
+    /// the row where the first ask put it. The rows move as egui scrolls
+    /// to a rect, and the table does not scroll sideways.
     pub fn scroll_to_row(self, row: usize, align: Option<Align>) -> Self {
         self.scroll_to_rows(row..=row, align)
     }
