@@ -871,3 +871,54 @@ fn a_delegate_can_draw_its_own_arrow_in_a_sortable_heading() {
     assert_eq!(content.left(), clip.left(), "{content:?} in {clip:?}");
     assert_eq!(clip.width(), 52.0, "{clip:?}");
 }
+
+/// The pointer coming onto a table at rest, or leaving it, asks for no
+/// more frames than the row's hover takes: egui's own bars in the
+/// table's scroll area, which never show, fade nothing in or out.
+#[test]
+fn a_pointer_crossing_a_table_at_rest_asks_for_few_frames() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let ctx = egui::Context::default();
+    let mut library = Library {
+        rows: 200,
+        ..Library::default()
+    };
+    let mut time = 0.0;
+    let mut frames = |pos: Pos2| {
+        let mut asked = 0;
+        for frame in 0..60 {
+            time += 1.0 / 60.0;
+            let input = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                time: Some(time),
+                events: if frame == 0 {
+                    vec![Event::PointerMoved(pos)]
+                } else {
+                    Vec::new()
+                },
+                ..RawInput::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                Table::new(&mut state, &columns)
+                    .scrollbar_mode(ScrollbarMode::Scrolling)
+                    .max_height(300.0)
+                    .show(ui, &mut library);
+            });
+            output.textures_delta.clear();
+            if output.viewport_output[&egui::ViewportId::ROOT]
+                .repaint_delay
+                .is_zero()
+            {
+                asked += 1;
+            }
+        }
+        asked
+    };
+    // Settled first, away from the table.
+    frames(pos2(700.0, 590.0));
+    let onto = frames(pos2(100.0, 100.0));
+    let off = frames(pos2(700.0, 590.0));
+    assert!(onto <= 3, "{onto} frames asked for on the way in");
+    assert!(off <= 3, "{off} frames asked for on the way out");
+}

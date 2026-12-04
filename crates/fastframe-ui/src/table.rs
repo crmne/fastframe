@@ -2419,7 +2419,10 @@ fn no_table_fills(style: egui::style::TableStyle) -> egui::style::TableStyle {
 /// scroll area: the table draws the look's own over it.
 fn hidden_scroll_bars(style: egui::style::ScrollStyle) -> egui::style::ScrollStyle {
     egui::style::ScrollStyle {
-        floating: true,
+        // Not floating: egui fades floating bars in and out as the
+        // pointer comes and goes, a dozen frames each way, even with
+        // nothing to see. Solid bars of no width take no room.
+        floating: false,
         bar_width: 0.0,
         handle_min_length: 0.0,
         bar_inner_margin: 0.0,
