@@ -343,6 +343,8 @@ or state field, off until asked for:
 - `TableResponse::clicked_column` names the column a click on a row
   landed in, beside `clicked`, `picked`, `secondary_clicked` and a
   double click's `activated`, for an app that edits the cell clicked.
+- `TableDelegate::empty_state(ui)` draws what an empty table shows
+  under its header, in place of the inbox, or nothing.
 
 ```rust
 use egui::DragAndDrop;

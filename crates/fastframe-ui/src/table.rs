@@ -326,6 +326,17 @@ pub trait TableDelegate {
         true
     }
 
+    /// Draws what an empty table shows under its header, in `ui`, the
+    /// room the rows would take (120 points tall, or what the table has
+    /// left), laid out top down and centred; returns whether it drew it.
+    /// The table shows an inbox when this returns `false`, as it does by
+    /// default; return `true` having drawn nothing for no picture at all.
+    /// Not asked while the table is [loading](Table::loading).
+    fn empty_state(&mut self, ui: &mut Ui) -> bool {
+        let _ = ui;
+        false
+    }
+
     /// Whether the table has a footer row.
     fn has_footer(&self) -> bool {
         false
@@ -1489,18 +1500,25 @@ impl<'a> Table<'a> {
         }
 
         if !self.loading && rows == 0 {
-            let rect = Rect::from_center_size(
-                pos2(
-                    inner.center().x,
-                    rows_top + (empty_height.min(body_bottom - rows_top)) / 2.0,
-                ),
-                Vec2::splat(48.0),
+            let room = Rect::from_x_y_ranges(
+                inner.x_range(),
+                rows_top..=rows_top + empty_height.min(body_bottom - rows_top),
             );
-            glyphs::inbox(
-                &ui.painter_at(rows_clip),
-                rect,
-                with_opacity(theme.muted_foreground, 0.6),
+            let mut empty_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(room)
+                    .id_salt(id.with("empty"))
+                    .layout(Layout::top_down(Align::Center)),
             );
+            empty_ui.set_clip_rect(rows_clip);
+            if !delegate.empty_state(&mut empty_ui) {
+                let rect = Rect::from_center_size(room.center(), Vec2::splat(48.0));
+                glyphs::inbox(
+                    &ui.painter_at(rows_clip),
+                    rect,
+                    with_opacity(theme.muted_foreground, 0.6),
+                );
+            }
         }
 
         let columns_right = if fixed_count < shown.len() {

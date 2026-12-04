@@ -777,3 +777,46 @@ fn a_cell_knows_which_columns_show() {
     }
     assert_eq!(heard, vec![(vec![0, 1, 2], true), (vec![0, 2], false)]);
 }
+
+/// An empty table shows what the app draws in its place, or nothing,
+/// instead of its inbox.
+#[test]
+fn an_empty_table_shows_the_apps_own_state() {
+    struct Empty(Option<&'static str>);
+    impl TableDelegate for Empty {
+        fn row_count(&self) -> usize {
+            0
+        }
+        fn cell(&mut self, _ui: &mut Ui, _cell: &TableCell<'_>) {}
+        fn empty_state(&mut self, ui: &mut Ui) -> bool {
+            if let Some(text) = self.0 {
+                ui.label(text);
+            }
+            true
+        }
+    }
+    let columns = columns();
+    let mut window = Window::new();
+    let mut drawn = |delegate: &mut dyn FnMut(&mut Ui) -> TableResponse| {
+        let (_, shapes) = window.frame(Vec::new(), |ui| delegate(ui));
+        let texts: Vec<String> = shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        (shapes.len(), texts)
+    };
+    let mut state = TableState::default();
+    let (inbox, _) = drawn(&mut |ui| Table::new(&mut state, &columns).show_cells(ui, 0, |_, _| {}));
+    let (none, _) = drawn(&mut |ui| Table::new(&mut state, &columns).show(ui, &mut Empty(None)));
+    assert!(
+        none < inbox,
+        "the inbox is gone: {none} shapes, {inbox} with it"
+    );
+    let (_, texts) = drawn(&mut |ui| {
+        Table::new(&mut state, &columns).show(ui, &mut Empty(Some("No tones yet")))
+    });
+    assert!(texts.iter().any(|text| text == "No tones yet"), "{texts:?}");
+}

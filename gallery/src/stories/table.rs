@@ -984,16 +984,32 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             .into_iter()
             .filter(|(name, _)| name.to_lowercase().contains(&query))
             .collect();
-            Table::new(&mut state.filtered, &columns)
-                .id_salt("filtered planets")
-                .attached_top(true)
-                .show_cells(ui, planets.len(), |ui, cell| {
-                    let (name, moons) = planets[cell.row];
+            /// The planets the filter keeps, and a line when it keeps none.
+            struct Planets<'a>(&'a [(&'static str, u32)]);
+
+            impl TableDelegate for Planets<'_> {
+                fn row_count(&self) -> usize {
+                    self.0.len()
+                }
+
+                fn cell(&mut self, ui: &mut egui::Ui, cell: &TableCell<'_>) {
+                    let (name, moons) = self.0[cell.row];
                     match cell.column {
                         0 => cell.label(ui, name),
                         _ => cell.label(ui, moons.to_string()),
                     };
-                });
+                }
+
+                fn empty_state(&mut self, ui: &mut egui::Ui) -> bool {
+                    ui.add_space(40.0);
+                    ui.label("No planet matches the filter.");
+                    true
+                }
+            }
+            Table::new(&mut state.filtered, &columns)
+                .id_salt("filtered planets")
+                .attached_top(true)
+                .show(ui, &mut Planets(&planets));
         });
         // docs:end
     });
