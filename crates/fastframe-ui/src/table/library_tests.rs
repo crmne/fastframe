@@ -240,6 +240,70 @@ fn scrollbars_can_show_at_rest_beside_the_columns() {
     assert_eq!(right, at_rest_hidden);
 }
 
+/// A bar's thumb is as long against its track as the part that scrolls
+/// against what it scrolls through: the columns past the fixed ones
+/// sideways, the rows under the header up and down. With both bars, the
+/// sideways one runs into the corner, as egui's floating bars do.
+#[test]
+fn a_thumb_measures_only_what_scrolls() {
+    let columns = [
+        Column::new("name", "Name").width(160.0).fixed(),
+        Column::new("amp", "Amp").width(500.0),
+        Column::new("cab", "Cab").width(400.0),
+    ];
+    let style = Noting::default();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let mut library = Library {
+        rows: 10,
+        ..Library::default()
+    };
+    let mut table = Rect::NOTHING;
+    // Long enough for the bars to fade in.
+    for _ in 0..40 {
+        style.0.lock().expect("not poisoned").bars.clear();
+        (table, _) = window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .style(&style)
+                .scrollbar_mode(ScrollbarMode::Always)
+                .max_height(header + 6.0 * row + 2.0)
+                .show(ui, &mut library)
+                .response
+                .rect
+        });
+    }
+    let inner = table.shrink(1.0);
+    let bars = std::mem::take(&mut style.0.lock().expect("not poisoned").bars);
+    let bar = |vertical: bool| {
+        bars.iter()
+            .find(|bar| bar.0 == vertical)
+            .map(|&(_, track, thumb)| (track, thumb))
+            .expect("the bar shows")
+    };
+    // The thumb is drawn 4 points short of each end of its length.
+    let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+    let (track, thumb) = bar(false);
+    assert_eq!(
+        (track.left(), track.right()),
+        (inner.left() + 160.0, inner.right())
+    );
+    let view = inner.width() - 160.0;
+    let expected = view / 900.0 * track.width() - 8.0;
+    assert!(
+        near(thumb.width(), expected),
+        "{} against {expected}",
+        thumb.width()
+    );
+    let (track, thumb) = bar(true);
+    let expected = 6.0 / 10.0 * track.height() - 8.0;
+    assert!(
+        near(thumb.height(), expected),
+        "{} against {expected}",
+        thumb.height()
+    );
+}
+
 #[test]
 fn the_gap_for_a_scrollbar_is_kept_only_at_rest_and_when_rows_overflow() {
     assert_eq!(

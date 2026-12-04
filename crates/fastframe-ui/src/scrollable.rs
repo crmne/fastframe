@@ -683,19 +683,17 @@ pub(crate) fn paint_bars_at(
             continue;
         }
         let vertical = axis == 1;
-        let both = overflows[0] && overflows[1];
         let bar = if vertical {
             Rect::from_min_max(
                 pos2(inner.right() - TRACK_WIDTH, inner.top() + insets.top),
                 pos2(inner.right(), inner.bottom() - insets.bottom),
             )
         } else {
+            // Into the corner, over the vertical bar's end, as egui's
+            // floating bars run.
             Rect::from_min_max(
                 pos2(inner.left() + insets.left, inner.bottom() - TRACK_WIDTH),
-                pos2(
-                    inner.right() - if both { TRACK_WIDTH } else { 0.0 },
-                    inner.bottom() - insets.bottom,
-                ),
+                pos2(inner.right(), inner.bottom() - insets.bottom),
             )
         };
         if bar.width() <= 0.0 || bar.height() <= 0.0 {
@@ -714,16 +712,20 @@ pub(crate) fn paint_bars_at(
             info.value = Some(f64::from(offset[axis] / extent * 100.0));
             info
         });
-        let (origin, track, viewport) = if vertical {
-            (
-                bar.top(),
-                bar.height(),
-                inner.height() - insets.top - insets.bottom,
-            )
+        // The part that scrolls, of the view and of the content alike:
+        // a sticky header, footer or fixed columns are in both.
+        let kept = if vertical {
+            insets.top + insets.bottom
         } else {
-            (bar.left(), bar.width(), inner.width() - insets.left)
+            insets.left
         };
-        let thumb = Thumb::new(origin, track, viewport, content[axis]);
+        let (origin, track) = if vertical {
+            (bar.top(), bar.height())
+        } else {
+            (bar.left(), bar.width())
+        };
+        let viewport = inner.size()[axis] - kept;
+        let thumb = Thumb::new(origin, track, viewport, content[axis] - kept);
         let start = thumb.start(offset[axis]);
         let thumb_span = start..=start + thumb.length;
         let pointer = response.interact_pointer_pos().or(response.hover_pos());
