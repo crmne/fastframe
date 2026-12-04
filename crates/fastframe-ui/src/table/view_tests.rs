@@ -349,6 +349,73 @@ fn a_row_drag_carries_its_rows_and_the_apps_tag() {
     assert_eq!(payload.tag, 42);
 }
 
+/// A playlist whose app draws its own ghost elsewhere: it says it drew
+/// one, and paints nothing.
+struct OwnGhost(Playlist);
+
+impl TableDelegate for OwnGhost {
+    fn row_count(&self) -> usize {
+        self.0.row_count()
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        self.0.cell(ui, cell);
+    }
+
+    fn row_drag_ghost(&mut self, _ui: &mut Ui, _rows: &TableRows) -> bool {
+        true
+    }
+}
+
+/// A row drag whose app paints no ghost shows no empty frame beside the
+/// pointer.
+#[test]
+fn a_ghost_with_nothing_in_it_draws_no_frame() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let header = window.header_height();
+    let row = crate::tokens(&window.ctx).shape.metrics.table.row_heights[Size::Medium];
+    let mut playlist = OwnGhost(Playlist {
+        entries: vec![(50, 5), (51, 7), (52, 9)],
+        selected: Vec::new(),
+    });
+    let mut show = |ui: &mut Ui| {
+        Table::new(&mut state, &columns)
+            .drag_rows(true)
+            .show(ui, &mut playlist)
+            .response
+            .rect
+    };
+    let (rect, _) = window.frame(Vec::new(), &mut show);
+    let from = pos2(rect.left() + 60.0, rect.top() + 1.0 + header + 0.5 * row);
+    let press = Event::PointerButton {
+        pos: from,
+        button: PointerButton::Primary,
+        pressed: true,
+        modifiers: Modifiers::NONE,
+    };
+    window.frame(vec![Event::PointerMoved(from), press], &mut show);
+    let mut at = from;
+    let mut shapes = Vec::new();
+    for step in 1..4 {
+        at = from + vec2(0.0, 15.0 * step as f32);
+        shapes = window.frame(vec![Event::PointerMoved(at)], &mut show).1;
+    }
+    assert!(DragAndDrop::has_payload_of_type::<TableRows>(&window.ctx));
+    // The ghost's frame would start just right of and below the pointer.
+    let beside = Rect::from_min_size(at, vec2(40.0, 40.0));
+    fn framed(shape: &egui::Shape, beside: Rect) -> bool {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().any(|shape| framed(shape, beside)),
+            egui::Shape::Rect(rect) => beside.contains(rect.rect.min),
+            _ => false,
+        }
+    }
+    let framed = shapes.iter().any(|clipped| framed(&clipped.shape, beside));
+    assert!(!framed, "an empty ghost drew a frame");
+}
+
 /// A style that notes each row's state as it paints the whole row.
 #[derive(Clone, Default)]
 struct Noting(Arc<Mutex<Vec<(usize, RowState)>>>);

@@ -340,7 +340,8 @@ pub trait TableDelegate {
     /// in `ui`, a row laid out left to right beside the pointer; returns
     /// whether it drew anything. The first cell of the row the drag
     /// started on shows, with the count of the others, when it did not,
-    /// as by default.
+    /// as by default. Return `true` and paint nothing for an app that
+    /// draws its own ghost elsewhere: the table then shows no frame.
     fn row_drag_ghost(&mut self, ui: &mut Ui, rows: &TableRows) -> bool {
         let _ = (ui, rows);
         false

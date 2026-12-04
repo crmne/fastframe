@@ -317,7 +317,8 @@ impl<'a> DragGhost<'a> {
         self
     }
 
-    /// Draws the ghost around what `add` draws.
+    /// Draws the ghost around what `add` draws, and no frame at all when
+    /// `add` paints nothing.
     pub fn show(self, ui: &mut Ui, add: impl FnOnce(&mut Ui)) -> Response {
         let style =
             environment::style::<DragStyleKey>(ui.ctx(), self.style, &drag_styles::Standard);
@@ -325,12 +326,26 @@ impl<'a> DragGhost<'a> {
     }
 }
 
+/// Draws `add` in the ghost's frame; with no frame when it painted
+/// nothing, as an app that draws its own ghost elsewhere leaves it.
 fn ghost(ui: &mut Ui, style: &dyn DragStyle, add: impl FnOnce(&mut Ui)) -> Response {
     let theme = tokens(ui.ctx());
     ui.scope(|ui| {
         ui.set_opacity(style.ghost_opacity());
         ui.visuals_mut().override_text_color = Some(theme.popover_foreground);
-        style.ghost_frame(&theme).show(ui, add).response
+        let mut prepared = style.ghost_frame(&theme).begin(ui);
+        let layer = prepared.content_ui.layer_id();
+        let shapes = |ui: &Ui| {
+            ui.ctx()
+                .graphics(|graphics| graphics.get(layer).map_or(0, |list| list.next_idx().0))
+        };
+        let before = shapes(ui);
+        add(&mut prepared.content_ui);
+        if shapes(ui) == before {
+            prepared.allocate_space(ui)
+        } else {
+            prepared.end(ui)
+        }
     })
     .inner
 }
