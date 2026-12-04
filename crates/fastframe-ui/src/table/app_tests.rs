@@ -325,22 +325,31 @@ fn down() -> Event {
 }
 
 /// A frame of a full-height table of 100 rows on a page that scrolls,
-/// `add` drawing it: where each row's first cell was drawn, and the
-/// page's view.
+/// `add` drawing it on each of the frame's passes: where each row's first
+/// cell was drawn on the last, and the page's view.
 fn page_of_rows(
     window: &mut Window,
     events: Vec<Event>,
-    add: impl FnOnce(&mut Ui, &mut Vec<(usize, Rect)>),
+    add: impl FnMut(&mut Ui, &mut Vec<(usize, Rect)>),
 ) -> (Vec<(usize, Rect)>, Rect) {
-    let mut add = Some(add);
+    page_of_rows_in(window, events, false, add)
+}
+
+/// [`page_of_rows`] on a page whose scrolling is `animated` or not.
+fn page_of_rows_in(
+    window: &mut Window,
+    events: Vec<Event>,
+    animated: bool,
+    mut add: impl FnMut(&mut Ui, &mut Vec<(usize, Rect)>),
+) -> (Vec<(usize, Rect)>, Rect) {
     let (out, _) = window.frame(events, |ui| {
         let mut drawn = Vec::new();
-        let page = egui::ScrollArea::vertical().animated(false).show(ui, |ui| {
-            ui.label("Above the table");
-            if let Some(add) = add.take() {
+        let page = egui::ScrollArea::vertical()
+            .animated(animated)
+            .show(ui, |ui| {
+                ui.label("Above the table");
                 add(ui, &mut drawn);
-            }
-        });
+            });
         (drawn, page.inner_rect)
     });
     out
@@ -396,7 +405,7 @@ fn the_tables_own_keys_scroll_its_page_in_step() {
     let mut window = Window::new();
     let table = |window: &mut Window, events, state: &mut TableState| {
         page_of_rows(window, events, |ui, drawn| {
-            let shown = Table::new(state, &columns)
+            let shown = Table::new(&mut *state, &columns)
                 .max_height(f32::INFINITY)
                 .show_cells(ui, 100, |ui, cell| {
                     if cell.column == 0 {
@@ -420,6 +429,132 @@ fn the_tables_own_keys_scroll_its_page_in_step() {
             );
         }
     }
+}
+
+/// Where a table is, for [`rows_reached_by_keys`].
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    /// Scrolling its own rows.
+    Own,
+    /// Laid out at full height on a page that scrolls, at once or
+    /// `animated`.
+    Page { animated: bool },
+}
+
+/// An app that reads Down before it shows a table, as Spotifast does, and
+/// asks the builder to scroll to the row it reaches
+/// (`Table::scroll_to_row`), 30 times, with a bottom `inset` or none:
+/// each press whose row did not show whole on the key's own frame.
+fn rows_reached_by_keys(place: Place, inset: f32) -> Vec<String> {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let cursor = std::cell::Cell::new(0_usize);
+    let mut frame = |window: &mut Window, events: Vec<Event>| {
+        let mut draw = |ui: &mut Ui, drawn: &mut Vec<(usize, Rect)>| {
+            // With an inset, narrower than its columns, so the bar along
+            // the bottom can show and the rows stop short of it.
+            if inset > 0.0 {
+                ui.set_max_width(300.0);
+            }
+            // The app's keys, read before the table. A second pass of the
+            // frame has no input, as Spotifast's has none.
+            let pressed = ui.input(|input| input.key_pressed(Key::ArrowDown));
+            if pressed {
+                cursor.set(cursor.get() + 1);
+            }
+            let mut table = Table::new(&mut state, &columns)
+                .app_selection(true)
+                .scrollbar_inset(inset)
+                .max_height(match place {
+                    Place::Own => header + 5.5 * row + 2.0,
+                    Place::Page { .. } => f32::INFINITY,
+                });
+            if pressed {
+                table = table.scroll_to_row(cursor.get(), None);
+            }
+            let shown = table.show_cells(ui, 100, |ui, cell| {
+                if cell.column == 0 {
+                    drawn.push((cell.row, ui.max_rect()));
+                }
+                cell.label(ui, "x");
+            });
+            shown.response.rect
+        };
+        match place {
+            Place::Page { animated } => page_of_rows_in(window, events, animated, |ui, drawn| {
+                draw(ui, drawn);
+            }),
+            Place::Own => {
+                let ((drawn, rect), _) = window.frame(events, |ui| {
+                    let mut drawn = Vec::new();
+                    let rect = draw(ui, &mut drawn);
+                    (drawn, rect)
+                });
+                // The rows' room: under the header, above the inset,
+                // inside the border.
+                let view = Rect::from_x_y_ranges(
+                    rect.x_range(),
+                    rect.top() + 1.0 + header..=rect.bottom() - 1.0 - inset,
+                );
+                (drawn, view)
+            }
+        }
+    };
+    frame(&mut window, Vec::new());
+    frame(&mut window, Vec::new());
+    let mut cut = Vec::new();
+    for press in 1..=30 {
+        let (drawn, view) = frame(&mut window, vec![down()]);
+        let cursor = cursor.get();
+        assert_eq!(cursor, press);
+        if !shown_whole(&drawn, view, cursor) {
+            cut.push(format!(
+                "{place:?}, inset {inset}, press {press}: row {cursor} at {:?} in {view:?}",
+                drawn
+                    .iter()
+                    .find(|(at, _)| *at == cursor)
+                    .map(|(_, rect)| rect)
+            ));
+        }
+    }
+    cut
+}
+
+/// Spotifast reads Down before it shows its song table and asks the
+/// builder to scroll to the row it reaches: on a page that scrolls, the
+/// row shows whole on the key's own frame, with no inset and with one
+/// along the bottom. The table used to pass the scroll on to the page as
+/// its rows ended, which the page took on the next frame; it now draws the
+/// frame again, once the page has scrolled.
+#[test]
+fn a_row_asked_for_before_a_page_table_shows_whole_on_the_keys_frame() {
+    let cut: Vec<_> = [0.0, 12.0]
+        .into_iter()
+        .flat_map(|inset| rows_reached_by_keys(Place::Page { animated: false }, inset))
+        .collect();
+    assert!(cut.is_empty(), "{}", cut.join("\n"));
+}
+
+/// The same in a table that scrolls its own rows, and on a page whose
+/// scrolling is animated (egui's default): egui's scroll area lays its
+/// content out before it lands a scroll asked for on the frame before,
+/// even one asked for with no animation, so a second pass of the frame
+/// still draws the rows where they were. Passes with egui changed to land
+/// a scroll whose time is up before it lays the content out.
+#[test]
+#[ignore = "needs egui's scroll area to land a finished scroll before laying out"]
+fn a_row_asked_for_before_the_table_shows_whole_on_the_keys_frame() {
+    let cut: Vec<_> = [
+        (Place::Own, 0.0),
+        (Place::Own, 12.0),
+        (Place::Page { animated: true }, 0.0),
+    ]
+    .into_iter()
+    .flat_map(|(place, inset)| rows_reached_by_keys(place, inset))
+    .collect();
+    assert!(cut.is_empty(), "{}", cut.join("\n"));
 }
 
 /// A delegate that moves the focus through its rows' own responses, as

@@ -1626,6 +1626,13 @@ impl<'a> Table<'a> {
                     egui::style::ScrollAnimation::none(),
                 );
                 ui.data_mut(|data| data.insert_temp(landing_id, (current + delta, pass)));
+                // egui's scroll area takes a scroll as it ends, after the
+                // rows, and egui_table gives no way to set its offset
+                // before: a second pass draws them where it lands, once
+                // egui lands a finished scroll before laying out (it lands
+                // it after, as published, so this pass still draws them
+                // where they were).
+                ui.ctx().request_discard("a table scrolled to a row");
             }
         }
         // A state of its own from the first frame, so egui_table skips the
@@ -1748,8 +1755,25 @@ impl<'a> Table<'a> {
                 .clone()
                 .filter(|_| drawn_rows > 0)
                 .or_else(|| cursor_row.map(|row| (row..=row, None)));
+            let asked_id = id.with("page_asked");
+            let last = ui.data(|data| data.get_temp::<(ScrollTo, u64)>(asked_id));
             if let Some((asked, align)) = page_rows {
-                ui.scroll_to_rect(place.rect(&asked), align);
+                let rect = place.rect(&asked);
+                // At once, as the table scrolls its own rows: the frame
+                // the row is asked on shows it where it lands.
+                ui.scroll_to_rect_animation(rect, align, egui::style::ScrollAnimation::none());
+                // The page has laid out before the table, at its old
+                // offset, and takes the scroll as it ends: a second pass
+                // draws it scrolled. Once for an ask, not again for an app
+                // that asks for the same rows on every frame.
+                let fresh = last.is_none_or(|((rows, was), on)| {
+                    rows != asked || was != align || pass > on + LANDING_PASSES
+                });
+                if fresh && !page_shows(rect, ui.clip_rect(), align) {
+                    ui.ctx()
+                        .request_discard("a table scrolled its page to a row");
+                }
+                ui.data_mut(|data| data.insert_temp(asked_id, ((asked, align), pass)));
             }
         }
 
@@ -2525,6 +2549,19 @@ fn cell_layout(align: Align) -> Layout {
 /// How many passes a scroll to rows has to land in before the table
 /// takes the rows where they are again.
 const LANDING_PASSES: u64 = 4;
+
+/// Whether `rect`, a table's rows on a page that scrolls, already shows
+/// in the page's visible `clip` as a scroll to it aligned by `align`
+/// would leave it: whole, or at the edge or centre it asks for.
+fn page_shows(rect: Rect, clip: Rect, align: Option<Align>) -> bool {
+    const SLACK: f32 = 0.5;
+    match align {
+        None => rect.top() >= clip.top() - SLACK && rect.bottom() <= clip.bottom() + SLACK,
+        Some(Align::Min) => (rect.top() - clip.top()).abs() < SLACK,
+        Some(Align::Center) => (rect.center().y - clip.center().y).abs() < SLACK,
+        Some(Align::Max) => (rect.bottom() - clip.bottom()).abs() < SLACK,
+    }
+}
 
 /// A table's corners: `radius` round, or square along its top when
 /// something is attached there.
