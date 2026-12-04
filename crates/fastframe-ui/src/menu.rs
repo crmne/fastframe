@@ -2530,23 +2530,10 @@ fn handle_keys(ctx: &egui::Context, events: &mut Vec<Event>) {
         // The focus is somewhere else, such as a field the menu holds.
         return;
     }
-    // A row the pointer left holds the focus for a screen reader only:
-    // the keys start afresh, as in a macOS menu with nothing highlighted,
-    // and Enter or Space choose nothing.
-    let unlit = focused.is_some() && focused == state.unlit;
-    if unlit {
-        at = None;
-        events.retain(|event| {
-            !matches!(
-                event,
-                Event::Key {
-                    key: Key::Enter | Key::Space,
-                    pressed: true,
-                    ..
-                }
-            )
-        });
-    }
+    // A row the pointer left keeps the focus without the highlight. It is
+    // still the user's current row, as VoiceOver's item is in a macOS menu
+    // whatever the pointer highlights: the arrow keys start from it, and
+    // Enter or Space (egui's click on the focused widget) choose it.
 
     let typed: Vec<char> = events
         .iter()
@@ -4840,13 +4827,120 @@ mod tests {
         assert_eq!(focus, Some(paste_id.accesskit_id()));
         assert_eq!(highlighted, vec![paste]);
 
-        // Off again, then the down arrow starts from the top, as in a
-        // macOS menu with nothing highlighted.
+        // Over Copy and off again, then the down arrow goes on from Copy,
+        // the row the screen reader is on.
+        let (copy, _) = rows[0];
+        pointer_menu_frame(&ctx, vec![Event::PointerMoved(copy.center())], false);
         pointer_menu_frame(&ctx, away, false);
         pointer_menu_frame(&ctx, vec![key_event(Key::ArrowDown, true)], false);
         let (rows, focus, highlighted) = pointer_menu_frame(&ctx, Vec::new(), false);
-        assert_eq!(focus, Some(rows[0].1.accesskit_id()));
-        assert_eq!(highlighted, vec![rows[0].0]);
+        assert_eq!(focus, Some(rows[1].1.accesskit_id()));
+        assert_eq!(highlighted, vec![rows[1].0]);
+    }
+
+    /// The Edit menu, with Copy, Cut and Paste, in a kittest harness:
+    /// the rows chosen are its state.
+    fn edit_menu_harness() -> egui_kittest::Harness<'static, Vec<String>> {
+        egui_kittest::Harness::builder()
+            .with_size(vec2(800.0, 600.0))
+            // The tests' egui bundles no fonts: the labels draw as boxes.
+            .allow_missing_glyphs()
+            .build_ui_state(
+                |ui, chosen: &mut Vec<String>| {
+                    let button = ui.add(crate::Button::new("Edit"));
+                    Menu::new().show(&button, |menu| {
+                        for label in ["Copy", "Cut", "Paste"] {
+                            if menu.item(label).clicked() {
+                                chosen.push(label.to_owned());
+                            }
+                        }
+                    });
+                },
+                Vec::new(),
+            )
+    }
+
+    /// The row of the Edit menu that has the focus, if one has.
+    fn focused_row(harness: &egui_kittest::Harness<'_, Vec<String>>) -> Option<&'static str> {
+        use egui_kittest::kittest::Queryable as _;
+        ["Copy", "Cut", "Paste"].into_iter().find(|label| {
+            harness
+                .query_by_label(label)
+                .is_some_and(|row| row.is_focused())
+        })
+    }
+
+    /// A screen reader's Click on a row chooses it, as VoiceOver's
+    /// activation does in a macOS menu whatever the pointer highlights:
+    /// on the row the pointer is over, and on a row with no highlight.
+    #[test]
+    fn a_screen_readers_click_chooses_the_row() {
+        use egui_kittest::kittest::Queryable as _;
+        for hovered in [true, false] {
+            let mut harness = edit_menu_harness();
+            harness.run();
+            harness.get_by_label("Edit").click();
+            harness.run();
+            if hovered {
+                harness.get_by_label("Cut").hover();
+            } else {
+                harness.hover_at(pos2(700.0, 500.0));
+            }
+            harness.run();
+            harness.get_by_label("Cut").click_accesskit();
+            harness.run();
+            assert_eq!(
+                *harness.state(),
+                vec!["Cut".to_owned()],
+                "hovered {hovered}"
+            );
+            assert!(harness.query_by_label("Cut").is_none(), "the menu closed");
+        }
+    }
+
+    /// A menu opened with the pointer, which stays on its button, and a
+    /// screen reader moved onto Cut: Cut has the focus but no highlight.
+    /// Enter and Space choose it, the user's current row, as VoiceOver's
+    /// item is.
+    #[test]
+    fn enter_and_space_choose_the_focused_row_without_a_highlight() {
+        use egui_kittest::kittest::Queryable as _;
+        for key in [Key::Enter, Key::Space] {
+            let mut harness = edit_menu_harness();
+            harness.run();
+            harness.get_by_label("Edit").click();
+            harness.run();
+            assert_eq!(focused_row(&harness), None, "a pointer focuses no row");
+            harness.get_by_label("Cut").focus();
+            harness.run();
+            assert_eq!(focused_row(&harness), Some("Cut"));
+            harness.key_press(key);
+            harness.run();
+            assert_eq!(*harness.state(), vec!["Cut".to_owned()], "{key:?}");
+        }
+    }
+
+    /// The arrow keys start from the focused row, highlighted or not: the
+    /// pointer over Cut, then off the menu, then the down arrow goes to
+    /// Paste, and Enter chooses it.
+    #[test]
+    fn the_arrow_keys_start_from_the_focused_row() {
+        use egui_kittest::kittest::Queryable as _;
+        let mut harness = edit_menu_harness();
+        harness.run();
+        harness.get_by_label("Edit").click();
+        harness.run();
+        harness.get_by_label("Cut").hover();
+        harness.run();
+        harness.hover_at(pos2(700.0, 500.0));
+        harness.run();
+        assert_eq!(focused_row(&harness), Some("Cut"));
+        harness.key_press(Key::ArrowDown);
+        harness.run();
+        assert_eq!(focused_row(&harness), Some("Paste"));
+        harness.key_press(Key::Enter);
+        harness.run();
+        assert_eq!(*harness.state(), vec!["Paste".to_owned()]);
     }
 
     /// What a menu holds in one frame: its rows' labels, and the height of
