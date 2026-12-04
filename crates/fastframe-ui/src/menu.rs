@@ -1162,6 +1162,7 @@ impl MenuUi<'_> {
             max,
         );
         let desired = 2.0 * menu.inset + indent + galley.size().x;
+        self.note_width(desired);
         let width = self.row_width(desired);
         let (rect, response) = self
             .ui
@@ -1218,7 +1219,9 @@ impl MenuUi<'_> {
             theme.foreground,
             (self.max_width - 2.0 * menu.padding - fixed).max(0.0),
         );
-        let width = self.row_width(fixed + galley.size().x);
+        let desired = fixed + galley.size().x;
+        self.note_width(desired);
+        let width = self.row_width(desired);
         let (rect, response) = self
             .ui
             .allocate_exact_size(vec2(width, menu.label_height), Sense::hover());
@@ -1414,11 +1417,13 @@ impl MenuUi<'_> {
                 ui.set_min_size(vec2(width, height));
                 ui.visuals_mut().override_text_color = Some(foreground);
                 ui.add_space(menu.inset);
-                let inner = add(ui);
+                add(ui);
                 ui.add_space(menu.inset);
-                inner
+                // What the content took, before the row stretched it.
+                ui.cursor().min.x - ui.max_rect().min.x
             },
         );
+        self.note_width(inner.inner);
         let rect = inner.response.rect;
         let response = self.ui.interact(rect, id, Sense::click());
         self.note_row(id, None, false, self.usable());
@@ -1438,8 +1443,13 @@ impl MenuUi<'_> {
         self.build.close = true;
     }
 
-    /// The `Ui` the rows go into, for anything else.
+    /// The `Ui` the rows go into, for anything else. The menu grows to
+    /// fit what is drawn here, in the frame it is drawn, but cannot tell
+    /// how narrow it could be, so it does not narrow again while open.
     pub fn ui(&mut self) -> &mut Ui {
+        if let Some(level) = self.build.levels.get_mut(self.depth) {
+            level.free = true;
+        }
         self.ui
     }
 
@@ -1505,6 +1515,13 @@ impl MenuUi<'_> {
     /// the keyboard still needs, to focus the first one on opening.
     fn usable(&self) -> bool {
         self.ui.is_enabled() || self.ui.is_sizing_pass()
+    }
+
+    /// Notes that a row here needs `width` inside the menu's padding.
+    fn note_width(&mut self, width: f32) {
+        if let Some(level) = self.build.levels.get_mut(self.depth) {
+            level.widest = level.widest.max(width);
+        }
     }
 
     fn note_row(&mut self, id: Id, letter: Option<char>, submenu: bool, focusable: bool) {
@@ -1629,7 +1646,9 @@ impl MenuUi<'_> {
             theme.foreground,
             max_label,
         );
-        let width = self.row_width(fixed + label.size().x);
+        let desired = fixed + label.size().x;
+        self.note_width(desired);
+        let width = self.row_width(desired);
         let height = config.item_height(&theme, &*self.build.style);
         let sense = if enabled {
             Sense::click()
@@ -1892,6 +1911,14 @@ struct Level {
     slot: bool,
     /// Whether anything was drawn in it yet, for leading separators.
     drawn: bool,
+    /// The width its widest row needs inside the menu's padding.
+    widest: f32,
+    /// Whether the app drew in its `Ui` itself, whose width the menu
+    /// cannot measure: it then grows to fit but never narrows.
+    free: bool,
+    /// The size its area was last set to for what it holds, so a size
+    /// egui does not settle on is not asked for again every frame.
+    fitted: Option<Vec2>,
 }
 
 impl Default for Level {
@@ -1902,6 +1929,9 @@ impl Default for Level {
             rect: Rect::NOTHING,
             slot: false,
             drawn: false,
+            widest: 0.0,
+            free: false,
+            fitted: None,
         }
     }
 }
@@ -2131,13 +2161,15 @@ fn level<R>(
         .max_height
         .unwrap_or(f32::INFINITY)
         .min(ctx.content_rect().height() - 2.0 * crate::popover::WINDOW_MARGIN);
-    let frame = build.style.frame(&theme);
     let menu = theme.shape.metrics.menu;
     let edge = menu.padding;
+    let frame = build
+        .style
+        .frame(&theme)
+        .inner_margin(Margin::same(edge.round() as i8));
     let shown = show_area(ctx, id, pos, UiKind::Menu, Role::Menu, |ui| {
         ui.scope_builder(UiBuilder::new().closable(), |ui| {
             frame
-                .inner_margin(Margin::same(edge.round() as i8))
                 .show(ui, |ui| {
                     ui.set_min_width((min_width - 2.0 * edge).max(0.0));
                     // After the sizing pass the area lays the menu out in
@@ -2153,7 +2185,7 @@ fn level<R>(
                         widest.min(ui.available_width())
                     });
                     ui.spacing_mut().item_spacing = vec2(0.0, menu.row_gap);
-                    ScrollArea::vertical()
+                    let shown = ScrollArea::vertical()
                         .id_salt(id)
                         .max_height((max_height - 2.0 * edge).max(0.0))
                         .auto_shrink([true, true])
@@ -2170,8 +2202,8 @@ fn level<R>(
                                 labels: Vec::new(),
                             };
                             add(&mut menu)
-                        })
-                        .inner
+                        });
+                    (shown.inner, shown.content_size, shown.inner_rect)
                 })
                 .inner
         })
@@ -2191,10 +2223,33 @@ fn level<R>(
         rect = Rect::from_min_size(pos, rect.size());
     }
     note_overlay(ctx, id, Some(rect));
+    let (inner, content, laid) = shown.inner.inner;
+    let previous = build
+        .state
+        .levels
+        .get(depth)
+        .filter(|level| level.id == id)
+        .and_then(|level| level.fitted);
     if let Some(level) = build.levels.get_mut(depth) {
         level.rect = rect;
+        if !measuring {
+            let inner_widths = (
+                (min_width - 2.0 * edge).max(0.0),
+                (max_width - 2.0 * edge).max(0.0),
+            );
+            let fit = Fit {
+                margins: frame.total_margin().sum(),
+                laid: laid.size(),
+                content,
+                widths: inner_widths,
+                max_height: (max_height - 2.0 * edge).max(0.0),
+            };
+            level.fitted = fit_area(ctx, id, &fit, level, previous);
+        }
         if level.slot != slot {
-            ctx.request_repaint();
+            // The rows before the first with an icon were laid out
+            // without its column: lay the frame out again.
+            ctx.request_discard("fastframe-ui menu rows gained an icon column");
         }
     }
     if let Some((edge_depth, last)) = build.state.focus_edge
@@ -2207,7 +2262,64 @@ fn level<R>(
         }
         build.state.focus_edge = None;
     }
-    Some(shown.inner.inner)
+    Some(inner)
+}
+
+/// What a level of a menu was laid out in and what it holds, inside its
+/// padding: [`fit_area`] sizes it from them.
+struct Fit {
+    /// What the area holds round its rows: the padding and the edge.
+    margins: Vec2,
+    /// The size its rows were laid out in: the size the area had last
+    /// frame, less its padding.
+    laid: Vec2,
+    /// The size of what it holds, scrolled or not.
+    content: Vec2,
+    /// Its least and greatest width.
+    widths: (f32, f32),
+    /// Its greatest height, past which its rows scroll.
+    max_height: f32,
+}
+
+/// Sizes the level `id`'s area for what it holds this frame, which egui
+/// would otherwise lay out in the size the area had last frame: a menu
+/// whose rows changed would draw a frame too small, cutting off rows or
+/// stretching them, or too large. When the size differs, the area takes
+/// the size it needs and egui lays the frame out again (a second pass,
+/// only in a frame whose rows changed size). Returns the size asked for,
+/// if any: `previous`, the size asked for last frame, is not asked for
+/// again, so a size egui does not settle on costs no pass every frame.
+fn fit_area(
+    ctx: &egui::Context,
+    id: Id,
+    fit: &Fit,
+    level: &Level,
+    previous: Option<Vec2>,
+) -> Option<Vec2> {
+    let (least, greatest) = fit.widths;
+    let mut width = level.widest.clamp(least, greatest.max(least));
+    if level.free {
+        // What the app drew itself fills the width it is given, so only
+        // what reaches past it says how wide it needs to be.
+        width = width
+            .max(fit.laid.x)
+            .max(fit.content.x.min(greatest.max(least)));
+    }
+    let height = fit.content.y.min(fit.max_height);
+    let change = vec2(width - fit.laid.x, height - fit.laid.y);
+    if change.x.abs() <= 0.5 && change.y.abs() <= 0.5 {
+        return None;
+    }
+    let size = vec2(width, height) + fit.margins;
+    if previous.is_some_and(|previous| (previous - size).length() <= 0.5) {
+        return previous;
+    }
+    let layer = egui::LayerId::new(egui::Order::Foreground, id);
+    let mut state = egui::AreaState::load(ctx, id)?;
+    state.size = Some(size);
+    ctx.memory_mut(|memory| memory.areas_mut().set_state(layer, state));
+    ctx.request_discard("fastframe-ui menu rows changed size");
+    Some(size)
 }
 
 /// What a key does in a menu.
@@ -4735,5 +4847,135 @@ mod tests {
         let (rows, focus, highlighted) = pointer_menu_frame(&ctx, Vec::new(), false);
         assert_eq!(focus, Some(rows[0].1.accesskit_id()));
         assert_eq!(highlighted, vec![rows[0].0]);
+    }
+
+    /// What a menu holds in one frame: its rows' labels, and the height of
+    /// a block the app adds to the menu's `Ui` itself, when it has one.
+    #[derive(Clone, Copy, Debug)]
+    struct Content<'a> {
+        rows: &'a [&'a str],
+        free: Option<f32>,
+    }
+
+    /// What the open menu holding `contents[i]` in frame `i` draws in each
+    /// frame: the menu's rectangle, its rows' and how many passes egui ran.
+    fn content_frames(contents: &[Content<'_>]) -> Vec<(Rect, Vec<Rect>, usize)> {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("changing menu");
+        contents
+            .iter()
+            .map(|content| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 800.0))),
+                    ..Default::default()
+                };
+                let mut rows = Vec::new();
+                let mut rect = Rect::NOTHING;
+                let mut passes = 0;
+                let mut output = ctx.run_ui(input, |ui| {
+                    passes = ui.ctx().current_pass_index() + 1;
+                    rows.clear();
+                    let trigger = ui.add(crate::Button::new("Playlists"));
+                    Menu::new()
+                        .id(id)
+                        .default_open(true)
+                        .show(&trigger, |menu| {
+                            for label in content.rows {
+                                rows.push(menu.item(*label).rect);
+                            }
+                            if let Some(height) = content.free {
+                                let ui = menu.ui();
+                                let width = ui.available_width().min(150.0);
+                                ui.allocate_exact_size(vec2(width, height), Sense::hover());
+                            }
+                        });
+                    rect = Menu::rect(ui.ctx(), id).unwrap_or(Rect::NOTHING);
+                });
+                output.textures_delta.clear();
+                (rect, rows, passes)
+            })
+            .collect()
+    }
+
+    /// The size of the menu once `content` has shown a while.
+    fn settled_size(content: Content<'_>) -> Vec2 {
+        content_frames(&[content; 4])[3].0.size()
+    }
+
+    /// Spotifast's playlist menus, whose rows a filter adds and takes
+    /// away and whose labels change: the menu takes the size of what it
+    /// holds in the frame that changes, not a frame later, and a frame in
+    /// which nothing changed costs no second pass.
+    #[test]
+    fn a_menu_takes_the_size_of_its_rows_in_the_frame_they_change() {
+        let short: &[&str] = &["Copy", "Cut"];
+        let wide: &[&str] = &[
+            "Copy",
+            "Cut",
+            "Save as new file\u{2026}",
+            "Save as template\u{2026}",
+        ];
+        let tall: &[&str] = &[
+            "Mix 1", "Mix 2", "Mix 3", "Mix 4", "Mix 5", "Mix 6", "Mix 7", "Mix 8", "Mix 9",
+            "Mix 10", "Mix 11", "Mix 12", "Mix 13", "Mix 14",
+        ];
+        let one: &[&str] = &["Copy"];
+        let sequence: Vec<Content<'_>> = [
+            short, short, short, wide, wide, tall, tall, one, one, wide, short,
+        ]
+        .into_iter()
+        .map(|rows| Content { rows, free: None })
+        .collect();
+        let frames = content_frames(&sequence);
+        let padding = 2.0 * crate::Metrics::default().menu.padding;
+        // The first frame measures the menu unseen.
+        for (index, (content, (rect, rows, passes))) in
+            sequence.iter().zip(&frames).enumerate().skip(1)
+        {
+            let settled = settled_size(*content);
+            assert!(
+                (rect.size() - settled).length() < 0.5,
+                "frame {index}: {rect:?} rather than {settled:?}"
+            );
+            for row in rows {
+                assert!(
+                    rect.contains_rect(*row),
+                    "frame {index}: {row:?} outside {rect:?}"
+                );
+                assert!(
+                    (row.width() + padding - rect.width()).abs() < 2.5,
+                    "frame {index}: {row:?} is not as wide as {rect:?}"
+                );
+            }
+            if sequence[index - 1].rows == content.rows {
+                assert_eq!(*passes, 1, "frame {index} changed nothing");
+            }
+        }
+    }
+
+    /// Spotifast's Add to playlist menu: a list the app draws in the
+    /// menu's `Ui` itself, shortened by a filter and then grown back. It
+    /// is full height again in the frame the filter is cleared.
+    #[test]
+    fn a_menu_grows_back_to_what_the_app_draws_in_it() {
+        let rows: &[&str] = &["New playlist"];
+        let long = Content {
+            rows,
+            free: Some(400.0),
+        };
+        let short = Content {
+            rows,
+            free: Some(40.0),
+        };
+        let frames = content_frames(&[long, long, short, short, long, long]);
+        let settled = settled_size(long);
+        for index in [1, 4, 5] {
+            let rect = frames[index].0;
+            assert!(
+                (rect.height() - settled.y).abs() < 0.5,
+                "frame {index}: {rect:?} rather than {settled:?}"
+            );
+        }
+        assert!(frames[3].0.height() < settled.y - 300.0, "{frames:?}");
     }
 }
