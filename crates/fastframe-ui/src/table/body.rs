@@ -43,9 +43,9 @@ fn paint_first(ui: &Ui, layer: egui::LayerId, start: usize, later: usize) {
     });
 }
 
-/// A click on a row: the row, how it picks, and whether it was a double
-/// or a secondary click.
-pub(super) type RowClick = (usize, Pick, bool, bool);
+/// A click on a row: the row, how it picks, whether it was a double or a
+/// secondary click, and where across the table it landed.
+pub(super) type RowClick = (usize, Pick, bool, bool, Option<f32>);
 
 /// What the table hands egui_table to draw, and what it gathers while
 /// egui_table calls it.
@@ -171,12 +171,19 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         // egui_table does not say how far it scrolled: the rows tell, by
         // how far they moved from where they start.
         self.scroll.y = self.rows_top + row as f32 * self.row_height - row_rect.top();
+        self.scroll.x = self.view.left() - ui.max_rect().left();
         let sense = match (self.enabled, self.table.drag_rows) {
             (false, _) => Sense::hover(),
             (true, false) => Sense::click(),
             (true, true) => Sense::click_and_drag(),
         };
+        // Over the fixed columns too: egui_table's scroll area clips this
+        // pass to the scrolling ones, which would keep a click on a fixed
+        // column from the row.
+        let clip = ui.clip_rect();
+        ui.set_clip_rect(self.rows_clip);
         let response = ui.interact(shown_rect, self.id.with(("row", self.key)), sense);
+        ui.set_clip_rect(clip);
         self.delegate.row_response(row, &response);
         let mut painter = ui.painter().clone();
         painter.set_clip_rect(self.rows_clip);
@@ -213,6 +220,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
                 pick,
                 response.double_clicked(),
                 response.secondary_clicked(),
+                response.interact_pointer_pos().map(|pos| pos.x),
             ));
         }
     }

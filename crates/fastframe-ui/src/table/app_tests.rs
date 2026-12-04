@@ -41,6 +41,18 @@ impl Window {
         (out.expect("the frame ran"), output.shapes)
     }
 
+    /// A click of `which` at `pos`, the pointer over it a frame before,
+    /// as a person's is: what `add` returned on the click's frame.
+    fn click<R>(
+        &mut self,
+        pos: Pos2,
+        which: PointerButton,
+        mut add: impl FnMut(&mut Ui) -> R,
+    ) -> R {
+        self.frame(vec![Event::PointerMoved(pos)], &mut add);
+        self.frame(click_with(pos, which), &mut add).0
+    }
+
     /// The header's and the rows' heights at the default size.
     fn heights(&self) -> (f32, f32) {
         let table = crate::tokens(&self.ctx).shape.metrics.table;
@@ -158,4 +170,53 @@ fn the_delegate_hears_each_rows_response() {
     });
     assert_eq!(heard.clicked, vec![3]);
     assert_eq!(shown.clicked, Some(3));
+}
+
+/// A click on a row names the cell it landed on, a right click and a
+/// double click too, so an app can edit the cell clicked.
+#[test]
+fn a_click_on_a_row_names_its_column() {
+    let columns = [
+        Column::new("title", "Title").width(160.0).fixed(),
+        Column::new("artist", "Artist").width(120.0),
+        Column::new("time", "Time").width(80.0).text_right(),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let mut show = |ui: &mut Ui| {
+        Table::new(&mut state, &columns).show_cells(ui, 5, |ui, cell| {
+            cell.label(ui, "x");
+        })
+    };
+    let (shown, _) = window.frame(Vec::new(), &mut show);
+    let rect = shown.response.rect;
+    let y = rect.top() + 1.0 + header + row * 1.5;
+    let x = |x: f32| pos2(rect.left() + 1.0 + x, y);
+
+    let shown = window.click(x(40.0), PointerButton::Primary, &mut show);
+    assert_eq!(shown.picked, Some((1, Pick::Only)));
+    assert_eq!(shown.clicked_column, Some(0));
+    window.time += 1.0;
+    let shown = window.click(x(300.0), PointerButton::Primary, &mut show);
+    assert_eq!(shown.clicked, Some(1));
+    assert_eq!(shown.clicked_column, Some(2));
+    window.time += 1.0;
+    let shown = window.click(x(200.0), PointerButton::Secondary, &mut show);
+    assert_eq!(shown.secondary_clicked, Some(1));
+    assert_eq!(shown.clicked_column, Some(1));
+    // A double click activates the row, in the column clicked.
+    window.time += 1.0;
+    window.click(x(200.0), PointerButton::Primary, &mut show);
+    let shown = window.click(x(200.0), PointerButton::Primary, &mut show);
+    assert_eq!(shown.activated, Some(1));
+    assert_eq!(shown.clicked_column, Some(1));
+    // Past the last column, the row is clicked in no column.
+    window.time += 1.0;
+    let shown = window.click(x(500.0), PointerButton::Primary, &mut show);
+    assert_eq!(shown.clicked, Some(1));
+    assert_eq!(shown.clicked_column, None);
+    // Nothing clicked, no column.
+    let (shown, _) = window.frame(Vec::new(), &mut show);
+    assert_eq!(shown.clicked_column, None);
 }

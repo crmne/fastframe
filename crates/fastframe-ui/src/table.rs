@@ -623,6 +623,14 @@ pub struct TableResponse {
     pub activated: Option<usize>,
     /// The row right-clicked this frame, to open a context menu on.
     pub secondary_clicked: Option<usize>,
+    /// The column (an index into the columns given to the table) of the
+    /// cell this frame's click on a row landed on, for
+    /// [`clicked`](Self::clicked), [`picked`](Self::picked),
+    /// [`secondary_clicked`](Self::secondary_clicked) and an
+    /// [`activated`](Self::activated) double click: what an app that edits
+    /// a cell on a click needs. `None` without a click (Enter), or past the
+    /// last column.
+    pub clicked_column: Option<usize>,
     /// The column whose header was right-clicked, to offer a column
     /// chooser: open a [`Menu`](crate::Menu) at the pointer with
     /// [`Menu::open_at`](crate::Menu::open_at).
@@ -1460,8 +1468,12 @@ impl<'a> Table<'a> {
         // Apply what the rows and headers reported; the app applies its
         // own selection.
         let owns_selection = self.selectable && !self.app_selection;
-        for (row, pick, double, secondary) in row_clicks {
+        for (row, pick, double, secondary, x) in row_clicks {
             let key_of = |row: usize| delegate.row_key(row);
+            events.clicked_column = x.and_then(|x| {
+                layout::column_at(x - inner.left(), &lefts, &widths, fixed_count, scroll.x)
+                    .map(|at| shown[at])
+            });
             if secondary {
                 events.secondary_clicked = Some(row);
                 if owns_selection && !state.selection.contains(key_of(row)) {
@@ -1986,6 +1998,7 @@ struct Events {
     picked: Option<(usize, Pick)>,
     activated: Option<usize>,
     secondary_clicked: Option<usize>,
+    clicked_column: Option<usize>,
     header_secondary_clicked: Option<usize>,
     header_clicked: Option<usize>,
     header_hovered: Option<usize>,
@@ -2006,6 +2019,7 @@ impl Events {
             picked: self.picked,
             activated: self.activated,
             secondary_clicked: self.secondary_clicked,
+            clicked_column: self.clicked_column,
             header_secondary_clicked: self.header_secondary_clicked,
             header_clicked: self.header_clicked,
             header_hovered: self.header_hovered,

@@ -321,6 +321,9 @@ or state field, off until asked for:
   needs no widget of its own over each one, and `TableCell::hovered`
   tells a cell its row is under the pointer, for controls that show
   only there.
+- `TableResponse::clicked_column` names the column a click on a row
+  landed in, beside `clicked`, `picked`, `secondary_clicked` and a
+  double click's `activated`, for an app that edits the cell clicked.
 
 ```rust
 use egui::DragAndDrop;

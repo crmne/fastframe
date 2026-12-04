@@ -125,6 +125,28 @@ pub(super) fn column_slot(lefts: &[f32], widths: &[f32], x: f32) -> usize {
         .count()
 }
 
+/// The shown column at `x`, counted from the table's left edge inside its
+/// border: the first `fixed` columns stay put, the rest are scrolled
+/// `scroll_x` to the left and pass under them. `lefts` and `widths` are
+/// the shown columns' unscrolled places. `None` past the last column.
+pub(super) fn column_at(
+    x: f32,
+    lefts: &[f32],
+    widths: &[f32],
+    fixed: usize,
+    scroll_x: f32,
+) -> Option<usize> {
+    let within = |at: usize, x: f32| lefts[at] <= x && x < lefts[at] + widths[at];
+    if let Some(at) = (0..fixed).find(|&at| within(at, x)) {
+        return Some(at);
+    }
+    let fixed_width: f32 = widths[..fixed].iter().sum();
+    if x < fixed_width {
+        return None;
+    }
+    (fixed..lefts.len()).find(|&at| within(at, x + scroll_x))
+}
+
 /// The gap between rows a drop at `y` lands in, the first row's top at
 /// `top`: 0 above the first row, `rows` below the last.
 pub(super) fn insertion_index(y: f32, top: f32, row_height: f32, rows: usize) -> usize {
@@ -287,6 +309,24 @@ mod tests {
         assert_eq!(column_slot(&lefts, &widths, 49.0), 0);
         assert_eq!(column_slot(&lefts, &widths, 51.0), 1);
         assert_eq!(column_slot(&lefts, &widths, 260.0), 3);
+    }
+
+    #[test]
+    fn a_click_finds_its_column_with_the_fixed_ones_in_place() {
+        let lefts = [0.0, 50.0, 150.0, 250.0];
+        let widths = [50.0, 100.0, 100.0, 100.0];
+        // Unscrolled, every column where it starts.
+        assert_eq!(column_at(10.0, &lefts, &widths, 1, 0.0), Some(0));
+        assert_eq!(column_at(160.0, &lefts, &widths, 1, 0.0), Some(2));
+        // Past the last column: none.
+        assert_eq!(column_at(400.0, &lefts, &widths, 1, 0.0), None);
+        // Scrolled 120 points: the fixed column stays, and what shows
+        // right of it is further along.
+        assert_eq!(column_at(10.0, &lefts, &widths, 1, 120.0), Some(0));
+        assert_eq!(column_at(60.0, &lefts, &widths, 1, 120.0), Some(2));
+        assert_eq!(column_at(140.0, &lefts, &widths, 1, 120.0), Some(3));
+        // Without fixed columns, all of them scroll.
+        assert_eq!(column_at(10.0, &lefts, &widths, 0, 120.0), Some(1));
     }
 
     #[test]
