@@ -2197,7 +2197,9 @@ impl<'a> Table<'a> {
 
     /// How wide column `column` must be to show its title and sort marks
     /// whole, and the content of its cells in `fit.rows` (the rows in
-    /// view), each laid out once more, unseen, with room to spare.
+    /// view), each laid out once more, unseen, in a sizing pass in the
+    /// column's own width: text takes the width it needs, and what fills
+    /// the room it is given takes that width.
     fn content_width(
         &self,
         ui: &mut Ui,
@@ -2206,7 +2208,7 @@ impl<'a> Table<'a> {
         column: usize,
     ) -> f32 {
         let spec = &self.columns[column];
-        let room = (spec.max_width - 2.0 * fit.padding.x).max(0.0);
+        let room = (spec.clamp(spec.width) - 2.0 * fit.padding.x).max(0.0);
         let title = ui
             .ctx()
             .fonts_mut(|fonts| {

@@ -708,3 +708,44 @@ fn a_right_click_on_any_header_is_heard() {
     );
     assert_eq!(shown.header_secondary_clicked, Some(0));
 }
+
+/// Fitting a column whose cells fill the room they are given, as a
+/// waveform or a bar does, fits it to the column's own width, not to the
+/// widest it may grow; text beside it still takes what it needs.
+#[test]
+fn fitting_a_column_of_filling_cells_keeps_its_own_width() {
+    struct Bars;
+    impl TableDelegate for Bars {
+        fn row_count(&self) -> usize {
+            3
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            if cell.key == "wave" {
+                ui.allocate_exact_size(vec2(ui.available_width(), 10.0), Sense::hover());
+            } else {
+                cell.label(ui, "x");
+            }
+        }
+    }
+    let columns = [
+        Column::new("wave", "W").width(100.0).max_width(1200.0),
+        Column::new("bpm", "BPM").width(80.0),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let header = window.header_height();
+    let mut show = |ui: &mut Ui| {
+        Table::new(&mut state, &columns)
+            .cell_padding(Vec2::ZERO)
+            .show(ui, &mut Bars)
+            .response
+            .rect
+    };
+    let (rect, _) = window.frame(Vec::new(), &mut show);
+    window.frame(Vec::new(), &mut show);
+    let edge = pos2(rect.left() + 1.0 + 98.0, rect.top() + 1.0 + header / 2.0);
+    window.frame(click(edge), &mut show);
+    window.frame(click(edge), &mut show);
+    assert_eq!(state.widths.get("wave").copied(), Some(100.0));
+}
+
