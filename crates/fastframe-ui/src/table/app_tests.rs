@@ -1,0 +1,161 @@
+//! What Spotifast's playlist and TonePush's tones ask of a table: the
+//! rows' own responses, the cell a click lands on, scrolling with the
+//! page, drags and drops of the app's own, its sort cycle, and labels for
+//! screen readers. Headless.
+
+use egui::epaint::ClippedShape;
+use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
+
+use super::*;
+
+/// A headless window that runs frames of a table.
+struct Window {
+    ctx: egui::Context,
+    time: f64,
+}
+
+impl Window {
+    fn new() -> Self {
+        Self {
+            ctx: egui::Context::default(),
+            time: 0.0,
+        }
+    }
+
+    /// One frame with `events`: what `add` returned, and the shapes.
+    fn frame<R>(
+        &mut self,
+        events: Vec<Event>,
+        mut add: impl FnMut(&mut Ui) -> R,
+    ) -> (R, Vec<ClippedShape>) {
+        self.time += 1.0 / 60.0;
+        let input = RawInput {
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            time: Some(self.time),
+            events,
+            ..RawInput::default()
+        };
+        let mut out = None;
+        let mut output = self.ctx.run_ui(input, |ui| out = Some(add(ui)));
+        output.textures_delta.clear();
+        (out.expect("the frame ran"), output.shapes)
+    }
+
+    /// The header's and the rows' heights at the default size.
+    fn heights(&self) -> (f32, f32) {
+        let table = crate::tokens(&self.ctx).shape.metrics.table;
+        (
+            table.header_heights[Size::Medium],
+            table.row_heights[Size::Medium],
+        )
+    }
+}
+
+fn button(pos: Pos2, button: PointerButton, pressed: bool) -> Event {
+    Event::PointerButton {
+        pos,
+        button,
+        pressed,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// A click of `which` at `pos`: moving there, pressing and letting go.
+fn click_with(pos: Pos2, which: PointerButton) -> Vec<Event> {
+    vec![
+        Event::PointerMoved(pos),
+        button(pos, which, true),
+        button(pos, which, false),
+    ]
+}
+
+fn click(pos: Pos2) -> Vec<Event> {
+    click_with(pos, PointerButton::Primary)
+}
+
+fn columns() -> [Column<'static>; 3] {
+    [
+        Column::new("title", "Title").width(160.0),
+        Column::new("artist", "Artist").width(120.0),
+        Column::new("time", "Time").width(80.0).text_right(),
+    ]
+}
+
+/// A delegate that keeps what the table told it.
+#[derive(Default)]
+struct Heard {
+    rows: usize,
+    /// Rows whose response said clicked, and hovered.
+    clicked: Vec<usize>,
+    hovered_rows: Vec<usize>,
+    /// Cells told their row is hovered.
+    hovered_cells: Vec<(usize, usize)>,
+}
+
+impl TableDelegate for Heard {
+    fn row_count(&self) -> usize {
+        self.rows
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        if cell.hovered {
+            self.hovered_cells.push((cell.row, cell.column));
+        }
+        cell.label(ui, "x");
+    }
+
+    fn row_response(&mut self, row: usize, response: &Response) {
+        if response.clicked() {
+            self.clicked.push(row);
+        }
+        if response.hovered() {
+            self.hovered_rows.push(row);
+        }
+    }
+}
+
+/// The delegate hears each row's own response, and a cell whether its
+/// row is under the pointer, with no widget of the app's over the rows.
+#[test]
+fn the_delegate_hears_each_rows_response() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let mut heard = Heard {
+        rows: 5,
+        ..Heard::default()
+    };
+    let (shown, _) = window.frame(Vec::new(), |ui| {
+        Table::new(&mut state, &columns).show(ui, &mut heard)
+    });
+    let rect = shown.response.rect;
+    let at = |row_nr: f32, x: f32| {
+        pos2(
+            rect.left() + 1.0 + x,
+            rect.top() + 1.0 + header + row * row_nr,
+        )
+    };
+
+    // Over row 2: its response is hovered, and each of its cells hears it.
+    window.frame(vec![Event::PointerMoved(at(2.5, 200.0))], |ui| {
+        Table::new(&mut state, &columns).show(ui, &mut heard)
+    });
+    heard = Heard {
+        rows: 5,
+        ..Heard::default()
+    };
+    window.frame(Vec::new(), |ui| {
+        Table::new(&mut state, &columns).show(ui, &mut heard)
+    });
+    assert_eq!(heard.hovered_rows, vec![2]);
+    assert_eq!(heard.hovered_cells, vec![(2, 0), (2, 1), (2, 2)]);
+
+    // A click on row 3 is heard on its response, as the table reports it.
+    heard.clicked.clear();
+    let (shown, _) = window.frame(click(at(3.5, 40.0)), |ui| {
+        Table::new(&mut state, &columns).show(ui, &mut heard)
+    });
+    assert_eq!(heard.clicked, vec![3]);
+    assert_eq!(shown.clicked, Some(3));
+}

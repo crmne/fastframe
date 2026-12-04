@@ -180,6 +180,11 @@ impl TableDelegate for Queue<'_> {
         let song = &mut self.songs[cell.row];
         match cell.key {
             "loved" => {
+                // An unloved song's heart shows on the row under the
+                // pointer only.
+                if !song.loved && !cell.hovered {
+                    return;
+                }
                 let color = if song.loved {
                     tokens(ui.ctx()).danger.background
                 } else {
@@ -496,7 +501,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     section(ui, "Moving columns and rows", |ui| {
         // docs:begin drag
         ui.vertical(|ui| {
-            ui.label("Drag a header to move its column, and rows to reorder them or onto the playlist. Artist hides in a narrow table.");
+            ui.label("Drag a header to move its column, and rows to reorder them or onto the playlist. Artist hides in a narrow table. A row under the pointer shows its heart.");
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(420.0);

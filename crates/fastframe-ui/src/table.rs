@@ -18,6 +18,8 @@ use crate::scrollable::{BarLook, Bars, Insets, TRACK_WIDTH, paint_bars_at};
 use crate::{ScrollbarMode, Size, Tokens, tokens};
 use egui::DragAndDrop;
 
+#[cfg(test)]
+mod app_tests;
 mod body;
 #[cfg(test)]
 mod interaction_tests;
@@ -244,6 +246,18 @@ pub trait TableDelegate {
         None
     }
 
+    /// Hears how the person handled row `row` this frame: its `response`,
+    /// the table's own sensing of the row (hovered, clicked, double or
+    /// right-clicked, dragged with [`Table::drag_rows`], focused), before
+    /// any of its cells are drawn. For an app that handles clicks and
+    /// drags its own way, so it needs no widget of its own over each row.
+    /// A widget in a cell takes the clicks on it first. Asked for each row
+    /// drawn, not while the table is [loading](Table::loading). Nothing by
+    /// default.
+    fn row_response(&mut self, row: usize, response: &Response) {
+        let _ = (row, response);
+    }
+
     /// Paints over row `row` once all its cells are drawn: `rect` is the
     /// whole row across the table, as scrolled, and `painter` is clipped
     /// to where the rows show, not to a cell. For what reads across the
@@ -390,6 +404,10 @@ pub struct TableCell<'a> {
     pub selected: bool,
     /// Whether this cell is being edited.
     pub editing: bool,
+    /// Whether the pointer is over the cell's row, anywhere along it, as
+    /// the table's style hears it ([`RowState::hovered`]): for a cell that
+    /// shows its controls only on the row under the pointer.
+    pub hovered: bool,
 }
 
 impl TableCell<'_> {
@@ -1689,6 +1707,7 @@ impl<'a> Table<'a> {
                         align: spec.align,
                         selected: false,
                         editing: false,
+                        hovered: false,
                     };
                     delegate.cell(ui, &cell);
                 });
@@ -1744,6 +1763,7 @@ impl<'a> Table<'a> {
                 align: spec.align,
                 selected: false,
                 editing: false,
+                hovered: false,
             };
             delegate.cell(&mut sizing, &cell);
             content = content.max(sizing.min_rect().width());

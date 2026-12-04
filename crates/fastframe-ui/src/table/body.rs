@@ -177,6 +177,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             (true, true) => Sense::click_and_drag(),
         };
         let response = ui.interact(shown_rect, self.id.with(("row", self.key)), sense);
+        self.delegate.row_response(row, &response);
         let mut painter = ui.painter().clone();
         painter.set_clip_rect(self.rows_clip);
         self.style.paint_row(&TableRowConfiguration::new(
@@ -336,6 +337,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             align: spec.align,
             selected: self.row_state.selected,
             editing,
+            hovered: self.row_state.hovered,
         };
         self.delegate.cell(&mut cell_ui, &cell);
         if editing {

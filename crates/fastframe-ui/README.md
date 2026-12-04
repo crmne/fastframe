@@ -315,6 +315,12 @@ or state field, off until asked for:
   while keeping what the person dragged. A double click on a column's
   edge fits it to its title and its widest cell in view; the person's
   widths, dragged or fitted, go in `TableState::widths`.
+- `TableDelegate::row_response(row, &response)` hears each drawn row's
+  own response (hovered, clicked, double or right-clicked, dragged,
+  focused) before its cells, so an app that handles rows its own way
+  needs no widget of its own over each one, and `TableCell::hovered`
+  tells a cell its row is under the pointer, for controls that show
+  only there.
 
 ```rust
 use egui::DragAndDrop;
