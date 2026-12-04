@@ -4570,4 +4570,35 @@ mod tests {
         let bare = separated_rows([0, 0, 0, 0], [0, 0, 0]);
         assert!(bare[2].top() - bare[1].bottom() < one_line, "{bare:?}");
     }
+
+    /// A press and its release in one frame, as a quick click or a
+    /// synthetic one (a test, an accessibility tool) sends them.
+    fn quick_click(pos: Pos2) -> Vec<Event> {
+        vec![
+            Event::PointerMoved(pos),
+            pointer(pos, true),
+            pointer(pos, false),
+        ]
+    }
+
+    #[test]
+    fn a_quick_click_outside_closes_the_menu() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        harness.click(harness.trigger.center());
+        harness.frame(Vec::new());
+        assert!(harness.open);
+        harness.frame(quick_click(pos2(700.0, 500.0)));
+        harness.frame(Vec::new());
+        assert!(!harness.open);
+
+        // A quick click inside it does not.
+        harness.click(harness.trigger.center());
+        harness.frame(Vec::new());
+        harness.frame(Vec::new());
+        let delete = harness.rows[3].1.center();
+        harness.frame(quick_click(delete));
+        harness.frame(Vec::new());
+        assert!(harness.open);
+    }
 }

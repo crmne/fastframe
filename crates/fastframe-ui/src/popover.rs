@@ -293,13 +293,18 @@ pub(crate) fn forget_overlay(ctx: &egui::Context, id: Id) {
 
 /// Whether a press this frame began outside the surface `id`, outside
 /// every surface opened after it and outside `also`.
+///
+/// Read from the frame's pointer events rather than the pointer's state:
+/// a press released in the same frame, as a quick click or a synthetic
+/// one arrives, leaves egui no press origin by the time the frame runs.
 pub(crate) fn pressed_outside(ctx: &egui::Context, id: Id, also: &[Rect]) -> bool {
     let Some(pos) = ctx.input(|input| {
-        if input.pointer.any_pressed() {
-            input.pointer.press_origin()
-        } else {
-            None
-        }
+        input.events.iter().find_map(|event| match event {
+            egui::Event::PointerButton {
+                pos, pressed: true, ..
+            } => Some(*pos),
+            _ => None,
+        })
     }) else {
         return false;
     };
