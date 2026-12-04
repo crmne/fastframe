@@ -20,9 +20,7 @@ hero:
     - theme: alt
       text: What is fastframe?
       link: /what-is-fastframe/
-    - theme: alt
-      text: GitHub
-      link: https://github.com/crmne/fastframe
+    - star: true
   image:
     src: /assets/images/logo.svg
     alt: fastframe logo
