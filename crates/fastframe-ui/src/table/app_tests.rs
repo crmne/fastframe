@@ -1581,6 +1581,99 @@ fn a_disabled_row_picks_nothing_and_reads_disabled() {
     assert_eq!(all, vec![0, 1, 3, 4], "Select All leaves it out");
 }
 
+/// Songs that play when their row is clicked, one of which cannot but
+/// stays usable: it reads disabled and nothing more.
+#[derive(Default)]
+struct ReadsDisabled {
+    /// How the unplayable row's response senses, as last drawn.
+    sense: Option<Sense>,
+}
+
+impl ReadsDisabled {
+    const UNPLAYABLE: usize = 2;
+}
+
+impl TableDelegate for ReadsDisabled {
+    fn row_count(&self) -> usize {
+        5
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        cell.label(ui, "x");
+    }
+
+    fn row_label(&self, row: usize) -> Option<String> {
+        Some(format!("Song {row}"))
+    }
+
+    fn row_reads_disabled(&self, row: usize) -> bool {
+        row == Self::UNPLAYABLE
+    }
+
+    fn row_role(&self, _row: usize) -> Role {
+        Role::Button
+    }
+
+    fn row_response(&mut self, row: usize, response: &Response) {
+        if row == Self::UNPLAYABLE {
+            self.sense = Some(response.sense);
+        }
+    }
+}
+
+/// A row that only reads disabled is heard so, in the role the app gives
+/// its rows, and is as usable as the rest: it is clicked and picked,
+/// drags, the arrow keys stop on it and Select All takes it.
+#[test]
+fn a_row_that_reads_disabled_stays_usable() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+
+    let columns = columns();
+    let style = NoteDisabled::default();
+    let mut harness = Harness::builder()
+        .with_size(vec2(600.0, 400.0))
+        // The tests' egui bundles no fonts: the labels draw as boxes.
+        .allow_missing_glyphs()
+        .build_ui_state(
+            |ui, state: &mut (TableState, ReadsDisabled, Option<usize>)| {
+                let shown = Table::new(&mut state.0, &columns)
+                    .multi_select(true)
+                    .drag_rows(true)
+                    .style(&style)
+                    .show(ui, &mut state.1);
+                if shown.clicked.is_some() {
+                    state.2 = shown.clicked;
+                }
+            },
+            (TableState::default(), ReadsDisabled::default(), None),
+        );
+    harness.run();
+    let unplayable = harness.get_by_label("Song 2");
+    assert_eq!(unplayable.accesskit_node().role(), Role::Button);
+    assert!(unplayable.accesskit_node().is_disabled());
+    let playable = harness.get_by_label("Song 1");
+    assert_eq!(playable.accesskit_node().role(), Role::Button);
+    assert!(!playable.accesskit_node().is_disabled());
+    assert!(!style.disabled(2), "its style hears it usable");
+    let sense = harness.state().1.sense.expect("row 2 was drawn");
+    assert!(sense.senses_click() && sense.senses_drag(), "{sense:?}");
+
+    harness.get_by_label("Song 2").click();
+    harness.run();
+    assert_eq!(harness.state().2, Some(2), "a click on it");
+    assert_eq!(harness.state().0.selection.cursor(), Some(2));
+    harness.get_by_label("Song 1").click();
+    harness.run();
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run();
+    assert_eq!(harness.state().0.selection.cursor(), Some(2), "Down to it");
+    harness.key_press_modifiers(Modifiers::COMMAND, egui::Key::A);
+    harness.run();
+    let all: Vec<u64> = harness.state().0.selection.keys().collect();
+    assert_eq!(all, vec![0, 1, 2, 3, 4], "Select All takes it");
+}
+
 /// Records the furthest row the table asks anything of.
 #[derive(Default)]
 struct Asked {

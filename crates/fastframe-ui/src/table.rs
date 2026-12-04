@@ -284,6 +284,16 @@ pub trait TableDelegate {
         true
     }
 
+    /// Whether screen readers hear row `row` disabled while it stays fully
+    /// usable: a song that cannot play but still picks, opens its menu,
+    /// drags and is in Select All. Only what screen readers hear changes;
+    /// [`row_enabled`](Self::row_enabled) makes a row inert as well. Asked
+    /// for only while accessibility is on. No row, by default.
+    fn row_reads_disabled(&self, row: usize) -> bool {
+        let _ = row;
+        false
+    }
+
     /// The role screen readers give row `row`: [`Role::Row`] by default,
     /// or [`Role::Button`] for a row that acts when clicked, as a song
     /// list's rows play their songs.

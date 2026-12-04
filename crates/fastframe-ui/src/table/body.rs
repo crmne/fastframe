@@ -286,6 +286,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         let delegate = &*self.delegate;
         response.widget_info(|| {
             let role = delegate.row_role(row);
+            let enabled = enabled && !delegate.row_reads_disabled(row);
             let mut info = match delegate.row_label(row) {
                 Some(label) => WidgetInfo::labeled(role, enabled, label),
                 None => WidgetInfo::new(role),
