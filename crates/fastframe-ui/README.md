@@ -295,7 +295,10 @@ or state field, off until asked for:
   changed, the one whose sort it took away too.
 - `TableDelegate::header` draws a header cell's content (an icon, a
   checkbox), and `TableDelegate::prefetch` hears which rows are about to
-  show, to load their pages or artwork first.
+  show and the rows just past each edge (`TablePrefetch::visible` and
+  `rows`), to load their pages or artwork before a scroll reaches them.
+  `Table::prefetch_rows(n)` sets how many past each edge: a screenful by
+  default, 0 for only the visible rows.
 - `TableCell::gap(ui, gap)` sets the gap between a cell's items (a title
   and its tag) without copying the whole style for every cell.
 - `Table::scrollbar_mode(ScrollbarMode::Always)`: the scrollbars show at

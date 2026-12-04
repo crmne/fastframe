@@ -291,7 +291,7 @@ fn a_table_without_drops_ignores_them() {
 #[derive(Default)]
 struct Hooks {
     headers: Vec<String>,
-    prefetched: Vec<std::ops::Range<usize>>,
+    prefetched: Vec<crate::TablePrefetch>,
     /// How many cells were drawn when each prefetch came.
     prefetched_after: Vec<usize>,
     cells: Vec<usize>,
@@ -314,9 +314,9 @@ impl TableDelegate for Hooks {
             false
         }
     }
-    fn prefetch(&mut self, rows: std::ops::Range<usize>) {
+    fn prefetch(&mut self, rows: &crate::TablePrefetch) {
         self.prefetched_after.push(self.cells.len());
-        self.prefetched.push(rows);
+        self.prefetched.push(rows.clone());
     }
 }
 
@@ -366,10 +366,13 @@ fn the_delegate_hears_of_the_rows_about_to_show() {
     });
     // Once, before any cell.
     assert_eq!(hooks.prefetched_after, vec![0]);
-    let rows = hooks.prefetched[0].clone();
-    assert_eq!(rows.start, 0);
-    assert!((4..=6).contains(&rows.end), "{rows:?}");
-    assert!(hooks.cells.iter().all(|cell| rows.contains(cell)));
+    let prefetch = hooks.prefetched[0].clone();
+    let visible = prefetch.visible.clone();
+    assert_eq!(visible.start, 0);
+    assert!((4..=6).contains(&visible.end), "{prefetch:?}");
+    assert!(hooks.cells.iter().all(|cell| visible.contains(cell)));
+    // A screenful past each edge by default, cut at the first row.
+    assert_eq!(prefetch.rows, 0..2 * visible.end, "{prefetch:?}");
 
     // Not while loading.
     let mut hooks = Hooks::default();
@@ -379,4 +382,68 @@ fn the_delegate_hears_of_the_rows_about_to_show() {
             .show(ui, &mut hooks);
     });
     assert!(hooks.prefetched.is_empty());
+}
+
+#[test]
+fn the_delegate_hears_of_the_rows_past_each_edge_it_asked_for() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let height = header + 4.0 * row + 2.0;
+
+    // Scrolled into the middle, `prefetch_rows` past both edges.
+    let mut hooks = Hooks::default();
+    for _ in 0..3 {
+        hooks.prefetched.clear();
+        window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .max_height(height)
+                .prefetch_rows(10)
+                .scroll_to_row(500, Some(Align::Min))
+                .show(ui, &mut hooks);
+        });
+    }
+    let prefetch = hooks.prefetched.last().cloned().expect("told of rows");
+    let visible = prefetch.visible.clone();
+    assert!(visible.contains(&500), "{prefetch:?}");
+    assert_eq!(
+        prefetch.rows,
+        visible.start - 10..visible.end + 10,
+        "{prefetch:?}"
+    );
+
+    // Cut at the last row, and none past the edges when asked for none.
+    hooks.prefetched.clear();
+    window.frame(Vec::new(), |ui| {
+        Table::new(&mut state, &columns)
+            .max_height(height)
+            .prefetch_rows(10)
+            .scroll_to_row(999, Some(Align::Max))
+            .show(ui, &mut hooks);
+    });
+    hooks.prefetched.clear();
+    window.frame(Vec::new(), |ui| {
+        Table::new(&mut state, &columns)
+            .max_height(height)
+            .prefetch_rows(10)
+            .show(ui, &mut hooks);
+    });
+    let prefetch = hooks.prefetched.last().cloned().expect("told of rows");
+    assert_eq!(prefetch.rows.end, 1000, "{prefetch:?}");
+    assert_eq!(
+        prefetch.rows.start,
+        prefetch.visible.start - 10,
+        "{prefetch:?}"
+    );
+
+    hooks.prefetched.clear();
+    window.frame(Vec::new(), |ui| {
+        Table::new(&mut state, &columns)
+            .max_height(height)
+            .prefetch_rows(0)
+            .show(ui, &mut hooks);
+    });
+    let prefetch = hooks.prefetched.last().cloned().expect("told of rows");
+    assert_eq!(prefetch.rows, prefetch.visible, "{prefetch:?}");
 }

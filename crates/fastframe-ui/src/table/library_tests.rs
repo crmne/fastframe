@@ -103,8 +103,8 @@ impl TableDelegate for Library {
         self.selected.contains(&row)
     }
 
-    fn prefetch(&mut self, rows: Range<usize>) {
-        self.prefetched.push(rows);
+    fn prefetch(&mut self, rows: &crate::TablePrefetch) {
+        self.prefetched.push(rows.visible.clone());
     }
 
     fn row_overlay(&mut self, overlay: &TableRowOverlay<'_>) {

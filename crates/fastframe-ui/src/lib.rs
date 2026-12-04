@@ -226,8 +226,9 @@ pub use scrollable::{Scrollable, ScrollbarMode, wheel_notches};
 pub use table::{
     Column, ColumnPreset, ColumnPresets, ColumnSort, ColumnWidths, Pick, PresetNameProblem,
     RowState, Selection, SortCycle, SortKey, StableOrder, Table, TableCell, TableDelegate,
-    TableHeaderConfiguration, TableResponse, TableRowConfiguration, TableRowOverlay, TableRows,
-    TableScrollbar, TableSort, TableState, TableStyle, TableViewport, sort_rows, table_styles,
+    TableHeaderConfiguration, TablePrefetch, TableResponse, TableRowConfiguration, TableRowOverlay,
+    TableRows, TableScrollbar, TableSort, TableState, TableStyle, TableViewport, sort_rows,
+    table_styles,
 };
 pub use tree::{Tree, TreeItem, TreeResponse, TreeState};
 pub use virtual_list::{VirtualList, VirtualListResponse};

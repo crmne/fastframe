@@ -68,6 +68,29 @@ impl ColumnSort {
     }
 }
 
+/// The rows [`TableDelegate::prefetch`] is told of in a frame: those
+/// about to show, and those within [`Table::prefetch_rows`] of them on
+/// either side, for the app to load first and next.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct TablePrefetch {
+    /// The rows about to be drawn this frame, in the order shown.
+    pub visible: Range<usize>,
+    /// [`visible`](Self::visible) and the rows just past each of its
+    /// edges, within the table's rows: what to load now, so rows a
+    /// scroll brings in are ready when they show.
+    pub rows: Range<usize>,
+}
+
+impl TablePrefetch {
+    /// `visible` and `ahead` rows past each edge of it, within `count`
+    /// rows.
+    fn new(visible: Range<usize>, ahead: usize, count: usize) -> Self {
+        let rows =
+            visible.start.saturating_sub(ahead)..visible.end.saturating_add(ahead).min(count);
+        Self { visible, rows }
+    }
+}
+
 /// The sorts a click on a sortable header steps through
 /// ([`Table::sort_cycle`]). A column not sorted yet starts ascending.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -388,10 +411,12 @@ pub trait TableDelegate {
     }
 
     /// Told the rows about to be drawn this frame, in the order shown,
-    /// before any of their cells: load or decode what they need (a page
-    /// of rows, artwork, waveforms). Not called while the table is
+    /// and the rows within [`Table::prefetch_rows`] past each edge of
+    /// them, before any of their cells: load or decode what they need (a
+    /// page of rows, artwork, waveforms), the visible rows first, so a
+    /// scroll finds the next ones ready. Not called while the table is
     /// [loading](Table::loading) or empty.
-    fn prefetch(&mut self, rows: Range<usize>) {
+    fn prefetch(&mut self, rows: &TablePrefetch) {
         let _ = rows;
     }
 }
@@ -886,6 +911,7 @@ pub struct Table<'a> {
     scrollbar_gap: f32,
     scrollbar_inset: f32,
     scroll_to: Option<(RangeInclusive<usize>, Option<Align>)>,
+    prefetch_rows: Option<usize>,
 }
 
 impl std::fmt::Debug for Table<'_> {
@@ -932,6 +958,7 @@ impl<'a> Table<'a> {
             scrollbar_gap: TRACK_WIDTH,
             scrollbar_inset: 0.0,
             scroll_to: None,
+            prefetch_rows: None,
         }
     }
 
@@ -1097,6 +1124,15 @@ impl<'a> Table<'a> {
     /// none).
     pub fn sort_cycle(mut self, cycle: SortCycle) -> Self {
         self.sort_cycle = cycle;
+        self
+    }
+
+    /// How many rows past each edge of the visible ones
+    /// [`TableDelegate::prefetch`] is told of, to load before a scroll
+    /// shows them. By default as many as are visible: a screenful above
+    /// and a screenful below. 0 tells it only of the visible rows.
+    pub fn prefetch_rows(mut self, rows: usize) -> Self {
+        self.prefetch_rows = Some(rows);
         self
     }
 

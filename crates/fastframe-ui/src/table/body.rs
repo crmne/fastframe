@@ -113,7 +113,12 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         self.visible = start.min(self.rows)..end.min(self.rows);
         self.scroll = Vec2::ZERO;
         if !self.table.loading && !self.visible.is_empty() {
-            self.delegate.prefetch(self.visible.clone());
+            let ahead = self.table.prefetch_rows.unwrap_or(self.visible.len());
+            self.delegate.prefetch(&super::TablePrefetch::new(
+                self.visible.clone(),
+                ahead,
+                self.rows,
+            ));
         }
     }
 
