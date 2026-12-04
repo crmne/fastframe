@@ -242,6 +242,14 @@ pub trait TableDelegate {
         false
     }
 
+    /// What a screen reader calls row `row`: its title, say, or what the
+    /// row's cells read as one. Asked for only while accessibility is on.
+    /// None, by default: the row is announced by its cells.
+    fn row_label(&self, row: usize) -> Option<String> {
+        let _ = row;
+        None
+    }
+
     /// Whether row `row` is selected, for a table whose app keeps the
     /// selection ([`Table::app_selection`]); a table that keeps its own
     /// never asks. No row is, by default.
@@ -818,10 +826,13 @@ const CURRENT_OPACITY: f32 = 0.08;
 /// the new order; [`sort_rows`] and [`SortKey`] help, and [`StableOrder`]
 /// keeps the order shown steady while the data refreshes.
 ///
-/// One Tab stop: Up and Down move the selection (Shift extends it), Page
-/// Up and Page Down, Home and End jump, Enter activates the row, Escape
-/// clears the selection or cancels an edit, and Ctrl or Cmd+A selects
-/// every row.
+/// The rows are one Tab stop while the table keeps its own selection: Up
+/// and Down move the selection (Shift extends it), Page Up and Page Down,
+/// Home and End jump, Enter activates the row, Escape clears the selection
+/// or cancels an edit, and Ctrl or Cmd+A selects every row. A table whose
+/// app keeps the selection ([`app_selection`](Table::app_selection)) takes
+/// no Tab stop of its own: each row is one, for the app's keys. Escape
+/// still cancels an edit while the focus is in the table.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, state: &mut fastframe_ui::TableState) {
@@ -983,9 +994,11 @@ impl<'a> Table<'a> {
     /// [`picked`](TableResponse::picked),
     /// [`secondary_clicked`](TableResponse::secondary_clicked),
     /// [`activated`](TableResponse::activated) on a double click). It
-    /// leaves [`TableState::selection`] alone, takes no focus on a click
-    /// and handles none of the keys that move or use the selection
-    /// (the arrows, Enter, Escape, Ctrl or Cmd+A), which are the app's.
+    /// leaves [`TableState::selection`] alone, takes no focus and handles
+    /// none of the keys that move or use the selection (the arrows,
+    /// Enter, Escape, Ctrl or Cmd+A), which are the app's: each row is a
+    /// Tab stop instead, which the app hears in
+    /// [`TableDelegate::row_response`] and moves on with its keys.
     pub fn app_selection(mut self, app: bool) -> Self {
         self.app_selection = app;
         self
@@ -1275,7 +1288,18 @@ impl<'a> Table<'a> {
 
         // Keys first, so the rows drawn below show their effect.
         let focused = ui.memory(|memory| memory.has_focus(id));
-        if focused && enabled {
+        if state.editing.is_some() {
+            // Escape cancels an edit wherever in the table the focus is
+            // (the editor's, as a rule), whether or not the table's keys
+            // work: with app_selection the table takes no focus of its own.
+            if enabled
+                && edit_focused(ui, id)
+                && ui.input_mut(|input| consume_plain_key(input, Key::Escape))
+            {
+                state.editing = None;
+                events.cancelled = true;
+            }
+        } else if focused && self.keyboard(enabled) {
             self.keys(ui, state, delegate, rows, id, &mut events);
         }
 
@@ -1741,7 +1765,8 @@ impl<'a> Table<'a> {
         }
         events.load_more = self.has_more && !self.loading && visible.end + self.threshold >= rows;
 
-        let sense = if enabled {
+        // A Tab stop only while its keys do something.
+        let sense = if self.keyboard(enabled) {
             Sense::focusable_noninteractive()
         } else {
             Sense::hover()
@@ -2005,6 +2030,12 @@ impl<'a> Table<'a> {
         content.ceil() + 2.0 * fit.padding.x
     }
 
+    /// Whether the table's keys work, so it takes the focus: it keeps its
+    /// own selection and rows can be selected.
+    fn keyboard(&self, enabled: bool) -> bool {
+        enabled && self.selectable && !self.app_selection
+    }
+
     /// Handles the keys while the table has focus.
     fn keys(
         &self,
@@ -2015,13 +2046,6 @@ impl<'a> Table<'a> {
         id: egui::Id,
         events: &mut Events,
     ) {
-        if state.editing.is_some() {
-            if ui.input_mut(|input| consume_plain_key(input, Key::Escape)) {
-                state.editing = None;
-                events.cancelled = true;
-            }
-            return;
-        }
         if self.app_selection {
             return;
         }
@@ -2095,6 +2119,23 @@ impl<'a> Table<'a> {
 /// The room the columns leave at the right for the scrollbar, `gap`,
 /// while it shows at rest (`mode`) and the content, `content` tall with
 /// the border, overflows the table's `height`.
+/// Whether the focus is the table's during an edit: on the table itself,
+/// on a widget inside its rect (the cell's editor), or on nothing, as an
+/// editor that took none leaves it. A widget elsewhere, such as a search
+/// field, keeps its Escape.
+fn edit_focused(ui: &Ui, id: egui::Id) -> bool {
+    let Some(focused) = ui.memory(egui::Memory::focused) else {
+        return true;
+    };
+    if focused == id {
+        return true;
+    }
+    let ctx = ui.ctx();
+    ctx.read_response(id)
+        .zip(ctx.read_response(focused))
+        .is_some_and(|(table, widget)| table.rect.contains_rect(widget.rect))
+}
+
 fn scrollbar_gap(mode: ScrollbarMode, content: f32, height: f32, gap: f32) -> f32 {
     if mode == ScrollbarMode::Always && content > height + 0.5 {
         gap

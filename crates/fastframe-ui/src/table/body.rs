@@ -172,10 +172,19 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         // how far they moved from where they start.
         self.scroll.y = self.rows_top + row as f32 * self.row_height - row_rect.top();
         self.scroll.x = self.view.left() - ui.max_rect().left();
-        let sense = match (self.enabled, self.table.drag_rows) {
-            (false, _) => Sense::hover(),
-            (true, false) => Sense::click(),
-            (true, true) => Sense::click_and_drag(),
+        // A Tab stop of its own only when the app moves through the rows
+        // with its keys; a table that keeps the selection is one.
+        let sense = if self.enabled {
+            let mut sense = Sense::CLICK;
+            if self.table.drag_rows {
+                sense |= Sense::DRAG;
+            }
+            if app {
+                sense |= Sense::FOCUSABLE;
+            }
+            sense
+        } else {
+            Sense::hover()
         };
         // Over the fixed columns too: egui_table's scroll area clips this
         // pass to the scrolling ones, which would keep a click on a fixed
@@ -202,8 +211,12 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             },
         ));
         let selected = self.row_state.selected;
+        let (delegate, enabled) = (&*self.delegate, self.enabled);
         response.widget_info(|| {
-            let mut info = WidgetInfo::new(Role::Row);
+            let mut info = match delegate.row_label(row) {
+                Some(label) => WidgetInfo::labeled(Role::Row, enabled, label),
+                None => WidgetInfo::new(Role::Row),
+            };
             info.selected = Some(selected);
             info
         });

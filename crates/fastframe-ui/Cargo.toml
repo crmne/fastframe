@@ -40,6 +40,10 @@ unicode-segmentation = "1"
 # Inter in the bidi tests, which have Hebrew and Arabic fall back behind it
 # as in the apps. Tests only; the library still leaves the choice to the app.
 fastframe-fonts = { path = "../fastframe-fonts" }
+# Tests that drive a table with clicks and keys as an app's window does,
+# through egui's accessibility tree. TonePush's tests already build it, at
+# this version; without its renderers or snapshots.
+egui_kittest = { version = "0.38", default-features = false }
 
 [lints]
 workspace = true

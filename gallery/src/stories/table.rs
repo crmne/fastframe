@@ -207,6 +207,11 @@ impl TableDelegate for Queue<'_> {
         }
     }
 
+    fn row_label(&self, row: usize) -> Option<String> {
+        let song = &self.songs[row];
+        Some(format!("{}, {}", song.title, song.artist))
+    }
+
     fn header(&mut self, ui: &mut egui::Ui, _column: usize, key: &str) -> bool {
         if key != "loved" {
             return false;

@@ -316,7 +316,8 @@ or state field, off until asked for:
   `TableDelegate::is_selected` names show selected; clicks are only
   reported (`TableResponse::picked` says how: only that row, a toggle, or
   a range), the table leaves `TableState::selection` alone, takes no focus
-  and handles none of the selection keys. `Selection::pick`, `set` and
+  (its rows take it, one Tab stop each) and handles none of the selection
+  keys. Escape still cancels a cell's edit. `Selection::pick`, `set` and
   `toggle` apply them to a `Selection` the app keeps, if it likes.
 - `TableDelegate::row_overlay` paints across a whole row after its
   cells, clipped to the rows rather than a cell: a group's caption
@@ -345,6 +346,10 @@ or state field, off until asked for:
   double click's `activated`, for an app that edits the cell clicked.
 - `TableDelegate::empty_state(ui)` draws what an empty table shows
   under its header, in place of the inbox, or nothing.
+- `TableDelegate::row_label(row)` names a row for screen readers. The
+  rows of a table that keeps its own selection are one Tab stop, the
+  table's; with `app_selection`, the table takes no Tab stop and each row
+  is one, for the app's keys.
 
 ```rust
 use egui::DragAndDrop;

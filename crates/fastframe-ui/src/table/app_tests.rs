@@ -820,3 +820,147 @@ fn an_empty_table_shows_the_apps_own_state() {
     });
     assert!(texts.iter().any(|text| text == "No tones yet"), "{texts:?}");
 }
+
+/// Rows a screen reader names.
+struct Labelled;
+
+impl TableDelegate for Labelled {
+    fn row_count(&self) -> usize {
+        5
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        cell.label(ui, "x");
+    }
+
+    fn row_label(&self, row: usize) -> Option<String> {
+        Some(format!("Song {row}"))
+    }
+}
+
+/// The rows carry the app's labels, and the table is a Tab stop only
+/// while its keys work: a table whose app keeps the selection leaves the
+/// Tab stops to its rows. Its headers, which take clicks, are Tab stops
+/// either way: Tab goes on past them.
+#[test]
+fn rows_carry_labels_and_the_table_takes_tab_only_when_its_keys_work() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    for app in [false, true] {
+        let columns = columns();
+        let mut harness = Harness::builder()
+            .with_size(vec2(600.0, 400.0))
+            // The tests' egui bundles no fonts: the labels draw as boxes.
+            .allow_missing_glyphs()
+            .build_ui_state(
+                |ui, focused: &mut Option<bool>| {
+                    let mut state = TableState::default();
+                    let shown = Table::new(&mut state, &columns)
+                        .app_selection(app)
+                        .show(ui, &mut Labelled);
+                    *focused = Some(shown.response.has_focus());
+                },
+                None,
+            );
+        harness.run();
+        assert!(harness.query_by_label("Song 3").is_some(), "app {app}");
+        let (mut table, mut row) = (false, false);
+        for _ in 0..8 {
+            harness.key_press(egui::Key::Tab);
+            harness.run();
+            table |= *harness.state() == Some(true);
+            row |= harness.get_by_label("Song 0").is_focused();
+        }
+        assert_eq!(table, !app, "the table's focus, app {app}");
+        assert_eq!(row, app, "the first row's focus, app {app}");
+    }
+}
+
+/// Notes in an editable column, edited in a text field as the gallery's
+/// and Solco's tags are: the draft is kept only when the field lets go of
+/// the focus.
+struct Notes {
+    notes: Vec<String>,
+    draft: String,
+    focus_draft: bool,
+}
+
+impl TableDelegate for Notes {
+    fn row_count(&self) -> usize {
+        self.notes.len()
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        if cell.editing {
+            let field = ui.add(egui::TextEdit::singleline(&mut self.draft).hint_text("Note"));
+            if std::mem::take(&mut self.focus_draft) {
+                field.request_focus();
+            }
+            if field.lost_focus() {
+                self.notes[cell.row] = std::mem::take(&mut self.draft);
+            }
+        } else {
+            cell.label(ui, &self.notes[cell.row]);
+        }
+    }
+}
+
+/// Escape in a cell's editor cancels the edit and keeps the value, in a
+/// table whose app keeps the selection (which takes no focus of its own)
+/// as in one that keeps its own.
+#[test]
+fn escape_in_a_cells_editor_cancels_the_edit() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    for app in [false, true] {
+        let columns = [Column::new("note", "Note").width(200.0).editable()];
+        let mut harness = Harness::builder()
+            .with_size(vec2(600.0, 400.0))
+            // A frame a sixtieth of a second, as a window's: the two
+            // clicks below make a double click.
+            .with_step_dt(1.0 / 60.0)
+            // The tests' egui bundles no fonts: the labels draw as boxes.
+            .allow_missing_glyphs()
+            .build_ui_state(
+                |ui, (state, notes, cancelled): &mut (TableState, Notes, bool)| {
+                    let shown = Table::new(state, &columns)
+                        .app_selection(app)
+                        .show(ui, notes);
+                    if let Some((row, _)) = shown.edit_started {
+                        notes.draft = notes.notes[row].clone();
+                        notes.focus_draft = true;
+                    }
+                    *cancelled |= shown.cancelled;
+                },
+                (
+                    TableState::default(),
+                    Notes {
+                        notes: vec!["calm".into(), "bright".into()],
+                        draft: String::new(),
+                        focus_draft: false,
+                    },
+                    false,
+                ),
+            );
+        harness.run();
+        // A double click, each event a frame.
+        let cell = harness.get_by_label("bright");
+        cell.click();
+        cell.click();
+        harness.run();
+        assert_eq!(harness.state().0.editing, Some((1, 0)), "app {app}");
+        // Typed into the editor, which took the focus.
+        harness.event(egui::Event::Text(" and loud".into()));
+        harness.run();
+        assert_eq!(harness.state().1.draft, "bright and loud", "app {app}");
+
+        harness.key_press(egui::Key::Escape);
+        harness.run();
+        let (state, notes, cancelled) = harness.state();
+        assert_eq!(state.editing, None, "the edit ended, app {app}");
+        assert!(*cancelled, "the table reported the cancel, app {app}");
+        assert_eq!(notes.notes, ["calm", "bright"], "app {app}");
+    }
+}
