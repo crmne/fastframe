@@ -1499,7 +1499,9 @@ impl<'a> Table<'a> {
         table_columns.push(fixed_column(total_width - fixed_width + spare));
         let mut table = egui_table::Table::new()
             .id_salt("table")
-            .num_rows(drawn_rows as u64)
+            // And a blank row past the last for the bottom inset, so the
+            // rows scroll clear of the bar.
+            .num_rows(drawn_rows as u64 + u64::from(drawn_rows > 0 && bottom_inset > 0.0))
             .columns(table_columns)
             .num_sticky_cols(usize::from(fixed_count > 0))
             .headers([egui_table::HeaderRow::new(header_height)]);

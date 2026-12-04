@@ -92,6 +92,7 @@ pub(super) struct Body<'b, 'c, D> {
     pub(super) rows_height: f32,
     /// How far short of the bottom the rows stop, for a scrollbar along
     /// it: the rows scroll as much further, so the last one shows whole.
+    /// egui_table gets a blank row this tall after the last one.
     pub(super) bottom_inset: f32,
     pub(super) events: &'b mut Events,
     /// What paints the rows, the header cells and the marks over them.
@@ -148,7 +149,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             self.fixed_pass = true;
         }
         self.last_row = Some(row_nr);
-        if self.table.loading {
+        if self.table.loading || self.past_rows(row_nr) {
             return;
         }
         let Ok(row) = usize::try_from(row_nr) else {
@@ -280,6 +281,9 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
     }
 
     fn cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::CellInfo) {
+        if self.past_rows(cell.row_nr) {
+            return;
+        }
         let group = ui.max_rect();
         // Short of a scrollbar's edge, as the table asks: the fixed
         // columns' only on the right.
@@ -300,17 +304,26 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
     }
 
     fn row_top_offset(&self, _ctx: &egui::Context, _table_id: Id, row_nr: u64) -> f32 {
-        // Past the last row, room for the bottom inset.
-        let tail = if row_nr > 0 && row_nr >= self.drawn_rows as u64 {
+        // Every row as tall as the rest, and the blank one past the last
+        // as the bottom inset: egui_table makes a row as tall as the gap
+        // to the next one's top, the last row's too.
+        let drawn = self.drawn_rows as u64;
+        let tail = if row_nr > drawn {
             self.bottom_inset
         } else {
             0.0
         };
-        row_nr as f32 * self.row_height + tail
+        row_nr.min(drawn) as f32 * self.row_height + tail
     }
 }
 
 impl<D: TableDelegate> Body<'_, '_, D> {
+    /// Whether egui_table's row `row_nr` is the blank one past the last,
+    /// the room for the bottom inset.
+    fn past_rows(&self, row_nr: u64) -> bool {
+        row_nr >= self.drawn_rows as u64
+    }
+
     /// Where the last shown column ends, as scrolled.
     pub(super) fn columns_right(&self) -> f32 {
         let Some(last) = self.shown.len().checked_sub(1) else {

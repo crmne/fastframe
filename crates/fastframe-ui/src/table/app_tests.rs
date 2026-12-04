@@ -630,6 +630,45 @@ fn a_table_grows_by_its_bottom_inset_while_its_rows_fit() {
     assert_eq!((height, past), (fits + 2.0, 0.0));
 }
 
+/// The room a table grows by for its bottom inset stays blank below the
+/// last row, which keeps the height of the others, fixed cells and
+/// scrolling ones alike.
+#[test]
+fn the_bottom_inset_goes_under_the_last_row_not_into_it() {
+    let columns = [
+        Column::new("title", "Title").width(160.0).fixed(),
+        Column::new("artist", "Artist").width(500.0),
+        Column::new("time", "Time").width(400.0),
+    ];
+    let mut window = Window::new();
+    let (_, row) = window.heights();
+    let mut state = TableState::default();
+    // Each row's room, in the fixed and in a scrolling column, and the
+    // table's inside.
+    let mut show = |ui: &mut Ui| {
+        let mut cells = Vec::new();
+        let shown = Table::new(&mut state, &columns)
+            .scrollbar_inset(6.0)
+            .cell_padding(Vec2::ZERO)
+            .show_cells(ui, 3, |ui, cell| {
+                cells.push((cell.row, cell.column, ui.max_rect().y_range()));
+                cell.label(ui, "x");
+            });
+        (cells, shown.response.rect.shrink(1.0))
+    };
+    window.frame(Vec::new(), &mut show);
+    let ((cells, inner), _) = window.frame(Vec::new(), &mut show);
+    for column in [0, 1] {
+        let last = cells
+            .iter()
+            .find(|&&(at, col, _)| at == 2 && col == column)
+            .map(|&(_, _, range)| range)
+            .expect("the last row's cell was drawn");
+        assert_eq!(last.max - last.min, row, "column {column}");
+        assert_eq!(inner.bottom() - last.max, 6.0, "column {column}");
+    }
+}
+
 /// The horizontal bar runs only under the columns that scroll, as
 /// egui_table's did: the fixed columns' cells run on into the bottom
 /// inset, and the fades up and down leave them whole, unless every column
