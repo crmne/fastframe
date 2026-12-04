@@ -76,16 +76,16 @@ together to get those fixes. Apps on fastframe 0.17 and earlier keep their
 
 ```toml
 [patch.crates-io]
-ecolor = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-eframe = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-egui = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-egui-wgpu = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-egui-winit = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-egui_extras = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-egui_glow = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-emath = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-epaint = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
-epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "0e1b7c8a4f10c6625335023b1a480a36c53de671" }
+ecolor = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+eframe = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+egui = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+egui-wgpu = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+egui-winit = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+egui_extras = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+egui_glow = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+emath = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+epaint = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
+epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
 winit = { git = "https://github.com/crmne/winit", rev = "08284b59d11332218590720d3fef4242b2716ae2" }
 ```
 
