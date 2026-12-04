@@ -630,6 +630,75 @@ fn a_table_grows_by_its_bottom_inset_while_its_rows_fit() {
     assert_eq!((height, past), (fits + 2.0, 0.0));
 }
 
+/// The horizontal bar runs only under the columns that scroll, as
+/// egui_table's did: the fixed columns' cells run on into the bottom
+/// inset, and the fades up and down leave them whole, unless every column
+/// is fixed.
+#[test]
+fn the_fixed_columns_run_past_the_bottom_inset_and_its_fades() {
+    let mut window = Window::new();
+    window.ctx.global_style_mut(|style| {
+        style.spacing.scroll.fade = egui::style::ScrollFadeStyle {
+            strength: 0.5,
+            size: 20.0,
+        };
+    });
+    // Where the fixed and the other cells stop at the bottom, where the
+    // table's inside ends, and the left edges of the fades up and down.
+    let mut measure = |columns: &[Column<'_>]| {
+        let mut state = TableState::default();
+        let mut show = |ui: &mut Ui, at: Option<usize>| {
+            let mut bottoms = (f32::MIN, f32::MIN);
+            let mut table = Table::new(&mut state, columns)
+                .max_height(300.0)
+                .scrollbar_inset(4.0);
+            if let Some(row) = at {
+                table = table.scroll_to_row(row, Some(Align::Min));
+            }
+            let shown = table.show_cells(ui, 40, |ui, cell| {
+                let bottom = ui.clip_rect().bottom();
+                if cell.column == 0 {
+                    bottoms.0 = bottoms.0.max(bottom);
+                } else {
+                    bottoms.1 = bottoms.1.max(bottom);
+                }
+                cell.label(ui, "x");
+            });
+            (bottoms, shown.response.rect.shrink(1.0))
+        };
+        window.frame(Vec::new(), |ui| show(ui, Some(20)));
+        window.frame(Vec::new(), |ui| show(ui, None));
+        let (((fixed, other), inner), shapes) = window.frame(Vec::new(), |ui| show(ui, None));
+        let mut lefts: Vec<f32> = shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Mesh(mesh) => Some(mesh.calc_bounds()),
+                _ => None,
+            })
+            .filter(|bounds| (bounds.height() - 20.0).abs() < 0.01)
+            .map(|bounds| bounds.left() - inner.left())
+            .collect();
+        lefts.sort_by(f32::total_cmp);
+        (inner.bottom() - fixed, inner.bottom() - other, lefts)
+    };
+    let columns = [
+        Column::new("title", "Title").width(160.0).fixed(),
+        Column::new("artist", "Artist").width(500.0),
+        Column::new("time", "Time").width(400.0),
+    ];
+    // Scrolled halfway: the fixed cells to the bottom, the others 4 short
+    // of it, and both fades from the fixed column's edge.
+    assert_eq!(measure(&columns), (0.0, 4.0, vec![160.0, 160.0]));
+    // Every column fixed: nothing scrolls sideways, and the fades run
+    // across the whole table.
+    let fixed = [
+        Column::new("title", "Title").width(160.0).fixed(),
+        Column::new("artist", "Artist").width(300.0).fixed(),
+    ];
+    let (_, _, lefts) = measure(&fixed);
+    assert_eq!(lefts, vec![0.0, 0.0]);
+}
+
 /// A tone of the app's own, which its drops take.
 #[derive(Debug, PartialEq, Eq)]
 struct Tone(u64);

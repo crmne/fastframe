@@ -76,8 +76,15 @@ pub(super) struct Body<'b, 'c, D> {
     pub(super) widths: &'b [f32],
     /// The view across the whole table, header to footer.
     pub(super) view: Rect,
-    /// Where rows show: below the header, above the footer.
+    /// Where rows show: below the header, above the footer, short of the
+    /// scrollbars by the table's inset.
     pub(super) rows_clip: Rect,
+    /// Where the fixed columns' cells show: as the rows, but down to the
+    /// footer, as the horizontal bar runs only under the other columns.
+    pub(super) fixed_clip: Rect,
+    /// The part of `fixed_clip` below `rows_clip`: the bottom inset under
+    /// the fixed columns, empty without one.
+    pub(super) fixed_tail: Rect,
     /// Where the first row starts when nothing is scrolled.
     pub(super) rows_top: f32,
     /// How tall the room for rows is, clipped or not, short of the
@@ -150,9 +157,16 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         let row_rect = Rect::from_x_y_ranges(self.view.x_range(), ui.max_rect().y_range());
         self.key = self.delegate.row_key(row);
         let shown_rect = row_rect.intersect(self.rows_clip);
+        // Under the fixed columns, the row runs into the bottom inset.
+        let tail = row_rect.intersect(self.fixed_tail);
+        let tail = tail.is_positive().then_some(tail);
         // The whole row, fixed and scrolling parts alike, not just the
         // part egui_table draws in this pass.
-        let hovered = self.enabled && ui.ctx().rect_contains_pointer(ui.layer_id(), shown_rect);
+        let hovered = self.enabled
+            && [Some(shown_rect), tail]
+                .into_iter()
+                .flatten()
+                .any(|rect| ui.ctx().rect_contains_pointer(ui.layer_id(), rect));
         let app = self.table.app_selection;
         let selected = if app {
             self.delegate.is_selected(row)
@@ -199,28 +213,40 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         };
         // Over the fixed columns too: egui_table's scroll area clips this
         // pass to the scrolling ones, which would keep a click on a fixed
-        // column from the row.
+        // column from the row. Into the bottom inset under the fixed
+        // columns, and under the others the bar along it, laid out later,
+        // takes the pointer first.
         let clip = ui.clip_rect();
-        ui.set_clip_rect(self.rows_clip);
-        let response = ui.interact(shown_rect, self.id.with(("row", self.key)), sense);
+        let (reach, reach_clip) = tail.map_or((shown_rect, self.rows_clip), |tail| {
+            (
+                shown_rect.union(tail),
+                self.rows_clip.union(self.fixed_tail),
+            )
+        });
+        ui.set_clip_rect(reach_clip);
+        let response = ui.interact(reach, self.id.with(("row", self.key)), sense);
         ui.set_clip_rect(clip);
         self.delegate.row_response(row, &response);
-        let mut painter = ui.painter().clone();
-        painter.set_clip_rect(self.rows_clip);
-        self.style.paint_row(&TableRowConfiguration::new(
-            &painter,
-            self.theme,
-            RowParts {
-                rect: row_rect,
-                row_rect,
-                fixed: false,
-                row,
-                state: self.row_state,
-                divider,
-                scroll_x: self.scroll.x,
-                columns_right: self.columns_right(),
-            },
-        ));
+        // Where the rows show, then under the fixed columns in the bottom
+        // inset, which the first leaves out: never twice in one place.
+        for area in [Some(self.rows_clip), tail].into_iter().flatten() {
+            let mut painter = ui.painter().clone();
+            painter.set_clip_rect(area);
+            self.style.paint_row(&TableRowConfiguration::new(
+                &painter,
+                self.theme,
+                RowParts {
+                    rect: row_rect,
+                    row_rect,
+                    fixed: false,
+                    row,
+                    state: self.row_state,
+                    divider,
+                    scroll_x: self.scroll.x,
+                    columns_right: self.columns_right(),
+                },
+            ));
+        }
         let selected = self.row_state.selected;
         let (delegate, enabled) = (&*self.delegate, self.enabled);
         response.widget_info(|| {
@@ -255,8 +281,14 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
 
     fn cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::CellInfo) {
         let group = ui.max_rect();
-        // Short of a scrollbar's edge, as the table asks.
-        let clip = ui.clip_rect().intersect(self.rows_clip);
+        // Short of a scrollbar's edge, as the table asks: the fixed
+        // columns' only on the right.
+        let fixed = self.fixed_count > 0 && cell.col_nr == 0;
+        let clip = ui.clip_rect().intersect(if fixed {
+            self.fixed_clip
+        } else {
+            self.rows_clip
+        });
         for position in self.columns_in(cell.col_nr, group, clip) {
             let rect = self.column_rect(position, group);
             self.body_cell(ui, cell.row_nr, position, rect, clip);
@@ -346,7 +378,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 ),
             );
             let mut child = ui.new_child(UiBuilder::new().max_rect(bar));
-            child.set_clip_rect(self.rows_clip);
+            child.set_clip_rect(clip);
             child.add(
                 Skeleton::new()
                     .size(bar.size())
@@ -361,7 +393,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             // The row again under each fixed cell, over what scrolled
             // under it.
             let mut painter = ui.painter().clone();
-            painter.set_clip_rect(self.rows_clip);
+            painter.set_clip_rect(clip);
             let row_rect = Rect::from_x_y_ranges(self.view.x_range(), rect.y_range());
             self.style.paint_row(&TableRowConfiguration::new(
                 &painter,

@@ -169,7 +169,8 @@ pub struct TableViewport<'a> {
     /// the footer, short of the scrollbars by the table's
     /// [inset](crate::Table::scrollbar_inset). Not clipped to the window:
     /// a table laid out at full height on a page that scrolls is all its
-    /// rows tall.
+    /// rows tall. The fixed columns' cells run on into the bottom inset,
+    /// as the horizontal bar runs only under the others.
     pub rect: Rect,
     /// How far the rows are scrolled, sideways and down.
     pub offset: Vec2,
@@ -224,8 +225,10 @@ impl<'a> TableViewport<'a> {
     /// Fades the rows into `background` at each edge they scroll past, as
     /// egui's scroll areas do: at [`fade`](Self::fade)'s size and
     /// strength, the stronger the more there is to scroll, up to a fade's
-    /// size. Sideways, from the fixed columns' edge. Nothing at a
-    /// strength of 0.
+    /// size. From the fixed columns' edge, as egui_table drew its fixed
+    /// columns over its fades: up and down only under the columns that
+    /// scroll (all of them when none do), at the rows' top and bottom
+    /// edges. Nothing at a strength of 0.
     pub fn paint_fades(&self, background: Color32) {
         use egui::epaint::Direction;
         let egui::style::ScrollFadeStyle { strength, size } = self.fade;
@@ -233,6 +236,13 @@ impl<'a> TableViewport<'a> {
             return;
         }
         let rect = self.rect;
+        // Up and down, the fixed columns keep their cells whole, unless
+        // they are all there is.
+        let left = if self.columns.max > self.fixed_right + 0.5 {
+            self.fixed_right.max(rect.left())
+        } else {
+            rect.left()
+        };
         let paint = |distance: f32, edge: Rect, direction: Direction| {
             if distance > 0.0 && edge.is_positive() {
                 let t = (distance / size).clamp(0.0, 1.0) * strength;
@@ -245,12 +255,15 @@ impl<'a> TableViewport<'a> {
         };
         paint(
             rect.top() - self.rows.min,
-            Rect::from_min_max(rect.left_top(), pos2(rect.right(), rect.top() + size)),
+            Rect::from_min_max(
+                pos2(left, rect.top()),
+                pos2(rect.right(), rect.top() + size),
+            ),
             Direction::TopDown,
         );
         paint(
             self.rows.max - rect.bottom(),
-            Rect::from_min_max(pos2(rect.left(), rect.bottom() - size), rect.right_bottom()),
+            Rect::from_min_max(pos2(left, rect.bottom() - size), rect.right_bottom()),
             Direction::BottomUp,
         );
         paint(

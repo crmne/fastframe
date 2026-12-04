@@ -1403,6 +1403,15 @@ impl<'a> Table<'a> {
             pos2(inner.right() - inset.x, body_bottom - inset.y),
         );
         let rows_clip = rows_area.intersect(ui.clip_rect());
+        // The fixed columns run to the bottom: the horizontal bar runs
+        // only under the columns that scroll, as egui_table's did.
+        let fixed_right = inner.left() + fixed_width;
+        let fixed_clip = Rect::from_min_max(
+            pos2(inner.left(), rows_top),
+            pos2(fixed_right.min(rows_area.right()), body_bottom),
+        )
+        .intersect(ui.clip_rect());
+        let fixed_tail = fixed_clip.intersect(Rect::everything_below(rows_area.bottom()));
 
         // The header's background, under egui_table's header cells.
         let header = Rect::from_min_size(inner.min, vec2(inner.width(), header_height));
@@ -1520,6 +1529,8 @@ impl<'a> Table<'a> {
             widths: &widths,
             view: inner,
             rows_clip,
+            fixed_clip,
+            fixed_tail,
             rows_top,
             rows_height: body_bottom - bottom_inset - rows_top,
             bottom_inset,
@@ -1652,7 +1663,7 @@ impl<'a> Table<'a> {
                     rows_top - scroll.y,
                     rows_top - scroll.y + drawn_rows as f32 * row_height,
                 ),
-                fixed_right: inner.left() + fixed_width,
+                fixed_right,
                 fade: ui.spacing().scroll.fade,
             },
         ));

@@ -308,7 +308,8 @@ or state field, off until asked for:
   rows that far short of an edge a bar can show along, as egui's floating
   bars keep content clear (none by default). While the columns overflow,
   the table grows by it (up to `max_height`), so rows that fit show
-  whole above the bar.
+  whole above the bar; the fixed columns run on to the bottom, as the bar
+  runs only under the columns that scroll.
 - `Table::scroll_to_row(row, align)` and `scroll_to_rows(rows, align)`:
   scroll rows into view on the frame they are asked for, as egui_table's
   do: `None` as little as it takes, `Some(Align::Min)` at the top, so
@@ -455,7 +456,8 @@ over the rows once they are drawn, with a `TableViewport` of where they
 show, how far they are scrolled and where the columns and rows run; by
 default it fades the edges there is more to scroll past, in the table's
 background, when egui's `ScrollFadeStyle` asks for fades (as egui's
-scroll areas do). A row's `TableRowConfiguration` also says how far the
+scroll areas do), up and down only under the columns that scroll, as
+egui_table's fixed columns covered its fades. A row's `TableRowConfiguration` also says how far the
 columns are scrolled and where they end, for fills that stop there. The built-in
 `table_styles::Standard` is gpui-kit's, with the current row in a wash of
 the primary colour; set another for one table with `.style(&MyStyle)`, for
