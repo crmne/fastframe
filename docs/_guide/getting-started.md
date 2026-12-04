@@ -108,12 +108,14 @@ see which egui an app patches in. An app on that fork also sets
 
 fastframe-shell answers a macOS quit Apple Event's sender (a logout, a
 shutdown, Activity Monitor, the Dock's Quit) with the app's real decision only
-on the apps' winit fork, which keeps the sender waiting for it. An app on that
-fork sets `FASTFRAME_WINIT_QUIT_REPLY = "1"` under `[env]` in its
-`.cargo/config.toml` as well. Without it, a quit the app accepts still
+on the apps' winit fork, which keeps the sender waiting for it. Only an app
+that turns on winit's `macos-quit-as-close` feature needs this: it sets
+`FASTFRAME_WINIT_QUIT_REPLY = "1"` under `[env]` in its
+`.cargo/config.toml` as well. An app without that feature leaves it unset;
+winit then quits on its own and the sender gets success. Without it, a quit the app accepts still
 answers success, but a quit it declines (to hide or keep running headless)
 leaves the sender waiting until its own time limit. Setting it with stock
-winit fails to build.
+winit, or without `macos-quit-as-close`, fails to build.
 
 What the forks carry, and where each patch stands upstream. Each patch goes
 upstream as a pull request and stays in the fork until an egui or winit
