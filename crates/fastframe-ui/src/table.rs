@@ -466,9 +466,22 @@ pub struct TableCell<'a> {
     /// the table's style hears it ([`RowState::hovered`]): for a cell that
     /// shows its controls only on the row under the pointer.
     pub hovered: bool,
+    /// The columns shown, as indices into the columns given to the table,
+    /// in the order shown: a narrow table leaves some out
+    /// ([`Column::hide_below`]), and a cell can show what a hidden column
+    /// would have (a title that takes in the album while its column is
+    /// gone). See [`is_shown`](Self::is_shown).
+    pub shown: &'a [usize],
 }
 
 impl TableCell<'_> {
+    /// Whether the column at `column` (an index into the columns given to
+    /// the table) is shown, not left out of a narrow table.
+    #[must_use]
+    pub fn is_shown(&self, column: usize) -> bool {
+        self.shown.contains(&column)
+    }
+
     /// Draws `text` on one line, cut short with an ellipsis (the whole of
     /// it on hover) when it does not fit.
     pub fn label(&self, ui: &mut Ui, text: impl Into<egui::WidgetText>) -> Response {
@@ -1694,6 +1707,7 @@ impl<'a> Table<'a> {
         }
         if let Some(column) = fit_width {
             let fit = Fit {
+                shown: &shown,
                 padding,
                 row_height,
                 font: &font,
@@ -1908,6 +1922,7 @@ impl<'a> Table<'a> {
                         selected: false,
                         editing: false,
                         hovered: false,
+                        shown: ghost.shown,
                     };
                     delegate.cell(ui, &cell);
                 });
@@ -1964,6 +1979,7 @@ impl<'a> Table<'a> {
                 selected: false,
                 editing: false,
                 hovered: false,
+                shown: fit.shown,
             };
             delegate.cell(&mut sizing, &cell);
             content = content.max(sizing.min_rect().width());
@@ -2174,6 +2190,7 @@ struct Ghost<'a> {
 /// What fitting a column to its content measures: the rows in view, as
 /// the table lays them out.
 struct Fit<'a> {
+    shown: &'a [usize],
     padding: Vec2,
     row_height: f32,
     font: &'a egui::FontId,

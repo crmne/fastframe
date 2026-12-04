@@ -285,7 +285,9 @@ or state field, off until asked for:
   that reorders rows. `TableDelegate::accepts_drop` refuses a payload,
   or a gap: no line shows there, and nothing drops.
 - `Column::hide_below(width)`: the column leaves a table narrower than
-  `width`, and a `fill` column takes its room.
+  `width`, and a `fill` column takes its room. A cell knows which
+  columns show (`TableCell::shown`, `TableCell::is_shown`), to take in
+  what a hidden one would have.
 - `Table::sort_cycle(SortCycle::AscendingDescending)`: a header click
   turns the sort round, never back to the rows' own order
   (`SortCycle::ThroughUnsorted`, the default, goes ascending, descending,

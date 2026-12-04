@@ -750,3 +750,30 @@ fn a_table_sorts_in_the_cycle_it_is_given() {
         assert_eq!(state.sort_of("bpm"), after, "{cycle:?}");
     }
 }
+
+/// A cell can ask which columns a narrow table shows.
+#[test]
+fn a_cell_knows_which_columns_show() {
+    let columns = [
+        Column::new("title", "Title").width(160.0),
+        Column::new("album", "Album").width(120.0).hide_below(600.0),
+        Column::new("time", "Time").width(80.0),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut heard = Vec::new();
+    for width in [800.0, 400.0] {
+        window.frame(Vec::new(), |ui| {
+            let room = Rect::from_min_size(Pos2::ZERO, vec2(width, 400.0));
+            ui.scope_builder(UiBuilder::new().max_rect(room), |ui| {
+                Table::new(&mut state, &columns).show_cells(ui, 1, |ui, cell| {
+                    if cell.column == 0 {
+                        heard.push((cell.shown.to_vec(), cell.is_shown(1)));
+                    }
+                    cell.label(ui, "x");
+                });
+            });
+        });
+    }
+    assert_eq!(heard, vec![(vec![0, 1, 2], true), (vec![0, 2], false)]);
+}

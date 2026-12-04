@@ -369,6 +369,7 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             selected: self.row_state.selected,
             editing,
             hovered: self.row_state.hovered,
+            shown: self.shown,
         };
         self.delegate.cell(&mut cell_ui, &cell);
         if editing {
