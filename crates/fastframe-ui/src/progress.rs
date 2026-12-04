@@ -237,9 +237,14 @@ pub mod progress_styles {
     pub struct Linear;
 
     /// gpui-kit's progress circle: a ring filling clockwise from the top,
-    /// with any text in its middle; without a value, gpui-kit's spinner,
-    /// Lucide's `loader` glyph, its lit spoke stepping round once every 0.8
-    /// seconds ([`ProgressConfiguration::paint_spinner`]).
+    /// with any text in its middle, drawn as the look draws [`Ring`];
+    /// without a value, gpui-kit's spinner, Lucide's `loader` glyph, its
+    /// lit spoke stepping round once every 0.8 seconds
+    /// ([`ProgressConfiguration::paint_spinner`]). [`Look::fastframe`]
+    /// leaves it as it is: an app that names it gets this spinner, and
+    /// the look's own spinner is its [`Automatic`].
+    ///
+    /// [`Look::fastframe`]: crate::Look::fastframe
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Circular;
 
@@ -317,7 +322,18 @@ pub mod progress_styles {
     impl ProgressStyle for Circular {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
             if progress.fraction.is_some() {
-                Ring.paint(ui, progress);
+                // With a value it is a ring, drawn as the look draws rings.
+                let ring = crate::environment::style::<super::ProgressStyleKey>(
+                    ui.ctx(),
+                    Some(&Ring),
+                    &Ring,
+                );
+                let ring: &dyn ProgressStyle = &*ring;
+                if (ring as &dyn std::any::Any).is::<Self>() {
+                    Ring.paint(ui, progress);
+                } else {
+                    ring.paint(ui, progress);
+                }
             } else {
                 let color = progress.color_or(crate::tokens(ui.ctx()).foreground);
                 progress.paint_spinner(ui, progress.rect, color);

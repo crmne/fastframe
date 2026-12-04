@@ -857,7 +857,7 @@ fn paint_media(
                 ui.new_child(egui::UiBuilder::new().max_rect(centre)).add(
                     Progress::new()
                         .value(percent)
-                        .style(&progress_styles::Circular)
+                        .style(&progress_styles::Ring)
                         .width(ring)
                         .color(busy_color),
                 );
@@ -869,8 +869,9 @@ fn paint_media(
                         .max_rect(Rect::from_center_size(rect.center(), Vec2::splat(side))),
                 )
                 .add(
+                    // The look's spinner.
                     Progress::new()
-                        .style(&progress_styles::Circular)
+                        .style(&progress_styles::Automatic)
                         .width(side)
                         .color(busy_color),
                 );

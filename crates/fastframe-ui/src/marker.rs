@@ -197,8 +197,9 @@ impl<'a> Marker<'a> {
                     ui.allocate_ui(Vec2::splat(ICON), |ui| {
                         ui.centered_and_justified(|ui| {
                             ui.add(
+                                // The look's spinner.
                                 Progress::new()
-                                    .style(&progress_styles::Circular)
+                                    .style(&progress_styles::Automatic)
                                     .size(crate::Size::XSmall)
                                     .color(color),
                             )

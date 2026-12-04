@@ -8,7 +8,10 @@
 //! [`Look::with_theme`]), with
 //! shadcn's control sizes (36 points at the default size), Inter at 14
 //! points with captions in tracked capitals, calm motion and real depth, and
-//! replaces every built-in shadcn style with one of the styles here.
+//! replaces every built-in shadcn style with one of the styles here, but
+//! one: [`progress_styles::Circular`] names gpui-kit's spinner, so an app
+//! that asks for it gets it (with a value, it draws this look's ring).
+//! This look's spinner is what an indicator draws by default.
 //! The design note in `docs/research/2026-11-25-fastframe-look.md` lists
 //! the tokens and what each style does.
 //!
@@ -292,7 +295,6 @@ impl Look {
             .replace(picker_styles::Segmented, Picker::Segmented)
             .replace(progress_styles::Automatic, Progress::Automatic)
             .replace(progress_styles::Linear, Progress::Linear)
-            .replace(progress_styles::Circular, Progress::Circular)
             .replace(progress_styles::Ring, Progress::Ring)
             .replace(date_picker_styles::Field, DatePicker::Field)
             .replace(date_picker_styles::Graphical, DatePicker::Graphical)
@@ -466,6 +468,66 @@ mod tests {
             &toggle_styles::Switch,
         );
         assert!(matches!(style, Styled::Borrowed(_)));
+    }
+
+    /// An app that names gpui-kit's `Circular` gets its spinner in this
+    /// look too, not the look's arc, and with a value the look's ring;
+    /// an indicator that names nothing gets the arc.
+    #[test]
+    fn an_app_that_names_the_circular_spinner_gets_it() {
+        use crate::{Progress as Indicator, ProgressStyle};
+        /// The shapes `progress` paints in `look`, in red.
+        fn painted(look: Look, progress: impl Fn() -> Indicator<'static>) -> Vec<egui::Shape> {
+            let ctx = egui::Context::default();
+            set_look(&ctx, look);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let rect = egui::Rect::from_min_size(egui::pos2(10.0, 10.0), Vec2::splat(16.0));
+                progress().color(Color32::RED).paint_at(ui, rect);
+            });
+            output.textures_delta.clear();
+            output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect()
+        }
+        let circular = || Indicator::new().style(&progress_styles::Circular);
+        let spinner = painted(Look::shadcn(), circular);
+        assert!(!spinner.is_empty());
+        assert_eq!(painted(Look::fastframe(), circular), spinner);
+        // With a value, the look's ring, as `Ring` draws it.
+        let ring = || Indicator::new().value(40.0).style(&progress_styles::Ring);
+        let circle = || {
+            Indicator::new()
+                .value(40.0)
+                .style(&progress_styles::Circular)
+        };
+        assert_eq!(
+            painted(Look::fastframe(), circle),
+            painted(Look::fastframe(), ring)
+        );
+        assert_ne!(
+            painted(Look::fastframe(), circle),
+            painted(Look::shadcn(), circle)
+        );
+        // Naming nothing, the look's arc.
+        let ctx = egui::Context::default();
+        set_look(&ctx, Look::fastframe());
+        let kind = |own: Option<&'static dyn ProgressStyle>| {
+            let style = crate::environment::style::<crate::environment::ProgressStyleKey>(
+                &ctx,
+                own,
+                &progress_styles::Automatic,
+            );
+            let style: &dyn ProgressStyle = &*style;
+            let style: &dyn std::any::Any = style;
+            (
+                style.downcast_ref::<Progress>().copied(),
+                style.is::<progress_styles::Circular>(),
+            )
+        };
+        assert_eq!(kind(None), (Some(Progress::Automatic), false));
+        assert_eq!(kind(Some(&progress_styles::Circular)), (None, true));
     }
 
     #[test]

@@ -507,6 +507,9 @@ a look that fills them.
   rows back to back) at shadcn's size: 36-point controls, 14-point text,
   fills 12 in, text 20, pages 24. Its theme is fastframe. Its styles are in `fastframe_styles`;
   the design note is `docs/research/2026-11-25-fastframe-look.md`.
+  A progress indicator that names no style spins the look's arc; one
+  that names `progress_styles::Circular` keeps gpui-kit's spinner, and
+  with a value draws the look's ring.
 - `Look::signal()` and `Look::studio()`: two more of fastframe-ui's own,
   in `signal_styles` and `studio_styles`, in the Signal and Studio themes.
   Signal is spaced as fastframe is. Studio is the denser, darker one: a

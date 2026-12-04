@@ -20,6 +20,9 @@ pub enum Progress {
     Linear,
     /// The arc all four apps spin, three quarters of a turn with round
     /// ends, in the secondary colour; with a value, a [`Progress::Ring`].
+    /// The look draws it for [`Progress::Automatic`] without a value, and
+    /// leaves [`progress_styles::Circular`], gpui-kit's spinner, to an app
+    /// that names it; name this one to draw the arc in any look.
     Circular,
     /// A round track with the value's arc over it, round ended.
     Ring,
