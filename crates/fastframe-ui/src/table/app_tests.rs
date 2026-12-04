@@ -313,6 +313,115 @@ fn rows_scrolled_to_the_top_sit_flush_under_the_header() {
     }
 }
 
+/// One arrow key's press.
+fn down() -> Event {
+    Event::Key {
+        key: Key::ArrowDown,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: Modifiers::NONE,
+    }
+}
+
+/// A frame of a full-height table of 100 rows on a page that scrolls,
+/// `add` drawing it: where each row's first cell was drawn, and the
+/// page's view.
+fn page_of_rows(
+    window: &mut Window,
+    events: Vec<Event>,
+    add: impl FnOnce(&mut Ui, &mut Vec<(usize, Rect)>),
+) -> (Vec<(usize, Rect)>, Rect) {
+    let mut add = Some(add);
+    let (out, _) = window.frame(events, |ui| {
+        let mut drawn = Vec::new();
+        let page = egui::ScrollArea::vertical().animated(false).show(ui, |ui| {
+            ui.label("Above the table");
+            if let Some(add) = add.take() {
+                add(ui, &mut drawn);
+            }
+        });
+        (drawn, page.inner_rect)
+    });
+    out
+}
+
+/// Whether row `row` was drawn wholly inside the page's `view`.
+fn shown_whole(drawn: &[(usize, Rect)], view: Rect, row: usize) -> bool {
+    drawn.iter().any(|(at, rect)| {
+        *at == row && view.top() <= rect.top() + 0.5 && rect.bottom() <= view.bottom() + 0.5
+    })
+}
+
+/// An app that moves its own cursor with the keys it reads once a
+/// full-height table has drawn scrolls the page to the row that frame
+/// (`TableResponse::scroll_to_row`): each Down shows the next row whole
+/// on the next frame, none skipped, past the first screenful.
+#[test]
+fn keys_read_after_a_full_height_table_scroll_its_page_in_step() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut cursor = 0;
+    for step in 0..40 {
+        let (drawn, view) = page_of_rows(&mut window, vec![down()], |ui, drawn| {
+            let shown = Table::new(&mut state, &columns)
+                .max_height(f32::INFINITY)
+                .app_selection(true)
+                .show_cells(ui, 100, |ui, cell| {
+                    if cell.column == 0 {
+                        drawn.push((cell.row, ui.max_rect()));
+                    }
+                    cell.label(ui, "x");
+                });
+            if ui.input_mut(|input| consume_plain_key(input, Key::ArrowDown)) {
+                cursor += 1;
+                shown.scroll_to_row(ui, cursor, None);
+            }
+        });
+        assert_eq!(cursor, step + 1);
+        assert!(
+            shown_whole(&drawn, view, step),
+            "row {step}, moved to the frame before, is not shown whole"
+        );
+    }
+}
+
+/// A full-height table that keeps its own selection scrolls its page to
+/// the row each Down moves to, in the frame of the key: none skipped.
+#[test]
+fn the_tables_own_keys_scroll_its_page_in_step() {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let table = |window: &mut Window, events, state: &mut TableState| {
+        page_of_rows(window, events, |ui, drawn| {
+            let shown = Table::new(state, &columns)
+                .max_height(f32::INFINITY)
+                .show_cells(ui, 100, |ui, cell| {
+                    if cell.column == 0 {
+                        drawn.push((cell.row, ui.max_rect()));
+                    }
+                    cell.label(ui, "x");
+                });
+            ui.memory_mut(|memory| memory.request_focus(shown.response.id));
+        })
+    };
+    table(&mut window, Vec::new(), &mut state);
+    state.selection.select(0);
+    for step in 1..40 {
+        let (drawn, view) = table(&mut window, vec![down()], &mut state);
+        assert_eq!(state.selection.cursor(), Some(step as u64));
+        if step > 1 {
+            assert!(
+                shown_whole(&drawn, view, step - 1),
+                "row {}, moved to the frame before, is not shown whole",
+                step - 1
+            );
+        }
+    }
+}
+
 /// A drag held near the bottom of a full-height table's part of the page
 /// scrolls the page, not the table.
 #[test]

@@ -793,6 +793,71 @@ pub struct TableResponse {
     /// Take the payload from egui's [`DragAndDrop`], such as the
     /// [`TableRows`] of a row drag.
     pub dropped: Option<usize>,
+    /// Where the rows were laid out, for
+    /// [`scroll_to_rows`](Self::scroll_to_rows).
+    place: RowsPlace,
+}
+
+/// Rows to scroll to, and how to align them.
+type ScrollTo = (RangeInclusive<usize>, Option<Align>);
+
+/// Where a table laid its rows out this frame.
+#[derive(Clone, Debug)]
+struct RowsPlace {
+    id: egui::Id,
+    /// Its rows all fit, on a page that scrolls.
+    with_page: bool,
+    /// The rows drawn, placeholders while loading included.
+    rows: usize,
+    row_height: f32,
+    /// Where the first row starts when nothing is scrolled.
+    top: f32,
+    /// Across the table.
+    x: egui::Rangef,
+}
+
+impl TableResponse {
+    /// Scrolls row `row` (in the order shown) into view, aligned as
+    /// [`Table::scroll_to_row`] aligns it: for an app that moves its own
+    /// cursor with the keys it reads after the table has drawn. A table
+    /// whose rows all fit on a page that scrolls scrolls the page this
+    /// frame, so the next frame shows the row and the key after it moves
+    /// from there; a table that scrolls its own rows does from the next
+    /// frame, as `Table::scroll_to_row` would.
+    pub fn scroll_to_row(&self, ui: &Ui, row: usize, align: Option<Align>) {
+        self.scroll_to_rows(ui, row..=row, align);
+    }
+
+    /// Scrolls the rows `rows` into view, as
+    /// [`scroll_to_row`](Self::scroll_to_row) scrolls one.
+    pub fn scroll_to_rows(&self, ui: &Ui, rows: RangeInclusive<usize>, align: Option<Align>) {
+        let place = &self.place;
+        if place.rows == 0 {
+            return;
+        }
+        if place.with_page {
+            ui.scroll_to_rect(place.rect(&rows), align);
+        } else {
+            let next: Option<ScrollTo> = Some((rows, align));
+            ui.data_mut(|data| data.insert_temp(place.id.with("scroll_to_next"), next));
+            ui.ctx().request_repaint();
+        }
+    }
+}
+
+impl RowsPlace {
+    /// Where `rows` are, clamped to the rows drawn, as the table lays
+    /// them out unscrolled.
+    fn rect(&self, rows: &RangeInclusive<usize>) -> Rect {
+        let last = self.rows.saturating_sub(1);
+        let first = (*rows.start()).min(last);
+        let end = (*rows.end()).clamp(first, last);
+        Rect::from_x_y_ranges(
+            self.x,
+            self.top + first as f32 * self.row_height
+                ..=self.top + (end + 1) as f32 * self.row_height,
+        )
+    }
 }
 
 /// The rows a drag out of a [`Table`] carries ([`Table::drag_rows`]), as
@@ -1480,6 +1545,13 @@ impl<'a> Table<'a> {
         // How far the rows were scrolled last frame, for the rows the app
         // asks to scroll to.
         let offset_id = id.with("scroll_offset");
+        // What the app asked for after the last frame drew
+        // (`TableResponse::scroll_to_rows`), unless it asks again now.
+        let next_id = id.with("scroll_to_next");
+        let later = ui.data_mut(|data| data.remove_temp::<Option<ScrollTo>>(next_id));
+        if self.scroll_to.is_none() {
+            self.scroll_to = later.flatten();
+        }
         if let Some((asked, align)) = self.scroll_to.clone()
             && drawn_rows > 0
             && !with_page
@@ -1590,6 +1662,14 @@ impl<'a> Table<'a> {
         .max(Vec2::ZERO);
         let scroll = scroll.clamp(Vec2::ZERO, max_scroll);
         ui.data_mut(|data| *data.get_temp_mut_or_default::<Vec2>(offset_id) = scroll);
+        let place = RowsPlace {
+            id,
+            with_page,
+            rows: drawn_rows,
+            row_height,
+            top: rows_top,
+            x: inner.x_range(),
+        };
         if with_page {
             // After egui_table's scroll area has ended, so the page's
             // takes it.
@@ -1599,14 +1679,7 @@ impl<'a> Table<'a> {
                 .filter(|_| drawn_rows > 0)
                 .or_else(|| cursor_row.map(|row| (row..=row, None)));
             if let Some((asked, align)) = page_rows {
-                let last = drawn_rows.saturating_sub(1);
-                let first = (*asked.start()).min(last);
-                let end = (*asked.end()).clamp(first, last);
-                let rect = Rect::from_x_y_ranges(
-                    inner.x_range(),
-                    rows_top + first as f32 * row_height..=rows_top + (end + 1) as f32 * row_height,
-                );
-                ui.scroll_to_rect(rect, align);
+                ui.scroll_to_rect(place.rect(&asked), align);
             }
         }
 
@@ -1911,7 +1984,7 @@ impl<'a> Table<'a> {
             node.set_row_count(rows);
             node.set_column_count(shown.len());
         });
-        events.into_response(response)
+        events.into_response(response, place)
     }
 
     /// Draws the footer under the rows, its scrolling cells as far along
@@ -2423,9 +2496,10 @@ struct Events {
 }
 
 impl Events {
-    fn into_response(self, response: Response) -> TableResponse {
+    fn into_response(self, response: Response, place: RowsPlace) -> TableResponse {
         TableResponse {
             response,
+            place,
             sort_changed: self.sort_changed,
             sort_again: self.sort_again,
             clicked: self.clicked,
