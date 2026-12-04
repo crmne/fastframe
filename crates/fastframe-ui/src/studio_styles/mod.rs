@@ -19,7 +19,10 @@
 //! Each style is an enum whose variants stand for the built-in styles it
 //! replaces, so `studio_styles::Button::Outline` is what a button that
 //! asks for [`button_styles::Outline`] draws in this look. Use them
-//! directly too, in any look.
+//! directly too, in any look. It leaves [`progress_styles::Circular`]
+//! alone, so an app that names it gets gpui-kit's spinner (with a value,
+//! this look's gauge); this look's arc is what an indicator draws by
+//! default.
 
 mod alert;
 mod badge;
@@ -269,7 +272,6 @@ impl Look {
             .replace(picker_styles::Segmented, Picker::Segmented)
             .replace(progress_styles::Automatic, Progress::Automatic)
             .replace(progress_styles::Linear, Progress::Linear)
-            .replace(progress_styles::Circular, Progress::Circular)
             .replace(progress_styles::Ring, Progress::Ring)
             .replace(date_picker_styles::Field, DatePicker::Field)
             .replace(date_picker_styles::Graphical, DatePicker::Graphical)
@@ -456,6 +458,14 @@ mod tests {
 
     /// Studio's own theme lights state in its cyan, not in grey: the
     /// primary, the focus ring and the selection all take it.
+    /// An app that names gpui-kit's `Circular` gets its spinner in this
+    /// look too, not the look's arc, and with a value the look's ring;
+    /// an indicator that names nothing gets the arc.
+    #[test]
+    fn an_app_that_names_the_circular_spinner_gets_it() {
+        crate::progress::assert_a_look_keeps_a_named_circular(Look::studio, Progress::Automatic);
+    }
+
     #[test]
     fn its_own_theme_lights_state_in_cyan() {
         let look = Look::studio();

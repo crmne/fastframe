@@ -566,7 +566,11 @@ a look that fills them.
   Signal is spaced as fastframe is. Studio is the denser, darker one: a
   step under shadcn's controls (32 at the default size), 13-point text,
   flat groups split by hairlines, its chrome one shade off the content
-  and its cyan on what is on, chosen or focused.
+  and its cyan on what is on, chosen or focused. As in the fastframe
+  look, an indicator that names no style draws the look's own spinner
+  (Signal's dial, Studio's arc); one that names
+  `progress_styles::Circular` keeps gpui-kit's spinner, and with a value
+  draws the look's ring (Studio's gauge) at that ring's size.
 - `Look::new(name, shape).with_shape(|s| ..).style::<Key>(..).replace(built_in, style)`:
   your own, giving a default style for a component, or replacing one of
   its built-in styles wherever it is drawn:

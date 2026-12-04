@@ -240,11 +240,15 @@ pub mod progress_styles {
     /// with any text in its middle, drawn as the look draws [`Ring`];
     /// without a value, gpui-kit's spinner, Lucide's `loader` glyph, its
     /// lit spoke stepping round once every 0.8 seconds
-    /// ([`ProgressConfiguration::paint_spinner`]). [`Look::fastframe`]
-    /// leaves it as it is: an app that names it gets this spinner, and
-    /// the look's own spinner is its [`Automatic`].
+    /// ([`ProgressConfiguration::paint_spinner`]). [`Look::fastframe`],
+    /// [`Look::signal`] and [`Look::studio`] leave it as it is: an app
+    /// that names it gets this spinner, and the look's own spinner is its
+    /// [`Automatic`]. With a value it takes the room the look's [`Ring`]
+    /// takes.
     ///
     /// [`Look::fastframe`]: crate::Look::fastframe
+    /// [`Look::signal`]: crate::Look::signal
+    /// [`Look::studio`]: crate::Look::studio
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Circular;
 
@@ -319,21 +323,23 @@ pub mod progress_styles {
         }
     }
 
+    /// Calls `f` with the style the look draws for [`Ring`], which
+    /// [`Circular`] draws and sizes itself by when it has a value.
+    pub(super) fn looks_ring<R>(ctx: &egui::Context, f: impl FnOnce(&dyn ProgressStyle) -> R) -> R {
+        let ring = crate::environment::style::<super::ProgressStyleKey>(ctx, Some(&Ring), &Ring);
+        let ring: &dyn ProgressStyle = &*ring;
+        if (ring as &dyn std::any::Any).is::<Circular>() {
+            f(&Ring)
+        } else {
+            f(ring)
+        }
+    }
+
     impl ProgressStyle for Circular {
         fn paint(&self, ui: &egui::Ui, progress: &ProgressConfiguration<'_>) {
             if progress.fraction.is_some() {
                 // With a value it is a ring, drawn as the look draws rings.
-                let ring = crate::environment::style::<super::ProgressStyleKey>(
-                    ui.ctx(),
-                    Some(&Ring),
-                    &Ring,
-                );
-                let ring: &dyn ProgressStyle = &*ring;
-                if (ring as &dyn std::any::Any).is::<Self>() {
-                    Ring.paint(ui, progress);
-                } else {
-                    ring.paint(ui, progress);
-                }
+                looks_ring(ui.ctx(), |ring| ring.paint(ui, progress));
             } else {
                 let color = progress.color_or(crate::tokens(ui.ctx()).foreground);
                 progress.paint_spinner(ui, progress.rect, color);
@@ -806,9 +812,16 @@ impl Progress<'_> {
 impl egui::Widget for Progress<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let size = self.resolved_size(ui.ctx());
+        let style = self.resolved_style(ui.ctx());
+        let style: &dyn ProgressStyle = &*style;
+        let determinate = self.value.is_some();
         let mut desired =
-            self.resolved_style(ui.ctx())
-                .size(size, self.value.is_some(), self.width);
+            if determinate && (style as &dyn std::any::Any).is::<progress_styles::Circular>() {
+                // A named `Circular` with a value is the look's ring, at its size.
+                progress_styles::looks_ring(ui.ctx(), |ring| ring.size(size, true, self.width))
+            } else {
+                style.size(size, determinate, self.width)
+            };
         if desired.x.is_infinite() {
             desired.x = ui.available_width();
         }
@@ -1102,6 +1115,74 @@ pub(crate) fn arc(
     } else {
         painter.add(Shape::line(points, stroke));
     }
+}
+
+/// Checks that `look` leaves a named [`progress_styles::Circular`] alone:
+/// it paints gpui-kit's spinner as shadcn's look does, and with a value
+/// the look's ring, in the room the ring takes, while an indicator that
+/// names nothing, or [`progress_styles::Automatic`], gets `automatic`, the
+/// look's own style.
+#[cfg(test)]
+pub(crate) fn assert_a_look_keeps_a_named_circular<P>(look: fn() -> crate::Look, automatic: P)
+where
+    P: ProgressStyle + PartialEq + Copy + std::fmt::Debug,
+{
+    use crate::{Look, set_look};
+    /// The shapes `progress` paints in `look`, in red, and the room it
+    /// takes laid out.
+    fn painted(look: Look, progress: impl Fn() -> Progress<'static>) -> (Vec<egui::Shape>, Vec2) {
+        let ctx = egui::Context::default();
+        set_look(&ctx, look);
+        let mut room = Vec2::ZERO;
+        // Where a laid-out indicator lands follows the look's spacing, so
+        // only the room it takes is compared.
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            room = ui.add(progress()).rect.size();
+        });
+        output.textures_delta.clear();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let rect = Rect::from_min_size(egui::pos2(10.0, 10.0), Vec2::splat(16.0));
+            progress().color(Color32::RED).paint_at(ui, rect);
+        });
+        output.textures_delta.clear();
+        let shapes = output
+            .shapes
+            .into_iter()
+            .map(|clipped| clipped.shape)
+            .collect();
+        (shapes, room)
+    }
+    let circular = || Progress::new().style(&progress_styles::Circular);
+    let spinner = painted(Look::shadcn(), circular);
+    assert!(!spinner.0.is_empty());
+    assert_eq!(painted(look(), circular), spinner);
+    // With a value, the look's ring, as `Ring` draws it, in its room.
+    let ring = || Progress::new().value(40.0).style(&progress_styles::Ring);
+    let circle = || {
+        Progress::new()
+            .value(40.0)
+            .style(&progress_styles::Circular)
+    };
+    assert_eq!(painted(look(), circle), painted(look(), ring));
+    assert_ne!(painted(look(), circle).0, painted(Look::shadcn(), circle).0);
+    // Naming nothing, or `Automatic`, the look's own.
+    let ctx = egui::Context::default();
+    set_look(&ctx, look());
+    let kind = |own: Option<&'static dyn ProgressStyle>| {
+        let style = environment::style::<ProgressStyleKey>(&ctx, own, &progress_styles::Automatic);
+        let style: &dyn ProgressStyle = &*style;
+        let style: &dyn std::any::Any = style;
+        (
+            style.downcast_ref::<P>().copied(),
+            style.is::<progress_styles::Circular>(),
+        )
+    };
+    assert_eq!(kind(None), (Some(automatic), false));
+    assert_eq!(
+        kind(Some(&progress_styles::Automatic)),
+        (Some(automatic), false)
+    );
+    assert_eq!(kind(Some(&progress_styles::Circular)), (None, true));
 }
 
 #[cfg(test)]

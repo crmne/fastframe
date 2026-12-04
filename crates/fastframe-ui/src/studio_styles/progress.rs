@@ -18,7 +18,11 @@ pub enum Progress {
     /// ends, three points tall at the default size.
     Linear,
     /// A thin arc turning over a faint full track; with a value, a
-    /// [`Progress::Ring`].
+    /// [`Progress::Ring`]. The look draws it for [`Progress::Automatic`]
+    /// without a value, and leaves
+    /// [`progress_styles::Circular`](crate::progress_styles::Circular),
+    /// gpui-kit's spinner, to an app that names it; name this one to draw
+    /// the arc in any look.
     Circular,
     /// A gauge: three quarters of a turn from seven to five o'clock, as a
     /// knob's travel is drawn, filled to the value.
