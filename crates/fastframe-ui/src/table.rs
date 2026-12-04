@@ -401,7 +401,12 @@ pub trait TableDelegate {
     /// Draws the content of column `column`'s header cell, known as
     /// `key`, in place of its title: an icon, a checkbox, a title with a
     /// count. `ui` is the room left of the sort arrow, laid out as the
-    /// column's cells; the header still sorts, resizes and drags. Returns
+    /// column's cells; the header still sorts, resizes and drags. A
+    /// sortable column keeps that room (20 points) whatever its
+    /// [`TableStyle`] paints there, so place what must line up with the
+    /// column's cells from the left of `ui.max_rect()`, which is the
+    /// column's own left edge plus its padding. Its painter reaches the
+    /// whole cell, for an arrow of the app's own in that room. Returns
     /// whether it drew anything; the title shows when it did not, as it
     /// does by default.
     fn header(&mut self, ui: &mut Ui, column: usize, key: &str) -> bool {

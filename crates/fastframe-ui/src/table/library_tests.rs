@@ -798,3 +798,76 @@ fn a_cells_widgets_keep_their_ids_through_a_scroll() {
         assert!(before.contains_key(&5), "row 5 was drawn");
     }
 }
+
+/// A delegate that draws a sortable heading itself, under a style that
+/// paints no arrow (Spotifast's # and clock), can draw its own arrow in
+/// the room kept for the built-in one, and lays out from the column's
+/// left edge, which that room does not move.
+#[test]
+fn a_delegate_can_draw_its_own_arrow_in_a_sortable_heading() {
+    struct Plain;
+    impl TableStyle for Plain {
+        fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+            table_styles::Standard.paint_row(row);
+        }
+        fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+            header.paint_title(None);
+        }
+    }
+    #[derive(Default)]
+    struct Numbered {
+        content: Option<Rect>,
+    }
+    impl TableDelegate for Numbered {
+        fn row_count(&self) -> usize {
+            3
+        }
+        fn row_key(&self, row: usize) -> u64 {
+            row as u64
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            cell.label(ui, "1");
+        }
+        fn header(&mut self, ui: &mut Ui, _column: usize, key: &str) -> bool {
+            if key != "number" {
+                return false;
+            }
+            let content = ui.max_rect();
+            self.content = Some(content);
+            let arrow = Rect::from_center_size(
+                pos2(content.left() + 42.0, content.center().y),
+                vec2(6.0, 6.0),
+            );
+            ui.painter().rect_filled(arrow, 0.0, MARK);
+            true
+        }
+    }
+    let columns = [
+        Column::new("number", "#").width(52.0).sortable(),
+        Column::new("title", "Title").width(200.0).fill(),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut delegate = Numbered::default();
+    let mut shapes = Vec::new();
+    for _ in 0..2 {
+        (_, shapes) = window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .style(&Plain)
+                .cell_padding(Vec2::ZERO)
+                .show(ui, &mut delegate);
+        });
+    }
+    let content = delegate.content.expect("the delegate drew the heading");
+    let at = first_fill(&shapes, MARK).expect("the arrow was painted");
+    let arrow = shapes[at].shape.visual_bounding_rect();
+    let clip = shapes[at].clip_rect;
+    assert!(
+        clip.contains_rect(arrow),
+        "the arrow {arrow:?} is cut by {clip:?}"
+    );
+    // The heading's content starts where the column does, and the column
+    // keeps its whole width.
+    assert_eq!(content.left(), clip.left(), "{content:?} in {clip:?}");
+    assert_eq!(clip.width(), 52.0, "{clip:?}");
+}
