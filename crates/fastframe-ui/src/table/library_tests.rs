@@ -304,6 +304,65 @@ fn a_thumb_measures_only_what_scrolls() {
     );
 }
 
+/// A bar over the rows is a thumb floating over them: its track, the
+/// page's own colour in most looks, shows only where the rows leave the
+/// bar room of its own (the gap of a bar at rest, the bottom inset), so
+/// it never covers a row.
+#[test]
+fn a_bars_track_shows_only_where_the_rows_leave_it_room() {
+    let columns = [
+        Column::new("name", "Name").width(160.0).fixed(),
+        Column::new("amp", "Amp").width(500.0),
+        Column::new("cab", "Cab").width(400.0),
+    ];
+    for room in [0.0, TRACK_WIDTH] {
+        let style = Noting::default();
+        let mut state = TableState::default();
+        let mut window = Window::new();
+        let (header, row) = window.heights();
+        // A look whose track is the page's own colour, opaque.
+        let mut tokens = (*crate::tokens(&window.ctx)).clone();
+        tokens.scrollbar.track = tokens.background;
+        let track = tokens.scrollbar.track;
+        assert_eq!(track.a(), 255);
+        crate::theme::set_tokens(&window.ctx, tokens);
+        let mut library = Library {
+            rows: 10,
+            ..Library::default()
+        };
+        let mut shapes = Vec::new();
+        // Long enough for the bars to fade in.
+        for _ in 0..40 {
+            style.0.lock().expect("not poisoned").bars.clear();
+            (_, shapes) = window.frame(Vec::new(), |ui| {
+                Table::new(&mut state, &columns)
+                    .style(&style)
+                    .scrollbar_mode(ScrollbarMode::Always)
+                    .scrollbar_gap(room)
+                    .scrollbar_inset(room)
+                    .max_height(header + 6.0 * row + 2.0)
+                    .show(ui, &mut library);
+            });
+        }
+        let bars = std::mem::take(&mut style.0.lock().expect("not poisoned").bars);
+        assert_eq!(bars.len(), 2, "room {room}: {bars:?}");
+        for (vertical, bar, _) in bars {
+            let tracks = shapes
+                .iter()
+                .filter(|shape| {
+                    matches!(&shape.shape, Shape::Rect(rect)
+                        if rect.rect == bar && rect.fill == track)
+                })
+                .count();
+            assert_eq!(
+                tracks,
+                usize::from(room > 0.0),
+                "room {room}, vertical {vertical}"
+            );
+        }
+    }
+}
+
 #[test]
 fn the_gap_for_a_scrollbar_is_kept_only_at_rest_and_when_rows_overflow() {
     assert_eq!(

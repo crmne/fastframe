@@ -309,7 +309,9 @@ or state field, off until asked for:
   bars keep content clear (none by default). While the columns overflow,
   the table grows by it (up to `max_height`), so rows that fit show
   whole above the bar; the fixed columns run on to the bottom, as the bar
-  runs only under the columns that scroll.
+  runs only under the columns that scroll. A bar is a thin thumb floating
+  over the rows; its track shows only where the gap or the inset leaves
+  it room (`TableScrollbar::clear`), so it never covers a row.
 - `Table::scroll_to_row(row, align)` and `scroll_to_rows(rows, align)`:
   scroll rows into view on the frame they are asked for, as egui_table's
   do: `None` as little as it takes, `Some(Align::Min)` at the top, so

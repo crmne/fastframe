@@ -85,6 +85,9 @@ pub(crate) struct Insets {
     pub(crate) top: f32,
     pub(crate) bottom: f32,
     pub(crate) left: f32,
+    /// The bars the area leaves room of their own, which nothing scrolls
+    /// under: the one along the bottom (`x`) and down the right (`y`).
+    pub(crate) clear: Vec2b,
 }
 
 impl Scrollable {
@@ -620,13 +623,17 @@ pub(crate) struct BarLook {
     pub(crate) pressed: bool,
     /// How far it has faded in, from 0 to 1.
     pub(crate) opacity: f32,
+    /// The area leaves the bar room of its own: nothing scrolls under it.
+    pub(crate) clear: bool,
 }
 
-/// Paints a scrollbar as gpui-kit does: the theme's track, and a round
-/// thumb in its thumb colour, brighter under the pointer.
+/// Paints a scrollbar as gpui-kit does: a round thumb in the theme's thumb
+/// colour, brighter under the pointer, floating over the content, and the
+/// theme's track behind it only where the area leaves the bar room of its
+/// own, so the track never covers what scrolls.
 pub(crate) fn paint_bar(painter: &egui::Painter, theme: &Tokens, bar: &BarLook) {
     let track_color = crate::color::with_opacity(theme.scrollbar.track, bar.opacity);
-    if track_color.a() > 0 {
+    if bar.clear && track_color.a() > 0 {
         painter.rect_filled(bar.track, CornerRadius::ZERO, track_color);
     }
     let radius = theme.shape.radius.min(bar.thickness / 2.0);
@@ -834,6 +841,7 @@ pub(crate) fn paint_bars_at(
             hovered: active,
             pressed: dragging,
             opacity,
+            clear: insets.clear[axis],
         };
         paint(&ui.painter_at(inner), &theme, &look);
     }

@@ -1912,6 +1912,13 @@ impl<'a> Table<'a> {
             top: header_height,
             bottom: footer_height,
             left: fixed_width,
+            // A bar has room of its own where the rows stop short of it:
+            // the gap the columns leave a bar at rest, and the bottom
+            // inset the rows scroll clear of.
+            clear: Vec2b::new(
+                bottom_inset >= TRACK_WIDTH - 0.5,
+                bar_gap >= TRACK_WIDTH - 0.5,
+            ),
         };
         let paint_bar = |painter: &egui::Painter, theme: &Tokens, bar: &BarLook| {
             style.paint_scrollbar(&TableScrollbar::new(painter, theme, *bar));

@@ -89,9 +89,11 @@ pub trait TableStyle: Send + Sync + std::any::Any {
 
     /// Paints a scrollbar while it shows
     /// ([`Table::scrollbar_mode`](crate::Table::scrollbar_mode)): the
-    /// look's track and round thumb, as a [`Scrollable`](crate::Scrollable)'s,
-    /// by default. A style can paint it as the app's egui scroll style
-    /// does, read from `bar.painter().ctx()`.
+    /// look's round thumb floating over the rows, as a
+    /// [`Scrollable`](crate::Scrollable)'s, by default, and its track
+    /// behind it only where the rows leave the bar room
+    /// ([`TableScrollbar::clear`]). A style can paint it as the app's egui
+    /// scroll style does, read from `bar.painter().ctx()`.
     fn paint_scrollbar(&self, bar: &TableScrollbar<'_>) {
         crate::scrollable::paint_bar(bar.painter, bar.theme, &bar.look);
     }
@@ -660,6 +662,13 @@ pub struct TableScrollbar<'a> {
     /// How far it has faded in, from 0 to 1: scale its colours' alpha by
     /// it.
     pub opacity: f32,
+    /// The rows leave the bar room of its own, so nothing scrolls under
+    /// it: the gap of a bar shown at rest
+    /// ([`Table::scrollbar_gap`](crate::Table::scrollbar_gap)), or the
+    /// bottom inset ([`Table::scrollbar_inset`](crate::Table::scrollbar_inset)),
+    /// at least the track's width. Where it is false, the rows run under
+    /// the bar: paint nothing opaque over them.
+    pub clear: bool,
     /// The look's colours and shape.
     pub theme: &'a Tokens,
     look: crate::scrollable::BarLook,
@@ -673,6 +682,7 @@ impl std::fmt::Debug for TableScrollbar<'_> {
             .field("thumb", &self.thumb)
             .field("vertical", &self.vertical)
             .field("opacity", &self.opacity)
+            .field("clear", &self.clear)
             .finish_non_exhaustive()
     }
 }
@@ -694,6 +704,7 @@ impl<'a> TableScrollbar<'a> {
                 ..ControlState::default()
             },
             opacity: look.opacity,
+            clear: look.clear,
             theme,
             look,
             painter,
