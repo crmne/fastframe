@@ -746,3 +746,55 @@ fn a_row_asked_for_again_and_again_scrolls_once() {
         );
     }
 }
+
+/// A widget in a cell keeps its id while the table scrolls, so its focus,
+/// its animations and what assistive technology knows of it stay with
+/// the row: with the cells padded or not.
+#[test]
+fn a_cells_widgets_keep_their_ids_through_a_scroll() {
+    #[derive(Default)]
+    struct Links {
+        ids: std::collections::HashMap<usize, egui::Id>,
+    }
+    impl TableDelegate for Links {
+        fn row_count(&self) -> usize {
+            200
+        }
+        fn row_key(&self, row: usize) -> u64 {
+            row as u64 + 7
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            let link = ui.add(egui::Label::new("Artist").sense(Sense::click()));
+            if cell.column == 0 {
+                self.ids.insert(cell.row, link.id);
+            }
+        }
+    }
+    for padding in [Vec2::ZERO, vec2(8.0, 0.0)] {
+        let columns = columns();
+        let mut state = TableState::default();
+        let mut window = Window::new();
+        let (header, row) = window.heights();
+        let mut links = Links::default();
+        let mut ids_at = |scroll: Option<usize>, window: &mut Window, links: &mut Links| {
+            for _ in 0..3 {
+                links.ids.clear();
+                window.frame(Vec::new(), |ui| {
+                    let mut table = Table::new(&mut state, &columns)
+                        .cell_padding(padding)
+                        .max_height(header + 10.0 * row + 2.0);
+                    if let Some(to) = scroll {
+                        table = table.scroll_to_rows(to..=to, Some(Align::Min));
+                    }
+                    table.show(ui, links);
+                });
+            }
+            links.ids.clone()
+        };
+        let before = ids_at(None, &mut window, &mut links);
+        let after = ids_at(Some(3), &mut window, &mut links);
+        assert!(!after.contains_key(&0), "the table scrolled");
+        assert_eq!(before.get(&5), after.get(&5), "padding {padding:?}");
+        assert!(before.contains_key(&5), "row 5 was drawn");
+    }
+}
