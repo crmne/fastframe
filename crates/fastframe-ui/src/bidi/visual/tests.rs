@@ -1675,6 +1675,10 @@ fn moved_glyphs_keep_the_pixel_phase_epaint_gave_them() {
 
 /// `text` laid out at `size` points on a `pixels_per_point` screen within
 /// `wrap`, before reordering, behind Inter or in one face with Hebrew.
+///
+/// A `⬛` stands in for an emoji: it is laid out a third larger, about as
+/// wide as the emoji ZapFast draws in its place (19 points at 14.5), so a
+/// row ends in one wide glyph whatever emoji font the machine has.
 fn shaped_at(
     text: &str,
     size: f32,
@@ -1697,11 +1701,20 @@ fn shaped_at(
                     wrap,
                     ..Default::default()
                 };
-                job.append(
-                    text,
-                    0.0,
-                    TextFormat::simple(FontId::proportional(size), Color32::WHITE),
-                );
+                for (index, part) in text.split('\u{2b1b}').enumerate() {
+                    if index > 0 {
+                        job.append(
+                            "\u{2b1b}",
+                            0.0,
+                            TextFormat::simple(FontId::proportional(size * 1.3), Color32::WHITE),
+                        );
+                    }
+                    job.append(
+                        part,
+                        0.0,
+                        TextFormat::simple(FontId::proportional(size), Color32::WHITE),
+                    );
+                }
                 *galley.borrow_mut() = Some(ui.painter().layout_job(job));
             },
         );
@@ -1715,6 +1728,10 @@ fn shaped_at(
 /// galley, is as wide after as epaint shaped it, in labels, elided menu rows and
 /// wrapped messages, at the sizes and densities the apps draw them
 /// (Spotifast's Arabic rows at 18 points ran past their column).
+///
+/// Nor does placing runs on whole pixels add up along a row: a row's ink
+/// ends within half a pixel of its box, as epaint's own does (ZapFast's
+/// mixed row, five runs ending in an emoji, ran 1.4 pixels past it).
 #[test]
 fn reordering_keeps_each_row_as_wide_as_it_was_shaped() {
     let samples = [
@@ -1728,6 +1745,7 @@ fn reordering_keeps_each_row_as_wide_as_it_was_shaped() {
         "Hello שלום עולם world",
         "שלום (test 123) עולם!",
         "قائمة التشغيل: الأغاني المفضلة لا تنسى",
+        "Hello שלום עולם world \u{2b1b}",
     ];
     let single = egui::text::TextWrapping::default();
     let elided = egui::text::TextWrapping {
@@ -1740,11 +1758,21 @@ fn reordering_keeps_each_row_as_wide_as_it_was_shaped() {
         max_width: 110.0,
         ..Default::default()
     };
+    // ZapFast's message column.
+    let column = egui::text::TextWrapping {
+        max_width: 780.0,
+        ..Default::default()
+    };
     let mut widened = Vec::new();
     for text in samples {
         for size in [13.0, 14.5, 18.0] {
             for pixels_per_point in [1.0, 1.5, 2.0] {
-                for (name, wrap) in [("single", single), ("elided", elided), ("wrapped", wrapped)] {
+                for (name, wrap) in [
+                    ("single", single),
+                    ("elided", elided),
+                    ("wrapped", wrapped),
+                    ("column", column),
+                ] {
                     for one_face in [false, true] {
                         let shaped = shaped_at(text, size, pixels_per_point, wrap, one_face);
                         let mut reordered = shaped.clone();
@@ -1762,6 +1790,13 @@ fn reordering_keeps_each_row_as_wide_as_it_was_shaped() {
                                 widened.push(format!(
                                     "{text:?} {name} {size}pt @{pixels_per_point}x one_face={one_face}: \
                                      a row grew {grew}"
+                                ));
+                            }
+                            let past = content_right(&after.row.glyphs) - after.row.size.x;
+                            if past > 0.5 / pixels_per_point + 0.001 {
+                                widened.push(format!(
+                                    "{text:?} {name} {size}pt @{pixels_per_point}x one_face={one_face}: \
+                                     the ink ran {past} past its row"
                                 ));
                             }
                         }

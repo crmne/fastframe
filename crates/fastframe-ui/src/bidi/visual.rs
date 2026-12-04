@@ -134,18 +134,33 @@ fn reorder_row<'a>(
                 .filter(|glyph| !is_continuation(glyph))
                 .map(Glyph::max_x)
                 .fold(f32::NEG_INFINITY, f32::max);
+            let section = sections[atom.start];
             (min_x.is_finite() && max_x.is_finite()).then_some(AtomPlace {
-                section: sections[atom.start],
+                section,
+                width: advance(glyphs, section_spacing(job, section).2),
                 glyphs: atom,
                 key,
                 order: 0,
                 min_x,
-                width: (max_x - min_x).max(0.0),
+                pen: 0.0,
             })
         })
         .collect();
     for (order, atom) in placed.iter_mut().enumerate() {
         atom.order = order;
+    }
+    // Where each atom's pen stood in egui's layout: its glyphs start there,
+    // floored to epaint's subpixel bins, whose fraction the glyph images
+    // carry. Measured from the first atom as epaint measures it, by the
+    // atoms' advances and the gaps between them, so moving an atom by the
+    // difference to its new pen puts it where epaint would have.
+    let mut pen = placed.first().map_or(0.0, |first| first.min_x);
+    for index in 0..placed.len() {
+        placed[index].pen = pen;
+        pen += placed[index].width;
+        if let Some(next) = placed.get(index + 1) {
+            pen += gap_between(&placed[index], next, job);
+        }
     }
     // Whatever egui left before the row's logical start (a leading space, or
     // the left margin of a background) stays; a margin moves to the atom that
@@ -159,22 +174,38 @@ fn reorder_row<'a>(
     // shaped into more glyphs than it has characters paints them all with
     // its one glyph.
     let mut vertex_counts = glyph_vertex_counts(row);
-    let mut cursor = placed.first().map_or(0.0, |first| {
-        if first.order == 0 {
-            first.min_x
-        } else {
-            lead + section_spacing(job, first.section).0
-        }
-    });
+    let elided_rtl = base_rtl && !replacement.is_empty();
+    let mut cursor = if elided_rtl {
+        // The overflow character comes first, then the runs, which end
+        // where epaint ended the row.
+        let gaps: f32 = placed
+            .windows(2)
+            .map(|pair| gap_between(&pair[0], &pair[1], job))
+            .sum();
+        let runs: f32 = placed.iter().map(|atom| atom.width).sum();
+        row.size.x - runs - gaps
+    } else {
+        // The first atom starts where the row's first glyph started, its
+        // pen's fraction past it carried on, so it lands exactly there.
+        placed.first().map_or(0.0, |first| {
+            if first.order == 0 {
+                first.pen
+            } else {
+                lead + section_spacing(job, first.section).0 + first.pen - first.min_x
+            }
+        })
+    };
     let mut moved = false;
     for (index, atom) in placed.iter().enumerate() {
         if let Some(previous) = index.checked_sub(1).map(|at| &placed[at]) {
             cursor += gap_between(previous, atom, job);
         }
-        // Whole physical pixels, as epaint places glyphs, so a moved run's
-        // quads stay as sharp as the ones it did not move. The cursor keeps
-        // the exact place, so the rounding does not add up along the row.
-        let delta = snap(cursor - atom.min_x, pixels_per_point);
+        // From its pen to the cursor, both exact, in whole physical pixels:
+        // its quads stay as sharp as the ones it did not move, an atom that
+        // keeps its place does not move, and each atom's rounding is its own,
+        // so it never adds up along the row: the ink ends within half a pixel
+        // of where the advances end.
+        let delta = snap(cursor - atom.pen, pixels_per_point);
         if delta.abs() > 0.01 {
             moved = true;
             for at in atom.glyphs.clone() {
@@ -185,30 +216,35 @@ fn reorder_row<'a>(
         }
         cursor += atom.width;
     }
-    if base_rtl && !replacement.is_empty() {
-        let extra = snap(
-            replacement
-                .iter()
-                .map(|&index| row.glyphs[index].advance_width)
-                .sum(),
-            pixels_per_point,
-        );
-        if extra > 0.01 {
-            moved = true;
-            for (index, glyph) in row.glyphs.iter_mut().enumerate() {
-                if replacement.contains(&index) {
-                    continue;
-                }
-                glyph.pos.x += extra;
-                shift_glyph_mesh(&mut row.visuals.mesh, glyph, vertex_counts[index], extra);
-            }
-            let mut pen = 0.0f32;
-            for index in replacement {
-                let glyph = &mut row.glyphs[index];
-                let delta = snap(pen - glyph.pos.x, pixels_per_point);
+    if elided_rtl {
+        let mut pen = 0.0f32;
+        for index in replacement {
+            let glyph = &mut row.glyphs[index];
+            let delta = snap(pen, pixels_per_point) - glyph.pos.x;
+            if delta.abs() > 0.01 {
+                moved = true;
                 glyph.pos.x += delta;
                 shift_glyph_mesh(&mut row.visuals.mesh, glyph, vertex_counts[index], delta);
-                pen += glyph.advance_width;
+            }
+            pen += glyph.advance_width;
+        }
+    }
+    // An atom keeps epaint's rounding of its own glyphs, which can leave its
+    // ink up to half a pixel past its advance. Moved to the row's end, that
+    // and its own rounding could run past the row by up to a pixel more than
+    // the half epaint allows, so such an atom steps back one physical pixel,
+    // the most those two roundings can add. An atom that fits (every one in
+    // a row that did not move) stays.
+    let limit = row.size.x + 0.5 / pixels_per_point;
+    for atom in &placed {
+        let ink = content_right(&row.glyphs[atom.glyphs.clone()]);
+        if ink > limit + 0.001 {
+            let delta = -1.0 / pixels_per_point;
+            moved = true;
+            for at in atom.glyphs.clone() {
+                let glyph = &mut row.glyphs[at];
+                glyph.pos.x += delta;
+                shift_glyph_mesh(&mut row.visuals.mesh, glyph, vertex_counts[at], delta);
             }
         }
     }
@@ -239,8 +275,7 @@ fn reorder_row<'a>(
     }
     // Reordering moves the row's runs, it never adds to them: the row keeps
     // the width epaint shaped, so a reordered label is as wide as the same
-    // text unreordered. Placing each run on whole pixels can leave its ink up
-    // to half a pixel either side of where it was, as epaint's own does.
+    // text unreordered, its ink ending within half a pixel of it.
 }
 
 /// `delta` rounded to whole physical pixels. epaint starts every glyph on
@@ -248,6 +283,20 @@ fn reorder_row<'a>(
 /// whole number of pixels is drawn as sharp as one it did not move.
 fn snap(delta: f32, pixels_per_point: f32) -> f32 {
     (delta * pixels_per_point).round() / pixels_per_point
+}
+
+/// How far `glyphs` (one atom, in egui's order) move the pen, exactly, as
+/// epaint lays them out: their advances, and `spacing` between two clusters.
+/// A ligature's zero-width continuations take no room.
+fn advance(glyphs: &[Glyph], spacing: f32) -> f32 {
+    let mut pen = 0.0_f32;
+    for (index, glyph) in glyphs.iter().enumerate() {
+        if index > 0 && !is_continuation(glyph) && glyph.cluster != glyphs[index - 1].cluster {
+            pen += spacing;
+        }
+        pen += glyph.advance_width;
+    }
+    pen
 }
 
 /// A section's left and right background margins, which take up layout
@@ -268,30 +317,17 @@ fn section_spacing(job: &LayoutJob, section: u32) -> (f32, f32, f32) {
 /// The space to leave between two atoms that now sit side by side, `left`
 /// before `right`.
 ///
-/// Neighbours in egui's layout keep the space they had, with background
-/// margins moved to the side of the text they pad. Atoms that were not
-/// neighbours get their sections' margins, or the letter spacing between two
-/// clusters of one section.
-///
-/// Neighbours can overlap by a fraction (kerning, and glyphs epaint started on
-/// whole pixels), so their gap can be negative: clamping it would add the
-/// overlap to the row each time.
+/// Two clusters of one section get its letter spacing; atoms of two
+/// sections get the background margins between them, each on the side of
+/// the text it pads. Whatever else egui left between two neighbours is in
+/// the first one's width, so it moves with it.
 fn gap_between(left: &AtomPlace, right: &AtomPlace, job: &LayoutJob) -> f32 {
-    let (left_margin_left, left_margin_right, _) = section_spacing(job, left.section);
-    let (right_margin_left, right_margin_right, spacing) = section_spacing(job, right.section);
-    if right.order == left.order + 1 {
-        right.min_x - (left.min_x + left.width)
-    } else if left.order == right.order + 1 {
-        let gap = left.min_x - (right.min_x + right.width);
-        if left.section == right.section {
-            gap
-        } else {
-            gap - right_margin_right - left_margin_left + left_margin_right + right_margin_left
-        }
-    } else if left.section == right.section {
-        spacing.max(0.0)
+    let (_, left_margin_right, _) = section_spacing(job, left.section);
+    let (right_margin_left, _, spacing) = section_spacing(job, right.section);
+    if left.section == right.section {
+        spacing
     } else {
-        (left_margin_right + right_margin_left).max(0.0)
+        left_margin_right + right_margin_left
     }
 }
 
@@ -344,7 +380,10 @@ struct AtomPlace {
     /// The section its glyphs belong to.
     section: u32,
     min_x: f32,
+    /// How far its glyphs advance, without rounding ([`advance`]).
     width: f32,
+    /// Its pen in egui's layout, without rounding.
+    pen: f32,
 }
 
 /// True when a previous pass already stored logical order and bidi levels.
