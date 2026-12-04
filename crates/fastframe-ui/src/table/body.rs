@@ -109,6 +109,10 @@ pub(super) struct Body<'b, 'c, D> {
     /// The shown column whose header is being dragged, and whether the
     /// drag ended this frame.
     pub(super) column_drag: Option<(usize, bool)>,
+    /// The right edge of each resizable column whose handle is in view,
+    /// the part of the table its group shows in across, and its handle's
+    /// state, for [`TableStyle::paint_column_line`].
+    pub(super) column_lines: Vec<(f32, egui::Rangef, ControlState)>,
     /// The row a drag started on this frame.
     pub(super) row_drag: Option<usize>,
     /// egui_table draws the scrolling columns of every row, then the fixed
@@ -708,6 +712,8 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 };
                 self.style
                     .paint_resize_handle(&ui.painter_at(clip), theme, rect, state);
+                self.column_lines
+                    .push((rect.right(), clip.x_range(), state));
             }
         }
     }

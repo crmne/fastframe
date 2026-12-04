@@ -122,6 +122,27 @@ pub trait TableStyle: Send + Sync + std::any::Any {
         painter.vline(x, rect.y_range(), Stroke::new(1.0, color));
     }
 
+    /// Paints a line down a resizable column's right edge at `x`, across
+    /// the rows, after them: `table` is the table inside its border, from
+    /// the header's top to its bottom, and `state` the column's resize
+    /// handle's, hovered or dragged. `painter` is clipped to where the
+    /// column's group shows across (the fixed columns, or those that
+    /// scroll), and a point past it, so a line on the edge shows; up and
+    /// down, to what the table's Ui shows, so a line may carry on below a
+    /// table shorter than its room. Nothing by default: the handle's own
+    /// mark ([`paint_resize_handle`](Self::paint_resize_handle)) is in the
+    /// header.
+    fn paint_column_line(
+        &self,
+        painter: &Painter,
+        theme: &Tokens,
+        table: Rect,
+        x: f32,
+        state: ControlState,
+    ) {
+        let _ = (painter, theme, table, x, state);
+    }
+
     /// Paints the edge of the fixed columns, `fixed` being the room they
     /// take from the header to the footer, when the table asks for it
     /// ([`Table::fixed_cols_border`](crate::Table::fixed_cols_border)). A

@@ -449,8 +449,9 @@ selection) and each header cell
 after the title; a delegate's own header content shows over it), and can
 restyle or drop the marks the table puts over them: the line under the
 header (across the whole table), the line beside the fixed columns, the
-resize handles, where a dragged column or row would land, the cell being
-edited and the scrollbars (`TableScrollbar`, which a style can draw as
+resize handles, lines down the resizable columns' edges through the rows
+(`TableStyle::paint_column_line`, none by default), where a dragged
+column or row would land, the cell being edited and the scrollbars (`TableScrollbar`, which a style can draw as
 the app's egui scroll style does). `TableStyle::paint_viewport` paints
 over the rows once they are drawn, with a `TableViewport` of where they
 show, how far they are scrolled and where the columns and rows run; by

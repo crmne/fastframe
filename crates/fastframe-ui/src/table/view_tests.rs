@@ -788,3 +788,78 @@ fn cells_take_the_font_the_app_sets_around_the_table() {
     assert_eq!(fonts_of(&shapes, "Title"), vec![font]);
 }
 
+/// A style draws lines down the resizable columns' edges through the
+/// rows, as Solco's library does, each line where it shows, the one on
+/// the fixed columns' edge too, and brighter while its handle is hovered.
+#[test]
+fn a_style_draws_lines_down_the_columns_edges() {
+    /// The lines asked for: where, the painter's clip, the table, and
+    /// whether the handle was hovered.
+    #[derive(Default)]
+    struct Lines(Mutex<Vec<(f32, Rect, Rect, bool)>>);
+    impl TableStyle for Lines {
+        fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+            table_styles::Standard.paint_row(row);
+        }
+        fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+            table_styles::Standard.paint_header(header);
+        }
+        fn paint_column_line(
+            &self,
+            painter: &egui::Painter,
+            _theme: &Tokens,
+            table: Rect,
+            x: f32,
+            state: crate::ControlState,
+        ) {
+            self.0.lock().expect("not poisoned").push((
+                x,
+                painter.clip_rect(),
+                table,
+                state.hovered,
+            ));
+        }
+    }
+    struct Rows;
+    impl TableDelegate for Rows {
+        fn row_count(&self) -> usize {
+            40
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            cell.label(ui, "x");
+        }
+    }
+    let columns = [
+        Column::new("wave", "Wave").width(100.0).fixed(),
+        Column::new("title", "Title").width(120.0),
+        Column::new("bpm", "BPM").width(80.0).resizable(false),
+    ];
+    let style = Lines::default();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let header = window.header_height();
+    let mut show = |ui: &mut Ui| {
+        Table::new(&mut state, &columns)
+            .style(&style)
+            .max_height(200.0)
+            .show(ui, &mut Rows)
+            .response
+            .rect
+    };
+    let (rect, _) = window.frame(Vec::new(), &mut show);
+    style.0.lock().expect("not poisoned").clear();
+    // The pointer on the title's handle.
+    let handle = pos2(rect.left() + 1.0 + 218.0, rect.top() + 1.0 + header / 2.0);
+    window.frame(vec![Event::PointerMoved(handle)], &mut show);
+    let lines = std::mem::take(&mut *style.0.lock().expect("not poisoned"));
+    let left = rect.left() + 1.0;
+    let xs: Vec<f32> = lines.iter().map(|(x, ..)| *x).collect();
+    assert_eq!(xs, vec![left + 100.0, left + 220.0], "{lines:?}");
+    for (x, clip, table, _) in &lines {
+        assert!(clip.x_range().contains(*x), "{x} in {clip:?}");
+        assert_eq!(*table, rect.shrink(1.0));
+        assert!(clip.bottom() >= table.bottom(), "{clip:?} {table:?}");
+    }
+    let hovered: Vec<bool> = lines.iter().map(|(.., hovered)| *hovered).collect();
+    assert_eq!(hovered, vec![false, true]);
+}

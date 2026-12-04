@@ -1663,6 +1663,7 @@ impl<'a> Table<'a> {
             visible: 0..0,
             scroll: Vec2::ZERO,
             column_drag: None,
+            column_lines: Vec::new(),
             row_drag: None,
             last_row: None,
             fixed_pass: false,
@@ -1682,6 +1683,7 @@ impl<'a> Table<'a> {
             visible,
             scroll,
             column_drag,
+            column_lines,
             row_drag,
             ..
         } = body;
@@ -1768,6 +1770,16 @@ impl<'a> Table<'a> {
             let fixed =
                 Rect::from_min_max(inner.min, pos2(inner.left() + fixed_width, inner.bottom()));
             style.paint_fixed_divider(&ui.painter_at(clip), &theme, fixed);
+        }
+
+        // Down the resizable columns' edges, over the rows: each where its
+        // group shows across and as far up and down as the table's Ui
+        // shows, and a point past its edge, where the line goes.
+        for (x, across, state) in column_lines {
+            let shown =
+                Rect::from_x_y_ranges(across.min..=across.max + 1.0, ui.clip_rect().y_range())
+                    .intersect(ui.clip_rect());
+            style.paint_column_line(&ui.painter_at(shown), &theme, inner, x, state);
         }
 
         // What the delegate paints across whole rows, over their cells.
