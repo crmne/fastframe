@@ -1321,4 +1321,70 @@ mod tests {
         assert_eq!(pages_seen, 2);
         assert_eq!(controls, 2);
     }
+
+    /// A setting row settles whatever its control does: one that keeps its
+    /// size, one too wide to sit beside the text (stacked), one that fits
+    /// itself to its room (Spotifast's theme row), and one that fills
+    /// whatever room it gets. Each lays its frame out again at most while
+    /// it learns its control's size, then takes one pass a frame and asks
+    /// for no frame (`motion::requested_frame`) once idle.
+    #[test]
+    fn a_row_settles_and_then_asks_for_no_frames() {
+        type Control<'a> = &'a dyn Fn(&mut Ui);
+        let controls: [(&str, Control<'_>); 4] = [
+            ("small", &|ui| {
+                ui.allocate_exact_size(vec2(40.0, 20.0), Sense::hover());
+            }),
+            ("wide", &|ui| {
+                ui.allocate_exact_size(vec2(300.0, 20.0), Sense::hover());
+            }),
+            ("fitting", &|ui| {
+                let size = if ui.available_width() >= 200.0 {
+                    vec2(200.0, 20.0)
+                } else {
+                    vec2(100.0, 44.0)
+                };
+                ui.allocate_exact_size(size, Sense::hover());
+            }),
+            ("filling", &|ui| {
+                let width = ui.available_width();
+                ui.allocate_exact_size(vec2(width, 20.0), Sense::hover());
+            }),
+        ];
+        for (name, control) in controls {
+            let ctx = egui::Context::default();
+            let frames: Vec<(usize, Option<std::time::Duration>)> = (0..30)
+                .map(|frame| {
+                    let input = egui::RawInput {
+                        time: Some(frame as f64 / 60.0),
+                        ..Default::default()
+                    };
+                    let mut passes = 0;
+                    let mut output = ctx.run_ui(input, |ui| {
+                        passes = ui.ctx().current_pass_index() + 1;
+                        ui.allocate_ui(vec2(400.0, 600.0), |ui| {
+                            SettingItem::new("Theme")
+                                .description("Follow the system.")
+                                .show(ui, |ui| control(ui));
+                        });
+                    });
+                    let asked = crate::motion::requested_frame(&ctx, &output).delay;
+                    output.textures_delta.clear();
+                    (passes, asked)
+                })
+                .collect();
+            for (index, (passes, _)) in frames.iter().enumerate().skip(2) {
+                assert_eq!(
+                    *passes, 1,
+                    "{name}: frame {index} laid out again: {frames:?}"
+                );
+            }
+            for (index, (_, asked)) in frames.iter().enumerate().skip(10) {
+                assert_eq!(
+                    *asked, None,
+                    "{name}: frame {index} asked for a frame: {frames:?}"
+                );
+            }
+        }
+    }
 }

@@ -704,7 +704,9 @@ impl Menu {
     /// room, as a secondary click would: no row takes the focus. The menu
     /// draws from the next [`Menu::show`] or [`Menu::show_context`] given
     /// this [`Menu::id`], and the focus goes back to that call's trigger
-    /// when a row is chosen from the keyboard or Escape closes it.
+    /// when a row is chosen from the keyboard or Escape closes it. A menu
+    /// already open at `pos` stays as it is, so asking again every frame
+    /// opens it once.
     ///
     /// For a context menu a secondary click anywhere over a row opens,
     /// not only one on the response it is shown on:
@@ -800,8 +802,15 @@ impl Menu {
 
 /// Opens the menu `id` at `pos` outside a frame of it, with the opener
 /// left for its next frame to fill in.
+///
+/// A menu already open at `pos` is left as it is: opening it again would
+/// forget what it learned of its rows (their icon column, its size) and
+/// its focus, and lay it out again every frame an app asks.
 fn open_from_code(ctx: &egui::Context, id: Id, pos: Pos2, by: OpenedBy) {
     let mut state = load(ctx, id);
+    if state.open && egui::Popup::is_id_open(ctx, id) && state.anchor == Some(Anchor::Point(pos)) {
+        return;
+    }
     state.seen = true;
     open(ctx, id, &mut state, None, Anchor::Point(pos), by);
     store(ctx, id, state);
@@ -5071,5 +5080,203 @@ mod tests {
             );
         }
         assert!(frames[3].0.height() < settled.y - 300.0, "{frames:?}");
+    }
+
+    /// How a menu in [`settling_frames`] opens.
+    #[derive(Clone, Copy, Debug)]
+    enum Opening {
+        /// With a click on its row's button.
+        Click,
+        /// From the keyboard, asked again every frame, as TonePush's
+        /// screenshots ask for its preset menu.
+        KeyEveryFrame,
+    }
+
+    /// Each of `frames` frames, a sixtieth of a second apart, of a context
+    /// menu holding what `add` draws, opened as `opening` says from the
+    /// second frame on, with the pointer moved in the fourth and sixth frames to
+    /// where `hover` says, if anywhere: how many passes egui ran, and the
+    /// frame the menu asked for (`motion::requested_frame`).
+    fn settling_frames(
+        frames: usize,
+        opening: Opening,
+        width: Option<f32>,
+        add: &dyn Fn(&mut MenuUi<'_>),
+        hover: &dyn Fn() -> Option<Pos2>,
+    ) -> Vec<(usize, Option<std::time::Duration>)> {
+        let ctx = egui::Context::default();
+        let id = Id::NULL.with("settling menu");
+        let mut button = Rect::NOTHING;
+        (0..frames)
+            .map(|frame| {
+                let events = match (opening, frame) {
+                    (Opening::Click, 1) => vec![
+                        Event::PointerMoved(button.center()),
+                        pointer(button.center(), true),
+                    ],
+                    (Opening::Click, 2) => vec![pointer(button.center(), false)],
+                    // Moved within it, so a menu the keyboard drives
+                    // follows the pointer.
+                    (_, 3) => hover()
+                        .map(|at| Event::PointerMoved(at - vec2(4.0, 0.0)))
+                        .into_iter()
+                        .collect(),
+                    (_, 5) => hover().map(Event::PointerMoved).into_iter().collect(),
+                    _ => Vec::new(),
+                };
+                let input = egui::RawInput {
+                    events,
+                    time: Some(frame as f64 / 60.0),
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 760.0))),
+                    ..Default::default()
+                };
+                let mut passes = 0;
+                let mut output = ctx.run_ui(input, |ui| {
+                    passes = ui.ctx().current_pass_index() + 1;
+                    let row = ui.add(crate::Button::new("01B Plexi Crunch"));
+                    button = row.rect;
+                    if matches!(opening, Opening::KeyEveryFrame) && frame >= 1 {
+                        Menu::open_from_keyboard_at(ui.ctx(), id, row.rect.left_bottom());
+                    }
+                    let mut menu = Menu::new().id(id);
+                    if let Some(width) = width {
+                        menu = menu.width(width);
+                    }
+                    if matches!(opening, Opening::Click) {
+                        menu.show(&row, add);
+                    } else {
+                        menu.show_context(&row, add);
+                    }
+                });
+                let asked = crate::motion::requested_frame(&ctx, &output).delay;
+                output.textures_delta.clear();
+                (passes, asked)
+            })
+            .collect()
+    }
+
+    /// TonePush's preset menu, as it draws it: a header with an aside and
+    /// no icon over a separator, rows with icons and keys, a disabled row
+    /// with a hint, more rows, and a destructive one.
+    fn preset_menu(menu: &mut MenuUi<'_>) {
+        let icon = || {
+            Image::from_texture(egui::load::SizedTexture::new(
+                egui::TextureId::Managed(0),
+                vec2(16.0, 16.0),
+            ))
+        };
+        menu.header("01B Plexi Crunch", Some("on the pedal"));
+        menu.separator();
+        for (label, keys) in [
+            ("Rename", "F2"),
+            ("Copy", "Ctrl+C"),
+            ("Paste Chime Clean here", "Ctrl+V"),
+        ] {
+            menu.add(
+                MenuItem::new(label)
+                    .icon(icon())
+                    .shortcut_text(keys)
+                    .keycap(),
+            );
+        }
+        menu.separator();
+        menu.add(
+            MenuItem::new("In your library")
+                .icon(icon())
+                .shortcut_text("as it is")
+                .disabled(true),
+        );
+        for label in [
+            "Publish on TonePush…",
+            "Save to file…",
+            "Load from file…",
+            "Remove from favourites",
+        ] {
+            menu.add(MenuItem::new(label).icon(icon()));
+        }
+        menu.separator();
+        menu.add(MenuItem::new("Empty this slot…").icon(icon()).destructive());
+    }
+
+    /// Asserts a menu in `frames` settled: from the fifth frame, two after
+    /// it opened, every frame took one pass, and from the fortieth, once
+    /// its opening had played, none asked for another frame.
+    fn assert_settles(name: &str, frames: &[(usize, Option<std::time::Duration>)]) {
+        for (index, (passes, _)) in frames.iter().enumerate().skip(4) {
+            assert_eq!(
+                *passes, 1,
+                "{name}: frame {index} laid out again: {frames:?}"
+            );
+        }
+        for (index, (_, asked)) in frames.iter().enumerate().skip(40) {
+            assert_eq!(
+                *asked, None,
+                "{name}: frame {index} asked for a frame: {frames:?}"
+            );
+        }
+    }
+
+    /// A menu settles: once open it lays a frame out again only while it
+    /// learns its rows (their icon column, its size), and once idle it
+    /// asks for no frame. TonePush's preset menu, which its screenshots
+    /// open from the keyboard every frame, discarded every frame for its
+    /// icon column: opening it again forgot what it had learned.
+    #[test]
+    fn a_menu_settles_and_then_asks_for_no_frames() {
+        for opening in [Opening::Click, Opening::KeyEveryFrame] {
+            let frames = settling_frames(60, opening, Some(276.0), &preset_menu, &|| None);
+            assert_settles(&format!("preset menu, {opening:?}"), &frames);
+        }
+
+        // The other ways a menu sizes itself: rows the app draws in its
+        // `Ui`, more rows than the window holds, and an open submenu.
+        let free = |menu: &mut MenuUi<'_>| {
+            menu.item("New playlist");
+            let ui = menu.ui();
+            let width = ui.available_width().min(150.0);
+            ui.allocate_exact_size(vec2(width, 200.0), Sense::hover());
+        };
+        let tall = |menu: &mut MenuUi<'_>| {
+            for index in 0..80 {
+                menu.item(format!("Playlist {index}"));
+            }
+        };
+        // The pointer rests on Versions, so its submenu opens and stays.
+        let versions = std::cell::Cell::new(Rect::NOTHING);
+        let opened = std::cell::Cell::new(false);
+        let nested = |menu: &mut MenuUi<'_>| {
+            preset_menu(menu);
+            let row = menu.submenu(MenuItem::new("Versions"), |menu| {
+                menu.item("v2");
+                menu.item("v1");
+                opened.set(true);
+            });
+            versions.set(row.response.rect);
+        };
+        let rests = || {
+            Some(versions.get())
+                .filter(|rect| rect.is_positive())
+                .map(|rect| rect.center())
+        };
+        let still = || None;
+        for (name, add, hover) in [
+            (
+                "free",
+                &free as &dyn Fn(&mut MenuUi<'_>),
+                &still as &dyn Fn() -> Option<Pos2>,
+            ),
+            ("tall", &tall, &still),
+            ("nested", &nested, &rests),
+        ] {
+            for opening in [Opening::Click, Opening::KeyEveryFrame] {
+                opened.set(false);
+                versions.set(Rect::NOTHING);
+                let frames = settling_frames(60, opening, None, add, hover);
+                assert_settles(&format!("{name} menu, {opening:?}"), &frames);
+                if name == "nested" {
+                    assert!(opened.get(), "the submenu opened, {opening:?}");
+                }
+            }
+        }
     }
 }
