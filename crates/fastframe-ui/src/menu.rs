@@ -1380,8 +1380,8 @@ impl MenuUi<'_> {
         let enabled = self.ui.is_enabled();
         let last = self.ui.ctx().read_response(id);
         let focused = self.ui.ctx().memory(|memory| memory.has_focus(id));
-        let highlighted =
-            focused || (!self.build.state.keyboard && last.as_ref().is_some_and(Response::hovered));
+        let highlighted = self.lit(id, focused)
+            || (!self.build.state.keyboard && last.as_ref().is_some_and(Response::hovered));
         let height = self.build.config.item_height(&theme, &*self.build.style);
         let radius = self.build.config.radius(&theme);
         let menu = theme.shape.metrics.menu;
@@ -1531,11 +1531,14 @@ impl MenuUi<'_> {
         }
     }
 
-    /// Follows the pointer: the row under it takes the focus and opens
-    /// its submenu, and the focused row lets go of it when the pointer
-    /// leaves. A pointer resting on a row counts as much as a moving one,
-    /// unless the keyboard drives the menu: then only moving it takes the
-    /// menu back.
+    /// Follows the pointer: the row under it takes the highlight and the
+    /// focus, and opens its submenu. A screen reader follows the focus, as
+    /// VoiceOver follows a macOS menu's highlight. When the pointer leaves
+    /// for no other row the highlight goes, as in a macOS menu, but the
+    /// row keeps the focus, so the screen reader stays in the menu rather
+    /// than falling back to the window. A pointer resting on a row counts
+    /// as much as a moving one, unless the keyboard drives the menu: then
+    /// only moving it takes the menu back.
     fn track_pointer(&mut self, response: &Response, enabled: bool, submenu: bool) {
         // `run` hands the menu back to the pointer when it moves.
         if self.build.state.keyboard || self.ui.is_sizing_pass() {
@@ -1551,12 +1554,23 @@ impl MenuUi<'_> {
             if state.path.len() != before {
                 response.ctx.request_repaint();
             }
-            if enabled && !response.has_focus() {
+            if enabled && (!response.has_focus() || state.unlit == Some(response.id)) {
                 response.request_focus();
+                state.unlit = None;
             }
-        } else if response.has_focus() && state.path.get(self.depth) != Some(&response.id) {
-            response.surrender_focus();
+        } else if response.has_focus()
+            && state.path.get(self.depth) != Some(&response.id)
+            && state.unlit != Some(response.id)
+        {
+            state.unlit = Some(response.id);
+            response.ctx.request_repaint();
         }
+    }
+
+    /// Whether the row `id`, focused or not, shows the highlight its
+    /// focus gives it: not once the pointer left it.
+    fn lit(&self, id: Id, focused: bool) -> bool {
+        focused && self.build.state.unlit != Some(id)
     }
 
     fn row(&mut self, item: MenuItem<'_>) -> Response {
@@ -1637,8 +1651,9 @@ impl MenuUi<'_> {
 
         let state = &self.build.state;
         let open = submenu && state.path.get(self.depth) == Some(&response.id);
-        let focused = response.has_focus();
-        let highlighted = focused || open || (response.hovered() && enabled && !state.keyboard);
+        let lit = self.lit(response.id, response.has_focus());
+        let state = &self.build.state;
+        let highlighted = lit || open || (response.hovered() && enabled && !state.keyboard);
 
         let name = item
             .accessible_name
@@ -1905,6 +1920,9 @@ struct State {
     focus_edge: Option<(usize, bool)>,
     /// Whether the keyboard drives it, until the pointer moves.
     keyboard: bool,
+    /// The row the pointer left for no other row: it keeps the focus, so
+    /// a screen reader stays on it, but not the highlight.
+    unlit: Option<Id>,
     /// The row the keyboard moved to, which scrolls into view when next
     /// drawn.
     reveal: Option<Id>,
@@ -1964,6 +1982,7 @@ fn open(
         OpenedBy::Keyboard { last } => Some((0, last)),
     };
     state.keyboard = by != OpenedBy::Pointer;
+    state.unlit = None;
     state.reveal = None;
     ctx.data_mut(|data| data.insert_temp(active_id(), id));
     // egui holds one popup at a time, so this closes any other.
@@ -2399,6 +2418,23 @@ fn handle_keys(ctx: &egui::Context, events: &mut Vec<Event>) {
         // The focus is somewhere else, such as a field the menu holds.
         return;
     }
+    // A row the pointer left holds the focus for a screen reader only:
+    // the keys start afresh, as in a macOS menu with nothing highlighted,
+    // and Enter or Space choose nothing.
+    let unlit = focused.is_some() && focused == state.unlit;
+    if unlit {
+        at = None;
+        events.retain(|event| {
+            !matches!(
+                event,
+                Event::Key {
+                    key: Key::Enter | Key::Space,
+                    pressed: true,
+                    ..
+                }
+            )
+        });
+    }
 
     let typed: Vec<char> = events
         .iter()
@@ -2475,6 +2511,7 @@ fn handle_keys(ctx: &egui::Context, events: &mut Vec<Event>) {
     if let Some(id) = focus {
         ctx.memory_mut(|memory| memory.request_focus(id));
         state.reveal = Some(id);
+        state.unlit = None;
     }
     store(ctx, menu, state);
     ctx.request_repaint();
@@ -4600,5 +4637,103 @@ mod tests {
         harness.frame(quick_click(delete));
         harness.frame(Vec::new());
         assert!(harness.open);
+    }
+
+    /// A style that notes which rows it painted highlighted.
+    struct NotingStyle;
+
+    static HIGHLIGHTED: std::sync::Mutex<Vec<Rect>> = std::sync::Mutex::new(Vec::new());
+
+    impl MenuStyle for NotingStyle {
+        fn paint(&self, ui: &Ui, item: &MenuItemConfiguration<'_>) {
+            if item.highlighted {
+                HIGHLIGHTED.lock().expect("not poisoned").push(item.rect);
+            }
+            menu_styles::Standard.paint(ui, item);
+        }
+    }
+
+    /// A frame of a menu with Copy, Cut and Paste, opened at (100, 100)
+    /// when `open`: its rows, the screen reader's focus, and the rows
+    /// painted highlighted.
+    fn pointer_menu_frame(
+        ctx: &egui::Context,
+        events: Vec<Event>,
+        open: bool,
+    ) -> (Vec<(Rect, Id)>, Option<accesskit::NodeId>, Vec<Rect>) {
+        let input = egui::RawInput {
+            events,
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+            ..Default::default()
+        };
+        let id = Id::NULL.with("pointer menu");
+        let mut rows = Vec::new();
+        let mut highlighted = Vec::new();
+        let mut output = ctx.run_ui(input, |ui| {
+            rows.clear();
+            HIGHLIGHTED.lock().expect("not poisoned").clear();
+            let button = ui.add(crate::Button::new("Message"));
+            if open {
+                Menu::open_at(ui.ctx(), id, pos2(100.0, 100.0));
+            }
+            Menu::new()
+                .id(id)
+                .style(&NotingStyle)
+                .show_context(&button, |menu| {
+                    for label in ["Copy", "Cut", "Paste"] {
+                        let row = menu.item(label);
+                        rows.push((row.rect, row.id));
+                    }
+                });
+            highlighted = HIGHLIGHTED.lock().expect("not poisoned").clone();
+        });
+        output.textures_delta.clear();
+        let focus = output
+            .platform_output
+            .accesskit_update
+            .map(|update| update.focus);
+        (rows, focus, highlighted)
+    }
+
+    /// The highlight follows the pointer as in a macOS menu, and the
+    /// screen reader follows the highlight, as VoiceOver does: the row
+    /// under the pointer is its focus. When the pointer leaves the rows
+    /// the highlight goes, but the screen reader stays on the row it was
+    /// reading rather than falling back to the window.
+    #[test]
+    fn the_screen_reader_follows_the_pointer_and_stays_in_the_menu() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        pointer_menu_frame(&ctx, Vec::new(), false);
+        pointer_menu_frame(&ctx, Vec::new(), true);
+        let (rows, _, _) = pointer_menu_frame(&ctx, Vec::new(), false);
+        let (cut, cut_id) = rows[1];
+        pointer_menu_frame(&ctx, vec![Event::PointerMoved(cut.center())], false);
+        let (_, focus, highlighted) = pointer_menu_frame(&ctx, Vec::new(), false);
+        assert_eq!(focus, Some(cut_id.accesskit_id()));
+        assert_eq!(highlighted, vec![cut]);
+
+        // Off the menu: nothing is highlighted, and the screen reader
+        // stays on Cut.
+        let away = vec![Event::PointerMoved(pos2(700.0, 500.0))];
+        pointer_menu_frame(&ctx, away.clone(), false);
+        let (_, focus, highlighted) = pointer_menu_frame(&ctx, Vec::new(), false);
+        assert!(highlighted.is_empty(), "{highlighted:?}");
+        assert_eq!(focus, Some(cut_id.accesskit_id()));
+
+        // Back over Paste: both follow it.
+        let (paste, paste_id) = rows[2];
+        pointer_menu_frame(&ctx, vec![Event::PointerMoved(paste.center())], false);
+        let (_, focus, highlighted) = pointer_menu_frame(&ctx, Vec::new(), false);
+        assert_eq!(focus, Some(paste_id.accesskit_id()));
+        assert_eq!(highlighted, vec![paste]);
+
+        // Off again, then the down arrow starts from the top, as in a
+        // macOS menu with nothing highlighted.
+        pointer_menu_frame(&ctx, away, false);
+        pointer_menu_frame(&ctx, vec![key_event(Key::ArrowDown, true)], false);
+        let (rows, focus, highlighted) = pointer_menu_frame(&ctx, Vec::new(), false);
+        assert_eq!(focus, Some(rows[0].1.accesskit_id()));
+        assert_eq!(highlighted, vec![rows[0].0]);
     }
 }
