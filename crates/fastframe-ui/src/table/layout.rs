@@ -76,6 +76,27 @@ pub(super) fn column_widths(
     widths
 }
 
+/// Widths that come to a hair over `available` (less than a point, as
+/// rounding leaves widths fitted to the room) give that hair up from the
+/// last column, until they sum, as the table sums them, to no more than
+/// the room: egui would scroll sideways by the hair, and a sum that lands
+/// either side of the room from one frame to the next shows and hides the
+/// sideways bar. Widths that overflow by more scroll as they are.
+pub(super) fn trim_hair(widths: &mut [f32], available: f32) {
+    let Some(last) = widths.len().checked_sub(1) else {
+        return;
+    };
+    let total = |widths: &[f32]| widths.iter().sum::<f32>();
+    let over = total(widths) - available;
+    if over <= 0.0 || over >= 1.0 {
+        return;
+    }
+    widths[last] = (widths[last] - over).max(0.0);
+    while total(widths) > available && widths[last] > 0.0 {
+        widths[last] = widths[last].next_down();
+    }
+}
+
 /// The keys of every column after the one at `from` (an index into the
 /// columns given) is dropped before the shown column at `slot` of its
 /// group, or after the group's last shown one when `slot` is past it.
@@ -369,6 +390,27 @@ mod tests {
         assert_eq!(view.scroll_to(3..=3, None, 200.0), 60.0);
         // Taller than the view: its top.
         assert_eq!(view.scroll_to(10..=30, None, 0.0), 200.0);
+    }
+
+    #[test]
+    fn widths_a_hair_over_the_room_end_on_its_edge() {
+        // Thirds of a room that does not divide evenly come to a hair
+        // over it, summed left to right.
+        let room = 1000.1;
+        let mut widths = vec![room / 3.0; 3];
+        widths[2] += 0.4;
+        trim_hair(&mut widths, room);
+        assert!(widths.iter().sum::<f32>() <= room, "{widths:?}");
+        assert!(widths.iter().sum::<f32>() > room - 0.01, "{widths:?}");
+        assert_eq!(widths[0], room / 3.0);
+        // A point or more over the room scrolls as it is, and widths
+        // within it are left alone.
+        for (widths, room) in [(vec![600.0, 401.0], 1000.0), (vec![500.0, 499.5], 1000.0)] {
+            let mut trimmed = widths.clone();
+            trim_hair(&mut trimmed, room);
+            assert_eq!(trimmed, widths);
+        }
+        trim_hair(&mut [], 10.0);
     }
 
     #[test]

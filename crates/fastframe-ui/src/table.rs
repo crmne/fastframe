@@ -463,7 +463,9 @@ impl ColumnWidths<'_> {
     /// The room the columns share: the table's width inside its border,
     /// less the room a scrollbar shown at rest takes. Columns narrower in
     /// all leave the rest to a blank stretch the rows still span; wider,
-    /// the table scrolls sideways.
+    /// the table scrolls sideways. Widths that come to less than a point
+    /// over it, as rounding leaves widths fitted to it, end on its edge:
+    /// the last column gives up the difference.
     #[must_use]
     pub fn available(&self) -> f32 {
         self.available
@@ -1405,6 +1407,7 @@ impl<'a> Table<'a> {
                 widths: &mut widths,
                 set_by_person: &state.widths,
             });
+            layout::trim_hair(&mut widths, available);
             // The rows stop short of the bottom while the columns overflow,
             // and the table grows by as much, as egui's scroll areas grow
             // by their bars' room: rows that fit show whole above the bar,
