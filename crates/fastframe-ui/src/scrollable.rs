@@ -35,7 +35,8 @@ pub enum ScrollbarMode {
     Scrolling,
     /// While the pointer is over the scroll area, once it has moved or
     /// turned the wheel there: content that appears under a resting
-    /// pointer does not show it.
+    /// pointer does not show it. It fades in and out in egui's animation
+    /// time (`Style::animation_time`, 0.2 s), as egui's floating bars do.
     Hover,
     /// Always, whenever the content overflows.
     Always,
@@ -813,6 +814,10 @@ pub(crate) fn paint_bars_at(
             if show { 1.0 } else { 0.0 },
             if reduced {
                 0.0
+            } else if mode == ScrollbarMode::Hover {
+                // As egui's floating bars fade with the pointer: its
+                // animation time (0.2 s, about 13 frames) each way.
+                ui.style().animation_time
             } else if show {
                 theme.shape.motion.seconds(crate::Speed::Slow)
             } else {
@@ -1135,6 +1140,54 @@ mod tests {
         assert!(inner.contains(pos2(60.0, 50.0)), "{inner:?}");
         assert!(!shown[..60].iter().any(|shown| *shown), "{shown:?}");
         assert!(shown[89], "{shown:?}");
+    }
+
+    /// How many frames at 60 a second a Hover-mode bar asks for as it
+    /// fades in when the pointer moves onto the list, then out when it
+    /// moves off: egui's animation time each way, as its floating bars.
+    fn hover_fade_frames() -> (usize, usize) {
+        let ctx = egui::Context::default();
+        let mut asked = Vec::new();
+        for frame in 1..=120 {
+            let events = match frame {
+                10 => vec![egui::Event::PointerMoved(pos2(60.0, 50.0))],
+                60 => vec![egui::Event::PointerMoved(pos2(300.0, 300.0))],
+                _ => Vec::new(),
+            };
+            let input = egui::RawInput {
+                events,
+                time: Some(f64::from(frame) / 60.0),
+                predicted_dt: 1.0 / 60.0,
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                Scrollable::vertical()
+                    .max_height(100.0)
+                    .mode(ScrollbarMode::Hover)
+                    .show(ui, |ui| {
+                        for row in 0..50 {
+                            ui.label(format!("Row {row}"));
+                        }
+                    });
+            });
+            output.textures_delta.clear();
+            asked.push(
+                output.viewport_output[&egui::ViewportId::ROOT]
+                    .repaint_delay
+                    .is_zero(),
+            );
+        }
+        let run = |from: usize| asked[from..].iter().take_while(|asked| **asked).count();
+        // Frames 10 and 60 are at indices 9 and 59.
+        (run(9), run(59))
+    }
+
+    #[test]
+    fn a_hover_bar_fades_in_egui_s_animation_time() {
+        let (fade_in, fade_out) = hover_fade_frames();
+        assert!((12..=14).contains(&fade_in), "in {fade_in}");
+        assert!((12..=14).contains(&fade_out), "out {fade_out}");
     }
 
     /// What a `Scrollable` sets for its own egui area stays with it: its
