@@ -424,16 +424,30 @@ fn setting_row(
         );
     }
     let id = ui.scope_id().with(("setting-row", &item.title));
-    // The control's width and height and the text's height as drawn last
-    // frame: the row is laid out from them, so its text and its control
-    // are centred on one another.
-    let [measured, control_height, text_height] = ui
+    // The control's width and height as drawn last frame: the row is laid
+    // out from them, so its text and its control are centred on one
+    // another. A control is the app's to draw, so it is measured as drawn.
+    let [measured, control_height] = ui
         .ctx()
-        .data(|data| data.get_temp::<[f32; 3]>(id))
+        .data(|data| data.get_temp::<[f32; 2]>(id))
         .unwrap_or_default();
     let width = ui.available_width();
+    let gap = crate::theme::spacing(ui.ctx()).xxsmall;
+    let title = || {
+        egui::RichText::new(&item.title)
+            .font(FontId::proportional(theme.shape.type_scale.body.size))
+            .color(theme.foreground)
+    };
+    let description = || {
+        item.description.as_ref().map(|description| {
+            egui::RichText::new(description)
+                .font(FontId::proportional(
+                    theme.shape.type_scale.subheadline.size,
+                ))
+                .color(theme.muted_foreground)
+        })
+    };
     let texts = |ui: &mut Ui| {
-        let gap = crate::theme::spacing(ui.ctx()).xxsmall;
         crate::derived_style::set_derived_style(
             ui,
             ("fastframe_ui::setting_texts", gap.to_bits()),
@@ -442,27 +456,38 @@ fn setting_row(
         ui.add(
             egui::Label::new(crate::bidi::label_text(
                 ui,
-                egui::RichText::new(&item.title)
-                    .font(FontId::proportional(theme.shape.type_scale.body.size))
-                    .color(theme.foreground),
+                title(),
                 egui::TextWrapMode::Wrap,
             ))
             .wrap(),
         );
-        if let Some(description) = &item.description {
+        if let Some(description) = description() {
             ui.add(
                 egui::Label::new(crate::bidi::label_text(
                     ui,
-                    egui::RichText::new(description)
-                        .font(FontId::proportional(
-                            theme.shape.type_scale.subheadline.size,
-                        ))
-                        .color(theme.muted_foreground),
+                    description,
                     egui::TextWrapMode::Wrap,
                 ))
                 .wrap(),
             );
         }
+    };
+    // The text's height wrapped at `text_width`, laid out as its labels
+    // lay it out (egui keeps the layouts for them), so the row is laid out
+    // for the text it holds this frame.
+    let text_height = |ui: &Ui, text_width: f32| {
+        let height = |text: egui::RichText| {
+            egui::WidgetText::from(text)
+                .into_galley(
+                    ui,
+                    Some(egui::TextWrapMode::Wrap),
+                    text_width,
+                    egui::FontSelection::Default,
+                )
+                .size()
+                .y
+        };
+        height(title()) + description().map_or(0.0, |description| gap + height(description))
     };
     // Rows the look sets taller than their content: text and controls
     // centred in them.
@@ -486,7 +511,8 @@ fn setting_row(
                 .vertical(|ui| {
                     dim(ui);
                     ui.set_width(width);
-                    let space = pad(text_height.max(body_line));
+                    // Padded as a row of one line, as notes always were.
+                    let space = pad(body_line);
                     ui.add_space(space);
                     texts(ui);
                     ui.add_space(space);
@@ -495,7 +521,8 @@ fn setting_row(
         };
         let drawn_row = match side_by_side(width, measured, stacked || item.stacked) {
             Some(text_width) => {
-                // Both laid out at the height they had, so each is centred
+                let text_height = text_height(ui, text_width);
+                // Both laid out at the height they have, so each is centred
                 // in the row rather than started at its top; on an even
                 // height, so a control of an even height centres on whole
                 // pixels. The text keeps the look's row padding above and
@@ -522,29 +549,42 @@ fn setting_row(
                                     "fastframe_ui::setting_row_line",
                                     |style| style.spacing.item_spacing.x = ROW_GAP,
                                 );
-                                let text = ui
-                                    .allocate_ui_with_layout(
-                                        vec2(text_width, text_height),
-                                        Layout::top_down(Align::Min),
-                                        |ui| {
-                                            ui.set_width(text_width);
-                                            // Centred on its capitals, as the
-                                            // control beside it centres its own.
-                                            let start = crate::paint::shape_count(ui);
-                                            texts(ui);
-                                            let end = crate::paint::shape_count(ui);
-                                            crate::paint::settle_on_capitals(ui, start..end);
-                                        },
-                                    )
-                                    .response
-                                    .rect;
-                                let drawn = ui
-                                    .with_layout(Layout::right_to_left(Align::Center), |ui| {
-                                        control(ui);
-                                    })
-                                    .response
-                                    .rect;
-                                (text, drawn)
+                                ui.set_min_height(content);
+                                ui.allocate_ui_with_layout(
+                                    vec2(text_width, text_height),
+                                    Layout::top_down(Align::Min),
+                                    |ui| {
+                                        ui.set_width(text_width);
+                                        // Centred on its capitals, as the
+                                        // control beside it centres its own.
+                                        let start = crate::paint::shape_count(ui);
+                                        texts(ui);
+                                        let end = crate::paint::shape_count(ui);
+                                        crate::paint::settle_on_capitals(ui, start..end);
+                                    },
+                                );
+                                // The control in a box as tall as it was,
+                                // centred in the row. A box the row's height
+                                // would measure the row rather than the
+                                // control, which then never got shorter.
+                                // Its widgets centre on one another as in a
+                                // horizontal `Ui`, at least the interact
+                                // height tall, so the box measures them.
+                                let room = ui.available_rect_before_wrap();
+                                let floor = ui.spacing().interact_size.y;
+                                let top = room.center().y - control_height.max(floor) / 2.0;
+                                let rect = Rect::from_min_max(
+                                    pos2(room.left(), top),
+                                    pos2(room.right(), top + floor),
+                                );
+                                ui.scope_builder(
+                                    UiBuilder::new()
+                                        .max_rect(rect)
+                                        .layout(Layout::right_to_left(Align::Center)),
+                                    |ui| control(ui),
+                                )
+                                .response
+                                .rect
                             },
                         )
                         .inner;
@@ -557,12 +597,7 @@ fn setting_row(
                 ui.set_width(width);
                 let space = pad(body_line + control_height);
                 ui.add_space(space);
-                let top = ui.cursor().top();
                 texts(ui);
-                let text = Rect::from_min_max(
-                    pos2(ui.min_rect().left(), top),
-                    pos2(ui.min_rect().right(), ui.cursor().top()),
-                );
                 ui.add_space(ROW_GAP - 2.0);
                 let drawn = ui
                     .horizontal(|ui| {
@@ -571,22 +606,21 @@ fn setting_row(
                     .response
                     .rect;
                 ui.add_space(space);
-                (text, drawn)
+                drawn
             }),
         };
-        let (text, drawn) = drawn_row.inner;
-        // The control's size and the text's height, as drawn: its row
-        // hugs them.
-        // A new width can stack the row, so the frame is drawn again; new
-        // heights only centre it, from the next frame on.
-        let now = [drawn.width(), drawn.height(), text.height()];
+        let drawn = drawn_row.inner;
+        // The control's size, as drawn: its row hugs it. When it changed,
+        // the row was laid out for the control it had before (a new width
+        // can stack it, a new height moves its centre), so egui lays the
+        // frame out again with it, a second pass only in the frame it
+        // changes.
+        let now = [drawn.width(), drawn.height()];
         let moved = |now: f32, was: f32| (now - was).abs() > 0.5;
-        if moved(now[1], control_height) || moved(now[2], text_height) || moved(now[0], measured) {
+        if moved(now[0], measured) || moved(now[1], control_height) {
             ui.ctx().data_mut(|data| data.insert_temp(id, now));
-        }
-        if moved(now[0], measured) {
             ui.ctx()
-                .request_discard("fastframe-ui setting row control moved");
+                .request_discard("fastframe-ui setting row control changed size");
         }
         drawn_row.response
     }
@@ -1149,6 +1183,96 @@ mod tests {
             "{row:?} {control:?}"
         );
         assert!(control.top() > row.top() + 20.0, "{row:?} {control:?}");
+    }
+
+    /// What a row holds in one frame: its description, and its control's
+    /// size, or `None` for a control that fits itself to its room, as
+    /// Spotifast's theme row does: two buttons side by side when 200
+    /// points fit, stacked otherwise.
+    type RowContent = (&'static str, Option<Vec2>);
+
+    /// The row and its control drawn 400 points wide holding `contents[i]`
+    /// in frame `i`, and how many passes egui ran for each frame.
+    fn changing_row(contents: &[RowContent]) -> Vec<(Rect, Rect, usize)> {
+        let ctx = egui::Context::default();
+        contents
+            .iter()
+            .map(|(description, control_size)| {
+                let mut drawn = (Rect::NOTHING, Rect::NOTHING, 0);
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    let pass = ui.ctx().current_pass_index() + 1;
+                    ui.allocate_ui(vec2(400.0, 600.0), |ui| {
+                        let mut control = Rect::NOTHING;
+                        let row =
+                            SettingItem::new("Theme")
+                                .description(*description)
+                                .show(ui, |ui| {
+                                    let size = control_size.unwrap_or_else(|| {
+                                        if ui.available_width() >= 200.0 {
+                                            vec2(200.0, 20.0)
+                                        } else {
+                                            vec2(100.0, 44.0)
+                                        }
+                                    });
+                                    control = ui.allocate_exact_size(size, Sense::hover()).0;
+                                });
+                        drawn = (row.rect, control, pass);
+                    });
+                });
+                output.textures_delta.clear();
+                drawn
+            })
+            .collect()
+    }
+
+    /// A row whose description or control changes is laid out for what it
+    /// holds in the frame it changes: its height and its control's place
+    /// do not jump a frame later, and a frame that changed nothing costs
+    /// one pass.
+    #[test]
+    fn a_row_is_laid_out_for_its_content_in_the_frame_it_changes() {
+        const SHORT: &str = "Follow the system.";
+        const LONG: &str = "Follow the system's appearance, switching between light and \
+            dark as it does, at sunset and at sunrise or whenever you change it.";
+        let small = Some(vec2(40.0, 20.0));
+        let tall = Some(vec2(40.0, 60.0));
+        let wide = Some(vec2(300.0, 20.0));
+        let sequence: Vec<RowContent> = vec![
+            (SHORT, small),
+            (SHORT, small),
+            (SHORT, small),
+            (LONG, small),
+            (LONG, small),
+            (LONG, tall),
+            (LONG, tall),
+            (SHORT, wide),
+            (SHORT, wide),
+            (SHORT, small),
+            (SHORT, None),
+            (SHORT, None),
+            (LONG, None),
+            (SHORT, small),
+        ];
+        let frames = changing_row(&sequence);
+        for (index, (content, (row, control, passes))) in
+            sequence.iter().zip(&frames).enumerate().skip(1)
+        {
+            let settled = *changing_row(&[*content; 4]).last().expect("frames");
+            assert!(
+                (row.min - settled.0.min).length() < 0.5
+                    && (row.size() - settled.0.size()).length() < 0.5,
+                "frame {index}: row {row:?} rather than {:?}",
+                settled.0
+            );
+            assert!(
+                (control.min - settled.1.min).length() < 0.5,
+                "frame {index}: control {control:?} rather than {:?}",
+                settled.1
+            );
+            if sequence[index - 1] == *content {
+                assert_eq!(*passes, 1, "frame {index} changed nothing");
+            }
+        }
     }
 
     #[test]
