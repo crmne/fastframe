@@ -248,6 +248,15 @@ pub trait ButtonStyle: Send + Sync + std::any::Any {
         false
     }
 
+    /// Whether an icon-only button whose app gives it an icon size
+    /// ([`Button::icon_size`]) and no height is as tall (and as wide) as
+    /// its icon with the look's padding for its size round it, half on
+    /// each side, rather than the look's height for its size. `false` by
+    /// default; [`button_styles::FramelessIcon`] says `true`.
+    fn fits_icon(&self) -> bool {
+        false
+    }
+
     /// The line between the halves of a split
     /// [`DropdownButton`](crate::DropdownButton), if the style draws one.
     fn split_divider(&self, theme: &Tokens, button: &ButtonConfiguration<'_>) -> Option<Color32> {
@@ -514,17 +523,25 @@ pub mod button_styles {
     /// with [`Button::style`](crate::Button::style) rather than in a look.
     /// Extracted from ZapFast's and Spotifast's icon buttons.
     ///
+    /// An icon-only button given an icon size and no height is as tall
+    /// and as wide as the icon with the look's padding for its size round
+    /// it ([`ControlSizes::paddings`](crate::ControlSizes::paddings), half
+    /// on each side), at any icon size; with no icon size it is the look's
+    /// height for its size, as other buttons are.
+    ///
     /// ```
-    /// # fn ui(ui: &mut egui::Ui, close: egui::Image<'static>) {
+    /// # fn ui(ui: &mut egui::Ui, add: egui::Image<'static>, close: egui::Image<'static>) {
     /// use egui::Color32;
     /// use fastframe_ui::{Button, button_styles::FramelessIcon};
     ///
-    /// static CLOSE: FramelessIcon = FramelessIcon {
+    /// static BARE: FramelessIcon = FramelessIcon {
     ///     color: Color32::GRAY,
     ///     hover: Color32::WHITE,
     /// };
+    /// // A 22-point icon with the look's padding round it.
+    /// ui.add(Button::icon_only(add).icon_size(22.0).style(&BARE));
     /// // An 18-point icon in a 30-point square.
-    /// ui.add(Button::icon_only(close).icon_size(18.0).height(30.0).style(&CLOSE));
+    /// ui.add(Button::icon_only(close).icon_size(18.0).height(30.0).style(&BARE));
     /// # }
     /// ```
     #[derive(Clone, Copy, Debug)]
@@ -689,6 +706,10 @@ pub mod button_styles {
                 let theme = tokens(ui.ctx());
                 paint::focus_ring(button.painter(), button.rect, button.corner_radius, &theme);
             }
+        }
+
+        fn fits_icon(&self) -> bool {
+            true
         }
     }
 }
@@ -1203,10 +1224,18 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// Its height and icon size: its own, or its size's.
-    fn measures(&self, controls: &ControlSizes, size: Size) -> (f32, f32) {
+    /// Its height and icon size: its own, or its size's. An icon-only
+    /// button in a style that fits its icon ([`ButtonStyle::fits_icon`])
+    /// is its own icon size and the look's padding tall.
+    fn measures(&self, style: &dyn ButtonStyle, controls: &ControlSizes, size: Size) -> (f32, f32) {
+        let height = self.height.unwrap_or_else(|| match self.icon_size {
+            Some(icon) if self.label.is_none() && !self.chevron && style.fits_icon() => {
+                icon + controls.paddings[size]
+            }
+            _ => controls.heights[size],
+        });
         (
-            self.height.unwrap_or_else(|| controls.heights[size]),
+            height,
             self.icon_size.unwrap_or_else(|| controls.icon_sizes[size]),
         )
     }
@@ -1243,13 +1272,16 @@ impl<'a> Button<'a> {
                 .x
         });
         let layout = self.layout(&*style, &controls, size, width);
-        Vec2::new(layout.width, self.measures(&controls, size).0)
+        Vec2::new(layout.width, self.measures(&*style, &controls, size).0)
     }
 
     /// The configuration a style would draw this button with in `rect`,
     /// at rest, for a control that asks the style about it.
     pub(crate) fn configuration(&self, ui: &Ui, rect: Rect) -> ButtonConfiguration<'a> {
         let size = self.resolved_size(ui.ctx());
+        let theme = tokens(ui.ctx());
+        let style = self.resolved_style(ui.ctx());
+        let (height, icon_size) = self.measures(&*style, &theme.shape.controls, size);
         ButtonConfiguration {
             rect,
             id: ui.next_auto_id(),
@@ -1262,11 +1294,7 @@ impl<'a> Button<'a> {
                 ..ControlState::default()
             },
             loading: self.loading,
-            corner_radius: {
-                let theme = tokens(ui.ctx());
-                let height = self.measures(&theme.shape.controls, size).0;
-                corner_radius(&theme, self.rounded, height)
-            },
+            corner_radius: corner_radius(&theme, self.rounded, height),
             painter: ui.painter().clone(),
             label: None,
             icon: None,
@@ -1277,7 +1305,7 @@ impl<'a> Button<'a> {
             corners: self.corners,
             edges: self.edges,
             chevron: self.chevron,
-            icon_size: self.measures(&tokens(ui.ctx()).shape.controls, size).1,
+            icon_size,
             colors: self.colors,
         }
     }
@@ -1289,7 +1317,7 @@ impl<'a> Button<'a> {
         size: Size,
         text_width: Option<f32>,
     ) -> ButtonLayout {
-        let (height, icon_size) = self.measures(controls, size);
+        let (height, icon_size) = self.measures(style, controls, size);
         let has_label = text_width.is_some();
         let has_icon = self.icon.is_some() || self.glyph.is_some() || self.loading;
         let sided = self.leading.is_some() || self.trailing.is_some() || self.chevron;
@@ -1609,7 +1637,7 @@ impl egui::Widget for Button<'_> {
         let theme = tokens(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let style = self.resolved_style(ui.ctx());
-        let (height, icon_size) = self.measures(&theme.shape.controls, size);
+        let (height, icon_size) = self.measures(&*style, &theme.shape.controls, size);
         let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
 
         let galley = self.label.as_ref().map(|label| {
@@ -2152,6 +2180,38 @@ mod tests {
             let alone = ui.add(Button::icon_only(image()).chevron()).rect.width();
             let padding = controls.paddings[Size::Medium];
             assert_eq!(alone, (2.0 * icon + gap + 2.0 * padding).ceil());
+        });
+    }
+
+    /// A bare icon button the app gives an icon size is that icon with the
+    /// look's padding round it (ZapFast's 22-point icon in a 34-point
+    /// button), past the look's heights; one with no icon size, or a
+    /// height of its own, and a framed icon button keep today's sizes.
+    #[test]
+    fn a_bare_icon_button_fits_the_icon_the_app_sizes() {
+        static BARE: button_styles::FramelessIcon = button_styles::FramelessIcon {
+            color: Color32::GRAY,
+            hover: Color32::WHITE,
+        };
+        crate::test_ui(|ui| {
+            let controls = tokens(ui.ctx()).shape.controls;
+            let icon = || Button::icon_only(egui::Image::new("bytes://plus.svg")).style(&BARE);
+            for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
+                for side in [13.0, 16.0, 22.0, 40.0] {
+                    let rect = ui.add(icon().icon_size(side).size(size)).rect;
+                    let fitted = side + controls.paddings[size];
+                    assert_eq!(rect.size(), Vec2::splat(fitted), "{size:?} {side}");
+                }
+                let rect = ui.add(icon().size(size)).rect;
+                assert_eq!(rect.size(), Vec2::splat(controls.heights[size]));
+            }
+            let rect = ui.add(icon().icon_size(18.0).height(30.0)).rect;
+            assert_eq!(rect.size(), Vec2::splat(30.0));
+            let ghost = Button::icon_only(egui::Image::new("bytes://plus.svg"))
+                .style(&button_styles::Ghost)
+                .icon_size(22.0);
+            let side = controls.heights[Size::Medium];
+            assert_eq!(ui.add(ghost).rect.size(), Vec2::splat(side));
         });
     }
 

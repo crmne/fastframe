@@ -53,7 +53,9 @@ Besides gpui-kit's, `button_styles::Pill` draws a pill (filled with the
 primary colour for the main action, outlined otherwise) and
 `button_styles::FramelessIcon { color, hover }` a bare icon, at the
 button's `.icon_size(..)`, that lights up under the pointer and shrinks a
-little while pressed.
+little while pressed. Given an icon size and no height, a bare icon button
+is that icon with the look's padding round it (a 22-point icon in a
+34-point button when the padding is 12), at any icon size.
 Buttons keep the arrow pointer, as on macOS: only `Link` and `Plain`,
 which read as links, show the pointing hand (`ButtonStyle::cursor`).
 An `Input` given an `.id(id)` takes the keyboard from anywhere with
