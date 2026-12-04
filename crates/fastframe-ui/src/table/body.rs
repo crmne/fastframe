@@ -64,6 +64,8 @@ pub(super) struct Body<'b, 'c, D> {
     pub(super) enabled: bool,
     pub(super) focused: bool,
     pub(super) rows: usize,
+    /// The rows egui_table draws: the placeholders while loading.
+    pub(super) drawn_rows: usize,
     /// The columns shown, as indices into the table's columns, in order.
     pub(super) shown: &'b [usize],
     pub(super) fixed_count: usize,
@@ -78,8 +80,12 @@ pub(super) struct Body<'b, 'c, D> {
     pub(super) rows_clip: Rect,
     /// Where the first row starts when nothing is scrolled.
     pub(super) rows_top: f32,
-    /// How tall the room for rows is, clipped or not.
+    /// How tall the room for rows is, clipped or not, short of the
+    /// bottom inset.
     pub(super) rows_height: f32,
+    /// How far short of the bottom the rows stop, for a scrollbar along
+    /// it: the rows scroll as much further, so the last one shows whole.
+    pub(super) bottom_inset: f32,
     pub(super) events: &'b mut Events,
     /// What paints the rows, the header cells and the marks over them.
     pub(super) style: &'b dyn TableStyle,
@@ -259,6 +265,16 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
 
     fn default_row_height(&self) -> f32 {
         self.row_height
+    }
+
+    fn row_top_offset(&self, _ctx: &egui::Context, _table_id: Id, row_nr: u64) -> f32 {
+        // Past the last row, room for the bottom inset.
+        let tail = if row_nr > 0 && row_nr >= self.drawn_rows as u64 {
+            self.bottom_inset
+        } else {
+            0.0
+        };
+        row_nr as f32 * self.row_height + tail
     }
 }
 

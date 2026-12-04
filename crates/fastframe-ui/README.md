@@ -306,7 +306,9 @@ or state field, off until asked for:
   vertical one its room while the rows overflow: `Table::scrollbar_gap`
   (the track's 16 points by default). `Table::scrollbar_inset` stops the
   rows that far short of an edge a bar can show along, as egui's floating
-  bars keep content clear (none by default).
+  bars keep content clear (none by default). While the columns overflow,
+  the table grows by it (up to `max_height`), so rows that fit show
+  whole above the bar.
 - `Table::scroll_to_row(row, align)` and `scroll_to_rows(rows, align)`:
   scroll rows into view on the frame they are asked for, as egui_table's
   do: `None` as little as it takes, `Some(Align::Min)` at the top, so

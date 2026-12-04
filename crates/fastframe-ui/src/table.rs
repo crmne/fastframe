@@ -1053,8 +1053,12 @@ impl<'a> Table<'a> {
     /// points, while there is something to scroll that way: the right
     /// edge while the rows overflow, the bottom while the columns do, as
     /// egui's scroll area keeps its content clear of its floating bars
-    /// (`ScrollStyle::floating_allocated_width`). The rows run right up to
-    /// the edges (0) by default, under the bars.
+    /// (`ScrollStyle::floating_allocated_width`). As egui's scroll area,
+    /// the table grows by the bottom inset (up to its
+    /// [`max_height`](Self::max_height)), so rows that fit show whole,
+    /// and rows that overflow scroll as much further, so the last one
+    /// does too. The rows run right up to the edges (0) by default, under
+    /// the bars.
     pub fn scrollbar_inset(mut self, inset: f32) -> Self {
         self.scrollbar_inset = inset.max(0.0);
         self
@@ -1277,40 +1281,70 @@ impl<'a> Table<'a> {
         } else {
             0.0
         };
-        let height = (content_height + empty_height + 2.0 * border).min(
-            self.max_height
-                .max(header_height + footer_height + 2.0 * border),
-        );
-        // Every row fits, as in a table laid out at full height on a page
-        // that scrolls: nothing scrolls inside the table, so revealing a
-        // row and the drop's auto-scroll scroll the page instead, which
-        // egui_table's own scroll area would keep from it.
-        let with_page = content_height + empty_height + 2.0 * border <= height + 0.5;
+        let natural = content_height + empty_height + 2.0 * border;
+        let cap = self
+            .max_height
+            .max(header_height + footer_height + 2.0 * border);
 
         // Columns: the ones shown at this width, fixed ones first, at the
         // widths the user left them, and the filling ones sharing what
         // the table has left, less the room of a scrollbar shown at rest.
         let width = ui.available_width();
-        let bar_gap = scrollbar_gap(
-            self.scrollbars,
-            content_height + empty_height + 2.0 * border,
-            height,
-            self.scrollbar_gap,
-        );
         let shown = layout::shown_columns(self.columns, &state.order, width);
         let fixed_count = shown
             .iter()
             .take_while(|&&index| self.columns[index].fixed)
             .count();
-        let available = width - 2.0 * border - bar_gap;
-        let mut widths = layout::column_widths(self.columns, &shown, &state.widths, available);
-        delegate.column_widths(&mut ColumnWidths {
-            available,
-            columns: self.columns,
-            shown: &shown,
-            widths: &mut widths,
-            set_by_person: &state.widths,
-        });
+        let barred = self.scrollbars != ScrollbarMode::Hidden;
+        let mut bar_gap = scrollbar_gap(
+            self.scrollbars,
+            natural,
+            natural.min(cap),
+            self.scrollbar_gap,
+        );
+        let mut again = true;
+        let (widths, bottom_inset, height) = loop {
+            let available = width - 2.0 * border - bar_gap;
+            let mut widths = layout::column_widths(self.columns, &shown, &state.widths, available);
+            delegate.column_widths(&mut ColumnWidths {
+                available,
+                columns: self.columns,
+                shown: &shown,
+                widths: &mut widths,
+                set_by_person: &state.widths,
+            });
+            // The rows stop short of the bottom while the columns overflow,
+            // and the table grows by as much, as egui's scroll areas grow
+            // by their bars' room: rows that fit show whole above the bar,
+            // and only a table at its height cuts into them.
+            let overflows = widths.iter().sum::<f32>() > width - 2.0 * border + 0.5;
+            let bottom_inset = if barred && overflows {
+                self.scrollbar_inset
+            } else {
+                0.0
+            };
+            let height = (natural + bottom_inset).min(cap);
+            // The inset alone can make the rows overflow a table at its
+            // height, and a bar at rest then takes its room from the
+            // columns, which then overflow all the more: once more is
+            // enough.
+            let gap = scrollbar_gap(
+                self.scrollbars,
+                natural + bottom_inset,
+                height,
+                self.scrollbar_gap,
+            );
+            if gap == bar_gap || !again {
+                break (widths, bottom_inset, height);
+            }
+            bar_gap = gap;
+            again = false;
+        };
+        // Every row fits, as in a table laid out at full height on a page
+        // that scrolls: nothing scrolls inside the table, so revealing a
+        // row and the drop's auto-scroll scroll the page instead, which
+        // egui_table's own scroll area would keep from it.
+        let with_page = natural + bottom_inset <= height + 0.5;
         let lefts: Vec<f32> = widths
             .iter()
             .scan(0.0, |left, width| {
@@ -1356,18 +1390,13 @@ impl<'a> Table<'a> {
         // rows' fills, lines and clicks reach it.
         let spare = (inner.width() - total_width).max(0.0);
         // The rows stop short of the edges a scrollbar can show along.
-        let barred = self.scrollbars != ScrollbarMode::Hidden;
         let inset = vec2(
             if barred && !with_page {
                 self.scrollbar_inset
             } else {
                 0.0
             },
-            if barred && total_width > inner.width() + 0.5 {
-                self.scrollbar_inset
-            } else {
-                0.0
-            },
+            bottom_inset,
         );
         let rows_area = Rect::from_min_max(
             pos2(inner.left(), rows_top),
@@ -1433,7 +1462,7 @@ impl<'a> Table<'a> {
             let view = layout::RowsView {
                 rows: drawn_rows,
                 row_height,
-                height: body_bottom - rows_top,
+                height: body_bottom - bottom_inset - rows_top,
             };
             let delta = view.scroll_to(asked, align, current) - current;
             if delta != 0.0 {
@@ -1484,6 +1513,7 @@ impl<'a> Table<'a> {
             enabled,
             focused,
             rows,
+            drawn_rows,
             shown: &shown,
             fixed_count,
             lefts: &lefts,
@@ -1491,7 +1521,8 @@ impl<'a> Table<'a> {
             view: inner,
             rows_clip,
             rows_top,
-            rows_height: body_bottom - rows_top,
+            rows_height: body_bottom - bottom_inset - rows_top,
+            bottom_inset,
             events: &mut events,
             style: &*style,
             row_clicks: Vec::new(),
@@ -1521,7 +1552,7 @@ impl<'a> Table<'a> {
         } = body;
         let max_scroll = vec2(
             total_width + spare - inner.width(),
-            header_height + drawn_rows as f32 * row_height - body_rect.height(),
+            header_height + drawn_rows as f32 * row_height + bottom_inset - body_rect.height(),
         )
         .max(Vec2::ZERO);
         let scroll = scroll.clamp(Vec2::ZERO, max_scroll);
@@ -1703,7 +1734,10 @@ impl<'a> Table<'a> {
         let bars = Bars {
             id: id.with("scroll"),
             inner,
-            content: vec2(total_width + spare, content_height + empty_height),
+            content: vec2(
+                total_width + spare,
+                content_height + empty_height + bottom_inset,
+            ),
             offset: scroll,
         };
         let insets = Insets {

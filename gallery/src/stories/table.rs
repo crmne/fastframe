@@ -93,6 +93,7 @@ pub(crate) struct State {
     draft: String,
     focus_draft: bool,
     small: TableState,
+    wide: TableState,
     filter: String,
     filtered: TableState,
     loading: bool,
@@ -312,6 +313,7 @@ impl Default for State {
             draft: String::new(),
             focus_draft: false,
             small: TableState::default(),
+            wide: TableState::default(),
             filter: String::new(),
             filtered: TableState::default(),
             loading: true,
@@ -951,6 +953,44 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                     match cell.column {
                         0 => cell.label(ui, name),
                         1 => cell.label(ui, moons.to_string()),
+                        _ => cell.label(ui, rings),
+                    };
+                });
+        });
+        // docs:end
+    });
+
+    section(ui, "Wider than its room", |ui| {
+        // docs:begin wide
+        ui.vertical(|ui| {
+            ui.set_width(420.0);
+            ui.label(
+                "A fixed column, columns that scroll sideways and rows that fit: the table grows by its rows' inset, so the last row shows whole above the bar, and the fixed column runs to the bottom.",
+            );
+            let columns = [
+                Column::new("planet", "Planet").width(110.0).fixed(),
+                Column::new("moons", "Moons").width(100.0).text_right(),
+                Column::new("day", "Day").width(120.0).text_right(),
+                Column::new("year", "Year").width(120.0).text_right(),
+                Column::new("ring", "Rings").width(100.0).text_center(true),
+            ];
+            let planets = [
+                ("Mercury", 0, "58.6 days", "88 days", "No"),
+                ("Venus", 0, "243 days", "225 days", "No"),
+                ("Earth", 1, "24 hours", "365 days", "No"),
+                ("Mars", 2, "24.6 hours", "687 days", "No"),
+            ];
+            Table::new(&mut state.wide, &columns)
+                .id_salt("wide planets")
+                .scrollbar_mode(ScrollbarMode::Always)
+                .scrollbar_inset(4.0)
+                .show_cells(ui, planets.len(), |ui, cell| {
+                    let (name, moons, day, year, rings) = planets[cell.row];
+                    match cell.column {
+                        0 => cell.label(ui, name),
+                        1 => cell.label(ui, moons.to_string()),
+                        2 => cell.label(ui, day),
+                        3 => cell.label(ui, year),
                         _ => cell.label(ui, rings),
                     };
                 });

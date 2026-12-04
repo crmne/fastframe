@@ -566,6 +566,70 @@ fn a_table_sets_its_scrollbars_gap_and_the_rows_inset() {
     );
 }
 
+/// A table whose columns overflow grows by its bottom inset while its
+/// rows fit, as egui's scroll areas grow by their bars' room, so no row
+/// is cut or faded; at its height, the rows scroll as much further, so
+/// the last one shows whole at the end.
+#[test]
+fn a_table_grows_by_its_bottom_inset_while_its_rows_fit() {
+    let columns = [
+        Column::new("title", "Title").width(160.0).fixed(),
+        Column::new("artist", "Artist").width(500.0),
+        Column::new("time", "Time").width(400.0),
+    ];
+    let mut window = Window::new();
+    window.ctx.global_style_mut(|style| {
+        style.spacing.scroll.fade = egui::style::ScrollFadeStyle {
+            strength: 0.5,
+            size: 20.0,
+        };
+    });
+    let (header, row) = window.heights();
+    let fits = header + 3.0 * row + 2.0;
+    // The table's height, where the rows show and run, and the fades the
+    // built-in look draws, a few frames in, scrolled to the last row.
+    let mut measure = |inset: f32, max_height: f32| {
+        let mut state = TableState::default();
+        let style = Viewed::default();
+        let mut show = |ui: &mut Ui, style: Option<&Viewed>| {
+            let mut table = Table::new(&mut state, &columns)
+                .max_height(max_height)
+                .scrollbar_inset(inset)
+                .scroll_to_row(2, Some(Align::Max));
+            if let Some(style) = style {
+                table = table.style(style);
+            }
+            table
+                .show_cells(ui, 3, |ui, cell| {
+                    cell.label(ui, "x");
+                })
+                .response
+                .rect
+                .height()
+        };
+        for _ in 0..2 {
+            window.frame(Vec::new(), |ui| show(ui, Some(&style)));
+        }
+        let (height, _) = window.frame(Vec::new(), |ui| show(ui, Some(&style)));
+        let (view, _, _, rows, _) = style
+            .0
+            .lock()
+            .expect("not poisoned")
+            .viewport
+            .expect("the style heard the viewport");
+        let (_, shapes) = window.frame(Vec::new(), |ui| show(ui, None));
+        (height, view.bottom() - rows.max, meshes(&shapes))
+    };
+    // No inset: as tall as the rows, the right edge faded.
+    assert_eq!(measure(0.0, 300.0), (fits, 0.0, 1));
+    // An inset: taller by it, the last row whole above it and unfaded.
+    assert_eq!(measure(4.0, 300.0), (fits + 4.0, 0.0, 1));
+    // At its height, the rows scroll by what the inset takes, and the
+    // last row shows whole once they have.
+    let (height, past, _) = measure(4.0, fits + 2.0);
+    assert_eq!((height, past), (fits + 2.0, 0.0));
+}
+
 /// A tone of the app's own, which its drops take.
 #[derive(Debug, PartialEq, Eq)]
 struct Tone(u64);
