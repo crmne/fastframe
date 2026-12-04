@@ -122,12 +122,16 @@ fn reorder_row<'a>(
                 })
                 .map(|logical| visual_of_logical.get(logical).copied().unwrap_or(logical))
                 .min()?;
+            // A ligature's zero-width continuations can sit past its
+            // advance, where the next cluster starts: they take no room.
             let min_x = glyphs
                 .iter()
+                .filter(|glyph| !is_continuation(glyph))
                 .map(|glyph| glyph.pos.x)
                 .fold(f32::INFINITY, f32::min);
             let max_x = glyphs
                 .iter()
+                .filter(|glyph| !is_continuation(glyph))
                 .map(Glyph::max_x)
                 .fold(f32::NEG_INFINITY, f32::max);
             (min_x.is_finite() && max_x.is_finite()).then_some(AtomPlace {
@@ -206,7 +210,6 @@ fn reorder_row<'a>(
                 shift_glyph_mesh(&mut row.visuals.mesh, glyph, vertex_counts[index], delta);
                 pen += glyph.advance_width;
             }
-            cursor += extra;
         }
     }
 
@@ -234,8 +237,10 @@ fn reorder_row<'a>(
     if moved {
         repaint_decorations(row, job, pixels_per_point);
     }
-    let content_right = row.glyphs.iter().map(Glyph::max_x).fold(0.0_f32, f32::max);
-    row.size.x = row.size.x.max(content_right).max(cursor);
+    // Reordering moves the row's runs, it never adds to them: the row keeps
+    // the width epaint shaped, so a reordered label is as wide as the same
+    // text unreordered. Placing each run on whole pixels can leave its ink up
+    // to half a pixel either side of where it was, as epaint's own does.
 }
 
 /// `delta` rounded to whole physical pixels. epaint starts every glyph on
@@ -267,10 +272,14 @@ fn section_spacing(job: &LayoutJob, section: u32) -> (f32, f32, f32) {
 /// margins moved to the side of the text they pad. Atoms that were not
 /// neighbours get their sections' margins, or the letter spacing between two
 /// clusters of one section.
+///
+/// Neighbours can overlap by a fraction (kerning, and glyphs epaint started on
+/// whole pixels), so their gap can be negative: clamping it would add the
+/// overlap to the row each time.
 fn gap_between(left: &AtomPlace, right: &AtomPlace, job: &LayoutJob) -> f32 {
     let (left_margin_left, left_margin_right, _) = section_spacing(job, left.section);
     let (right_margin_left, right_margin_right, spacing) = section_spacing(job, right.section);
-    let gap = if right.order == left.order + 1 {
+    if right.order == left.order + 1 {
         right.min_x - (left.min_x + left.width)
     } else if left.order == right.order + 1 {
         let gap = left.min_x - (right.min_x + right.width);
@@ -280,11 +289,10 @@ fn gap_between(left: &AtomPlace, right: &AtomPlace, job: &LayoutJob) -> f32 {
             gap - right_margin_right - left_margin_left + left_margin_right + right_margin_left
         }
     } else if left.section == right.section {
-        spacing
+        spacing.max(0.0)
     } else {
-        left_margin_right + right_margin_left
-    };
-    gap.max(0.0)
+        (left_margin_right + right_margin_left).max(0.0)
+    }
 }
 
 /// The index of the section of `job` that `glyph`'s character belongs to.
@@ -465,7 +473,10 @@ fn split_atoms(
         // section's background margins.
         let mut previous = visual_keys.get(index).copied().unwrap_or(usize::MAX);
         index += 1;
+        // An overflow character ends it as well: it is placed on its own
+        // after the runs, so its width must not count in the run before it.
         while index < glyphs.len()
+            && !skip.contains(&index)
             && sections[index] == sections[start]
             && rtl_run_end(glyphs, visual_keys, index).is_none()
             && !is_strong_rtl(glyphs[index].chr)
@@ -571,6 +582,14 @@ fn align_right(galley: &mut Galley) {
     if edge <= 0.0 {
         return;
     }
+    // The galley's right edge as shaped. A row moved to the shared ink edge
+    // ends its box there, never past it: ink snapped to whole pixels can sit
+    // a fraction past its box, and the galley stays as wide as it was shaped.
+    let box_edge = galley
+        .rows
+        .iter()
+        .map(|placed| placed.pos.x + placed.row.size.x)
+        .fold(0.0_f32, f32::max);
     for (placed, indent) in galley.rows.iter_mut().zip(indents) {
         if placed.row.glyphs.is_empty() {
             continue;
@@ -579,7 +598,9 @@ fn align_right(galley: &mut Galley) {
         if delta.abs() > 0.01 {
             let row = Arc::make_mut(&mut placed.row);
             shift_all(row, delta);
-            row.size.x = (row.size.x + delta).max(content_right(&row.glyphs));
+            row.size.x = (row.size.x + delta)
+                .max(content_right(&row.glyphs))
+                .min(box_edge - placed.pos.x);
         }
     }
 }
@@ -598,8 +619,14 @@ fn paragraph_rtl(text: &str, glyphs: &[Glyph]) -> bool {
     super::base_rtl(&text[paragraph_start..paragraph_end])
 }
 
+/// The right edge of a row's glyphs, leaving out zero-width continuations,
+/// which can sit past their ligature's advance.
 fn content_right(glyphs: &[Glyph]) -> f32 {
-    glyphs.iter().map(Glyph::max_x).fold(0.0_f32, f32::max)
+    glyphs
+        .iter()
+        .filter(|glyph| !is_continuation(glyph))
+        .map(Glyph::max_x)
+        .fold(0.0_f32, f32::max)
 }
 
 /// Moves a whole row, its glyphs and everything its mesh paints.
@@ -612,25 +639,22 @@ fn shift_all(row: &mut egui::epaint::text::Row, delta: f32) {
     }
 }
 
+/// Measures the moved meshes again.
+///
+/// The galley's rect stays as epaint laid it out: reordering keeps every row
+/// inside it, and epaint can leave it narrower than a row (an elided row's
+/// overflow character runs a fraction past the wrap width, which the rect is
+/// held to), so measuring it from the rows would widen the label.
 fn refresh_bounds(galley: &mut Galley) {
-    let mut rect: Option<Rect> = None;
     let mut mesh_bounds: Option<Rect> = None;
     for placed in &mut galley.rows {
         let row = Arc::make_mut(&mut placed.row);
         row.visuals.mesh_bounds = row.visuals.mesh.calc_bounds();
-        let row_rect = Rect::from_min_size(placed.pos, row.size);
-        rect = Some(match rect {
-            Some(rect) => rect.union(row_rect),
-            None => row_rect,
-        });
         let moved = row.visuals.mesh_bounds.translate(placed.pos.to_vec2());
         mesh_bounds = Some(match mesh_bounds {
             Some(bounds) => bounds.union(moved),
             None => moved,
         });
-    }
-    if let Some(rect) = rect {
-        galley.rect = rect;
     }
     if let Some(bounds) = mesh_bounds {
         galley.mesh_bounds = bounds;

@@ -1672,3 +1672,110 @@ fn moved_glyphs_keep_the_pixel_phase_epaint_gave_them() {
         }
     }
 }
+
+/// `text` laid out at `size` points on a `pixels_per_point` screen within
+/// `wrap`, before reordering, behind Inter or in one face with Hebrew.
+fn shaped_at(
+    text: &str,
+    size: f32,
+    pixels_per_point: f32,
+    wrap: egui::text::TextWrapping,
+    one_face: bool,
+) -> Galley {
+    let ctx = egui::Context::default();
+    ctx.set_pixels_per_point(pixels_per_point);
+    install_fonts_with(&ctx, one_face);
+    let galley = std::cell::RefCell::new(None);
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                ..Default::default()
+            },
+            |ui| {
+                let mut job = LayoutJob {
+                    wrap,
+                    ..Default::default()
+                };
+                job.append(
+                    text,
+                    0.0,
+                    TextFormat::simple(FontId::proportional(size), Color32::WHITE),
+                );
+                *galley.borrow_mut() = Some(ui.painter().layout_job(job));
+            },
+        );
+        output.textures_delta.clear();
+    }
+    let galley = galley.into_inner().expect("galley");
+    Arc::try_unwrap(galley).unwrap_or_else(|arc| (*arc).clone())
+}
+
+/// Reordering moves runs, never widens them: each row of a label, and the
+/// galley, is as wide after as epaint shaped it, in labels, elided menu rows and
+/// wrapped messages, at the sizes and densities the apps draw them
+/// (Spotifast's Arabic rows at 18 points ran past their column).
+#[test]
+fn reordering_keeps_each_row_as_wide_as_it_was_shaped() {
+    let samples = [
+        "لا بأس",
+        "الاسم والعلامة",
+        "إلى السطر التالي",
+        "سلام عليكم ورحمة الله",
+        "مرحبا بالعالم (123)",
+        "Hello مرحبا world",
+        "שלום עולם אב גד",
+        "Hello שלום עולם world",
+        "שלום (test 123) עולם!",
+        "قائمة التشغيل: الأغاني المفضلة لا تنسى",
+    ];
+    let single = egui::text::TextWrapping::default();
+    let elided = egui::text::TextWrapping {
+        max_width: 90.0,
+        max_rows: 1,
+        break_anywhere: true,
+        overflow_character: Some('\u{2026}'),
+    };
+    let wrapped = egui::text::TextWrapping {
+        max_width: 110.0,
+        ..Default::default()
+    };
+    let mut widened = Vec::new();
+    for text in samples {
+        for size in [13.0, 14.5, 18.0] {
+            for pixels_per_point in [1.0, 1.5, 2.0] {
+                for (name, wrap) in [("single", single), ("elided", elided), ("wrapped", wrapped)] {
+                    for one_face in [false, true] {
+                        let shaped = shaped_at(text, size, pixels_per_point, wrap, one_face);
+                        let mut reordered = shaped.clone();
+                        reorder_rtl_runs(&mut reordered);
+                        // Wrapped right-to-left rows move to the widest
+                        // one's edge, so only the galley is compared.
+                        let rows = if name == "wrapped" {
+                            0
+                        } else {
+                            shaped.rows.len()
+                        };
+                        for (before, after) in shaped.rows.iter().zip(&reordered.rows).take(rows) {
+                            let grew = after.row.size.x - before.row.size.x;
+                            if grew > 0.001 {
+                                widened.push(format!(
+                                    "{text:?} {name} {size}pt @{pixels_per_point}x one_face={one_face}: \
+                                     a row grew {grew}"
+                                ));
+                            }
+                        }
+                        let grew = reordered.rect.width() - shaped.rect.width();
+                        if grew > 0.001 {
+                            widened.push(format!(
+                                "{text:?} {name} {size}pt @{pixels_per_point}x one_face={one_face}: \
+                                 the galley grew {grew}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(widened.is_empty(), "{}", widened.join("\n"));
+}
