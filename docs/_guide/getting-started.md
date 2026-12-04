@@ -86,7 +86,7 @@ egui_glow = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a
 emath = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
 epaint = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
 epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-winit = { git = "https://github.com/crmne/winit", rev = "08284b59d11332218590720d3fef4242b2716ae2" }
+winit = { git = "https://github.com/crmne/winit", rev = "acce80fbb955c1f3c98ed49d730e71d3b6a28a37" }
 ```
 
 Patch every egui crate the app uses from the same revision, so they share one
@@ -106,6 +106,15 @@ see which egui an app patches in. An app on that fork also sets
 `FASTFRAME_EGUI_BIDI = "1"` under `[env]` in its `.cargo/config.toml`; see
 `fastframe_ui::bidi`. Setting it with stock egui fails to build.
 
+fastframe-shell answers a macOS quit Apple Event's sender (a logout, a
+shutdown, Activity Monitor, the Dock's Quit) with the app's real decision only
+on the apps' winit fork, which keeps the sender waiting for it. An app on that
+fork sets `FASTFRAME_WINIT_QUIT_REPLY = "1"` under `[env]` in its
+`.cargo/config.toml` as well. Without it, a quit the app accepts still
+answers success, but a quit it declines (to hide or keep running headless)
+leaves the sender waiting until its own time limit. Setting it with stock
+winit fails to build.
+
 What the forks carry, and where each patch stands upstream. Each patch goes
 upstream as a pull request and stays in the fork until an egui or winit
 release includes it; then the fork drops it.
@@ -120,7 +129,7 @@ release includes it; then the fork drops it.
 | Paste and file drops together on Wayland: one data device for both (crmne/spotifast#614) | winit `1a8306ad`, `fb8b24c3`; egui `3a370802` | [rust-windowing/winit#4729](https://github.com/rust-windowing/winit/pull/4729) (0.30), open; on winit's main branch, the clipboard pull request [#4658](https://github.com/rust-windowing/winit/pull/4658) uses the same data device. [emilk/egui#8657](https://github.com/emilk/egui/pull/8657), a draft that waits for winit#4729 |
 | Each emoji one emoji wide (families, skin tones, keycaps, flags) | egui `5d00149f` | not proposed: egui's main branch already draws each of these one emoji wide through the system's colour emoji fonts, and the patch only changes the monochrome fonts an app opts into |
 | No runaway resizing on Windows when a window moves between monitors of different scale | winit `f4fed12c` | on winit's main branch (`39c4009c`); the fork carries it for 0.30 |
-| macOS Quit through close requests, behind a feature | winit `a7b78b27`, and `08284b59` adds `take_quit_request` to tell a Quit from a close click | [rust-windowing/winit#4692](https://github.com/rust-windowing/winit/pull/4692), open |
+| macOS Quit through close requests, behind a feature | winit `a7b78b27`, and `08284b59` adds `take_quit_request` to tell a Quit from a close click; `acce80fb` keeps a quit Apple Event's sender waiting for the app's answer (`reply_to_quit_request`) | [rust-windowing/winit#4692](https://github.com/rust-windowing/winit/pull/4692), open |
 | A focus request for a widget not drawn yet no longer crashes accessibility on Windows and macOS | in 0.37.0, removed from the patch stack | [emilk/egui#8621](https://github.com/emilk/egui/pull/8621), in 0.37.0 |
 | Windows starts on OpenGL drivers older than 3.3: a compatibility-profile fallback | in 0.37.0, removed from the patch stack | [emilk/egui#8655](https://github.com/emilk/egui/pull/8655), in 0.37.0 |
 | A window keeps its size across restarts at any interface zoom | egui `0d4f3c10` | [emilk/egui#8656](https://github.com/emilk/egui/pull/8656), open |
