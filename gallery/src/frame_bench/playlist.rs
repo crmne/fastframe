@@ -1,20 +1,33 @@
-//! A playlist-like table drawn three ways, for the frame bench to weigh
-//! fastframe-ui's [`Table`] against bare egui_table: eight columns (a
-//! number, a heart, six texts), 400 rows, painted text in every cell and
-//! one painted icon, with an app that keeps its own selection and drags
-//! rows, as Spotifast's song list does.
+//! A song list drawn as Spotifast draws its playlists, three ways, for
+//! the frame bench to weigh fastframe-ui's [`Table`] against bare
+//! egui_table: 400 rows of eight columns with no cell padding, an app
+//! that keeps its own selection and drags rows, and cells made as
+//! Spotifast's are:
+//!
+//! - the number, the date added and the duration (right-aligned) painted;
+//! - a cover thumbnail painted at the cell's left;
+//! - the title over its artist, in a Ui of the cell's own with a row for
+//!   each, the artist a link;
+//! - the album, a link cut short to fit;
+//! - a heart and a More button, each an icon button in a Ui of its own,
+//!   shown while the row is hovered;
+//! - headers the app draws: a sortable `#` lit with its arrow while the
+//!   list plays in its own order, titles, and a clock over the duration.
 //!
 //! - [`Playlist::Table`]: fastframe-ui's [`Table`], scrolling itself.
 //! - [`Playlist::Page`]: the same table at full height in a page that
 //!   scrolls, as Spotifast lays its song list out.
 //! - [`Playlist::Bare`]: egui_table with a delegate that draws the same
-//!   cells, senses each row for clicks and drags, and fills the hovered
-//!   and selected rows and the lines between them.
+//!   cells and headers, senses each row for clicks and drags and each
+//!   header for clicks, and fills the hovered and selected rows.
 
 use std::sync::LazyLock;
 
 use eframe::egui;
-use egui::{Align2, Color32, FontId, Rect, Sense, Stroke, Ui};
+use egui::{
+    Align, Align2, Color32, CornerRadius, FontId, Label, Layout, Rect, RichText, Sense, Stroke, Ui,
+    UiBuilder, pos2, vec2,
+};
 use fastframe_ui::{Column, Table, TableCell, TableDelegate, TableState};
 
 /// Which way the playlist is drawn.
@@ -38,9 +51,8 @@ impl Playlist {
 }
 
 const ROWS: usize = 400;
-const ROW_HEIGHT: f32 = 40.0;
-const HEADER_HEIGHT: f32 = 32.0;
-const PADDING: egui::Vec2 = egui::vec2(8.0, 0.0);
+const ROW_HEIGHT: f32 = 56.0;
+const HEADER_HEIGHT: f32 = 46.0;
 /// The selected rows, which the app keeps.
 const PICKED: [usize; 2] = [5, 6];
 /// The row playing.
@@ -53,8 +65,8 @@ struct Song {
     artist: String,
     album: String,
     added: String,
-    plays: String,
     duration: String,
+    liked: bool,
 }
 
 static SONGS: LazyLock<Vec<Song>> = LazyLock::new(|| {
@@ -65,31 +77,31 @@ static SONGS: LazyLock<Vec<Song>> = LazyLock::new(|| {
             artist: format!("Artist {}", row % 37),
             album: format!("Album {} (Deluxe Edition)", row % 53),
             added: format!("{} days ago", row % 29 + 1),
-            plays: format!("{}", 1_000 + row * 7_919 % 100_000),
             duration: format!("{}:{:02}", 2 + row % 4, row * 17 % 60),
+            liked: row.is_multiple_of(5),
         })
         .collect()
 });
 
-/// The columns: (key, title, width, aligned right). The title column
-/// takes what the others leave.
+/// The columns: (key, title, width, sortable). The title column takes
+/// what the others leave.
 const COLUMNS: [(&str, &str, f32, bool); 8] = [
-    ("number", "#", 48.0, false),
+    ("number", "#", 52.0, true),
+    ("cover", "", 52.0, false),
+    ("title", "Title", 220.0, true),
+    ("album", "Album", 220.0, true),
+    ("added", "Date added", 120.0, true),
     ("heart", "", 36.0, false),
-    ("title", "Title", 220.0, false),
-    ("artist", "Artist", 160.0, false),
-    ("album", "Album", 200.0, false),
-    ("added", "Added", 110.0, false),
-    ("plays", "Plays", 80.0, true),
-    ("duration", "Time", 64.0, true),
+    ("duration", "Duration", 56.0, true),
+    ("more", "", 44.0, false),
 ];
 
 static TABLE_COLUMNS: LazyLock<Vec<Column<'static>>> = LazyLock::new(|| {
     COLUMNS
         .iter()
-        .map(|&(key, title, width, right)| {
+        .map(|&(key, title, width, sortable)| {
             let column = Column::new(key, title).width(width).resizable(false);
-            let column = if right { column.text_right() } else { column };
+            let column = if sortable { column.sortable() } else { column };
             if key == "title" {
                 column.fill()
             } else {
@@ -99,39 +111,207 @@ static TABLE_COLUMNS: LazyLock<Vec<Column<'static>>> = LazyLock::new(|| {
         .collect()
 });
 
-fn font() -> FontId {
-    FontId::proportional(14.0)
+/// The colours the cells and headers draw in.
+#[derive(Clone, Copy)]
+struct Colors {
+    text: Color32,
+    muted: Color32,
+    accent: Color32,
+    cover: Color32,
 }
 
-/// Paints cell `column` of row `row` into `rect`, the same for every way
-/// the playlist is drawn.
-fn paint_cell(painter: &egui::Painter, rect: Rect, row: usize, column: usize, color: Color32) {
-    let song = &SONGS[row];
-    let text = match column {
-        0 => &song.number,
-        1 => {
-            let center = rect.center();
-            if row.is_multiple_of(5) {
-                painter.circle_filled(center, 6.0, color);
-            } else {
-                painter.circle_stroke(center, 6.0, Stroke::new(1.5, color));
-            }
-            return;
+impl Colors {
+    fn of(ctx: &egui::Context) -> Self {
+        let theme = fastframe_ui::tokens(ctx);
+        Self {
+            text: theme.foreground,
+            muted: theme.muted_foreground,
+            accent: theme.primary.background,
+            cover: theme.muted,
         }
-        2 => &song.title,
-        3 => &song.artist,
-        4 => &song.album,
-        5 => &song.added,
-        6 => &song.plays,
-        _ => &song.duration,
-    };
-    let right = COLUMNS[column].3;
-    let (pos, align) = if right {
-        (rect.right_center(), Align2::RIGHT_CENTER)
-    } else {
-        (rect.left_center(), Align2::LEFT_CENTER)
-    };
-    painter.text(pos, align, text, font(), color);
+    }
+}
+
+fn regular(size: f32) -> FontId {
+    FontId::proportional(size)
+}
+
+/// Draws cell `column` of row `row` into `ui`, filling it, the same for
+/// every way the playlist is drawn; `hovered` while the pointer is over
+/// the row.
+fn cell(ui: &mut Ui, row: usize, column: usize, hovered: bool, colors: Colors) {
+    let song = &SONGS[row];
+    let rect = ui.max_rect();
+    match COLUMNS[column].0 {
+        "number" => {
+            let color = if row == CURRENT {
+                colors.accent
+            } else {
+                colors.muted
+            };
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                &song.number,
+                regular(14.0),
+                color,
+            );
+        }
+        "cover" => {
+            let cover =
+                Rect::from_center_size(pos2(rect.left() + 22.0, rect.center().y), vec2(40.0, 40.0));
+            let painter = ui.painter();
+            painter.rect_filled(cover, CornerRadius::same(4), colors.cover);
+            painter.circle_stroke(cover.center(), 7.0, Stroke::new(1.5, colors.muted));
+        }
+        "title" => {
+            let mut child = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(Layout::top_down(Align::LEFT)),
+            );
+            child.set_clip_rect(rect.intersect(ui.clip_rect()));
+            child.spacing_mut().item_spacing = vec2(6.0, 1.0);
+            child.add_space(((rect.height() - 37.0) / 2.0).max(4.0));
+            child.horizontal(|ui| {
+                ui.set_max_width(rect.width());
+                ui.add(
+                    Label::new(
+                        RichText::new(&song.title)
+                            .font(regular(14.5))
+                            .color(colors.text),
+                    )
+                    .truncate(),
+                );
+            });
+            child.horizontal(|ui| {
+                ui.set_max_width(rect.width());
+                ui.add(
+                    Label::new(
+                        RichText::new(&song.artist)
+                            .font(regular(12.5))
+                            .color(colors.muted),
+                    )
+                    .sense(Sense::click())
+                    .truncate(),
+                );
+            });
+        }
+        "album" => {
+            let trimmed = rect.with_max_x((rect.right() - 12.0).max(rect.left()));
+            let mut child = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(trimmed)
+                    .layout(Layout::left_to_right(Align::Center)),
+            );
+            child.set_clip_rect(trimmed.intersect(ui.clip_rect()));
+            child.add(
+                Label::new(
+                    RichText::new(&song.album)
+                        .font(regular(13.0))
+                        .color(colors.muted),
+                )
+                .sense(Sense::click())
+                .truncate(),
+            );
+        }
+        "added" => {
+            ui.painter().text(
+                rect.left_center(),
+                Align2::LEFT_CENTER,
+                &song.added,
+                regular(13.0),
+                colors.muted,
+            );
+        }
+        "heart" | "more" => {
+            let heart = COLUMNS[column].0 == "heart";
+            let mut child = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(rect)
+                    .layout(Layout::centered_and_justified(egui::Direction::LeftToRight)),
+            );
+            let shown = hovered || (heart && song.liked);
+            let (icon, response) = child.allocate_exact_size(vec2(16.0, 16.0), Sense::click());
+            if shown {
+                let color = if response.hovered() {
+                    colors.text
+                } else if heart && song.liked {
+                    colors.accent
+                } else {
+                    colors.muted
+                };
+                let painter = child.painter();
+                if heart {
+                    painter.circle_filled(icon.center(), 6.0, color);
+                } else {
+                    for dx in [-5.0, 0.0, 5.0] {
+                        painter.circle_filled(icon.center() + vec2(dx, 0.0), 1.5, color);
+                    }
+                }
+            }
+        }
+        _ => {
+            ui.painter().text(
+                pos2(rect.right() - 6.0, rect.center().y),
+                Align2::RIGHT_CENTER,
+                &song.duration,
+                regular(13.0),
+                colors.muted,
+            );
+        }
+    }
+}
+
+/// The song list's sort arrow, centred on `center`.
+fn sort_arrow(painter: &egui::Painter, center: egui::Pos2, color: Color32) {
+    painter.add(egui::Shape::convex_polygon(
+        vec![
+            center + vec2(-4.0, 2.8),
+            center + vec2(4.0, 2.8),
+            center + vec2(0.0, -3.2),
+        ],
+        color,
+        Stroke::NONE,
+    ));
+}
+
+/// Draws column `column`'s header into `rect` with `painter`; whether it
+/// drew anything. The list plays in its own order: the `#` is lit, with
+/// its arrow.
+fn header(painter: &egui::Painter, rect: Rect, column: usize, colors: Colors) -> bool {
+    let (key, title, ..) = COLUMNS[column];
+    let center_y = rect.center().y;
+    match key {
+        "number" => {
+            painter.text(
+                pos2(rect.left() + 30.0, center_y),
+                Align2::CENTER_CENTER,
+                "#",
+                regular(12.0),
+                colors.accent,
+            );
+            sort_arrow(painter, pos2(rect.left() + 42.0, center_y), colors.accent);
+        }
+        "duration" => {
+            let clock = pos2(rect.left() + 30.0, center_y);
+            let stroke = Stroke::new(1.5, colors.muted);
+            painter.circle_stroke(clock, 6.5, stroke);
+            painter.line_segment([clock, clock + vec2(0.0, -4.0)], stroke);
+            painter.line_segment([clock, clock + vec2(3.0, 0.0)], stroke);
+        }
+        _ if title.is_empty() => return false,
+        _ => {
+            painter.text(
+                rect.left_center(),
+                Align2::LEFT_CENTER,
+                title,
+                regular(12.0),
+                colors.muted,
+            );
+        }
+    }
+    true
 }
 
 /// Draws the playlist `which` way, filling `ui`.
@@ -149,7 +329,7 @@ pub(super) fn draw(ui: &mut Ui, which: Playlist) {
 
 /// What the app hands fastframe-ui's table.
 struct Songs {
-    color: Color32,
+    colors: Colors,
     response: Option<(usize, egui::Response)>,
 }
 
@@ -159,13 +339,11 @@ impl TableDelegate for Songs {
     }
 
     fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
-        paint_cell(
-            ui.painter(),
-            ui.max_rect(),
-            cell.row,
-            cell.column,
-            self.color,
-        );
+        self::cell(ui, cell.row, cell.column, cell.hovered, self.colors);
+    }
+
+    fn header(&mut self, ui: &mut Ui, column: usize, _key: &str) -> bool {
+        self::header(ui.painter(), ui.max_rect(), column, self.colors)
     }
 
     fn row_label(&self, row: usize) -> Option<String> {
@@ -194,7 +372,7 @@ fn table(ui: &mut Ui, page: bool) {
     let mut state =
         ui.data_mut(|data| std::mem::take(data.get_temp_mut_or_default::<TableState>(id)));
     let mut songs = Songs {
-        color: fastframe_ui::tokens(ui.ctx()).foreground,
+        colors: Colors::of(ui.ctx()),
         response: None,
     };
     let height = if page {
@@ -208,29 +386,33 @@ fn table(ui: &mut Ui, page: bool) {
         .bordered(false)
         .row_height(ROW_HEIGHT)
         .header_height(HEADER_HEIGHT)
-        .cell_padding(PADDING)
+        .cell_padding(egui::Vec2::ZERO)
         .max_height(height)
         .show(ui, &mut songs);
     ui.data_mut(|data| data.insert_temp(id, state));
 }
 
-/// What bare egui_table is handed: the same cells, and rows that sense
-/// clicks and drags and paint their fills and lines as the app would.
+/// What bare egui_table is handed: the same cells and headers, rows that
+/// sense clicks and drags and paint their fills as the app would, and
+/// headers that sense clicks.
 struct Bare {
     id: egui::Id,
-    color: Color32,
+    colors: Colors,
     hover: Color32,
     active: Color32,
     current: Color32,
     border: Color32,
     head: Color32,
-    muted: Color32,
+    /// The row being drawn, and whether the pointer is over it.
+    row: Option<(u64, bool)>,
     response: Option<(u64, egui::Response)>,
 }
 
 impl egui_table::TableDelegate for Bare {
     fn header_cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::HeaderCellInfo) {
         let rect = ui.max_rect();
+        let column = cell.col_range.start;
+        ui.interact(rect, self.id.with(("header", column)), Sense::click());
         let painter = ui.painter();
         painter.rect_filled(rect, 0.0, self.head);
         painter.hline(
@@ -238,15 +420,7 @@ impl egui_table::TableDelegate for Bare {
             rect.bottom() - 0.5,
             Stroke::new(1.0, self.border),
         );
-        let column = cell.col_range.start;
-        let (_, title, _, right) = COLUMNS[column];
-        let inner = rect.shrink2(PADDING);
-        let (pos, align) = if right {
-            (inner.right_center(), Align2::RIGHT_CENTER)
-        } else {
-            (inner.left_center(), Align2::LEFT_CENTER)
-        };
-        painter.text(pos, align, title, font(), self.muted);
+        header(painter, rect, column, self.colors);
     }
 
     fn row_ui(&mut self, ui: &mut Ui, row_nr: u64) {
@@ -262,27 +436,18 @@ impl egui_table::TableDelegate for Bare {
         } else {
             Color32::TRANSPARENT
         };
-        let painter = ui.painter();
         if fill != Color32::TRANSPARENT {
-            painter.rect_filled(rect, 0.0, fill);
+            ui.painter().rect_filled(rect, 6.0, fill);
         }
-        painter.hline(
-            rect.x_range(),
-            rect.bottom() - 0.5,
-            Stroke::new(1.0, self.border),
-        );
+        self.row = Some((row_nr, response.hovered()));
         self.response = Some((row_nr, response));
     }
 
-    fn cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::CellInfo) {
-        let rect = ui.max_rect().shrink2(PADDING);
-        paint_cell(
-            ui.painter(),
-            rect,
-            cell.row_nr as usize,
-            cell.col_nr,
-            self.color,
-        );
+    fn cell_ui(&mut self, ui: &mut Ui, info: &egui_table::CellInfo) {
+        let hovered = self
+            .row
+            .is_some_and(|(row, hovered)| row == info.row_nr && hovered);
+        cell(ui, info.row_nr as usize, info.col_nr, hovered, self.colors);
     }
 
     fn default_row_height(&self) -> f32 {
@@ -306,13 +471,13 @@ fn bare(ui: &mut Ui) {
         .collect();
     let mut delegate = Bare {
         id: egui::Id::unique("bare rows"),
-        color: theme.foreground,
+        colors: Colors::of(ui.ctx()),
         hover: theme.table.hover,
         active: theme.table.active,
         current: theme.primary.background.gamma_multiply(0.08),
         border: theme.table.row_border,
         head: theme.table.head,
-        muted: theme.muted_foreground,
+        row: None,
         response: None,
     };
     egui_table::Table::new()
