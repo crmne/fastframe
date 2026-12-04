@@ -33,7 +33,9 @@ pub enum ScrollbarMode {
     /// the bar. The default, as in gpui-kit.
     #[default]
     Scrolling,
-    /// While the pointer is over the scroll area.
+    /// While the pointer is over the scroll area, once it has moved or
+    /// turned the wheel there: content that appears under a resting
+    /// pointer does not show it.
     Hover,
     /// Always, whenever the content overflows.
     Always,
@@ -561,6 +563,9 @@ struct BarMemory {
     last_scroll: f64,
     /// Where on the thumb it was grabbed, while dragged.
     grab: Option<f32>,
+    /// The pointer has moved, or turned the wheel, over the area since it
+    /// last came over it: a Hover-mode bar shows only then.
+    pointer_moved: bool,
 }
 
 /// Whether a scrollbar should show now, in `mode`.
@@ -687,7 +692,23 @@ pub(crate) fn paint_bars_at(
         axes.y && content.y > inner.height() + 0.5,
     ];
     let reduced = crate::spinner::reduced_motion(ui);
+    // Over the area only once the pointer moves or turns the wheel there:
+    // content that appears under a resting pointer (a list as a dialog over
+    // it closes, a page as it loads) is not the pointer coming over it.
     let over_area = ui.rect_contains_pointer(inner);
+    if !over_area {
+        memory.pointer_moved = false;
+    } else if ui.input(|input| {
+        input.events.iter().any(|event| {
+            matches!(
+                event,
+                egui::Event::PointerMoved(_) | egui::Event::MouseWheel { .. }
+            )
+        })
+    }) {
+        memory.pointer_moved = true;
+    }
+    let over_area = over_area && memory.pointer_moved;
     let mut wanted = None;
 
     for axis in [1usize, 0] {
@@ -1065,6 +1086,55 @@ mod tests {
             assert_eq!(fill, theme.scrollbar.thumb_hover, "{on_bar:?}");
             assert!((width - THUMB_ACTIVE_WIDTH).abs() < 0.01, "{on_bar:?}");
         }
+    }
+
+    /// A list that appears under a pointer that has not moved, as one does
+    /// when a dialog over it closes, keeps its Hover-mode bar hidden; the
+    /// pointer moving, or the wheel turning, over it shows the bar.
+    #[test]
+    fn a_hover_bar_waits_for_the_pointer_to_move() {
+        let ctx = egui::Context::default();
+        let mut inner = Rect::NOTHING;
+        let mut shown = Vec::new();
+        for frame in 1..=90 {
+            let events = match frame {
+                // The pointer comes to rest where the list will be.
+                1 => vec![egui::Event::PointerMoved(pos2(60.0, 50.0))],
+                61 => vec![egui::Event::PointerMoved(pos2(61.0, 50.0))],
+                _ => Vec::new(),
+            };
+            let input = egui::RawInput {
+                events,
+                time: Some(f64::from(frame) / 60.0),
+                predicted_dt: 1.0 / 60.0,
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(400.0, 400.0))),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                if frame > 10 {
+                    let list = Scrollable::vertical()
+                        .max_height(100.0)
+                        .mode(ScrollbarMode::Hover)
+                        .show(ui, |ui| {
+                            for row in 0..50 {
+                                ui.label(format!("Row {row}"));
+                            }
+                        });
+                    inner = list.inner_rect;
+                }
+            });
+            output.textures_delta.clear();
+            let strip = inner.right() - TRACK_WIDTH..=inner.right();
+            shown.push(output.shapes.iter().any(|clipped| {
+                matches!(&clipped.shape, egui::Shape::Rect(rect)
+                    if strip.contains(&rect.rect.left())
+                        && rect.rect.width() <= 8.5
+                        && rect.fill.a() > 0)
+            }));
+        }
+        assert!(inner.contains(pos2(60.0, 50.0)), "{inner:?}");
+        assert!(!shown[..60].iter().any(|shown| *shown), "{shown:?}");
+        assert!(shown[89], "{shown:?}");
     }
 
     /// What a `Scrollable` sets for its own egui area stays with it: its

@@ -6,7 +6,9 @@
 //!
 //! With `--dialog`, an alert dialog opening over the list instead: each of
 //! its first frames, the passes they take and whether they ask for the
-//! next, beside a frame with it closed and one with it open at rest.
+//! next, beside a frame with it closed and one with it open at rest; then
+//! the same over the rows in a Hover-mode `Scrollable`, the pointer
+//! resting on them where the dialog opens.
 //!
 //! ```sh
 //! cargo run --release -p fastframe-ui --example frame_cost
@@ -20,7 +22,7 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use egui::{Context, Event, RawInput, Rect, Sense, Ui, pos2, vec2};
-use fastframe_ui::{Button, Look, SettingItem, Toggle};
+use fastframe_ui::{Button, Look, Scrollable, ScrollbarMode, SettingItem, Toggle};
 
 const WARM_UP: usize = 200;
 const FRAMES: usize = 2000;
@@ -117,18 +119,28 @@ fn settings_egui(ui: &mut Ui, values: &mut [bool; 20]) {
 }
 
 fn rows(ui: &mut Ui) {
-    egui::ScrollArea::vertical().show(ui, |ui| {
-        for index in 0..50 {
-            ui.horizontal(|ui| {
-                ui.label(format!("Track {index}"));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add(Button::icon_only(icon()).tooltip("More"));
-                    ui.add(Button::icon_only(icon()).tooltip("Add to queue"));
-                    ui.add(Button::icon_only(icon()).tooltip("Like"));
-                });
+    egui::ScrollArea::vertical().show(ui, track_rows);
+}
+
+/// The rows in a `Scrollable` whose bar shows while the pointer is over
+/// it, as Solco's library table's does.
+fn rows_hover(ui: &mut Ui) {
+    Scrollable::vertical()
+        .mode(ScrollbarMode::Hover)
+        .show(ui, track_rows);
+}
+
+fn track_rows(ui: &mut Ui) {
+    for index in 0..50 {
+        ui.horizontal(|ui| {
+            ui.label(format!("Track {index}"));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add(Button::icon_only(icon()).tooltip("More"));
+                ui.add(Button::icon_only(icon()).tooltip("Add to queue"));
+                ui.add(Button::icon_only(icon()).tooltip("Like"));
             });
-        }
-    });
+        });
+    }
 }
 
 fn rows_egui(ui: &mut Ui) {
@@ -148,7 +160,7 @@ fn rows_egui(ui: &mut Ui) {
 }
 
 /// How many frames of an alert dialog's opening [`dialog_opening`] follows.
-const OPENING: usize = 30;
+const OPENING: usize = 45;
 
 /// What an alert dialog's opening costs ([`dialog_opening`]).
 struct Opening {
@@ -164,8 +176,10 @@ struct Opening {
 }
 
 /// An alert dialog opening over the list of rows, `dark` or light, with
-/// nothing but the clock moving.
-fn dialog_opening(dark: bool) -> Opening {
+/// nothing but the clock moving. With `hover`, the rows are in a
+/// Hover-mode `Scrollable` and the pointer, moved onto them before each
+/// opening, rests where the dialog opens.
+fn dialog_opening(dark: bool, hover: bool) -> Opening {
     const OPENINGS: usize = 200;
     let ctx = Context::default();
     fastframe_ui::set_look(&ctx, Look::fastframe().egui_visuals(true));
@@ -187,14 +201,20 @@ fn dialog_opening(dark: bool) -> Opening {
             let mut open = frame >= 20;
             time += 1.0 / 60.0;
             // No input but the clock: what asks for frames is the dialog.
+            let events = match frame {
+                0 if hover => vec![Event::PointerMoved(pos2(440.0, 340.0))],
+                1 if hover => vec![Event::PointerMoved(pos2(450.0, 350.0))],
+                _ => Vec::new(),
+            };
             let raw = RawInput {
                 screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(900.0, 700.0))),
                 time: Some(time),
+                events,
                 ..Default::default()
             };
             let start = Instant::now();
             let output = ctx.run_ui(raw, |ui| {
-                egui::CentralPanel::default().show(ui, rows);
+                egui::CentralPanel::default().show(ui, if hover { rows_hover } else { rows });
                 fastframe_ui::AlertDialog::new("cleanup")
                     .title("Remove 12 missing tracks?")
                     .description("Their cues and tags go with them. This cannot be undone.")
@@ -244,10 +264,24 @@ fn dialog_opening(dark: bool) -> Opening {
 
 fn main() {
     if std::env::args().any(|arg| arg == "--dialog") {
-        for (theme, dark) in [("light", false), ("dark", true)] {
-            let opening = dialog_opening(dark);
+        for (theme, dark, hover) in [
+            ("light", false, false),
+            ("dark", true, false),
+            (
+                "dark, over a Hover-mode list under a resting pointer",
+                true,
+                true,
+            ),
+        ] {
+            let opening = dialog_opening(dark, hover);
+            let asking = opening
+                .frames
+                .iter()
+                .take_while(|(_, _, asked)| *asked)
+                .count();
             println!(
-                "alert dialog over rows, {theme}: closed {:.3} ms, open at rest {:.3} ms",
+                "alert dialog over rows, {theme}: closed {:.3} ms, open at rest {:.3} ms, \
+                 {asking} frames asked for at once after it opens",
                 opening.closed, opening.at_rest
             );
             let first: Vec<String> = opening
