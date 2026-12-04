@@ -285,6 +285,8 @@ impl<A: Resident> Shell<A> {
             sleep,
         } = self;
         fastframe_file::mark_ui_thread();
+        #[cfg(target_os = "macos")]
+        macos::watch(&waker);
         let slot = Rc::new(RefCell::new(Some(app)));
         let mut hidden_start = start_hidden;
         'windows: loop {

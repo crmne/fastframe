@@ -80,9 +80,12 @@ window's options, such as which kind of window it is.
   nothing). On macOS it runs AppKit's loop, so the menu-bar item, the Dock
   and the app menus answer; a wake from any thread stops the loop, and so
   does a menu item chosen anywhere in the app, so an app menu whose clicks
-  are queued for the next frame is read at once. So does every request to
-  quit: Command-Q, the app menu's, the Dock's or Activity Monitor's Quit,
-  and a logout, restart or shut down. AppKit asks the application delegate
+  are queued for the next frame is read at once (with a window open, a
+  chosen menu item repaints the window instead, so its next frame reads the
+  click, where it waited for the next repaint before: 2 s in a check on
+  macOS 27). So does every request to quit: Command-Q, the app menu's,
+  the Dock's or Activity Monitor's Quit, and a logout, restart or shut
+  down. AppKit asks the application delegate
   about each (`applicationShouldTerminate:`), and the shell wraps that
   answer: when winit's delegate (with `macos-quit-as-close`) keeps the
   request for `winit::platform::macos::take_quit_request` and cancels, the

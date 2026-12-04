@@ -9,7 +9,13 @@
 //! the main thread to stop the loop instead, and a menu item chosen while the
 //! app is hidden (the app menu, the Dock menu, a status item's menu) counts as
 //! a wake: apps queue those clicks for their next frame, often without waking
-//! anything, as a window would see them at once.
+//! anything.
+//!
+//! A window does not see them at once either: its loop sleeps until something
+//! asks it for a frame, and a menu item's action asks nothing, so a queued
+//! click waited for the next repaint (2 s in a check on macOS 27). With a
+//! window open, a chosen menu item repaints it instead, so the next frame
+//! reads the click.
 //!
 //! So does a request to quit, however it comes: Command-Q and the app menu's
 //! Quit, the Dock's Quit, Activity Monitor's Quit, and a logout, restart or
@@ -31,7 +37,7 @@
 // The Objective-C runtime is FFI, and `define_class!` expands to unsafe code.
 #![allow(unsafe_code)]
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -58,6 +64,10 @@ thread_local! {
     /// arrives at any other time, such as during a window's own loop, does
     /// nothing.
     static PUMPING: Cell<bool> = const { Cell::new(false) };
+
+    /// The running shell's waker, which repaints its window when a menu item
+    /// is chosen while one is open.
+    static WATCHED: RefCell<Option<crate::Waker>> = const { RefCell::new(None) };
 }
 
 /// A stop is on its way to the main thread, so a burst of wakes sends one.
@@ -91,6 +101,11 @@ define_class!(
         fn asked(&self, _notification: Option<&AnyObject>) {
             stop_asked();
         }
+
+        #[unsafe(method(chosen:))]
+        fn chosen(&self, _notification: Option<&AnyObject>) {
+            WATCHED.with_borrow(|waker| menu_chosen(waker.as_ref()));
+        }
     }
 );
 
@@ -110,6 +125,27 @@ fn stop() -> &'static Stop {
         // SAFETY: `NSObject`'s designated initializer, called once.
         unsafe { msg_send![super(this), init] }
     })
+}
+
+/// A menu item was chosen anywhere in the app. The app may have queued it
+/// for its next frame: a headless app wakes, and an open window repaints.
+fn menu_chosen(waker: Option<&crate::Waker>) {
+    if PUMPING.get() {
+        stop_asked();
+    } else if let Some(ctx) = waker.and_then(crate::Waker::context) {
+        ctx.request_repaint();
+    }
+}
+
+/// Starts hearing chosen menu items and a coming logout for the shell whose
+/// waker this is, so a menu item chosen while its window is open repaints
+/// it. Does nothing off the main thread, where no menu runs.
+pub(crate) fn watch(waker: &crate::Waker) {
+    if MainThreadMarker::new().is_none() {
+        return;
+    }
+    WATCHED.set(Some(waker.clone()));
+    observe(stop());
 }
 
 /// Stops the headless loop, if it is the one running, as a wake: the app was
@@ -230,14 +266,15 @@ fn observe(stop: &Stop) {
     if OBSERVING.replace(true) {
         return;
     }
-    // SAFETY: `asked:` is defined on `Stop` and takes the notification;
-    // `stop` lives for the process, so neither center ever holds a dangling
-    // observer; the names are extern statics AppKit defines. The power-off
-    // notification is posted on the workspace's own center only.
+    // SAFETY: `chosen:` and `asked:` are defined on `Stop` and take the
+    // notification; `stop` lives for the process, so neither center ever
+    // holds a dangling observer; the names are extern statics AppKit defines.
+    // The power-off notification is posted on the workspace's own center
+    // only.
     unsafe {
         NSNotificationCenter::defaultCenter().addObserver_selector_name_object(
             stop,
-            sel!(asked:),
+            sel!(chosen:),
             Some(NSMenuDidSendActionNotification),
             None,
         );
@@ -392,5 +429,43 @@ mod tests {
         REPLY.store(NS_TERMINATE_CANCEL, Ordering::SeqCst);
         assert_eq!(ask(&delegate), NS_TERMINATE_CANCEL);
         assert_eq!(ASKED_DELEGATE.load(Ordering::SeqCst), 4);
+    }
+
+    /// An app menu or Dock menu item's action only queues the click for the
+    /// app's next frame. With a window open, the notification AppKit posts
+    /// after the action repaints that window, so the click is read within a
+    /// frame rather than at the next repaint. The notification is sent to
+    /// the observer as AppKit sends it, without a menu.
+    #[test]
+    fn a_menu_item_chosen_with_a_window_open_repaints_it() {
+        use std::sync::{Arc, Mutex};
+
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let ctx = egui::Context::default();
+        let seen = Arc::clone(&requests);
+        ctx.set_request_repaint_callback(move |info| seen.lock().unwrap().push(info.delay));
+        let choose = || {
+            // SAFETY: `chosen:` is defined on `Stop` and accepts a nil
+            // notification.
+            let _: () = unsafe { msg_send![stop(), chosen: std::ptr::null::<AnyObject>()] };
+        };
+
+        // No shell watches: nothing to repaint.
+        choose();
+        let waker = crate::Waker::default();
+        WATCHED.set(Some(waker.clone()));
+        // A shell with no window: nothing to repaint (the headless loop is
+        // not running on this thread either).
+        choose();
+        assert!(requests.lock().unwrap().is_empty());
+
+        waker.attach(&ctx);
+        choose();
+        assert_eq!(*requests.lock().unwrap(), [Duration::ZERO]);
+
+        waker.detach();
+        choose();
+        assert_eq!(requests.lock().unwrap().len(), 1, "the window is gone");
+        WATCHED.set(None);
     }
 }
