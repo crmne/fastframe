@@ -237,7 +237,7 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
             if self.table.drag_rows {
                 sense |= Sense::DRAG;
             }
-            if app {
+            if app && !self.table.one_tab_stop {
                 sense |= Sense::FOCUSABLE;
             }
             sense

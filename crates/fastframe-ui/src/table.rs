@@ -1009,6 +1009,7 @@ pub struct Table<'a> {
     drop_rows: bool,
     style: Option<&'a (dyn TableStyle + 'static)>,
     app_selection: bool,
+    one_tab_stop: bool,
     scrollbars: ScrollbarMode,
     scrollbar_gap: f32,
     scrollbar_inset: f32,
@@ -1056,6 +1057,7 @@ impl<'a> Table<'a> {
             drop_rows: false,
             style: None,
             app_selection: false,
+            one_tab_stop: false,
             scrollbars: ScrollbarMode::Scrolling,
             scrollbar_gap: TRACK_WIDTH,
             scrollbar_inset: 0.0,
@@ -1125,13 +1127,29 @@ impl<'a> Table<'a> {
     /// [`picked`](TableResponse::picked),
     /// [`secondary_clicked`](TableResponse::secondary_clicked),
     /// [`activated`](TableResponse::activated) on a double click). It
-    /// leaves [`TableState::selection`] alone, takes no focus and handles
-    /// none of the keys that move or use the selection (the arrows,
-    /// Enter, Escape, Ctrl or Cmd+A), which are the app's: each row is a
-    /// Tab stop instead, which the app hears in
-    /// [`TableDelegate::row_response`] and moves on with its keys.
+    /// leaves [`TableState::selection`] alone and handles none of the keys
+    /// that move or use the selection (the arrows, Enter, Escape, Ctrl or
+    /// Cmd+A), which are the app's. It takes no focus itself: each row is
+    /// a Tab stop instead, which the app hears in
+    /// [`TableDelegate::row_response`] and moves on with its keys, unless
+    /// the table is [one Tab stop](Self::one_tab_stop).
     pub fn app_selection(mut self, app: bool) -> Self {
         self.app_selection = app;
+        self
+    }
+
+    /// For a table whose app keeps the selection
+    /// ([`app_selection`](Self::app_selection)), makes the table one Tab
+    /// stop rather than each row (`false`): it takes the focus when Tab
+    /// reaches it and when a row is clicked, and keeps it while the up and
+    /// down arrows are pressed; Escape leaves it, as egui's widgets. It
+    /// handles no key itself: while
+    /// [`TableResponse::response`] has the focus, the app reads the keys
+    /// it moves through and uses its rows with. It draws no focus ring
+    /// unless its style does ([`TableStyle::paint_focus`]). A table that
+    /// keeps its own selection is one Tab stop already.
+    pub fn one_tab_stop(mut self, one: bool) -> Self {
+        self.one_tab_stop = one;
         self
     }
 
@@ -1977,7 +1995,7 @@ impl<'a> Table<'a> {
             if double && events.edit_started.is_none() {
                 events.activated = Some(row);
             }
-            focus_on_click |= self.keyboard(enabled);
+            focus_on_click |= self.focusable(enabled);
         }
         if let Some(column) = header_click {
             let key = self.columns[column].key.to_string();
@@ -2012,8 +2030,9 @@ impl<'a> Table<'a> {
         }
         events.load_more = self.has_more && !self.loading && visible.end + self.threshold >= rows;
 
-        // A Tab stop only while its keys do something.
-        let sense = if self.keyboard(enabled) {
+        // A Tab stop only while its keys do something, its own or the
+        // app's.
+        let sense = if self.focusable(enabled) {
             Sense::focusable_noninteractive()
         } else {
             Sense::hover()
@@ -2026,7 +2045,10 @@ impl<'a> Table<'a> {
             ui.memory_mut(|memory| memory.request_focus(id));
         }
         if response.has_focus() {
-            paint_focus(ui, &theme, outer, corners);
+            // While the pointer is up: a click shows where it lands.
+            if ui.input(|input| !input.pointer.any_down()) {
+                style.paint_focus(ui.painter(), &theme, outer, corners, self.app_selection);
+            }
             ui.memory_mut(|memory| {
                 memory.set_focus_lock_filter(
                     id,
@@ -2034,7 +2056,9 @@ impl<'a> Table<'a> {
                         tab: false,
                         horizontal_arrows: false,
                         vertical_arrows: true,
-                        escape: true,
+                        // The table's own Escape clears its selection; an
+                        // app's leaves the table.
+                        escape: !self.app_selection,
                     },
                 );
             });
@@ -2291,6 +2315,12 @@ impl<'a> Table<'a> {
         enabled && self.selectable && !self.app_selection
     }
 
+    /// Whether the table is a Tab stop of its own: its keys work, or its
+    /// app's do ([`one_tab_stop`](Self::one_tab_stop)).
+    fn focusable(&self, enabled: bool) -> bool {
+        self.keyboard(enabled) || (enabled && self.app_selection && self.one_tab_stop)
+    }
+
     /// Handles the keys while the table has focus.
     fn keys(
         &self,
@@ -2495,14 +2525,6 @@ fn cell_layout(align: Align) -> Layout {
 /// How many passes a scroll to rows has to land in before the table
 /// takes the rows where they are again.
 const LANDING_PASSES: u64 = 4;
-
-/// The table's focus ring.
-fn paint_focus(ui: &Ui, theme: &Tokens, rect: Rect, corners: CornerRadius) {
-    let keyboard = ui.input(|input| !input.pointer.any_down());
-    if keyboard {
-        crate::paint::focus_ring_corners(ui.painter(), rect, corners, theme);
-    }
-}
 
 /// A table's corners: `radius` round, or square along its top when
 /// something is attached there.

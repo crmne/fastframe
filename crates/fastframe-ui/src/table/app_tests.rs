@@ -1274,6 +1274,134 @@ fn rows_carry_labels_and_the_table_takes_tab_only_when_its_keys_work() {
     }
 }
 
+/// What a table that is one Tab stop for its app's keys did on a frame.
+#[derive(Default)]
+struct OneStop {
+    focused: bool,
+    /// The keys the app read while the table had the focus.
+    read: Vec<Key>,
+    rect: Option<Rect>,
+}
+
+/// A style that asks for a focus ring as the built-in look draws it.
+struct Ringed;
+
+impl TableStyle for Ringed {
+    fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+        table_styles::Standard.paint_row(row);
+    }
+
+    fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+        table_styles::Standard.paint_header(header);
+    }
+
+    fn paint_focus(
+        &self,
+        painter: &egui::Painter,
+        theme: &Tokens,
+        rect: Rect,
+        corners: CornerRadius,
+        _app_selection: bool,
+    ) {
+        crate::paint::focus_ring_corners(painter, rect, corners, theme);
+    }
+}
+
+/// A table whose app keeps the selection, made one Tab stop, takes the
+/// focus once from Tab, none of its rows do, and a click on a row gives it
+/// the focus; the up and down arrows keep it there and reach the app, as
+/// every other key does, and Escape leaves it. It draws no ring, unless
+/// its style asks.
+#[test]
+fn a_table_that_is_one_tab_stop_holds_its_apps_keys() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    for ringed in [false, true] {
+        let columns = columns();
+        let mut table_state = TableState::default();
+        let mut harness = Harness::builder()
+            .with_size(vec2(600.0, 400.0))
+            // The tests' egui bundles no fonts: the labels draw as boxes.
+            .allow_missing_glyphs()
+            .build_ui_state(
+                |ui, seen: &mut OneStop| {
+                    let mut table = Table::new(&mut table_state, &columns)
+                        .app_selection(true)
+                        .one_tab_stop(true);
+                    if ringed {
+                        table = table.style(&Ringed);
+                    }
+                    let shown = table.show(ui, &mut Labelled);
+                    seen.focused = shown.response.has_focus();
+                    seen.rect = Some(shown.response.rect);
+                    if seen.focused {
+                        for key in [Key::ArrowDown, Key::ArrowUp, Key::Enter, Key::Space] {
+                            if ui.input_mut(|input| consume_plain_key(input, key)) {
+                                seen.read.push(key);
+                            }
+                        }
+                    }
+                },
+                OneStop::default(),
+            );
+        harness.run();
+        let mut stops = 0;
+        for _ in 0..8 {
+            harness.key_press(Key::Tab);
+            harness.run();
+            stops += usize::from(harness.state().focused);
+            assert!(
+                !harness.get_by_label("Song 0").is_focused(),
+                "a row's focus"
+            );
+        }
+        assert_eq!(stops, 1, "Tab reaches the table once");
+
+        // A click on a row.
+        harness.get_by_label("Song 2").click();
+        harness.run();
+        assert!(harness.state().focused, "a click gives it the focus");
+        for key in [
+            Key::ArrowDown,
+            Key::ArrowDown,
+            Key::ArrowUp,
+            Key::Enter,
+            Key::Space,
+        ] {
+            harness.key_press(key);
+            harness.run();
+            assert!(harness.state().focused, "{key:?} keeps the focus");
+        }
+        assert_eq!(
+            harness.state().read,
+            [
+                Key::ArrowDown,
+                Key::ArrowDown,
+                Key::ArrowUp,
+                Key::Enter,
+                Key::Space
+            ],
+            "the app reads them"
+        );
+        // A ring is a stroke outside the table's edge, clear of it; its
+        // border is inside.
+        let rect = harness.state().rect.expect("the table drew");
+        harness.run();
+        let ringed_now = harness.output().shapes.iter().any(|shape| {
+            matches!(&shape.shape, egui::Shape::Rect(ring)
+                if ring.stroke.width > 0.0
+                    && ring.stroke_kind == egui::StrokeKind::Outside
+                    && ring.rect.contains_rect(rect))
+        });
+        assert_eq!(ringed_now, ringed, "a ring, style asking {ringed}");
+
+        harness.key_press(Key::Escape);
+        harness.run();
+        assert!(!harness.state().focused, "Escape leaves it");
+    }
+}
+
 /// Notes in an editable column, edited in a text field as the gallery's
 /// and Solco's tags are: the draft is kept only when the field lets go of
 /// the focus.

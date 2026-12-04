@@ -98,6 +98,25 @@ pub trait TableStyle: Send + Sync + std::any::Any {
         crate::scrollable::paint_bar(bar.painter, bar.theme, &bar.look);
     }
 
+    /// Paints the table's focus ring around `rect`, its outer edge rounded
+    /// by `corners`, while it has the keyboard focus and the pointer is
+    /// up. The look's ring by default for a table that keeps its own
+    /// selection; nothing for one whose app keeps it (`app_selection`),
+    /// which shows in its rows where its keys are
+    /// ([`Table::one_tab_stop`](crate::Table::one_tab_stop)).
+    fn paint_focus(
+        &self,
+        painter: &Painter,
+        theme: &Tokens,
+        rect: Rect,
+        corners: CornerRadius,
+        app_selection: bool,
+    ) {
+        if !app_selection {
+            crate::paint::focus_ring_corners(painter, rect, corners, theme);
+        }
+    }
+
     /// Paints over the cell being edited, after its content: `rect` is the
     /// whole cell, and `painter` is clipped to it. Nothing by default.
     fn paint_edited_cell(&self, painter: &Painter, theme: &Tokens, rect: Rect) {

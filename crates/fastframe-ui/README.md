@@ -327,6 +327,11 @@ or state field, off until asked for:
   (its rows take it, one Tab stop each) and handles none of the selection
   keys. Escape still cancels a cell's edit. `Selection::pick`, `set` and
   `toggle` apply them to a `Selection` the app keeps, if it likes.
+  `Table::one_tab_stop(true)` makes such a table one Tab stop instead of
+  its rows: it takes the focus from Tab and a click on a row, keeps it
+  through the up and down arrows, lets Escape take it away, and handles
+  no key, so the app reads them while `TableResponse::response` has the
+  focus. It draws no focus ring unless its style's `paint_focus` does.
 - `TableDelegate::row_overlay` paints across a whole row after its
   cells, clipped to the rows rather than a cell: a group's caption
   ("SETLISTS 2") over a row whose cells are empty. Its `TableRowOverlay`
@@ -357,7 +362,7 @@ or state field, off until asked for:
 - `TableDelegate::row_label(row)` names a row for screen readers. The
   rows of a table that keeps its own selection are one Tab stop, the
   table's; with `app_selection`, the table takes no Tab stop and each row
-  is one, for the app's keys.
+  is one, for the app's keys, unless the table is `one_tab_stop`.
 
 ```rust
 use egui::DragAndDrop;
