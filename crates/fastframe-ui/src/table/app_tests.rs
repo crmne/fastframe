@@ -3,6 +3,8 @@
 //! page, drags and drops of the app's own, its sort cycle, and labels for
 //! screen readers. Headless.
 
+use std::sync::{Arc, Mutex};
+
 use egui::epaint::ClippedShape;
 use egui::{Event, Modifiers, PointerButton, Pos2, RawInput, pos2};
 
@@ -303,4 +305,67 @@ fn a_drop_near_the_edge_scrolls_the_page_of_a_full_height_table() {
         offset = frame(&mut window, vec![Event::PointerMoved(near_bottom)]);
     }
     assert!(offset > 0.0, "the page did not scroll: {offset}");
+}
+
+/// A style that keeps where the rows' painter stops on the right.
+#[derive(Clone, Default)]
+struct RowsEdge(Arc<Mutex<f32>>);
+
+impl TableStyle for RowsEdge {
+    fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+        *self.0.lock().expect("not poisoned") = row.painter().clip_rect().right();
+    }
+
+    fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+        header.paint_title(None);
+    }
+}
+
+/// A table sets the room its columns leave for a scrollbar at rest, and
+/// how far short of the bar its rows stop.
+#[test]
+fn a_table_sets_its_scrollbars_gap_and_the_rows_inset() {
+    let columns = [Column::new("title", "Title").width(100.0).fill()];
+    let mut window = Window::new();
+    // How far short of the table's inside the cell's room and the rows
+    // stop.
+    let measure = |window: &mut Window, rows: usize, gap: Option<f32>, inset: Option<f32>| {
+        let mut state = TableState::default();
+        let style = RowsEdge::default();
+        let mut cell = 0.0;
+        let mut right = 0.0;
+        for _ in 0..2 {
+            window.frame(Vec::new(), |ui| {
+                let mut table = Table::new(&mut state, &columns)
+                    .style(&style)
+                    .max_height(300.0)
+                    .scrollbar_mode(ScrollbarMode::Always);
+                if let Some(gap) = gap {
+                    table = table.scrollbar_gap(gap);
+                }
+                if let Some(inset) = inset {
+                    table = table.scrollbar_inset(inset);
+                }
+                let shown = table.show_cells(ui, rows, |ui, _| {
+                    cell = ui.max_rect().right();
+                });
+                right = shown.response.rect.right() - 1.0;
+            });
+        }
+        let rows_right = *style.0.lock().expect("not poisoned");
+        ((right - cell).round(), (right - rows_right).round())
+    };
+    let padding = crate::tokens(&window.ctx).shape.metrics.table.cell_paddings[Size::Medium].x;
+    // Overflowing rows: the track's 16 points by default, the rows right
+    // up to the edge.
+    assert_eq!(measure(&mut window, 40, None, None), (16.0 + padding, 0.0));
+    assert_eq!(
+        measure(&mut window, 40, Some(10.0), Some(4.0)),
+        (10.0 + padding, 4.0)
+    );
+    // Rows that fit leave no gap and no inset: there is no bar.
+    assert_eq!(
+        measure(&mut window, 3, Some(10.0), Some(4.0)),
+        (padding, 0.0)
+    );
 }

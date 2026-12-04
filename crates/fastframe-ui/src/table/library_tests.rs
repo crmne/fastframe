@@ -242,16 +242,23 @@ fn scrollbars_can_show_at_rest_beside_the_columns() {
 #[test]
 fn the_gap_for_a_scrollbar_is_kept_only_at_rest_and_when_rows_overflow() {
     assert_eq!(
-        scrollbar_gap(ScrollbarMode::Always, 500.0, 300.0),
+        scrollbar_gap(ScrollbarMode::Always, 500.0, 300.0, TRACK_WIDTH),
         TRACK_WIDTH
     );
-    assert_eq!(scrollbar_gap(ScrollbarMode::Always, 300.0, 300.0), 0.0);
+    assert_eq!(
+        scrollbar_gap(ScrollbarMode::Always, 300.0, 300.0, TRACK_WIDTH),
+        0.0
+    );
     for mode in [
         ScrollbarMode::Scrolling,
         ScrollbarMode::Hover,
         ScrollbarMode::Hidden,
     ] {
-        assert_eq!(scrollbar_gap(mode, 500.0, 300.0), 0.0, "{mode:?}");
+        assert_eq!(
+            scrollbar_gap(mode, 500.0, 300.0, TRACK_WIDTH),
+            0.0,
+            "{mode:?}"
+        );
     }
 }
 

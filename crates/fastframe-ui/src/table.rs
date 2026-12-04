@@ -787,6 +787,8 @@ pub struct Table<'a> {
     style: Option<&'a (dyn TableStyle + 'static)>,
     app_selection: bool,
     scrollbars: ScrollbarMode,
+    scrollbar_gap: f32,
+    scrollbar_inset: f32,
     scroll_to: Option<(RangeInclusive<usize>, Option<Align>)>,
 }
 
@@ -830,6 +832,8 @@ impl<'a> Table<'a> {
             style: None,
             app_selection: false,
             scrollbars: ScrollbarMode::Scrolling,
+            scrollbar_gap: TRACK_WIDTH,
+            scrollbar_inset: 0.0,
             scroll_to: None,
         }
     }
@@ -908,6 +912,25 @@ impl<'a> Table<'a> {
     /// ([`TableStyle::paint_scrollbar`]).
     pub fn scrollbar_mode(mut self, mode: ScrollbarMode) -> Self {
         self.scrollbars = mode;
+        self
+    }
+
+    /// The room the columns leave down the right edge for a scrollbar
+    /// shown at rest ([`ScrollbarMode::Always`]) while the rows overflow,
+    /// in points: the bar's whole track (16) by default.
+    pub fn scrollbar_gap(mut self, gap: f32) -> Self {
+        self.scrollbar_gap = gap.max(0.0);
+        self
+    }
+
+    /// How far short of a scrollbar's edge of the table the rows stop, in
+    /// points, while there is something to scroll that way: the right
+    /// edge while the rows overflow, the bottom while the columns do, as
+    /// egui's scroll area keeps its content clear of its floating bars
+    /// (`ScrollStyle::floating_allocated_width`). The rows run right up to
+    /// the edges (0) by default, under the bars.
+    pub fn scrollbar_inset(mut self, inset: f32) -> Self {
+        self.scrollbar_inset = inset.max(0.0);
         self
     }
 
@@ -1127,6 +1150,7 @@ impl<'a> Table<'a> {
             self.scrollbars,
             content_height + empty_height + 2.0 * border,
             height,
+            self.scrollbar_gap,
         );
         let shown = layout::shown_columns(self.columns, &state.order, width);
         let fixed_count = shown
@@ -1172,14 +1196,28 @@ impl<'a> Table<'a> {
         let clip = inner.intersect(ui.clip_rect());
         let rows_top = inner.top() + header_height;
         let body_bottom = inner.bottom() - footer_height;
-        let rows_clip = Rect::from_min_max(
-            pos2(inner.left(), rows_top),
-            pos2(inner.right(), body_bottom),
-        )
-        .intersect(ui.clip_rect());
         // Past the last column, a blank one to the table's edge, so the
         // rows' fills, lines and clicks reach it.
         let spare = (inner.width() - total_width).max(0.0);
+        // The rows stop short of the edges a scrollbar can show along.
+        let barred = self.scrollbars != ScrollbarMode::Hidden;
+        let inset = vec2(
+            if barred && !with_page {
+                self.scrollbar_inset
+            } else {
+                0.0
+            },
+            if barred && total_width > inner.width() + 0.5 {
+                self.scrollbar_inset
+            } else {
+                0.0
+            },
+        );
+        let rows_area = Rect::from_min_max(
+            pos2(inner.left(), rows_top),
+            pos2(inner.right() - inset.x, body_bottom - inset.y),
+        );
+        let rows_clip = rows_area.intersect(ui.clip_rect());
 
         // The header's background, under egui_table's header cells.
         let header = Rect::from_min_size(inner.min, vec2(inner.width(), header_height));
@@ -1906,12 +1944,12 @@ impl<'a> Table<'a> {
     }
 }
 
-/// The room the columns leave at the right for the scrollbar: its track's
-/// width while it shows at rest (`mode`) and the content, `content` tall
-/// with the border, overflows the table's `height`.
-fn scrollbar_gap(mode: ScrollbarMode, content: f32, height: f32) -> f32 {
+/// The room the columns leave at the right for the scrollbar, `gap`,
+/// while it shows at rest (`mode`) and the content, `content` tall with
+/// the border, overflows the table's `height`.
+fn scrollbar_gap(mode: ScrollbarMode, content: f32, height: f32, gap: f32) -> f32 {
     if mode == ScrollbarMode::Always && content > height + 0.5 {
-        TRACK_WIDTH
+        gap
     } else {
         0.0
     }

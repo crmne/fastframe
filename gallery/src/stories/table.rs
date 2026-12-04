@@ -784,7 +784,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .max_height(300.0)
                 .multi_select(true)
                 .app_selection(true)
-                .scrollbar_mode(ScrollbarMode::Always);
+                .scrollbar_mode(ScrollbarMode::Always)
+                // The rows stop short of the bar, as egui's thin bars keep
+                // the content clear.
+                .scrollbar_inset(4.0);
             // The tone playing with two rows above it, at the top.
             if std::mem::take(&mut state.reveal_playing)
                 && let Some(row) = (0..rows.len()).find(|&row| tones.is_current(row))

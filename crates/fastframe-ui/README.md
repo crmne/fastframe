@@ -289,7 +289,10 @@ or state field, off until asked for:
   and its tag) without copying the whole style for every cell.
 - `Table::scrollbar_mode(ScrollbarMode::Always)`: the scrollbars show at
   rest (they show while scrolling by default), and the columns leave the
-  vertical one its room while the rows overflow.
+  vertical one its room while the rows overflow: `Table::scrollbar_gap`
+  (the track's 16 points by default). `Table::scrollbar_inset` stops the
+  rows that far short of an edge a bar can show along, as egui's floating
+  bars keep content clear (none by default).
 - `Table::scroll_to_row(row, align)` and `scroll_to_rows(rows, align)`:
   scroll rows into view on the frame they are asked for, as egui_table's
   do: `None` as little as it takes, `Some(Align::Min)` at the top, so

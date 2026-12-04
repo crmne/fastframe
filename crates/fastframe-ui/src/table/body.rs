@@ -227,7 +227,8 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
 
     fn cell_ui(&mut self, ui: &mut Ui, cell: &egui_table::CellInfo) {
         let group = ui.max_rect();
-        let clip = ui.clip_rect();
+        // Short of a scrollbar's edge, as the table asks.
+        let clip = ui.clip_rect().intersect(self.rows_clip);
         for position in self.columns_in(cell.col_nr, group, clip) {
             let rect = self.column_rect(position, group);
             self.body_cell(ui, cell.row_nr, position, rect, clip);
