@@ -38,8 +38,10 @@
 //! Knobs, as environment variables: `FASTFRAME_BENCH_FRAMES` (frames
 //! measured a scenario, 300), `FASTFRAME_BENCH_ONLY` (run only targets whose
 //! name contains this), `FASTFRAME_BENCH_STORIES=0` (test apps only),
-//! `FASTFRAME_BENCH_PPP` (pixels per point, 1), and `FASTFRAME_BENCH_TSV`
-//! (also write every row to this file, to compare two runs).
+//! `FASTFRAME_BENCH_PPP` (pixels per point, 1), `FASTFRAME_BENCH_TSV`
+//! (also write every row to this file, to compare two runs), and
+//! `FASTFRAME_BENCH_ACCESSKIT=1` (measure with the accessibility tree on,
+//! as under a screen reader).
 //!
 //! `unsafe` is allowed here because a counting [`GlobalAlloc`] is an
 //! `unsafe impl`; every call forwards to [`System`] unchanged, and only
@@ -280,6 +282,9 @@ struct Bench {
     galleys: HashMap<usize, Arc<Galley>>,
     /// The texts of the galleys the last frame laid out anew.
     new_texts: Vec<String>,
+    /// Whether the accessibility tree is on in every frame
+    /// (`FASTFRAME_BENCH_ACCESSKIT=1`).
+    accesskit: bool,
 }
 
 impl Bench {
@@ -294,6 +299,10 @@ impl Bench {
         ctx.set_pixels_per_point(ppp);
         fastframe_ui::set_look(&ctx, crate::app::look_named(look, None));
         ctx.set_theme(crate::app::appearance(dark));
+        let accesskit = std::env::var("FASTFRAME_BENCH_ACCESSKIT").is_ok_and(|value| value == "1");
+        if accesskit {
+            ctx.enable_accesskit();
+        }
         Self {
             ctx,
             state: State::default(),
@@ -302,6 +311,7 @@ impl Bench {
             ppp,
             galleys: HashMap::new(),
             new_texts: Vec::new(),
+            accesskit,
         }
     }
 
@@ -419,7 +429,9 @@ impl Bench {
         };
         let (target, state) = (self.target, &mut self.state);
         let output = self.ctx.run_ui(input, |ui| target.draw(ui, state));
-        self.ctx.disable_accesskit();
+        if !self.accesskit {
+            self.ctx.disable_accesskit();
+        }
         output.platform_output.accesskit_update.map_or(0, |update| {
             update
                 .nodes
