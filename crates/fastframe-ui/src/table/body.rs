@@ -187,7 +187,9 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         let hovered = self.enabled
             && [Some(shown_rect), tail].into_iter().flatten().any(|rect| {
                 rect.is_positive()
-                    && self.pointer(ui).is_some_and(|pointer| rect.contains(pointer))
+                    && self
+                        .pointer(ui)
+                        .is_some_and(|pointer| rect.contains(pointer))
             });
         let app = self.table.app_selection;
         let selected = if app {
