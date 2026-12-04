@@ -38,6 +38,10 @@ serde_json.workspace = true
 objc2.workspace = true
 objc2-app-kit = { workspace = true, features = ["NSMenu", "NSScreen", "NSWorkspace"] }
 objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry", "NSNotification", "NSThread"] }
+# Answers a quit Apple Event's sender through the apps' winit fork, when the
+# app builds with `FASTFRAME_WINIT_QUIT_REPLY=1` (see build.rs). eframe
+# already brings this version; nothing is called without the cfg.
+winit.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # The headless sleep waits on the thread's messages as well as the waker:

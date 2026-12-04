@@ -312,8 +312,11 @@ impl<A: Resident> Shell<A> {
             };
             match closed {
                 Closed::Quit => break,
-                Closed::Reopen => continue,
-                Closed::Hide => {}
+                Closed::Reopen => {
+                    answer_quit(false);
+                    continue;
+                }
+                Closed::Hide => answer_quit(false),
             }
 
             let headless = egui::Context::default();
@@ -323,11 +326,18 @@ impl<A: Resident> Shell<A> {
                     with_app(&slot, |app| app.headless_frame(ctx))
                 });
                 match answer {
-                    Some(Headless::Wait) => sleep(&waker, headless_wait(None, repaint)),
+                    Some(Headless::Wait) => {
+                        answer_quit(false);
+                        sleep(&waker, headless_wait(None, repaint));
+                    }
                     Some(Headless::WaitFor(most)) => {
+                        answer_quit(false);
                         sleep(&waker, headless_wait(Some(most), repaint));
                     }
-                    Some(Headless::Show) => continue 'windows,
+                    Some(Headless::Show) => {
+                        answer_quit(false);
+                        continue 'windows;
+                    }
                     Some(Headless::Quit) | None => break 'windows,
                 }
             }
@@ -335,8 +345,34 @@ impl<A: Resident> Shell<A> {
         if let Some(mut app) = slot.borrow_mut().take() {
             app.shutdown();
         }
+        answer_quit(true);
         Ok(())
     }
+}
+
+/// Answers a request to quit the app took, if one came with a sender waiting
+/// for the answer: `true` once the app has quit, `false` when it went on
+/// running (closed its window to the tray, opened another, or stayed
+/// headless).
+///
+/// On macOS, a quit Apple Event (the Dock's Quit, `tell application "X" to
+/// quit`, a logout) waits for this with the winit fork, which answers
+/// requests the app takes with `winit::platform::macos::take_quit_request`
+/// through `reply_to_quit_request`. Only the fork has it, so the app says it
+/// builds against the fork with `FASTFRAME_WINIT_QUIT_REPLY=1` (see
+/// `build.rs`). Without it, exiting still answers success, and only a quit
+/// the app declines leaves the sender waiting for its own time limit.
+/// Requests the app did not take are left for it, so answering after every
+/// tick costs nothing.
+fn answer_quit(quit: bool) {
+    #[cfg(test)]
+    tests::ANSWERS.with_borrow_mut(|answers| answers.push(quit));
+    #[cfg(all(target_os = "macos", winit_quit_reply))]
+    if macos::on_main_thread() {
+        winit::platform::macos::reply_to_quit_request(quit);
+    }
+    #[cfg(not(any(test, all(target_os = "macos", winit_quit_reply))))]
+    let _ = quit;
 }
 
 /// Runs one headless tick as an egui pass on `ctx`.
@@ -682,6 +718,8 @@ mod tests {
         static SLEPT: RefCell<Vec<Duration>> = const { RefCell::new(Vec::new()) };
         /// What the last dropped `Script` was asked, in order.
         static CALLS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+        /// How the shell answered quit requests the app took, in order.
+        pub(super) static ANSWERS: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
     }
 
     /// A scripted app that records what the shell asked of it.
@@ -902,6 +940,40 @@ mod tests {
             .unwrap();
         assert_eq!(kinds, [Closed::Quit, Closed::Reopen]);
         assert_eq!(calls(), ["shutdown"]);
+    }
+
+    /// macOS: a quit Apple Event's sender (the Dock's Quit, a logout) waits
+    /// for the app's answer. Whatever request the app took is declined each
+    /// time the app goes on running (its window hid or another opened, a
+    /// headless tick waited or showed a window) and accepted only once the
+    /// app has shut down.
+    #[test]
+    fn a_taken_quit_is_declined_while_the_app_runs_on_and_accepted_after_shutdown() {
+        ANSWERS.take();
+        let waker = Waker::default();
+        let runs_on = script(
+            &[Closed::Hide, Closed::Reopen, Closed::Quit],
+            &[
+                Headless::Wait,
+                Headless::WaitFor(Duration::from_secs(1)),
+                Headless::Show,
+            ],
+            false,
+        );
+        assert_eq!(run(Shell::new(runs_on, &waker), |_| {}), 3);
+        assert_eq!(
+            ANSWERS.take(),
+            [false, false, false, false, false, true],
+            "hide, wait, wait, show, reopen, then quit"
+        );
+
+        let quits_headless = script(&[Closed::Hide], &[Headless::Quit], false);
+        run(Shell::new(quits_headless, &waker), |_| {});
+        assert_eq!(
+            ANSWERS.take(),
+            [false, true],
+            "hide, then quit while headless"
+        );
     }
 
     #[test]

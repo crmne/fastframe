@@ -90,7 +90,8 @@ window's options, such as which kind of window it is.
   answer: when winit's delegate (with `macos-quit-as-close`) keeps the
   request for `winit::platform::macos::take_quit_request` and cancels, the
   sleep ends and the next tick takes the request, about 65 ms after the
-  Dock's Quit instead of up to 30 s later. On
+  Dock's Quit instead of up to 30 s later. See [Answering a
+  quit](#answering-a-quit-macos) for the sender of a quit Apple Event. On
   Windows it answers the
   main thread's window messages: winit keeps a visible event-target window
   there between windows, and Windows calls a thread that leaves it
@@ -104,6 +105,33 @@ window's options, such as which kind of window it is.
   the app sat in the tray (Spotifast #954).
 - If `run_native` fails, `run` returns the error and the app is dropped
   without `shutdown`, as the apps' `?` did.
+
+## Answering a quit (macOS)
+
+The Dock's Quit, Activity Monitor's, `osascript -e 'tell application "X" to
+quit'` and a logout, restart or shut down send a quit Apple Event, whose
+sender waits for the app's answer. With `macos-quit-as-close`, winit's
+delegate cancels every request so the app can review it, and AppKit
+answered the sender "User canceled" (-128) at once, even when the app then
+quit, so a logout would stop and report that the app cancelled it. The
+winit fork now keeps the sender waiting: exiting answers success, and
+`winit::platform::macos::reply_to_quit_request(false)` declines.
+
+The shell gives that answer for the requests the app took with
+`take_quit_request`: it declines each time the app goes on running (its
+window hid to the tray or another opened, a headless tick waited or showed
+a window) and accepts once `shutdown` has run. Only the fork has the call,
+so an app built against it says so in its `.cargo/config.toml`, as it
+enables `macos-quit-as-close`:
+
+```toml
+[env]
+FASTFRAME_WINIT_QUIT_REPLY = "1"
+```
+
+Without it the shell answers nothing: a quit still answers success by
+exiting, but a quit the app declines (Quit closing to the tray) leaves the
+sender waiting until its own time limit.
 
 ## Hiding to the tray: decide in `logic`
 

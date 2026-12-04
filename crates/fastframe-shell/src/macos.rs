@@ -33,6 +33,13 @@
 //! feature, or none yet) lets AppKit end the process at once, as before. A
 //! logout also posts `NSWorkspaceWillPowerOffNotification` first, which ends
 //! the sleep too.
+//!
+//! A quit sent as an Apple Event (the Dock's, Activity Monitor's, `tell
+//! application "X" to quit`, a logout) has a sender waiting for the answer.
+//! The winit fork keeps that sender waiting rather than answering "User
+//! canceled" with the delegate's cancel; exiting answers success, and the
+//! shell declines what the app took but did not quit for (see the crate
+//! README).
 
 // The Objective-C runtime is FFI, and `define_class!` expands to unsafe code.
 #![allow(unsafe_code)]

@@ -32,6 +32,9 @@ jiff = "0.2"
 # compile on macOS without a renderer, so this names glow, which every app
 # uses.
 eframe = { version = "0.38.0", default-features = false, features = ["glow", "wayland", "x11"] }
+# The shell's quit answer on macOS (fastframe-shell, behind a cfg): the
+# version eframe 0.38 itself uses.
+winit = { version = "0.30", default-features = false }
 
 # The tray (fastframe-tray): the versions ZapFast and Spotifast build with.
 ksni = { version = "0.3", features = ["blocking"] }
