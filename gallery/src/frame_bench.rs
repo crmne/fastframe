@@ -61,6 +61,10 @@ use egui::epaint::{ClippedShape, Galley, Primitive, Shape};
 use crate::stories::test_apps::{self, Probe};
 use crate::stories::{self, State};
 
+mod playlist;
+
+use playlist::Playlist;
+
 /// Counts this thread's allocations, so other test threads do not show,
 /// and, while [`trace`] runs, records where each was made.
 struct Counting;
@@ -196,6 +200,8 @@ impl Scenario {
 enum Target {
     App(&'static test_apps::TestApp),
     Story(&'static stories::Story),
+    /// A playlist-like table, through fastframe-ui or bare egui_table.
+    Playlist(Playlist),
 }
 
 impl Target {
@@ -203,6 +209,7 @@ impl Target {
         match self {
             Self::App(app) => format!("app {}", app.slug.trim_start_matches("test-")),
             Self::Story(story) => format!("story {}", story.slug),
+            Self::Playlist(playlist) => playlist.name().to_owned(),
         }
     }
 
@@ -210,6 +217,7 @@ impl Target {
         match self {
             Self::App(_) => test_apps::WINDOW,
             Self::Story(_) => egui::vec2(1000.0, 900.0),
+            Self::Playlist(_) => egui::vec2(1000.0, 700.0),
         }
     }
 
@@ -230,6 +238,12 @@ impl Target {
             }
             Self::Story(story) => {
                 egui::ScrollArea::vertical().show(ui, |ui| (story.show)(ui, state));
+            }
+            Self::Playlist(playlist) => {
+                let theme = fastframe_ui::tokens(ui.ctx());
+                ui.painter()
+                    .rect_filled(ui.max_rect(), 0.0, theme.background);
+                playlist::draw(ui, playlist);
             }
         }
     }
@@ -725,6 +739,115 @@ fn frame_bench() {
     }
 }
 
+/// What fastframe-ui's table costs against bare egui_table drawing the
+/// same playlist (see [`playlist`]), at rest, hovering and scrolling:
+///
+/// ```sh
+/// cargo test --locked --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::table_cost
+/// ```
+///
+/// The ways take turns, `FASTFRAME_BENCH_ROUNDS` times (5), each in a
+/// fresh context over `FASTFRAME_BENCH_FRAMES` frames (300), so a
+/// machine's drift falls on all of them alike; `FASTFRAME_BENCH_ONLY`
+/// picks them by name (`table`, `page`, `egui_table`), as for a
+/// profiler. Each line is the median round's: `ui` and `tess` in µs a
+/// frame, allocations and KB a frame in the UI pass, shapes and vertices
+/// a frame, and child `Ui`s; then how fastframe-ui's table compares with
+/// egui_table's, in the UI pass and with tessellation.
+#[test]
+#[ignore = "a measurement to read, not a check; run it in release, alone"]
+#[allow(clippy::print_stdout, reason = "the measurement is its printed table")]
+fn table_cost() {
+    let env = |name: &str| std::env::var(name).ok();
+    let frames = env("FASTFRAME_BENCH_FRAMES")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(300);
+    let rounds: usize = env("FASTFRAME_BENCH_ROUNDS")
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(5);
+    let only = env("FASTFRAME_BENCH_ONLY");
+    let playlists: Vec<Playlist> = Playlist::ALL
+        .into_iter()
+        .filter(|playlist| {
+            only.as_deref()
+                .is_none_or(|only| playlist.name().ends_with(only))
+        })
+        .collect();
+    let scenarios = [Scenario::Rest, Scenario::Hover, Scenario::Scroll];
+    let mut runs: HashMap<(Playlist, usize), Vec<Row>> = HashMap::new();
+    for _ in 0..rounds {
+        for &playlist in &playlists {
+            for (scenario_at, &scenario) in scenarios.iter().enumerate() {
+                let row = measure(
+                    Target::Playlist(playlist),
+                    "shadcn",
+                    false,
+                    scenario,
+                    frames,
+                    1.0,
+                );
+                runs.entry((playlist, scenario_at)).or_default().push(row);
+            }
+        }
+    }
+    let median = |playlist: Playlist, scenario_at: usize| -> &Row {
+        let rows = &runs[&(playlist, scenario_at)];
+        let mut order: Vec<&Row> = rows.iter().collect();
+        order.sort_by(|a, b| a.ui_mean.total_cmp(&b.ui_mean));
+        order[order.len() / 2]
+    };
+    println!(
+        "{:>20} {:>6} {:>7} {:>7} {:>6} {:>7} {:>6} {:>6} {:>6} {:>4}",
+        "target", "scen", "ui", "ui95", "tess", "alloc", "KB", "shapes", "vtx", "uis"
+    );
+    for &playlist in &playlists {
+        for (scenario_at, scenario) in scenarios.iter().enumerate() {
+            let row = median(playlist, scenario_at);
+            let containers = runs[&(playlist, 0)][0].containers;
+            println!(
+                "{:>20} {:>6} {:>7.1} {:>7.1} {:>6.1} {:>7.0} {:>6.1} {:>6.0} {:>6.0} {:>4}",
+                playlist.name(),
+                scenario.name(),
+                row.ui_mean,
+                row.ui_p95,
+                row.tess_mean,
+                row.ui_allocs,
+                row.ui_kb,
+                row.shapes,
+                row.vertices,
+                containers,
+            );
+        }
+    }
+    if !playlists.contains(&Playlist::Bare) {
+        return;
+    }
+    println!();
+    for &playlist in &playlists {
+        if playlist == Playlist::Bare {
+            continue;
+        }
+        let mut out = format!(
+            "{:>20} against egui_table, ui (ui + tess):",
+            playlist.name()
+        );
+        for (scenario_at, scenario) in scenarios.iter().enumerate() {
+            let ours = median(playlist, scenario_at);
+            let theirs = median(Playlist::Bare, scenario_at);
+            let ui = ours.ui_mean / theirs.ui_mean - 1.0;
+            let both = (ours.ui_mean + ours.tess_mean) / (theirs.ui_mean + theirs.tess_mean) - 1.0;
+            let _ = write!(
+                out,
+                "  {} {:+.0}% ({:+.0}%)",
+                scenario.name(),
+                ui * 100.0,
+                both * 100.0
+            );
+        }
+        println!("{out}");
+    }
+}
+
 /// What each story and test app costs while it sits idle but animating (a
 /// spinner, a shimmer, typing dots): no input, each frame drawn when the
 /// last one asked for it, as eframe drives a window, and at most one a
@@ -907,6 +1030,7 @@ fn allocation_sites() {
     if with_stories {
         targets.extend(stories::ALL.iter().map(Target::Story));
     }
+    targets.extend(Playlist::ALL.map(Target::Playlist));
     targets.retain(|target| {
         only.as_deref()
             .is_none_or(|only| target.name().contains(only))

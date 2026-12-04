@@ -34,6 +34,10 @@ web-sys = { version = "0.3", features = ["Document", "HtmlCanvasElement", "Locat
 # Writes the test apps' contact sheets. Already in the gallery's tree
 # through eframe's image loading, at this version.
 png = "0.18"
+# The frame bench draws a playlist through bare egui_table, to weigh
+# fastframe-ui's table against it. Already in the tree through
+# fastframe-ui, at this version.
+egui_table = "0.12"
 
 # The workspace forbids unsafe code. The frame bench counts allocations
 # with a global allocator, which is an `unsafe impl`, so the gallery carries

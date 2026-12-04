@@ -1418,6 +1418,7 @@ version = "0.18.0"
 dependencies = [
  "eframe",
  "egui",
+ "egui_table",
  "env_logger",
  "fastframe-fonts",
  "fastframe-ui",
