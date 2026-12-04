@@ -658,10 +658,6 @@ pub mod button_styles {
         ) -> egui::FontId {
             TypeStyle::new(theme.shape.controls.text_sizes[size], Weight::SemiBold).font_id(ctx)
         }
-
-        fn cursor(&self) -> Option<egui::CursorIcon> {
-            Some(egui::CursorIcon::PointingHand)
-        }
     }
 
     impl FramelessIcon {
@@ -693,10 +689,6 @@ pub mod button_styles {
                 let theme = tokens(ui.ctx());
                 paint::focus_ring(button.painter(), button.rect, button.corner_radius, &theme);
             }
-        }
-
-        fn cursor(&self) -> Option<egui::CursorIcon> {
-            Some(egui::CursorIcon::PointingHand)
         }
     }
 }
@@ -1791,6 +1783,29 @@ mod tests {
         let pressed = drawn(|| icon().icon_size(20.0), true);
         assert_eq!(pressed.len(), 1);
         assert!(pressed[0] < 20.0, "{pressed:?}");
+    }
+
+    /// Buttons keep the arrow pointer, as on macOS, and only the styles
+    /// that read as links (links and plain text) ask for the pointing hand.
+    #[test]
+    fn only_link_like_buttons_ask_for_the_pointing_hand() {
+        let bare = button_styles::FramelessIcon {
+            color: Color32::GRAY,
+            hover: Color32::WHITE,
+        };
+        let arrows: [&dyn ButtonStyle; 5] = [
+            &button_styles::Standard,
+            &button_styles::Outline,
+            &button_styles::Ghost,
+            &button_styles::Pill,
+            &bare,
+        ];
+        for style in arrows {
+            assert_eq!(style.cursor(), None);
+        }
+        let hand = Some(egui::CursorIcon::PointingHand);
+        assert_eq!(button_styles::Link.cursor(), hand);
+        assert_eq!(button_styles::Plain.cursor(), hand);
     }
 
     /// A pill's label is the look's control text size, and a look can

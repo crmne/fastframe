@@ -54,6 +54,8 @@ primary colour for the main action, outlined otherwise) and
 `button_styles::FramelessIcon { color, hover }` a bare icon, at the
 button's `.icon_size(..)`, that lights up under the pointer and shrinks a
 little while pressed.
+Buttons keep the arrow pointer, as on macOS: only `Link` and `Plain`,
+which read as links, show the pointing hand (`ButtonStyle::cursor`).
 An `Input` given an `.id(id)` takes the keyboard from anywhere with
 `Input::focus(ctx, id)`, as a shortcut that jumps to search does.
 Status bars, toolbars, sidebars, popovers and dialogs hand down the
