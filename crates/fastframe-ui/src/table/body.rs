@@ -249,15 +249,13 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         // column from the row. Into the bottom inset under the fixed
         // columns, and under the others the bar along it, laid out later,
         // takes the pointer first.
+        // The response's rect is the whole row, so an app that scrolls to
+        // it shows it whole: egui takes the pointer only where the clip
+        // lets it, the part of the row that shows.
         let clip = ui.clip_rect();
-        let (reach, reach_clip) = tail.map_or((shown_rect, self.rows_clip), |tail| {
-            (
-                shown_rect.union(tail),
-                self.rows_clip.union(self.fixed_tail),
-            )
-        });
-        ui.set_clip_rect(reach_clip);
-        let response = ui.interact(reach, self.id.with(("row", self.key)), sense);
+        let reach = tail.map_or(shown_rect, |tail| shown_rect.union(tail));
+        ui.set_clip_rect(reach);
+        let response = ui.interact(row_rect, self.id.with(("row", self.key)), sense);
         ui.set_clip_rect(clip);
         self.delegate.row_response(row, &response);
         // Where the rows show, then under the fixed columns in the bottom

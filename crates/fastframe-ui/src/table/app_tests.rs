@@ -422,6 +422,122 @@ fn the_tables_own_keys_scroll_its_page_in_step() {
     }
 }
 
+/// A delegate that moves the focus through its rows' own responses, as
+/// Spotifast's song list does.
+#[derive(Default)]
+struct Focusing {
+    /// The row to focus once it is built.
+    pending: Option<usize>,
+    /// The rows built this frame, and their responses.
+    responses: Vec<(usize, Response)>,
+    /// Where each row's first cell was drawn.
+    drawn: Vec<(usize, Rect)>,
+}
+
+impl TableDelegate for Focusing {
+    fn row_count(&self) -> usize {
+        40
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        if cell.column == 0 {
+            self.drawn.push((cell.row, ui.max_rect()));
+        }
+        cell.label(ui, "x");
+    }
+
+    fn row_response(&mut self, row: usize, response: &Response) {
+        if self.pending == Some(row) {
+            response.request_focus();
+            self.pending = None;
+        }
+        self.responses.push((row, response.clone()));
+    }
+}
+
+/// Spotifast's song list: 40 rows 56 points tall on a page 240 points
+/// tall, the app moving the focus with Down itself. A row already built
+/// takes the focus and the page scrolls to its response's rect; a row past
+/// those built is scrolled to (`TableResponse::scroll_to_row`) and focused
+/// once it is. After every press, not only the last, the focused row shows
+/// whole: a row the page cut off at its edge answered a rect of the part
+/// that showed, 4 points of it, and the page, finding that in view, left
+/// the row there.
+#[test]
+fn every_down_shows_the_row_the_app_focuses_whole() {
+    for inset in [0.0, 12.0] {
+        every_down_shows_the_focused_row_whole(inset);
+    }
+}
+
+/// [`every_down_shows_the_row_the_app_focuses_whole`], with the rows
+/// inset by `inset` from the bottom.
+fn every_down_shows_the_focused_row_whole(inset: f32) {
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut rows = Focusing {
+        pending: Some(0),
+        ..Focusing::default()
+    };
+    let mut frame = |window: &mut Window, events: Vec<Event>, rows: &mut Focusing| {
+        let (view, _) = window.frame(events, |ui| {
+            rows.responses.clear();
+            rows.drawn.clear();
+            egui::ScrollArea::vertical()
+                .animated(false)
+                .max_height(240.0)
+                .auto_shrink(false)
+                .show(ui, |ui| {
+                    ui.label("Above the table");
+                    let shown = Table::new(&mut state, &columns)
+                        .max_height(f32::INFINITY)
+                        .row_height(56.0)
+                        .scrollbar_inset(inset)
+                        .app_selection(true)
+                        .show(ui, rows);
+                    let current = rows
+                        .responses
+                        .iter()
+                        .position(|(_, response)| response.has_focus());
+                    if let Some(current) = current
+                        && ui.input_mut(|input| consume_plain_key(input, Key::ArrowDown))
+                    {
+                        // Not egui's own move to the widget below.
+                        ui.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));
+                        if let Some((_, next)) = rows.responses.get(current + 1) {
+                            next.request_focus();
+                            ui.scroll_to_rect(next.rect, None);
+                        } else {
+                            let next = rows.responses[current].0 + 1;
+                            rows.pending = Some(next);
+                            shown.scroll_to_row(ui, next, None);
+                        }
+                    }
+                })
+                .inner_rect
+        });
+        let focused = rows
+            .responses
+            .iter()
+            .find(|(_, response)| response.has_focus())
+            .map(|(row, _)| *row);
+        (focused, view)
+    };
+    frame(&mut window, Vec::new(), &mut rows);
+    frame(&mut window, Vec::new(), &mut rows);
+    for press in 1..=30 {
+        frame(&mut window, vec![down()], &mut rows);
+        let (focused, view) = frame(&mut window, Vec::new(), &mut rows);
+        assert_eq!(focused, Some(press), "inset {inset}, press {press}");
+        assert!(
+            shown_whole(&rows.drawn, view, press),
+            "inset {inset}, press {press}: row {press} shows {:?} of the view {view:?}",
+            rows.drawn.iter().find(|(row, _)| *row == press)
+        );
+    }
+}
+
 /// A drag held near the bottom of a full-height table's part of the page
 /// scrolls the page, not the table.
 #[test]
