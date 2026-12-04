@@ -384,6 +384,52 @@ fn the_delegate_hears_of_the_rows_about_to_show() {
     assert!(hooks.prefetched.is_empty());
 }
 
+/// The table keeps where it scrolled to however many widgets the app
+/// draws above it: egui_table's scroll area takes its id from the
+/// table's own, never from a count of the widgets before it, so a
+/// changing count can't reset the scroll and replay the bars' fade.
+#[test]
+fn widgets_above_a_table_leave_its_scroll_alone() {
+    let columns = three_columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let height = header + 4.0 * row + 2.0;
+    let mut hooks = Hooks::default();
+    for frame in 0..3 {
+        window.frame(Vec::new(), |ui| {
+            ui.label("above");
+            let mut table = Table::new(&mut state, &columns)
+                .max_height(height)
+                .prefetch_rows(0);
+            if frame == 0 {
+                table = table.scroll_to_row(500, Some(Align::Min));
+            }
+            table.show(ui, &mut hooks);
+        });
+    }
+    let settled = hooks.prefetched.last().cloned().expect("told of rows");
+    let mut seen = vec![(1, settled.visible.clone())];
+    for above in [1, 0, 3, 1, 5] {
+        hooks.prefetched.clear();
+        window.frame(Vec::new(), |ui| {
+            for _ in 0..above {
+                ui.label("above");
+            }
+            Table::new(&mut state, &columns)
+                .max_height(height)
+                .prefetch_rows(0)
+                .show(ui, &mut hooks);
+        });
+        let prefetch = hooks.prefetched.last().cloned().expect("told of rows");
+        seen.push((above, prefetch.visible));
+    }
+    assert!(
+        seen.iter().all(|(_, visible)| *visible == seen[0].1),
+        "widgets above, rows shown: {seen:?}"
+    );
+}
+
 #[test]
 fn the_delegate_hears_of_the_rows_past_each_edge_it_asked_for() {
     let columns = three_columns();
