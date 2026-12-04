@@ -68,6 +68,30 @@ impl ColumnSort {
     }
 }
 
+/// The sorts a click on a sortable header steps through
+/// ([`Table::sort_cycle`]). A column not sorted yet starts ascending.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum SortCycle {
+    /// Ascending, descending, then back to the rows' own order, as
+    /// [`ColumnSort::next`] steps.
+    #[default]
+    ThroughUnsorted,
+    /// Ascending and descending, turning round on each click: for a table
+    /// that is always sorted by some column.
+    AscendingDescending,
+}
+
+impl SortCycle {
+    /// The sort after a click on a column sorted `sort`.
+    #[must_use]
+    pub fn next(self, sort: ColumnSort) -> ColumnSort {
+        match (self, sort) {
+            (Self::AscendingDescending, ColumnSort::Descending) => ColumnSort::Ascending,
+            _ => sort.next(),
+        }
+    }
+}
+
 /// One column of a [`Table`].
 #[derive(Clone, Debug, PartialEq)]
 #[must_use = "give it to a table with `Table::new(state, &columns)`"]
@@ -641,7 +665,9 @@ pub struct TableResponse {
     /// The table as a whole.
     pub response: Response,
     /// Whether a header click changed [`TableState::sort`]: sort the rows
-    /// again.
+    /// again. The column clicked is [`header_clicked`](Self::header_clicked),
+    /// also when the click took the sort away
+    /// ([`SortCycle::ThroughUnsorted`]).
     pub sort_changed: bool,
     /// Whether **Sort again** was clicked: sort the rows again by the
     /// same sort.
@@ -809,6 +835,7 @@ pub struct Table<'a> {
     row_height: Option<f32>,
     cell_padding: Option<Vec2>,
     stale_sort: bool,
+    sort_cycle: SortCycle,
     loading: bool,
     has_more: bool,
     threshold: usize,
@@ -854,6 +881,7 @@ impl<'a> Table<'a> {
             row_height: None,
             cell_padding: None,
             stale_sort: false,
+            sort_cycle: SortCycle::ThroughUnsorted,
             loading: false,
             has_more: false,
             threshold: 20,
@@ -1024,6 +1052,14 @@ impl<'a> Table<'a> {
     /// reports [`TableResponse::sort_again`].
     pub fn stale_sort(mut self, stale: bool) -> Self {
         self.stale_sort = stale;
+        self
+    }
+
+    /// The sorts a click on a sortable header steps through
+    /// ([`SortCycle::ThroughUnsorted`]: ascending, descending, then
+    /// none).
+    pub fn sort_cycle(mut self, cycle: SortCycle) -> Self {
+        self.sort_cycle = cycle;
         self
     }
 
@@ -1643,7 +1679,7 @@ impl<'a> Table<'a> {
         }
         if let Some(column) = header_click {
             let key = self.columns[column].key.to_string();
-            let next = state.sort_of(&key).next();
+            let next = self.sort_cycle.next(state.sort_of(&key));
             state.sort = (next != ColumnSort::None).then_some(TableSort {
                 column: key,
                 sort: next,

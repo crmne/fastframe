@@ -697,3 +697,56 @@ fn a_drop_the_delegate_refuses_shows_no_line_and_is_not_reported() {
     assert_eq!(out.dropped, None);
     assert_eq!(*lines.lock().expect("not poisoned"), 0);
 }
+
+/// A table can sort ascending and descending only, never going back to
+/// the rows' own order, and a sort click names its column either way.
+#[test]
+fn a_table_sorts_in_the_cycle_it_is_given() {
+    assert_eq!(
+        SortCycle::AscendingDescending.next(ColumnSort::None),
+        ColumnSort::Ascending
+    );
+    assert_eq!(
+        SortCycle::AscendingDescending.next(ColumnSort::Ascending),
+        ColumnSort::Descending
+    );
+    assert_eq!(
+        SortCycle::AscendingDescending.next(ColumnSort::Descending),
+        ColumnSort::Ascending
+    );
+    assert_eq!(
+        SortCycle::ThroughUnsorted.next(ColumnSort::Descending),
+        ColumnSort::None
+    );
+    let columns = [
+        Column::new("title", "Title").width(160.0).sortable(),
+        Column::new("bpm", "BPM").width(80.0).sortable(),
+    ];
+    let mut window = Window::new();
+    let (header, _) = window.heights();
+    for (cycle, after) in [
+        (SortCycle::ThroughUnsorted, ColumnSort::None),
+        (SortCycle::AscendingDescending, ColumnSort::Ascending),
+    ] {
+        let mut state = TableState::default();
+        let mut show = |ui: &mut Ui| {
+            Table::new(&mut state, &columns)
+                .sort_cycle(cycle)
+                .show_cells(ui, 3, |ui, cell| {
+                    cell.label(ui, "x");
+                })
+        };
+        let (shown, _) = window.frame(Vec::new(), &mut show);
+        let bpm = pos2(
+            shown.response.rect.left() + 1.0 + 160.0 + 20.0,
+            shown.response.rect.top() + 1.0 + header / 2.0,
+        );
+        for _ in 0..3 {
+            window.time += 1.0;
+            let shown = window.click(bpm, PointerButton::Primary, &mut show);
+            assert!(shown.sort_changed);
+            assert_eq!(shown.header_clicked, Some(1));
+        }
+        assert_eq!(state.sort_of("bpm"), after, "{cycle:?}");
+    }
+}

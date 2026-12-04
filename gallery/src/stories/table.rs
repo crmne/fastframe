@@ -2,7 +2,7 @@
 use eframe::egui;
 use fastframe_ui::{
     Button, Column, ColumnPreset, ColumnPresets, ColumnSort, ColumnWidths, Icon, Menu, MenuItem,
-    ResponseExt, ScrollbarMode, Selection, Size, SortKey, StableOrder, Table, TableCell,
+    ResponseExt, ScrollbarMode, Selection, Size, SortCycle, SortKey, StableOrder, Table, TableCell,
     TableDelegate, TableHeaderConfiguration, TableRowConfiguration, TableRowOverlay, TableRows,
     TableScrollbar, TableState, TableStyle, Toggle, Toolbar, sort_rows, tokens,
 };
@@ -786,6 +786,9 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .multi_select(true)
                 .app_selection(true)
                 .scrollbar_mode(ScrollbarMode::Always)
+                // Always sorted, as TonePush is: a click turns the sort
+                // round.
+                .sort_cycle(SortCycle::AscendingDescending)
                 // The rows stop short of the bar, as egui's thin bars keep
                 // the content clear.
                 .scrollbar_inset(4.0);

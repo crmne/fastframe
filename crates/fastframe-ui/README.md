@@ -286,6 +286,11 @@ or state field, off until asked for:
   or a gap: no line shows there, and nothing drops.
 - `Column::hide_below(width)`: the column leaves a table narrower than
   `width`, and a `fill` column takes its room.
+- `Table::sort_cycle(SortCycle::AscendingDescending)`: a header click
+  turns the sort round, never back to the rows' own order
+  (`SortCycle::ThroughUnsorted`, the default, goes ascending, descending,
+  none). `TableResponse::header_clicked` names the column a sort click
+  changed, the one whose sort it took away too.
 - `TableDelegate::header` draws a header cell's content (an icon, a
   checkbox), and `TableDelegate::prefetch` hears which rows are about to
   show, to load their pages or artwork first.

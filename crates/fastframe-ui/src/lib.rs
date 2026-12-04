@@ -225,7 +225,7 @@ pub use list::{List, ListIndex, ListResponse, ListRow, ListSection, ListState};
 pub use scrollable::{Scrollable, ScrollbarMode, wheel_notches};
 pub use table::{
     Column, ColumnPreset, ColumnPresets, ColumnSort, ColumnWidths, Pick, PresetNameProblem,
-    RowState, Selection, SortKey, StableOrder, Table, TableCell, TableDelegate,
+    RowState, Selection, SortCycle, SortKey, StableOrder, Table, TableCell, TableDelegate,
     TableHeaderConfiguration, TableResponse, TableRowConfiguration, TableRowOverlay, TableRows,
     TableScrollbar, TableSort, TableState, TableStyle, TableViewport, sort_rows, table_styles,
 };
