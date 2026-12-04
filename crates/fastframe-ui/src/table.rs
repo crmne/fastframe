@@ -1653,6 +1653,10 @@ impl<'a> Table<'a> {
             fixed_pass: false,
             row_state: RowState::default(),
             key: 0,
+            drawn: Vec::new(),
+            pointer: None,
+            rows_painter: None,
+            head_style: None,
         };
         table.show(&mut body_ui, &mut body);
         let body::Body {

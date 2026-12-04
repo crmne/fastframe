@@ -1464,3 +1464,96 @@ fn a_disabled_row_picks_nothing_and_reads_disabled() {
     let all: Vec<u64> = harness.state().0.selection.keys().collect();
     assert_eq!(all, vec![0, 1, 3, 4], "Select All leaves it out");
 }
+
+/// Records the furthest row the table asks anything of.
+#[derive(Default)]
+struct Asked {
+    furthest: std::cell::Cell<usize>,
+    labelled: std::cell::Cell<bool>,
+}
+
+impl Asked {
+    fn ask(&self, row: usize) {
+        self.furthest.set(self.furthest.get().max(row));
+    }
+}
+
+impl TableDelegate for Asked {
+    fn row_count(&self) -> usize {
+        3
+    }
+
+    fn row_key(&self, row: usize) -> u64 {
+        self.ask(row);
+        row as u64
+    }
+
+    fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+        self.ask(cell.row);
+        cell.label(ui, "x");
+    }
+
+    fn row_label(&self, row: usize) -> Option<String> {
+        self.ask(row);
+        self.labelled.set(true);
+        Some(format!("Song {row}"))
+    }
+
+    fn is_selected(&self, row: usize) -> bool {
+        self.ask(row);
+        false
+    }
+
+    fn row_response(&mut self, row: usize, _response: &egui::Response) {
+        self.ask(row);
+    }
+
+    fn prefetch(&mut self, rows: &TablePrefetch) {
+        if let Some(last) = rows.visible.clone().chain(rows.rows.clone()).max() {
+            self.ask(last);
+        }
+    }
+}
+
+/// The blank row egui_table gets for the bottom inset is no row of the
+/// app's: with a fixed column, whose cells draw in the row's state kept
+/// from the first pass, nothing is asked of a row past the last, and a
+/// click in the inset picks nothing.
+#[test]
+fn the_blank_row_under_the_last_is_asked_nothing() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    let columns = [
+        Column::new("title", "Title").width(160.0).fixed(),
+        Column::new("artist", "Artist").width(500.0),
+        Column::new("time", "Time").width(400.0),
+    ];
+    let mut harness = Harness::builder()
+        .with_size(vec2(600.0, 400.0))
+        // The tests' egui bundles no fonts: the labels draw as boxes.
+        .allow_missing_glyphs()
+        .build_ui_state(
+            |ui, state: &mut (TableState, Asked, Option<usize>)| {
+                let shown = Table::new(&mut state.0, &columns)
+                    .app_selection(true)
+                    .drag_rows(true)
+                    .scrollbar_inset(6.0)
+                    .show(ui, &mut state.1);
+                if shown.clicked.is_some() {
+                    state.2 = shown.clicked;
+                }
+            },
+            (TableState::default(), Asked::default(), None),
+        );
+    harness.run();
+    let last = harness.get_by_label("Song 2").rect();
+    for event in click(pos2(last.center().x, last.bottom() + 3.0)) {
+        harness.event(event);
+    }
+    harness.run();
+    let (_, asked, clicked) = harness.state();
+    assert!(asked.labelled.get(), "the rows were labelled");
+    assert_eq!(asked.furthest.get(), 2, "nothing past the last row");
+    assert_eq!(*clicked, None, "a click in the inset");
+}

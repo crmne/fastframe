@@ -118,6 +118,16 @@ pub(super) struct Body<'b, 'c, D> {
     /// What the row being drawn is doing, for its fixed cells.
     pub(super) row_state: RowState,
     pub(super) key: u64,
+    /// The rows drawn so far this frame, in order, with their keys and
+    /// states, for their fixed cells; kept only when there are some.
+    pub(super) drawn: Vec<(usize, u64, RowState)>,
+    /// Where the pointer is over the rows, once looked up
+    /// ([`Self::pointer`]).
+    pub(super) pointer: Option<Option<egui::Pos2>>,
+    /// The rows' painter, once made ([`Self::rows_painter`]).
+    pub(super) rows_painter: Option<egui::Painter>,
+    /// The style the header cells draw in, once made.
+    pub(super) head_style: Option<Arc<Style>>,
 }
 
 impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
@@ -155,6 +165,17 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         let Ok(row) = usize::try_from(row_nr) else {
             return;
         };
+        if self.fixed_pass {
+            // The fixed cells draw in the state the row was drawn in: the
+            // same row, asked of the delegate once a frame.
+            if self.fixed_count == 0 {
+                return;
+            }
+            if let Ok(at) = self.drawn.binary_search_by_key(&row, |&(drawn, ..)| drawn) {
+                (_, self.key, self.row_state) = self.drawn[at];
+                return;
+            }
+        }
         let row_rect = Rect::from_x_y_ranges(self.view.x_range(), ui.max_rect().y_range());
         self.key = self.delegate.row_key(row);
         let shown_rect = row_rect.intersect(self.rows_clip);
@@ -164,10 +185,10 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         // The whole row, fixed and scrolling parts alike, not just the
         // part egui_table draws in this pass.
         let hovered = self.enabled
-            && [Some(shown_rect), tail]
-                .into_iter()
-                .flatten()
-                .any(|rect| ui.ctx().rect_contains_pointer(ui.layer_id(), rect));
+            && [Some(shown_rect), tail].into_iter().flatten().any(|rect| {
+                rect.is_positive()
+                    && self.pointer(ui).is_some_and(|pointer| rect.contains(pointer))
+            });
         let app = self.table.app_selection;
         let selected = if app {
             self.delegate.is_selected(row)
@@ -194,6 +215,9 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         let divider = row + 1 < self.rows || self.rows as f32 * self.row_height < self.rows_height;
         if self.fixed_pass {
             return;
+        }
+        if self.fixed_count > 0 {
+            self.drawn.push((row, self.key, self.row_state));
         }
         // egui_table does not say how far it scrolled: the rows tell, by
         // how far they moved from where they start.
@@ -232,11 +256,15 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         self.delegate.row_response(row, &response);
         // Where the rows show, then under the fixed columns in the bottom
         // inset, which the first leaves out: never twice in one place.
-        for area in [Some(self.rows_clip), tail].into_iter().flatten() {
+        let rows_painter = self.rows_painter(ui);
+        let tail_painter = tail.map(|tail| {
             let mut painter = ui.painter().clone();
-            painter.set_clip_rect(area);
+            painter.set_clip_rect(tail);
+            painter
+        });
+        for painter in std::iter::once(&rows_painter).chain(tail_painter.as_ref()) {
             self.style.paint_row(&TableRowConfiguration::new(
-                &painter,
+                painter,
                 self.theme,
                 RowParts {
                     rect: row_rect,
@@ -326,6 +354,36 @@ impl<D: TableDelegate> Body<'_, '_, D> {
     /// the room for the bottom inset.
     fn past_rows(&self, row_nr: u64) -> bool {
         row_nr >= self.drawn_rows as u64
+    }
+
+    /// Where the pointer is over the rows' layer, in its coordinates, as
+    /// `Context::rect_contains_pointer` finds it for each row: looked up
+    /// once a frame, every row on the same layer.
+    fn pointer(&mut self, ui: &Ui) -> Option<egui::Pos2> {
+        *self.pointer.get_or_insert_with(|| {
+            let ctx = ui.ctx();
+            let layer = ui.layer_id();
+            let pointer = ctx.input(|input| input.pointer.interact_pos())?;
+            if ctx.layer_id_at(pointer) != Some(layer) {
+                return None;
+            }
+            Some(
+                ctx.layer_transform_to_global(layer)
+                    .map_or(pointer, |to_global| to_global.inverse() * pointer),
+            )
+        })
+    }
+
+    /// A painter on the rows' layer, clipped to where rows show: made
+    /// once a frame.
+    fn rows_painter(&mut self, ui: &Ui) -> egui::Painter {
+        self.rows_painter
+            .get_or_insert_with(|| {
+                let mut painter = ui.painter().clone();
+                painter.set_clip_rect(self.rows_clip);
+                painter
+            })
+            .clone()
     }
 
     /// Where the last shown column ends, as scrolled.
@@ -670,19 +728,26 @@ impl<D: TableDelegate> Body<'_, '_, D> {
                 rect.bottom() - self.padding.y,
             ),
         );
+        let style = self.head_style.clone();
         let mut header_ui = ui.new_child(
             UiBuilder::new()
                 .max_rect(content)
                 .scope_id(self.id.with(("header_content", column)))
                 .layout(super::cell_layout(spec.align))
-                .style(Arc::clone(&self.cell_style)),
+                .style(style.unwrap_or_else(|| Arc::clone(&self.cell_style))),
         );
         header_ui.set_clip_rect(clip.intersect(rect));
-        crate::derived_style::set_derived_style(
-            &mut header_ui,
-            ("fastframe_ui::table_head", self.theme.table.head_foreground),
-            |style| style.visuals.override_text_color = Some(self.theme.table.head_foreground),
-        );
+        if self.head_style.is_none() {
+            // The header's text colour over the cells' style, made once a
+            // frame for every header cell.
+            let head = self.theme.table.head_foreground;
+            crate::derived_style::set_derived_style(
+                &mut header_ui,
+                ("fastframe_ui::table_head", head),
+                |style| style.visuals.override_text_color = Some(head),
+            );
+            self.head_style = Some(Arc::clone(header_ui.style()));
+        }
         self.delegate.header(&mut header_ui, column, &spec.key)
     }
 
