@@ -1322,26 +1322,25 @@ fn fade_out(ctx: &Context, id: Id, exit: &mut Exit, pass: u64) -> bool {
     let offset = exit.slide.map_or(Vec2::ZERO, |slide| {
         vec2(0.0, slide.top(eased) - slide.top(exit.eased))
     });
-    Area::new(id)
-        .order(Order::Foreground)
-        .fixed_pos(exit.screen.min)
-        .constrain(false)
-        .interactable(false)
-        .show(ctx, |ui| {
-            let mut painter = ui.painter().with_clip_rect(exit.screen);
-            if let Some(scrim) = exit.scrim {
-                painter.rect_filled(exit.screen, 0.0, with_opacity(scrim, eased));
-            }
-            // The shapes were drawn `exit.eased` of the way in.
-            painter.set_opacity(eased / exit.eased);
-            for clipped in &exit.shapes {
-                let mut shape = clipped.shape.clone();
-                shape.translate(offset);
-                painter
-                    .with_clip_rect(clipped.clip_rect.translate(offset))
-                    .add(shape);
-            }
-        });
+    // Painted straight onto the overlay's own layer, which keeps its place
+    // among the layers: this runs inside egui's plugin lock, and showing an
+    // `Area` here would create a widget, whose debug-build hover hook takes
+    // that lock again and hangs the app while the pointer is over it.
+    let mut painter = ctx
+        .layer_painter(LayerId::new(Order::Foreground, id))
+        .with_clip_rect(exit.screen);
+    if let Some(scrim) = exit.scrim {
+        painter.rect_filled(exit.screen, 0.0, with_opacity(scrim, eased));
+    }
+    // The shapes were drawn `exit.eased` of the way in.
+    painter.set_opacity(eased / exit.eased);
+    for clipped in &exit.shapes {
+        let mut shape = clipped.shape.clone();
+        shape.translate(offset);
+        painter
+            .with_clip_rect(clipped.clip_rect.translate(offset))
+            .add(shape);
+    }
     true
 }
 
@@ -1758,6 +1757,46 @@ mod tests {
             assert_eq!(drawn.shapes, alone, "frame {n} paints no dialog");
             assert!(!drawn.repaint, "frame {n} asks for no more frames");
         }
+    }
+
+    /// A dialog fading out under the pointer leaves without a hang: the
+    /// fade runs inside egui's plugin lock, and debug builds tell plugins
+    /// about every widget under the pointer, which takes that lock again.
+    #[test]
+    fn a_dialog_fades_out_under_the_pointer() {
+        let (done, finished) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let ctx = egui::Context::default();
+            for n in 0..30 {
+                let mut input = frame_at(n);
+                if n == 0 {
+                    // The middle of the window, over the dialog.
+                    input
+                        .events
+                        .push(egui::Event::PointerMoved(pos2(400.0, 300.0)));
+                }
+                let mut output = ctx.run_ui(input, |ui| {
+                    let _ = ui.button("Open");
+                    // Shown for a third of a second, then let go.
+                    if n < 20 {
+                        let mut open = true;
+                        Dialog::new("pointed")
+                            .title("Pointed")
+                            .show(ui.ctx(), &mut open, |ui| ui.label("Body"));
+                    }
+                });
+                output.textures_delta.clear();
+            }
+            done.send(()).ok();
+        });
+        // A hang waits ten seconds for egui's debug lock to give up, and
+        // a panic drops the sender: this fails within five.
+        assert!(
+            finished
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .is_ok(),
+            "the dialog hung or panicked fading out under the pointer"
+        );
     }
 
     /// Shown again after the app let it go, it comes in as it did the
