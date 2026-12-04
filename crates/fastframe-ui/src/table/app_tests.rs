@@ -964,3 +964,32 @@ fn escape_in_a_cells_editor_cancels_the_edit() {
         assert_eq!(notes.notes, ["calm", "bright"], "app {app}");
     }
 }
+
+/// A click on a row, as an app's window delivers it, gives the table the
+/// focus, and the arrow keys then move the selection.
+#[test]
+fn a_click_on_a_row_keeps_the_focus_it_gives_the_table() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
+
+    let columns = columns();
+    let mut harness = Harness::builder()
+        .with_size(vec2(600.0, 400.0))
+        // The tests' egui bundles no fonts: the labels draw as boxes.
+        .allow_missing_glyphs()
+        .build_ui_state(
+            |ui, state: &mut (TableState, bool)| {
+                let shown = Table::new(&mut state.0, &columns).show(ui, &mut Labelled);
+                state.1 = shown.response.has_focus();
+            },
+            (TableState::default(), false),
+        );
+    harness.run();
+    harness.get_by_label("Song 2").click();
+    harness.run();
+    assert!(harness.state().1, "the table has the focus");
+    assert_eq!(harness.state().0.selection.cursor(), Some(2));
+    harness.key_press(egui::Key::ArrowDown);
+    harness.run();
+    assert_eq!(harness.state().0.selection.cursor(), Some(3));
+}

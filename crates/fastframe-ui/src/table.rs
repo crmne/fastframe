@@ -1700,6 +1700,7 @@ impl<'a> Table<'a> {
         // Apply what the rows and headers reported; the app applies its
         // own selection.
         let owns_selection = self.selectable && !self.app_selection;
+        let mut focus_on_click = false;
         for (row, pick, double, secondary, x) in row_clicks {
             let key_of = |row: usize| delegate.row_key(row);
             events.clicked_column = x.and_then(|x| {
@@ -1728,9 +1729,7 @@ impl<'a> Table<'a> {
             if double && events.edit_started.is_none() {
                 events.activated = Some(row);
             }
-            if !self.app_selection {
-                ui.memory_mut(|memory| memory.request_focus(id));
-            }
+            focus_on_click |= self.keyboard(enabled);
         }
         if let Some(column) = header_click {
             let key = self.columns[column].key.to_string();
@@ -1772,6 +1771,12 @@ impl<'a> Table<'a> {
             Sense::hover()
         };
         let response = ui.interact(outer, id, sense);
+        if focus_on_click {
+            // Once the table is sensed: egui takes the focus back from a
+            // widget the pointer clicked away from, and the click was on
+            // a row, not on the table's own area.
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
         if response.has_focus() {
             paint_focus(ui, &theme, outer, corners);
             ui.memory_mut(|memory| {
