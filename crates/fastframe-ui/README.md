@@ -309,7 +309,8 @@ or state field, off until asked for:
   `toggle` apply them to a `Selection` the app keeps, if it likes.
 - `TableDelegate::row_overlay` paints across a whole row after its
   cells, clipped to the rows rather than a cell: a group's caption
-  ("SETLISTS 2") over a row whose cells are empty.
+  ("SETLISTS 2") over a row whose cells are empty. Its `TableRowOverlay`
+  says how far the columns are scrolled sideways and where they end.
 - `Table::row_height(height)` and `Table::cell_padding(padding)`: rows
   and cell padding of the table's own, in place of the look's for its
   size, for one table shown in views of their own (a library's tall
@@ -426,7 +427,13 @@ restyle or drop the marks the table puts over them: the line under the
 header (across the whole table), the line beside the fixed columns, the
 resize handles, where a dragged column or row would land, the cell being
 edited and the scrollbars (`TableScrollbar`, which a style can draw as
-the app's egui scroll style does). The built-in
+the app's egui scroll style does). `TableStyle::paint_viewport` paints
+over the rows once they are drawn, with a `TableViewport` of where they
+show, how far they are scrolled and where the columns and rows run; by
+default it fades the edges there is more to scroll past, in the table's
+background, when egui's `ScrollFadeStyle` asks for fades (as egui's
+scroll areas do). A row's `TableRowConfiguration` also says how far the
+columns are scrolled and where they end, for fills that stop there. The built-in
 `table_styles::Standard` is gpui-kit's, with the current row in a wash of
 the primary colour; set another for one table with `.style(&MyStyle)`, for
 everything inside a closure with `ui.table_style(MyStyle, |ui| ...)`, or

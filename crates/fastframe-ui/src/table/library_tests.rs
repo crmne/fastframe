@@ -107,7 +107,8 @@ impl TableDelegate for Library {
         self.prefetched.push(rows);
     }
 
-    fn row_overlay(&mut self, painter: &egui::Painter, row: usize, rect: Rect) {
+    fn row_overlay(&mut self, overlay: &TableRowOverlay<'_>) {
+        let (row, rect, painter) = (overlay.row, overlay.rect, overlay.painter());
         if row == 2 {
             self.captions.push((row, rect, painter.clip_rect()));
             painter.text(

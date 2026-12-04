@@ -3,8 +3,8 @@ use eframe::egui;
 use fastframe_ui::{
     Button, Column, ColumnPreset, ColumnPresets, ColumnSort, ColumnWidths, Icon, Menu, MenuItem,
     ResponseExt, ScrollbarMode, Selection, Size, SortKey, StableOrder, Table, TableCell,
-    TableDelegate, TableHeaderConfiguration, TableRowConfiguration, TableRows, TableScrollbar,
-    TableState, TableStyle, Toggle, Toolbar, sort_rows, tokens,
+    TableDelegate, TableHeaderConfiguration, TableRowConfiguration, TableRowOverlay, TableRows,
+    TableScrollbar, TableState, TableStyle, Toggle, Toolbar, sort_rows, tokens,
 };
 
 use super::{Story, section};
@@ -709,10 +709,11 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 self.selected.contains(self.row_key(row))
             }
 
-            fn row_overlay(&mut self, painter: &egui::Painter, row: usize, rect: egui::Rect) {
-                if let Row::Group(name, count) = self.rows[row] {
+            fn row_overlay(&mut self, row: &TableRowOverlay<'_>) {
+                if let Row::Group(name, count) = self.rows[row.row] {
+                    let painter = row.painter();
                     painter.text(
-                        egui::pos2(rect.left() + 12.0, rect.center().y),
+                        egui::pos2(row.rect.left() + 12.0, row.rect.center().y),
                         egui::Align2::LEFT_CENTER,
                         format!("{} {count}", name.to_uppercase()),
                         egui::FontId::proportional(11.0),

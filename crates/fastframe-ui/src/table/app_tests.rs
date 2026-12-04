@@ -307,6 +307,164 @@ fn a_drop_near_the_edge_scrolls_the_page_of_a_full_height_table() {
     assert!(offset > 0.0, "the page did not scroll: {offset}");
 }
 
+/// A style that keeps what the table told it about its rows and its
+/// viewport.
+#[derive(Clone, Default)]
+struct Viewed(Arc<Mutex<Viewing>>);
+
+#[derive(Default)]
+struct Viewing {
+    viewport: Option<(Rect, Vec2, egui::Rangef, egui::Rangef, f32)>,
+    rows: Vec<(usize, f32, f32)>,
+}
+
+impl TableStyle for Viewed {
+    fn paint_row(&self, row: &TableRowConfiguration<'_>) {
+        if !row.fixed {
+            let mut viewing = self.0.lock().expect("not poisoned");
+            viewing
+                .rows
+                .push((row.row, row.scroll_x, row.columns_right));
+        }
+    }
+
+    fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+        header.paint_title(None);
+    }
+
+    fn paint_viewport(&self, viewport: &TableViewport<'_>) {
+        let mut viewing = self.0.lock().expect("not poisoned");
+        viewing.viewport = Some((
+            viewport.rect,
+            viewport.offset,
+            viewport.columns,
+            viewport.rows,
+            viewport.fixed_right,
+        ));
+    }
+}
+
+/// The style hears the viewport after the rows (where they show, how far
+/// they are scrolled, where the columns and rows run), and each row how
+/// far it is scrolled sideways and where the columns end; so does the
+/// delegate's overlay.
+#[test]
+fn the_style_hears_the_viewport_and_the_rows_their_columns_edge() {
+    let columns = [
+        Column::new("title", "Title").width(160.0).fixed(),
+        Column::new("artist", "Artist").width(500.0),
+        Column::new("time", "Time").width(400.0),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let style = Viewed::default();
+    let mut overlays = Vec::new();
+    struct Overlaid<'a>(&'a mut Vec<(usize, f32, f32)>);
+    impl TableDelegate for Overlaid<'_> {
+        fn row_count(&self) -> usize {
+            40
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            cell.label(ui, "x");
+        }
+        fn row_overlay(&mut self, row: &TableRowOverlay<'_>) {
+            self.0.push((row.row, row.scroll_x, row.columns_right));
+        }
+    }
+    let mut show = |ui: &mut Ui, overlays: &mut Vec<(usize, f32, f32)>| {
+        Table::new(&mut state, &columns)
+            .style(&style)
+            .max_height(300.0)
+            .show(ui, &mut Overlaid(overlays))
+    };
+    let (shown, _) = window.frame(Vec::new(), |ui| show(ui, &mut overlays));
+    let rect = shown.response.rect;
+    // Scrolled down and sideways with the wheel, over the rows.
+    let over = pos2(rect.left() + 400.0, rect.top() + 150.0);
+    let wheel = |delta: Vec2| Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta,
+        phase: egui::TouchPhase::Move,
+        source: egui::MouseWheelSource::Unknown,
+        modifiers: Modifiers::NONE,
+    };
+    window.frame(
+        vec![Event::PointerMoved(over), wheel(vec2(-100.0, -90.0))],
+        |ui| show(ui, &mut overlays),
+    );
+    style.0.lock().expect("not poisoned").rows.clear();
+    overlays.clear();
+    window.frame(Vec::new(), |ui| show(ui, &mut overlays));
+    let viewing = style.0.lock().expect("not poisoned");
+    let (view, offset, across, down, fixed_right) =
+        viewing.viewport.expect("the style heard the viewport");
+    let inner = rect.shrink(1.0);
+    assert_eq!(view.min, pos2(inner.left(), inner.top() + header));
+    assert_eq!(view.max, inner.max);
+    assert!(offset.x > 0.0 && offset.y > 0.0, "{offset:?}");
+    assert_eq!(across.min, inner.left());
+    assert_eq!(across.max, inner.left() + 1060.0 - offset.x);
+    assert_eq!(down.min, inner.top() + header - offset.y);
+    assert_eq!(down.max, down.min + 40.0 * row);
+    assert_eq!(fixed_right, inner.left() + 160.0);
+    assert!(!viewing.rows.is_empty());
+    let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+    for &(_, scroll_x, right) in viewing.rows.iter().chain(&overlays) {
+        assert!(near(scroll_x, offset.x), "{scroll_x} against {}", offset.x);
+        assert!(near(right, across.max), "{right} against {}", across.max);
+    }
+    assert!(!overlays.is_empty());
+}
+
+/// The gradients a frame drew: egui's fades are meshes.
+fn meshes(shapes: &[ClippedShape]) -> usize {
+    shapes
+        .iter()
+        .filter(|clipped| matches!(clipped.shape, egui::Shape::Mesh(_)))
+        .count()
+}
+
+/// The built-in look fades the rows at the edges they scroll past when
+/// egui's scroll style asks for fades, and not otherwise.
+#[test]
+fn the_built_in_look_fades_the_edges_the_rows_scroll_past() {
+    for strength in [0.0, 0.5] {
+        let columns = columns();
+        let mut state = TableState::default();
+        let mut window = Window::new();
+        window.ctx.global_style_mut(|style| {
+            style.spacing.scroll.fade = egui::style::ScrollFadeStyle {
+                strength,
+                size: 20.0,
+            };
+        });
+        let mut show = |ui: &mut Ui, at: Option<usize>| {
+            let mut table = Table::new(&mut state, &columns).max_height(300.0);
+            if let Some(row) = at {
+                table = table.scroll_to_row(row, Some(Align::Min));
+            }
+            table.show_cells(ui, 40, |ui, cell| {
+                cell.label(ui, "x");
+            })
+        };
+        window.frame(Vec::new(), |ui| show(ui, None));
+        // At the top: only the bottom edge has more.
+        let (_, shapes) = window.frame(Vec::new(), |ui| show(ui, None));
+        let at_top = meshes(&shapes);
+        window.frame(Vec::new(), |ui| show(ui, Some(20)));
+        window.frame(Vec::new(), |ui| show(ui, None));
+        // In the middle: both.
+        let (_, shapes) = window.frame(Vec::new(), |ui| show(ui, None));
+        let in_middle = meshes(&shapes);
+        if strength > 0.0 {
+            assert_eq!((at_top, in_middle), (1, 2));
+        } else {
+            assert_eq!((at_top, in_middle), (0, 0));
+        }
+    }
+}
+
 /// A style that keeps where the rows' painter stops on the right.
 #[derive(Clone, Default)]
 struct RowsEdge(Arc<Mutex<f32>>);

@@ -12,7 +12,7 @@ use egui::{
     WidgetInfo, pos2,
 };
 
-use super::style::{HeaderParts, TableHeaderConfiguration, TableRowConfiguration};
+use super::style::{HeaderParts, RowParts, TableHeaderConfiguration, TableRowConfiguration};
 use super::{
     ColumnSort, Events, Pick, RowState, Table, TableCell, TableDelegate, TableState, TableStyle,
 };
@@ -190,12 +190,16 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
         self.style.paint_row(&TableRowConfiguration::new(
             &painter,
             self.theme,
-            row_rect,
-            row_rect,
-            false,
-            row,
-            self.row_state,
-            divider,
+            RowParts {
+                rect: row_rect,
+                row_rect,
+                fixed: false,
+                row,
+                state: self.row_state,
+                divider,
+                scroll_x: self.scroll.x,
+                columns_right: self.columns_right(),
+            },
         ));
         let selected = self.row_state.selected;
         response.widget_info(|| {
@@ -241,6 +245,19 @@ impl<D: TableDelegate> egui_table::TableDelegate for Body<'_, '_, D> {
 }
 
 impl<D: TableDelegate> Body<'_, '_, D> {
+    /// Where the last shown column ends, as scrolled.
+    pub(super) fn columns_right(&self) -> f32 {
+        let Some(last) = self.shown.len().checked_sub(1) else {
+            return self.view.left();
+        };
+        let right = self.view.left() + self.lefts[last] + self.widths[last];
+        if last < self.fixed_count {
+            right
+        } else {
+            right - self.scroll.x
+        }
+    }
+
     /// The shown columns in egui_table's column `group` (the fixed ones,
     /// then the rest) that reach into `clip`, its Ui spanning `rect`.
     /// Notes how far the table is scrolled sideways on the way.
@@ -315,13 +332,18 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             self.style.paint_row(&TableRowConfiguration::new(
                 &painter,
                 self.theme,
-                rect,
-                row_rect,
-                true,
-                row,
-                self.row_state,
-                // The fixed cells have always kept their line, the last row's too.
-                true,
+                RowParts {
+                    rect,
+                    row_rect,
+                    fixed: true,
+                    row,
+                    state: self.row_state,
+                    // The fixed cells have always kept their line, the
+                    // last row's too.
+                    divider: true,
+                    scroll_x: self.scroll.x,
+                    columns_right: self.columns_right(),
+                },
             ));
         }
         self.cell(ui, rect, clip, row, column);

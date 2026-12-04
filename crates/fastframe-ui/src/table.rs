@@ -37,8 +37,8 @@ mod view_tests;
 pub use presets::{ColumnPreset, ColumnPresets, PresetNameProblem};
 pub use sort::{SortKey, StableOrder, sort_rows};
 pub use style::{
-    RowState, TableHeaderConfiguration, TableRowConfiguration, TableScrollbar, TableStyle,
-    TableStyleKey, table_styles,
+    RowState, TableHeaderConfiguration, TableRowConfiguration, TableRowOverlay, TableScrollbar,
+    TableStyle, TableStyleKey, TableViewport, table_styles,
 };
 
 /// Which way a column orders the rows.
@@ -258,14 +258,14 @@ pub trait TableDelegate {
         let _ = (row, response);
     }
 
-    /// Paints over row `row` once all its cells are drawn: `rect` is the
-    /// whole row across the table, as scrolled, and `painter` is clipped
-    /// to where the rows show, not to a cell. For what reads across the
-    /// row rather than in a column, such as a group's caption
-    /// ("SETLISTS 2") or a disc's heading over empty cells. Nothing by
-    /// default.
-    fn row_overlay(&mut self, painter: &egui::Painter, row: usize, rect: Rect) {
-        let _ = (painter, row, rect);
+    /// Paints over a row once all its cells are drawn: `row.rect` is the
+    /// whole row across the table, as scrolled, `row.columns_right` where
+    /// the columns end, and `row.painter()` is clipped to where the rows
+    /// show, not to a cell. For what reads across the row rather than in
+    /// a column, such as a group's caption ("SETLISTS 2") or a disc's
+    /// heading over empty cells. Nothing by default.
+    fn row_overlay(&mut self, row: &TableRowOverlay<'_>) {
+        let _ = row;
     }
 
     /// Whether the table has a footer row.
@@ -1418,6 +1418,12 @@ impl<'a> Table<'a> {
             );
         }
 
+        let columns_right = if fixed_count < shown.len() {
+            inner.left() + total_width - scroll.x
+        } else {
+            inner.left() + total_width
+        };
+
         if self.fixed_border && fixed_count > 0 {
             let fixed =
                 Rect::from_min_max(inner.min, pos2(inner.left() + fixed_width, inner.bottom()));
@@ -1430,9 +1436,32 @@ impl<'a> Table<'a> {
             for row in visible.clone() {
                 let top = rows_top + row as f32 * row_height - scroll.y;
                 let rect = Rect::from_x_y_ranges(inner.x_range(), top..=top + row_height);
-                delegate.row_overlay(&painter, row, rect);
+                delegate.row_overlay(&TableRowOverlay::new(
+                    &painter,
+                    row,
+                    rect,
+                    scroll.x,
+                    columns_right,
+                ));
             }
         }
+
+        // What reads across the view, such as fades at its edges.
+        style.paint_viewport(&TableViewport::new(
+            &ui.painter_at(rows_clip),
+            &theme,
+            style::ViewportParts {
+                rect: rows_area,
+                offset: scroll,
+                columns: egui::Rangef::new(inner.left(), columns_right),
+                rows: egui::Rangef::new(
+                    rows_top - scroll.y,
+                    rows_top - scroll.y + drawn_rows as f32 * row_height,
+                ),
+                fixed_right: inner.left() + fixed_width,
+                fade: ui.spacing().scroll.fade,
+            },
+        ));
 
         // A header dragged sideways: where it would land, and the new
         // order once it is let go.
@@ -1994,6 +2023,11 @@ fn hidden_scroll_bars(style: egui::style::ScrollStyle) -> egui::style::ScrollSty
         dormant_handle_opacity: 0.0,
         active_handle_opacity: 0.0,
         interact_handle_opacity: 0.0,
+        // The table's style fades the edges itself (`paint_viewport`).
+        fade: egui::style::ScrollFadeStyle {
+            strength: 0.0,
+            ..style.fade
+        },
         ..style
     }
 }

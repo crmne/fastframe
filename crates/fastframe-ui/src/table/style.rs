@@ -3,7 +3,10 @@
 
 use std::sync::Arc;
 
-use egui::{Align, Color32, CornerRadius, Galley, Painter, Pos2, Rect, Stroke, StrokeKind, Vec2};
+use egui::{
+    Align, Color32, CornerRadius, Galley, Painter, Pos2, Rangef, Rect, Stroke, StrokeKind, Vec2,
+    pos2,
+};
 
 use super::ColumnSort;
 use crate::{ControlState, Tokens};
@@ -146,6 +149,134 @@ pub trait TableStyle: Send + Sync + std::any::Any {
     fn paint_row_drop(&self, painter: &Painter, theme: &Tokens, rows: Rect, y: f32) {
         crate::drag::paint_drop_line(painter, theme, rows, y);
     }
+
+    /// Paints over the room the rows show in once they are all drawn
+    /// (with the delegate's [row overlays](crate::TableDelegate::row_overlay)),
+    /// under the scrollbars: what reads across the view rather than a row,
+    /// such as fades at the edges the rows scroll past. By default, fades
+    /// in the table's background where there is more to scroll, as egui's
+    /// scroll areas do, when the app's egui style asks for them
+    /// ([`TableViewport::fade`]).
+    fn paint_viewport(&self, viewport: &TableViewport<'_>) {
+        viewport.paint_fades(viewport.theme.table.background);
+    }
+}
+
+/// The room a table's rows show in, as it is scrolled, for
+/// [`TableStyle::paint_viewport`].
+pub struct TableViewport<'a> {
+    /// Where the rows show: inside the border, under the header and above
+    /// the footer, short of the scrollbars by the table's
+    /// [inset](crate::Table::scrollbar_inset). Not clipped to the window:
+    /// a table laid out at full height on a page that scrolls is all its
+    /// rows tall.
+    pub rect: Rect,
+    /// How far the rows are scrolled, sideways and down.
+    pub offset: Vec2,
+    /// Where the columns run across, as scrolled: from the table's left
+    /// edge to the last column's right one.
+    pub columns: Rangef,
+    /// Where the rows run down, as scrolled: from the first row's top to
+    /// the last one's bottom.
+    pub rows: Rangef,
+    /// Where the fixed columns end, which the others scroll under:
+    /// [`rect`](Self::rect)'s left edge when there are none.
+    pub fixed_right: f32,
+    /// The fades egui's scroll style asks for (`Spacing::scroll.fade`):
+    /// their strength, none at 0, and their size.
+    pub fade: egui::style::ScrollFadeStyle,
+    /// The look's colours and shape.
+    pub theme: &'a Tokens,
+    painter: &'a Painter,
+}
+
+impl std::fmt::Debug for TableViewport<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TableViewport")
+            .field("rect", &self.rect)
+            .field("offset", &self.offset)
+            .field("columns", &self.columns)
+            .field("rows", &self.rows)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> TableViewport<'a> {
+    pub(super) fn new(painter: &'a Painter, theme: &'a Tokens, parts: ViewportParts) -> Self {
+        Self {
+            rect: parts.rect,
+            offset: parts.offset,
+            columns: parts.columns,
+            rows: parts.rows,
+            fixed_right: parts.fixed_right,
+            fade: parts.fade,
+            theme,
+            painter,
+        }
+    }
+
+    /// The painter, clipped to the part of [`rect`](Self::rect) in view.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
+    }
+
+    /// Fades the rows into `background` at each edge they scroll past, as
+    /// egui's scroll areas do: at [`fade`](Self::fade)'s size and
+    /// strength, the stronger the more there is to scroll, up to a fade's
+    /// size. Sideways, from the fixed columns' edge. Nothing at a
+    /// strength of 0.
+    pub fn paint_fades(&self, background: Color32) {
+        use egui::epaint::Direction;
+        let egui::style::ScrollFadeStyle { strength, size } = self.fade;
+        if strength <= 0.0 || size <= 0.0 {
+            return;
+        }
+        let rect = self.rect;
+        let paint = |distance: f32, edge: Rect, direction: Direction| {
+            if distance > 0.0 && edge.is_positive() {
+                let t = (distance / size).clamp(0.0, 1.0) * strength;
+                self.painter.add(egui::Shape::gradient_rect(
+                    edge,
+                    direction,
+                    [background.gamma_multiply(t), Color32::TRANSPARENT],
+                ));
+            }
+        };
+        paint(
+            rect.top() - self.rows.min,
+            Rect::from_min_max(rect.left_top(), pos2(rect.right(), rect.top() + size)),
+            Direction::TopDown,
+        );
+        paint(
+            self.rows.max - rect.bottom(),
+            Rect::from_min_max(pos2(rect.left(), rect.bottom() - size), rect.right_bottom()),
+            Direction::BottomUp,
+        );
+        paint(
+            self.offset.x,
+            Rect::from_min_max(
+                pos2(self.fixed_right, rect.top()),
+                pos2(self.fixed_right + size, rect.bottom()),
+            ),
+            Direction::LeftToRight,
+        );
+        paint(
+            self.columns.max - rect.right(),
+            Rect::from_min_max(pos2(rect.right() - size, rect.top()), rect.right_bottom()),
+            Direction::RightToLeft,
+        );
+    }
+}
+
+/// The parts of the viewport the table hands its style.
+pub(super) struct ViewportParts {
+    pub(super) rect: Rect,
+    pub(super) offset: Vec2,
+    pub(super) columns: Rangef,
+    pub(super) rows: Rangef,
+    pub(super) fixed_right: f32,
+    pub(super) fade: egui::style::ScrollFadeStyle,
 }
 
 /// What a row is doing, for a [`TableStyle`].
@@ -201,6 +332,13 @@ pub struct TableRowConfiguration<'a> {
     /// one's when it ends at the bottom of the table. Under a fixed column
     /// it is always `true`, as the table has always drawn it there.
     pub divider: bool,
+    /// How far the columns are scrolled sideways.
+    pub scroll_x: f32,
+    /// Where the last column ends, as scrolled: short of
+    /// [`row_rect`](Self::row_rect)'s right edge when the columns leave a
+    /// blank stretch past them, for fills and lines that stop where the
+    /// columns do.
+    pub columns_right: f32,
     /// The look's colours and shape.
     pub theme: &'a Tokens,
     painter: &'a Painter,
@@ -217,27 +355,16 @@ impl std::fmt::Debug for TableRowConfiguration<'_> {
 }
 
 impl<'a> TableRowConfiguration<'a> {
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the row's parts, each named where the table calls it"
-    )]
-    pub(super) fn new(
-        painter: &'a Painter,
-        theme: &'a Tokens,
-        rect: Rect,
-        row_rect: Rect,
-        fixed: bool,
-        row: usize,
-        state: RowState,
-        divider: bool,
-    ) -> Self {
+    pub(super) fn new(painter: &'a Painter, theme: &'a Tokens, parts: RowParts) -> Self {
         Self {
-            rect,
-            row_rect,
-            fixed,
-            row,
-            state,
-            divider,
+            rect: parts.rect,
+            row_rect: parts.row_rect,
+            fixed: parts.fixed,
+            row: parts.row,
+            state: parts.state,
+            divider: parts.divider,
+            scroll_x: parts.scroll_x,
+            columns_right: parts.columns_right,
             theme,
             painter,
         }
@@ -296,6 +423,67 @@ impl<'a> TableRowConfiguration<'a> {
             stroke,
             StrokeKind::Inside,
         );
+    }
+}
+
+/// The parts of a row the table hands its style.
+pub(super) struct RowParts {
+    pub(super) rect: Rect,
+    pub(super) row_rect: Rect,
+    pub(super) fixed: bool,
+    pub(super) row: usize,
+    pub(super) state: RowState,
+    pub(super) divider: bool,
+    pub(super) scroll_x: f32,
+    pub(super) columns_right: f32,
+}
+
+/// One row as [`TableDelegate::row_overlay`](crate::TableDelegate::row_overlay)
+/// paints over it, once all its cells are drawn.
+pub struct TableRowOverlay<'a> {
+    /// The row, in the order shown.
+    pub row: usize,
+    /// The whole row across the table, as scrolled.
+    pub rect: Rect,
+    /// How far the columns are scrolled sideways.
+    pub scroll_x: f32,
+    /// Where the last column ends, as scrolled.
+    pub columns_right: f32,
+    painter: &'a Painter,
+}
+
+impl std::fmt::Debug for TableRowOverlay<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TableRowOverlay")
+            .field("row", &self.row)
+            .field("rect", &self.rect)
+            .field("scroll_x", &self.scroll_x)
+            .field("columns_right", &self.columns_right)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> TableRowOverlay<'a> {
+    pub(super) fn new(
+        painter: &'a Painter,
+        row: usize,
+        rect: Rect,
+        scroll_x: f32,
+        columns_right: f32,
+    ) -> Self {
+        Self {
+            row,
+            rect,
+            scroll_x,
+            columns_right,
+            painter,
+        }
+    }
+
+    /// The painter, clipped to where the rows show, not to a cell.
+    #[must_use]
+    pub fn painter(&self) -> &Painter {
+        self.painter
     }
 }
 
