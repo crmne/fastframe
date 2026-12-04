@@ -1062,7 +1062,9 @@ impl<'a> Table<'a> {
     }
 
     /// Row height, padding and text size (gpui-kit's: 26, 30, 32 and 40
-    /// points tall).
+    /// points tall). A font the app sets around the table
+    /// ([`egui::Style::override_font_id`]) takes the text size's place,
+    /// in the cells, the titles and what fitting a column measures.
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
         self
@@ -1364,9 +1366,12 @@ impl<'a> Table<'a> {
         };
         // Placeholder rows while loading.
         let drawn_rows = if self.loading { 5 } else { rows };
-        let font = egui::FontId::proportional(
-            theme.shape.controls.text_sizes[self.size].min(theme.shape.font_size() + 2.0),
-        );
+        // The font the app set around the table, else its size's.
+        let font = ui.style().override_font_id.clone().unwrap_or_else(|| {
+            egui::FontId::proportional(
+                theme.shape.controls.text_sizes[self.size].min(theme.shape.font_size() + 2.0),
+            )
+        });
         let mut events = Events::default();
         let border = if self.bordered { 1.0 } else { 0.0 };
         let content_height = header_height + drawn_rows as f32 * row_height + footer_height;

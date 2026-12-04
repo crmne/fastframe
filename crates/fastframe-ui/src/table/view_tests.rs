@@ -749,3 +749,42 @@ fn fitting_a_column_of_filling_cells_keeps_its_own_width() {
     assert_eq!(state.widths.get("wave").copied(), Some(100.0));
 }
 
+/// A font the app sets around the table is the cells' and the titles',
+/// in place of the table's size's.
+#[test]
+fn cells_take_the_font_the_app_sets_around_the_table() {
+    struct Named;
+    impl TableDelegate for Named {
+        fn row_count(&self) -> usize {
+            1
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            cell.label(ui, format!("cell {}", cell.key));
+        }
+    }
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let font = egui::FontId::monospace(19.0);
+    let fonts_of = |shapes: &[ClippedShape], text: &str| {
+        shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(shown) if shown.galley.text() == text => {
+                    Some(shown.galley.job.sections[0].format.font_id.clone())
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut shapes = Vec::new();
+    for _ in 0..2 {
+        (_, shapes) = window.frame(Vec::new(), |ui| {
+            ui.style_mut().override_font_id = Some(font.clone());
+            Table::new(&mut state, &columns).show(ui, &mut Named);
+        });
+    }
+    assert_eq!(fonts_of(&shapes, "cell title"), vec![font.clone()]);
+    assert_eq!(fonts_of(&shapes, "Title"), vec![font]);
+}
+
