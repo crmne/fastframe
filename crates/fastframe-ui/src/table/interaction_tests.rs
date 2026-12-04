@@ -468,13 +468,16 @@ fn the_delegate_hears_of_the_rows_past_each_edge_it_asked_for() {
             .scroll_to_row(999, Some(Align::Max))
             .show(ui, &mut hooks);
     });
-    hooks.prefetched.clear();
-    window.frame(Vec::new(), |ui| {
-        Table::new(&mut state, &columns)
-            .max_height(height)
-            .prefetch_rows(10)
-            .show(ui, &mut hooks);
-    });
+    // Two frames on, as egui scrolls to a rect.
+    for _ in 0..2 {
+        hooks.prefetched.clear();
+        window.frame(Vec::new(), |ui| {
+            Table::new(&mut state, &columns)
+                .max_height(height)
+                .prefetch_rows(10)
+                .show(ui, &mut hooks);
+        });
+    }
     let prefetch = hooks.prefetched.last().cloned().expect("told of rows");
     assert_eq!(prefetch.rows.end, 1000, "{prefetch:?}");
     assert_eq!(

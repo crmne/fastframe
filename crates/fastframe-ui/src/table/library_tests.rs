@@ -702,3 +702,47 @@ fn a_delegate_paints_across_a_whole_row() {
         rect.shrink(1.0).x_range()
     );
 }
+
+/// A row asked for on several frames in a row scrolls into view once and
+/// stays there once no longer asked for, as when it is asked for on one
+/// frame: an app that keeps its current row in view by asking each frame
+/// does not end up at the bottom.
+#[test]
+fn a_row_asked_for_again_and_again_scrolls_once() {
+    let columns = columns();
+    let (header, row) = Window::new().heights();
+    for asks in [1, 3, 6] {
+        let mut state = TableState::default();
+        let mut window = Window::new();
+        let mut library = Library {
+            rows: 1000,
+            ..Library::default()
+        };
+        let mut shown = Vec::new();
+        for frame in 0..asks + 3 {
+            library.cells.clear();
+            let (rows_top, _) = window.frame(Vec::new(), |ui| {
+                let mut table =
+                    Table::new(&mut state, &columns).max_height(header + 4.0 * row + 2.0);
+                if frame < asks {
+                    table = table.scroll_to_row(500, Some(Align::Min));
+                }
+                table.show(ui, &mut library).response.rect.top() + 1.0 + header
+            });
+            let first = library
+                .cells
+                .iter()
+                .filter(|(_, _, rect)| rect.top() + 0.5 >= rows_top)
+                .map(|(row, ..)| *row)
+                .min()
+                .expect("rows were drawn");
+            shown.push(first);
+        }
+        // Two frames on from the first ask (as egui scrolls to a rect)
+        // row 500 is at the top, and every frame after shows it there.
+        assert!(
+            shown[2..].iter().all(|&first| first == 500),
+            "asked {asks} times: {shown:?}"
+        );
+    }
+}

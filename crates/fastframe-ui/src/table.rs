@@ -1545,6 +1545,11 @@ impl<'a> Table<'a> {
         // How far the rows were scrolled last frame, for the rows the app
         // asks to scroll to.
         let offset_id = id.with("scroll_offset");
+        // Where the last scroll to rows lands, and the pass it was asked
+        // on: egui_table's rows get there a frame or two later, and until
+        // they do, a row asked for again scrolls from there, not once more.
+        let landing_id = id.with("scroll_landing");
+        let pass = ui.ctx().cumulative_pass_nr();
         // What the app asked for after the last frame drew
         // (`TableResponse::scroll_to_rows`), unless it asks again now.
         let next_id = id.with("scroll_to_next");
@@ -1556,10 +1561,15 @@ impl<'a> Table<'a> {
             && drawn_rows > 0
             && !with_page
         {
-            let current = ui
+            let measured = ui
                 .data(|data| data.get_temp::<Vec2>(offset_id))
                 .unwrap_or_default()
                 .y;
+            let landing = ui
+                .data(|data| data.get_temp::<(f32, u64)>(landing_id))
+                .filter(|&(_, asked_on)| pass <= asked_on + LANDING_PASSES)
+                .map(|(y, _)| y);
+            let current = landing.unwrap_or(measured);
             let view = layout::RowsView {
                 rows: drawn_rows,
                 row_height,
@@ -1572,6 +1582,7 @@ impl<'a> Table<'a> {
                     vec2(0.0, -delta),
                     egui::style::ScrollAnimation::none(),
                 );
+                ui.data_mut(|data| data.insert_temp(landing_id, (current + delta, pass)));
             }
         }
         // A state of its own from the first frame, so egui_table skips the
@@ -1661,7 +1672,17 @@ impl<'a> Table<'a> {
         )
         .max(Vec2::ZERO);
         let scroll = scroll.clamp(Vec2::ZERO, max_scroll);
-        ui.data_mut(|data| *data.get_temp_mut_or_default::<Vec2>(offset_id) = scroll);
+        ui.data_mut(|data| {
+            *data.get_temp_mut_or_default::<Vec2>(offset_id) = scroll;
+            if data
+                .get_temp::<(f32, u64)>(landing_id)
+                .is_some_and(|(y, asked_on)| {
+                    (scroll.y - y).abs() < 0.5 || pass > asked_on + LANDING_PASSES
+                })
+            {
+                data.remove::<(f32, u64)>(landing_id);
+            }
+        });
         let place = RowsPlace {
             id,
             with_page,
@@ -2417,6 +2438,10 @@ fn cell_layout(align: Align) -> Layout {
         Align::Min => Layout::left_to_right(Align::Center),
     }
 }
+
+/// How many passes a scroll to rows has to land in before the table
+/// takes the rows where they are again.
+const LANDING_PASSES: u64 = 4;
 
 /// The table's focus ring.
 fn paint_focus(ui: &Ui, theme: &Tokens, rect: Rect, corners: CornerRadius) {
