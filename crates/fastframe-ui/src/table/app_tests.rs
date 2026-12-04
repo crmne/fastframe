@@ -993,3 +993,75 @@ fn a_click_on_a_row_keeps_the_focus_it_gives_the_table() {
     harness.run();
     assert_eq!(harness.state().0.selection.cursor(), Some(3));
 }
+
+/// A style that notes whether a header is hovered as it paints it.
+#[derive(Clone, Default)]
+struct HeaderHover(Arc<Mutex<Vec<bool>>>);
+
+impl TableStyle for HeaderHover {
+    fn paint_row(&self, _row: &TableRowConfiguration<'_>) {}
+
+    fn paint_header(&self, header: &TableHeaderConfiguration<'_>) {
+        if header.column == 1 {
+            self.0
+                .lock()
+                .expect("not poisoned")
+                .push(header.state.hovered);
+        }
+        header.paint_title(None);
+    }
+}
+
+/// A header with a tooltip still paints hovered under the pointer, while
+/// its tooltip shows.
+#[test]
+fn a_header_with_a_tooltip_stays_hovered() {
+    struct Explained;
+    impl TableDelegate for Explained {
+        fn row_count(&self) -> usize {
+            3
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            cell.label(ui, "x");
+        }
+        fn header_tooltip(&self, column: usize, _key: &str) -> Option<egui::WidgetText> {
+            (column == 1).then(|| "What the artist column means".into())
+        }
+    }
+    let columns = columns();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, _) = window.heights();
+    let style = HeaderHover::default();
+    let mut show = |ui: &mut Ui| {
+        Table::new(&mut state, &columns)
+            .style(&style)
+            .show(ui, &mut Explained)
+    };
+    let (shown, _) = window.frame(Vec::new(), &mut show);
+    let artist = pos2(
+        shown.response.rect.left() + 1.0 + 160.0 + 30.0,
+        shown.response.rect.top() + 1.0 + header / 2.0,
+    );
+    window.frame(vec![Event::PointerMoved(artist)], &mut show);
+    let mut texts = Vec::new();
+    for _ in 0..4 {
+        window.time += 0.4;
+        style.0.lock().expect("not poisoned").clear();
+        let (_, shapes) = window.frame(Vec::new(), &mut show);
+        texts = shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(*style.0.lock().expect("not poisoned"), vec![true]);
+    }
+    assert!(
+        texts
+            .iter()
+            .any(|text| text == "What the artist column means"),
+        "{texts:?}"
+    );
+}
