@@ -256,6 +256,11 @@ impl Scrollable {
         // id would move with whatever is laid out before it.
         let outer_scroll = ui.spacing().scroll;
         let outer_only_direction = ui.style().always_scroll_the_only_direction;
+        // egui fades floating bars in and out as the pointer comes onto
+        // the area and leaves it, hidden or not: a dozen frames each way
+        // with nothing to see. Hidden bars that are not floating take no
+        // room either.
+        ui.spacing_mut().scroll.floating = false;
         if let Some(size) = edge_fade {
             ui.spacing_mut().scroll.fade = egui::style::ScrollFadeStyle {
                 strength: if size > 0.0 { 1.0 } else { 0.0 },
@@ -992,6 +997,24 @@ mod tests {
         assert_eq!(thumb_color(&theme, true), theme.scrollbar.thumb_hover);
     }
 
+    /// What a `Scrollable` sets for its own egui area stays with it: its
+    /// content, and an egui scroll area nested in it, get the app's
+    /// scroll style back, floating bars and all, and so does what follows.
+    #[test]
+    fn a_scrollables_own_scroll_style_stays_with_it() {
+        crate::test_ui(|ui| {
+            ui.spacing_mut().scroll.floating = true;
+            let outer = ui.spacing().scroll;
+            Scrollable::vertical().max_height(100.0).show(ui, |ui| {
+                assert_eq!(ui.spacing().scroll, outer);
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    assert_eq!(ui.spacing().scroll, outer);
+                });
+            });
+            assert_eq!(ui.spacing().scroll, outer);
+        });
+    }
+
     #[test]
     fn a_scrollable_shows_its_content() {
         let mut shown = 0;
@@ -1008,5 +1031,112 @@ mod tests {
             assert!(output.content_size.y > 100.0);
         });
         assert_eq!(shown, 20);
+    }
+
+    /// How many frames, of 60, ask for another at once after the pointer
+    /// comes onto a list at rest, and after it leaves: `list` draws the
+    /// list across the window, 300 points tall, so the pointer at
+    /// (100, 100) is over it and at (700, 590) is not.
+    fn crossing_frames(mut list: impl FnMut(&mut Ui)) -> (usize, usize) {
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut frames = |pos: egui::Pos2| {
+            let mut asked = 0;
+            for frame in 0..60 {
+                time += 1.0 / 60.0;
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        Vec2::new(800.0, 600.0),
+                    )),
+                    time: Some(time),
+                    events: if frame == 0 {
+                        vec![egui::Event::PointerMoved(pos)]
+                    } else {
+                        Vec::new()
+                    },
+                    ..egui::RawInput::default()
+                };
+                let mut output = ctx.run_ui(input, &mut list);
+                output.textures_delta.clear();
+                if output.viewport_output[&egui::ViewportId::ROOT]
+                    .repaint_delay
+                    .is_zero()
+                {
+                    asked += 1;
+                }
+            }
+            asked
+        };
+        // Settled first, away from the list.
+        frames(egui::pos2(700.0, 590.0));
+        let onto = frames(egui::pos2(100.0, 100.0));
+        let off = frames(egui::pos2(700.0, 590.0));
+        (onto, off)
+    }
+
+    /// Rows of a list, as plain egui draws a clickable row.
+    fn rows(ui: &mut Ui, rows: std::ops::Range<usize>) {
+        for row in rows {
+            ui.add(egui::Label::new(format!("Chat {row}")).sense(Sense::click()));
+        }
+    }
+
+    /// A pointer crossing a `Scrollable` at rest asks for no more frames
+    /// than its rows' hover does: egui's own bars, which a `Scrollable`
+    /// hides under its own, fade nothing in or out.
+    #[test]
+    fn a_pointer_crossing_a_scrollable_at_rest_asks_for_few_frames() {
+        let (onto, off) = crossing_frames(|ui| {
+            Scrollable::vertical()
+                .max_height(300.0)
+                .auto_shrink(false)
+                .mode(ScrollbarMode::Scrolling)
+                .show(ui, |ui| rows(ui, 0..200));
+        });
+        assert!(onto <= 2 && off <= 2, "onto {onto}, off {off}");
+    }
+
+    /// What one crossing costs, printed: a `Scrollable` at rest, the
+    /// same in its hover mode (whose bars fade in and out, which shows),
+    /// and a ZapFast-like list (egui's own `ScrollArea`, whose floating
+    /// bars fade in and out, which shows too). Run with `--ignored
+    /// --nocapture`.
+    #[test]
+    #[ignore = "a measurement, printed"]
+    fn measure_a_pointer_crossing_a_list() {
+        let scrollable = crossing_frames(|ui| {
+            Scrollable::vertical()
+                .max_height(300.0)
+                .auto_shrink(false)
+                .mode(ScrollbarMode::Scrolling)
+                .show(ui, |ui| rows(ui, 0..200));
+        });
+        let hover = crossing_frames(|ui| {
+            Scrollable::vertical()
+                .max_height(300.0)
+                .auto_shrink(false)
+                .mode(ScrollbarMode::Hover)
+                .show(ui, |ui| rows(ui, 0..200));
+        });
+        let zapfast = crossing_frames(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            egui::ScrollArea::vertical()
+                .id_salt("chat-list")
+                .max_height(300.0)
+                .auto_shrink([false, false])
+                .show_rows(ui, 18.0, 200, rows);
+        });
+        let few = crossing_frames(|ui| {
+            Scrollable::vertical()
+                .max_height(300.0)
+                .auto_shrink(false)
+                .mode(ScrollbarMode::Scrolling)
+                .show(ui, |ui| rows(ui, 0..3));
+        });
+        println!("MEASURE Scrollable at rest (onto, off): {scrollable:?}");
+        println!("MEASURE Scrollable, hover mode: {hover:?}");
+        println!("MEASURE egui ScrollArea, ZapFast-like: {zapfast:?}");
+        println!("MEASURE Scrollable, rows that fit: {few:?}");
     }
 }
