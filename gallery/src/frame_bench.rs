@@ -740,7 +740,8 @@ fn frame_bench() {
 }
 
 /// What fastframe-ui's table costs against bare egui_table drawing the
-/// same playlist (see [`playlist`]), at rest, hovering and scrolling:
+/// same playlist (see [`playlist`]), at rest, hovering and scrolling, in
+/// the shadcn look and in fastframe's own:
 ///
 /// ```sh
 /// cargo test --locked --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::table_cost
@@ -750,10 +751,11 @@ fn frame_bench() {
 /// fresh context over `FASTFRAME_BENCH_FRAMES` frames (300), so a
 /// machine's drift falls on all of them alike; `FASTFRAME_BENCH_ONLY`
 /// picks them by name (`table`, `page`, `egui_table`), as for a
-/// profiler. Each line is the median round's: `ui` and `tess` in µs a
-/// frame, allocations and KB a frame in the UI pass, shapes and vertices
-/// a frame, and child `Ui`s; then how fastframe-ui's table compares with
-/// egui_table's, in the UI pass and with tessellation.
+/// profiler, and `FASTFRAME_BENCH_LOOK` one look. Each line is the
+/// median round's: `ui` and `tess` in µs a frame, allocations and KB a
+/// frame in the UI pass, shapes and vertices a frame, and child `Ui`s;
+/// then how fastframe-ui's table compares with egui_table's, in the UI
+/// pass and with tessellation.
 #[test]
 #[ignore = "a measurement to read, not a check; run it in release, alone"]
 #[allow(clippy::print_stdout, reason = "the measurement is its printed table")]
@@ -766,6 +768,15 @@ fn table_cost() {
         .and_then(|value| value.parse().ok())
         .unwrap_or(5);
     let only = env("FASTFRAME_BENCH_ONLY");
+    let picked = env("FASTFRAME_BENCH_LOOK");
+    let looks: Vec<&'static str> = ["shadcn", "fastframe"]
+        .into_iter()
+        .filter(|look| {
+            picked
+                .as_deref()
+                .is_none_or(|picked| look.eq_ignore_ascii_case(picked))
+        })
+        .collect();
     let playlists: Vec<Playlist> = Playlist::ALL
         .into_iter()
         .filter(|playlist| {
@@ -774,77 +785,87 @@ fn table_cost() {
         })
         .collect();
     let scenarios = [Scenario::Rest, Scenario::Hover, Scenario::Scroll];
-    let mut runs: HashMap<(Playlist, usize), Vec<Row>> = HashMap::new();
+    let mut runs: HashMap<(&str, Playlist, usize), Vec<Row>> = HashMap::new();
     for _ in 0..rounds {
-        for &playlist in &playlists {
-            for (scenario_at, &scenario) in scenarios.iter().enumerate() {
-                let row = measure(
-                    Target::Playlist(playlist),
-                    "shadcn",
-                    false,
-                    scenario,
-                    frames,
-                    1.0,
-                );
-                runs.entry((playlist, scenario_at)).or_default().push(row);
+        for &look in &looks {
+            for &playlist in &playlists {
+                for (scenario_at, &scenario) in scenarios.iter().enumerate() {
+                    let row = measure(
+                        Target::Playlist(playlist),
+                        look,
+                        false,
+                        scenario,
+                        frames,
+                        1.0,
+                    );
+                    runs.entry((look, playlist, scenario_at))
+                        .or_default()
+                        .push(row);
+                }
             }
         }
     }
-    let median = |playlist: Playlist, scenario_at: usize| -> &Row {
-        let rows = &runs[&(playlist, scenario_at)];
+    let median = |look: &'static str, playlist: Playlist, scenario_at: usize| -> &Row {
+        let rows = &runs[&(look, playlist, scenario_at)];
         let mut order: Vec<&Row> = rows.iter().collect();
         order.sort_by(|a, b| a.ui_mean.total_cmp(&b.ui_mean));
         order[order.len() / 2]
     };
     println!(
-        "{:>20} {:>6} {:>7} {:>7} {:>6} {:>7} {:>6} {:>6} {:>6} {:>4}",
-        "target", "scen", "ui", "ui95", "tess", "alloc", "KB", "shapes", "vtx", "uis"
+        "{:>9} {:>20} {:>6} {:>7} {:>7} {:>6} {:>7} {:>6} {:>6} {:>6} {:>4}",
+        "look", "target", "scen", "ui", "ui95", "tess", "alloc", "KB", "shapes", "vtx", "uis"
     );
-    for &playlist in &playlists {
-        for (scenario_at, scenario) in scenarios.iter().enumerate() {
-            let row = median(playlist, scenario_at);
-            let containers = runs[&(playlist, 0)][0].containers;
-            println!(
-                "{:>20} {:>6} {:>7.1} {:>7.1} {:>6.1} {:>7.0} {:>6.1} {:>6.0} {:>6.0} {:>4}",
-                playlist.name(),
-                scenario.name(),
-                row.ui_mean,
-                row.ui_p95,
-                row.tess_mean,
-                row.ui_allocs,
-                row.ui_kb,
-                row.shapes,
-                row.vertices,
-                containers,
-            );
+    for &look in &looks {
+        for &playlist in &playlists {
+            for (scenario_at, scenario) in scenarios.iter().enumerate() {
+                let row = median(look, playlist, scenario_at);
+                let containers = runs[&(look, playlist, 0)][0].containers;
+                println!(
+                    "{:>9} {:>20} {:>6} {:>7.1} {:>7.1} {:>6.1} {:>7.0} {:>6.1} {:>6.0} {:>6.0} {:>4}",
+                    look,
+                    playlist.name(),
+                    scenario.name(),
+                    row.ui_mean,
+                    row.ui_p95,
+                    row.tess_mean,
+                    row.ui_allocs,
+                    row.ui_kb,
+                    row.shapes,
+                    row.vertices,
+                    containers,
+                );
+            }
         }
     }
     if !playlists.contains(&Playlist::Bare) {
         return;
     }
     println!();
-    for &playlist in &playlists {
-        if playlist == Playlist::Bare {
-            continue;
-        }
-        let mut out = format!(
-            "{:>20} against egui_table, ui (ui + tess):",
-            playlist.name()
-        );
-        for (scenario_at, scenario) in scenarios.iter().enumerate() {
-            let ours = median(playlist, scenario_at);
-            let theirs = median(Playlist::Bare, scenario_at);
-            let ui = ours.ui_mean / theirs.ui_mean - 1.0;
-            let both = (ours.ui_mean + ours.tess_mean) / (theirs.ui_mean + theirs.tess_mean) - 1.0;
-            let _ = write!(
-                out,
-                "  {} {:+.0}% ({:+.0}%)",
-                scenario.name(),
-                ui * 100.0,
-                both * 100.0
+    for &look in &looks {
+        for &playlist in &playlists {
+            if playlist == Playlist::Bare {
+                continue;
+            }
+            let mut out = format!(
+                "{look:>9} {:>15} against egui_table, ui (ui + tess):",
+                playlist.name()
             );
+            for (scenario_at, scenario) in scenarios.iter().enumerate() {
+                let ours = median(look, playlist, scenario_at);
+                let theirs = median(look, Playlist::Bare, scenario_at);
+                let ui = ours.ui_mean / theirs.ui_mean - 1.0;
+                let both =
+                    (ours.ui_mean + ours.tess_mean) / (theirs.ui_mean + theirs.tess_mean) - 1.0;
+                let _ = write!(
+                    out,
+                    "  {} {:+.0}% ({:+.0}%)",
+                    scenario.name(),
+                    ui * 100.0,
+                    both * 100.0
+                );
+            }
+            println!("{out}");
         }
-        println!("{out}");
     }
 }
 
