@@ -59,11 +59,11 @@
   load();
 })();
 
-// The component browser: it runs the selected story in one frame, which
-// reloads with the story, the look, the theme and the site's appearance.
-// The gallery takes its story only from the address, so a new story is a
-// new src. Like the demo, only on wide screens; phones follow the links
-// instead.
+// The component browser and the bigger components (dock, diff, code
+// editor): each runs the selected story in one frame, which reloads with
+// the story, the look, the theme and the site's appearance. The gallery
+// takes its story only from the address, so a new story is a new src.
+// Like the demo, only on wide screens; phones follow the links instead.
 (function () {
   var wide = window.matchMedia('(min-width: 761px)');
   function dark() {
@@ -139,26 +139,19 @@
     });
   }
 
-})();
-
-// The bigger components (dock, diff, code editor), each running its gallery
-// story in a frame of its own. Like the demo, only on wide screens, and
-// reloaded when the site's appearance changes.
-(function () {
-  var frames = Array.prototype.slice.call(document.querySelectorAll('iframe.ff-live-frame[data-story]'));
-  var demo = document.querySelector('[data-demo]');
-  if (!frames.length) return;
-  var base = (demo && demo.getAttribute('data-gallery')) || '/gallery/';
-  var wide = window.matchMedia('(min-width: 761px)');
-  function load() {
-    if (!wide.matches) return;
-    var dark = document.documentElement.classList.contains('dark') ? 1 : 0;
-    frames.forEach(function (frame) {
-      var src = base + '?story=' + frame.getAttribute('data-story') + '&dark=' + dark;
-      if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+  var big = document.querySelector('[data-big]');
+  if (big) {
+    var buttons = Array.prototype.slice.call(big.querySelectorAll('button[data-story]'));
+    var about = Array.prototype.slice.call(big.querySelectorAll('[data-about]'));
+    var picked = { story: buttons[0].getAttribute('data-story') };
+    live(big, picked, buttons, function () {
+      buttons.forEach(function (button) {
+        button.setAttribute('aria-pressed', button.getAttribute('data-story') === picked.story ? 'true' : 'false');
+      });
+      // Phones list all three, each with its link.
+      about.forEach(function (item) {
+        item.hidden = wide.matches && item.getAttribute('data-about') !== picked.story;
+      });
     });
   }
-  window.addEventListener('vp:appearance-change', load);
-  if (wide.addEventListener) wide.addEventListener('change', load);
-  load();
 })();

@@ -217,17 +217,18 @@
 .ff-browse-stage { flex: 1; min-height: 0; }
 .ff-browse-links { margin: 0; padding: 10px 20px 11px; border-top: 1px solid var(--ff-line); background: var(--ff-surface); font-size: 14px; color: var(--ff-soft); }
 
-/* The bigger components, each running live under the code sample. */
+/* The bigger components, one at a time under the code sample. */
 .ff-big-title { margin: 56px 0 18px; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
-.ff-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
-.ff-big-item { border: 1px solid var(--ff-line); border-radius: 12px; overflow: hidden; background: var(--ff-surface); }
-.ff-big-stage { position: relative; height: 300px; border-bottom: 1px solid var(--ff-line); background: var(--vp-c-bg); }
-.ff a.ff-big-run { display: none; }
-.ff-big-item h4 { margin: 16px 18px 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.ff-big-stage { height: 600px; }
+.ff-big-about { border-top: 1px solid var(--ff-line); background: var(--ff-surface); }
+.ff-big-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; padding: 12px 16px 13px; }
+.ff-big-item[hidden] { display: none; }
+.ff-big-item h4 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
 .ff .ff-big-item h4 a { text-decoration: none; }
 .ff .ff-big-item h4 a:hover { text-decoration: underline; }
-.ff-big-item p { margin: 6px 18px 0; font-size: 15.5px; color: var(--ff-soft); }
-.ff-big-item .ff-crates { margin: 12px 18px 18px; }
+.ff-big-item p { margin: 0; font-size: 15px; color: var(--ff-soft); }
+.ff-big-item .ff-crates { margin-left: auto; }
+.ff a.ff-big-run { display: none; }
 
 /* Everything a desktop app needs: a group a row, its picture beside its
    crates. */
@@ -308,16 +309,17 @@
   .ff-steps { grid-template-columns: minmax(0, 1fr); }
   .ff-group { grid-template-columns: minmax(0, 1fr); gap: 20px; }
   .ff-group-head .ff-desk-pic { max-width: 560px; }
-  .ff-big { grid-template-columns: minmax(0, 1fr); }
 }
 /* Narrow screens get no WebAssembly: a link to each component instead. */
 @media (max-width: 760px) {
   .ff-live { box-shadow: none; }
-  .ff-live .ff-demo-bar, .ff-browse-main { display: none; }
-  .ff-big-item { display: flex; flex-direction: column; }
-  .ff-big-stage { order: 1; display: flex; height: auto; border-bottom: 0; background: none; }
-  .ff-live-frame { display: none; }
-  .ff a.ff-big-run { display: inline-block; align-self: flex-start; margin: 0 18px 18px; padding: 7px 12px; border-radius: 8px; background: #c2410c; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
+  .ff-live .ff-demo-bar, .ff-big-stage, .ff-browse-main { display: none; }
+  .ff-big-item { flex-direction: column; align-items: stretch; gap: 6px; padding: 16px 18px 18px; }
+  .ff-big-item[hidden] { display: flex; }
+  .ff-big-item + .ff-big-item { border-top: 1px solid var(--ff-line); }
+  .ff-big-item .ff-crates { margin-left: 0; }
+  .ff-big-about { border-top: 0; }
+  .ff a.ff-big-run { display: inline-block; align-self: flex-start; margin-top: 6px; padding: 7px 12px; border-radius: 8px; background: #c2410c; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
   .ff-browse { display: block; height: auto; }
   .ff-browse-list { padding: 4px 14px 16px; border-right: 0; }
   .ff-browse-list h3 { margin: 16px 0 6px; }

@@ -183,19 +183,29 @@
 </div>
   {%- assign interface = site.data.crate_groups | where: "id", "interface" | first %}
   <h3 class="ff-big-title">Bigger components for editors and tools</h3>
-  <div class="ff-big">
-    {%- for entry in interface.crates offset: 1 %}
-    {%- if entry.name == "fastframe-ui-dock" %}{% assign story = "dock" %}{% elsif entry.name == "fastframe-ui-diff" %}{% assign story = "diff" %}{% else %}{% assign story = "code-editor" %}{% endif %}
-    <article class="ff-big-item">
-      <div class="ff-big-stage">
-        <iframe class="ff-live-frame" data-story="{{ story }}" title="{{ entry.heading }}, compiled to WebAssembly for this page" loading="lazy"></iframe>
-        <a class="ff-big-run" href="{{ '/components/' | append: story | append: '/' | relative_url }}">Run it in the gallery</a>
+  <div class="ff-big ff-live" data-big data-gallery="{{ '/gallery/' | relative_url }}">
+    <div class="ff-demo-bar">
+      <div class="ff-seg" role="group" aria-label="Component">
+        {%- for entry in interface.crates offset: 1 %}
+        {%- if entry.name == "fastframe-ui-dock" %}{% assign story = "dock" %}{% elsif entry.name == "fastframe-ui-diff" %}{% assign story = "diff" %}{% else %}{% assign story = "code-editor" %}{% endif %}
+        <button type="button" data-story="{{ story }}" aria-pressed="{% if forloop.first %}true{% else %}false{% endif %}">{{ entry.heading }}</button>
+        {%- endfor %}
       </div>
-      <h4><a href="{{ '/components/' | append: story | append: '/' | relative_url }}">{{ entry.heading }}</a></h4>
-      <p>{{ entry.line }}</p>
-      <p class="ff-crates"><a href="{{ '/' | append: entry.name | append: '/' | relative_url }}">{{ entry.name }}</a></p>
-    </article>
-    {%- endfor %}
+    </div>
+    <div class="ff-big-stage">
+      <iframe class="ff-live-frame" title="A bigger fastframe-ui component, compiled to WebAssembly for this page" loading="lazy"></iframe>
+    </div>
+    <div class="ff-big-about">
+      {%- for entry in interface.crates offset: 1 %}
+      {%- if entry.name == "fastframe-ui-dock" %}{% assign story = "dock" %}{% elsif entry.name == "fastframe-ui-diff" %}{% assign story = "diff" %}{% else %}{% assign story = "code-editor" %}{% endif %}
+      <article class="ff-big-item" data-about="{{ story }}">
+        <h4><a href="{{ '/components/' | append: story | append: '/' | relative_url }}">{{ entry.heading }}</a></h4>
+        <p>{{ entry.line }}</p>
+        <p class="ff-crates"><a href="{{ '/' | append: entry.name | append: '/' | relative_url }}">{{ entry.name }}</a></p>
+        <a class="ff-big-run" href="{{ '/components/' | append: story | append: '/' | relative_url }}">Run it in the gallery</a>
+      </article>
+      {%- endfor %}
+    </div>
   </div>
 </section>
 
