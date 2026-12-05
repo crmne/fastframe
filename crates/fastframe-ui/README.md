@@ -305,6 +305,14 @@ or state field, off until asked for:
   default, 0 for only the visible rows.
 - `TableCell::gap(ui, gap)` sets the gap between a cell's items (a title
   and its tag) without copying the whole style for every cell.
+- `Column::painted()`: the column's cells draw without a Ui of their
+  own, into the row's, clipped to the cell: for cells that paint (text,
+  a cover, a mark) or place what they hold themselves, as a Ui per cell
+  is most of what a table of such cells costs a frame (a third of the
+  frame in `examples/playlist_cost.rs`, a Spotifast playlist). Draw at
+  `TableCell::rect` and name what senses by `TableCell::id`, which stays
+  with the row as it scrolls (a button with `Button::show_at`). A
+  painted cell being edited gets its Ui back.
 - `Table::scrollbar_mode(ScrollbarMode::Always)`: the scrollbars show at
   rest (they show while scrolling by default), and the columns leave the
   vertical one its room while the rows overflow: `Table::scrollbar_gap`

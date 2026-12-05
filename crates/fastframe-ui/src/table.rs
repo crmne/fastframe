@@ -129,6 +129,7 @@ pub struct Column<'a> {
     fixed: bool,
     resizable: bool,
     editable: bool,
+    painted: bool,
     fill: bool,
     hide_below: Option<f32>,
 }
@@ -148,6 +149,7 @@ impl<'a> Column<'a> {
             fixed: false,
             resizable: true,
             editable: false,
+            painted: false,
             fill: false,
             hide_below: None,
         }
@@ -230,6 +232,20 @@ impl<'a> Column<'a> {
     /// Lets a double click on one of its cells start editing it.
     pub fn editable(mut self) -> Self {
         self.editable = true;
+        self
+    }
+
+    /// Draws its cells without a Ui of their own, for cells that paint
+    /// (text, an image, a mark) or place what they hold themselves: a Ui
+    /// per cell is most of what a table of such cells costs a frame.
+    /// [`TableDelegate::cell`] then gets the row's Ui, clipped to the
+    /// cell, which lays nothing out where the cell is: draw at
+    /// [`TableCell::rect`], and name what senses by [`TableCell::id`] (a
+    /// button with [`Button::show_at`](crate::Button::show_at)), as the
+    /// row's Ui gives its own widgets ids that change as the rows scroll.
+    /// A cell being edited gets its Ui back.
+    pub fn painted(mut self) -> Self {
+        self.painted = true;
         self
     }
 
@@ -529,12 +545,21 @@ impl ColumnWidths<'_> {
 }
 
 /// What a cell is told about itself.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TableCell<'a> {
     /// The row, in the order shown.
     pub row: usize,
     /// The column, as an index into the columns given to the table.
     pub column: usize,
+    /// Where the cell is, padding and all: the cell's Ui lays out inside
+    /// its padding, and a [painted](Column::painted) cell, which has no
+    /// Ui of its own, draws here.
+    pub rect: Rect,
+    /// The cell's id, the same from frame to frame wherever the row
+    /// scrolls to (it follows the row's key): the id of the cell's Ui,
+    /// and the one to name the widgets of a [painted](Column::painted)
+    /// cell by, such as [`Button::show_at`](crate::Button::show_at)'s.
+    pub id: egui::Id,
     /// The column's key.
     pub key: &'a str,
     /// How the column aligns its cells.
@@ -2278,6 +2303,8 @@ impl<'a> Table<'a> {
                     let cell = TableCell {
                         row,
                         column,
+                        rect: ui.max_rect(),
+                        id: ui.scope_id(),
                         key: &spec.key,
                         align: spec.align,
                         selected: false,
@@ -2337,6 +2364,8 @@ impl<'a> Table<'a> {
             let cell = TableCell {
                 row,
                 column,
+                rect: sizing.max_rect(),
+                id: sizing.scope_id(),
                 key: &spec.key,
                 align: spec.align,
                 selected: false,

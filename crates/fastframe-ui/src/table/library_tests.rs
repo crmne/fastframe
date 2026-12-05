@@ -892,11 +892,13 @@ fn a_row_asked_for_again_and_again_scrolls_once() {
 
 /// A widget in a cell keeps its id while the table scrolls, so its focus,
 /// its animations and what assistive technology knows of it stay with
-/// the row: with the cells padded or not.
+/// the row: with the cells padded or not, and in a painted cell a button
+/// named by the cell's id.
 #[test]
 fn a_cells_widgets_keep_their_ids_through_a_scroll() {
     #[derive(Default)]
     struct Links {
+        painted: bool,
         ids: std::collections::HashMap<usize, egui::Id>,
     }
     impl TableDelegate for Links {
@@ -907,18 +909,29 @@ fn a_cells_widgets_keep_their_ids_through_a_scroll() {
             row as u64 + 7
         }
         fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
-            let link = ui.add(egui::Label::new("Artist").sense(Sense::click()));
+            let link = if self.painted {
+                crate::Button::new("Artist").show_at(ui, cell.id, cell.rect)
+            } else {
+                ui.add(egui::Label::new("Artist").sense(Sense::click()))
+            };
             if cell.column == 0 {
                 self.ids.insert(cell.row, link.id);
             }
         }
     }
-    for padding in [Vec2::ZERO, vec2(8.0, 0.0)] {
-        let columns = columns();
+    for (padding, painted) in [
+        (Vec2::ZERO, false),
+        (vec2(8.0, 0.0), false),
+        (Vec2::ZERO, true),
+    ] {
+        let columns = columns().map(|column| if painted { column.painted() } else { column });
         let mut state = TableState::default();
         let mut window = Window::new();
         let (header, row) = window.heights();
-        let mut links = Links::default();
+        let mut links = Links {
+            painted,
+            ..Links::default()
+        };
         let mut ids_at = |scroll: Option<usize>, window: &mut Window, links: &mut Links| {
             for _ in 0..3 {
                 links.ids.clear();
@@ -937,9 +950,69 @@ fn a_cells_widgets_keep_their_ids_through_a_scroll() {
         let before = ids_at(None, &mut window, &mut links);
         let after = ids_at(Some(3), &mut window, &mut links);
         assert!(!after.contains_key(&0), "the table scrolled");
-        assert_eq!(before.get(&5), after.get(&5), "padding {padding:?}");
+        assert_eq!(
+            before.get(&5),
+            after.get(&5),
+            "padding {padding:?}, painted {painted}"
+        );
         assert!(before.contains_key(&5), "row 5 was drawn");
     }
+}
+
+/// A painted column's cells draw into the row's Ui, without one of their
+/// own: clipped to the cell, which `TableCell::rect` gives whole, padding
+/// and all. The other columns' cells have their Ui, named by the cell's
+/// id, and a painted cell gets its Ui back while it is edited.
+#[test]
+fn a_painted_cell_draws_into_the_rows_ui_at_its_rect() {
+    /// Each cell drawn: its row and column, its rect, the clip it got,
+    /// and whether its Ui was its own.
+    #[derive(Default)]
+    struct Seen {
+        cells: Vec<(usize, usize, Rect, Rect, bool)>,
+    }
+    impl TableDelegate for Seen {
+        fn row_count(&self) -> usize {
+            3
+        }
+        fn cell(&mut self, ui: &mut Ui, cell: &TableCell<'_>) {
+            let own = ui.scope_id() == cell.id;
+            self.cells
+                .push((cell.row, cell.column, cell.rect, ui.clip_rect(), own));
+        }
+    }
+    let columns = [
+        Column::new("name", "Name").width(160.0).painted(),
+        Column::new("amp", "Amp").width(120.0),
+    ];
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let mut seen = Seen::default();
+    let mut frame = |state: &mut TableState, seen: &mut Seen| {
+        seen.cells.clear();
+        window.frame(Vec::new(), |ui| {
+            Table::new(state, &columns)
+                .cell_padding(vec2(8.0, 3.0))
+                .show(ui, seen);
+        });
+    };
+    frame(&mut state, &mut seen);
+    frame(&mut state, &mut seen);
+    assert_eq!(seen.cells.len(), 6);
+    for &(row, column, rect, clip, own) in &seen.cells {
+        assert_eq!(own, column == 1, "row {row}, column {column}");
+        let width = if column == 0 { 160.0 } else { 120.0 };
+        assert!((rect.width() - width).abs() < 0.01, "{rect:?}");
+        assert!(rect.contains_rect(clip) && clip.is_positive(), "{clip:?}");
+    }
+    state.editing = Some((1, 0));
+    frame(&mut state, &mut seen);
+    let edited = seen
+        .cells
+        .iter()
+        .find(|&&(row, column, ..)| (row, column) == (1, 0))
+        .expect("the edited cell is drawn");
+    assert!(edited.4, "the edited cell has its Ui");
 }
 
 /// A delegate that draws a sortable heading itself, under a style that

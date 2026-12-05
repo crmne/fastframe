@@ -1662,8 +1662,9 @@ impl Measured<'_> {
 impl<'a> Button<'a> {
     /// Draws the button at its own size, centred in `rect`, without
     /// taking space in `ui`'s layout or making a Ui for it, and senses it
-    /// as `id`: for a button placed by hand, such as one in a row that
-    /// paints its cells rather than laying them out. Give `id` a salt for
+    /// as `id`: for a button placed by hand, such as one in a table's
+    /// [painted](crate::Column::painted) cell named by the cell's id
+    /// ([`TableCell::id`](crate::TableCell::id)). Give `id` a salt for
     /// each button in one place.
     ///
     /// ```

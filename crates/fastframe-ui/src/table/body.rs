@@ -499,17 +499,12 @@ impl<D: TableDelegate> Body<'_, '_, D> {
     fn cell(&mut self, ui: &mut Ui, rect: Rect, clip: Rect, row: usize, column: usize) {
         let spec = &self.table.columns[column];
         let editing = self.state.editing == Some((row, column));
-        let mut cell_ui = ui.new_child(
-            UiBuilder::new()
-                .max_rect(rect.shrink2(self.padding))
-                .scope_id(self.id.with(("cell", self.key, column)))
-                .layout(super::cell_layout(spec.align))
-                .style(Arc::clone(&self.cell_style)),
-        );
-        cell_ui.set_clip_rect(clip.intersect(rect));
+        let id = self.id.with(("cell", self.key, column));
         let cell = TableCell {
             row,
             column,
+            rect,
+            id,
             key: &spec.key,
             align: spec.align,
             selected: self.row_state.selected,
@@ -517,7 +512,23 @@ impl<D: TableDelegate> Body<'_, '_, D> {
             hovered: self.row_state.hovered,
             shown: self.shown,
         };
-        self.delegate.cell(&mut cell_ui, &cell);
+        if spec.painted && !editing {
+            // Into the row's Ui, clipped to the cell: no Ui of its own.
+            let row_clip = ui.clip_rect();
+            ui.set_clip_rect(clip.intersect(rect));
+            self.delegate.cell(ui, &cell);
+            ui.set_clip_rect(row_clip);
+        } else {
+            let mut cell_ui = ui.new_child(
+                UiBuilder::new()
+                    .max_rect(rect.shrink2(self.padding))
+                    .scope_id(id)
+                    .layout(super::cell_layout(spec.align))
+                    .style(Arc::clone(&self.cell_style)),
+            );
+            cell_ui.set_clip_rect(clip.intersect(rect));
+            self.delegate.cell(&mut cell_ui, &cell);
+        }
         if editing {
             self.style
                 .paint_edited_cell(&ui.painter_at(clip.intersect(rect)), self.theme, rect);
