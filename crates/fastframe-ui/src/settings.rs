@@ -881,6 +881,10 @@ fn settings_sidebar(
                 search_field(nav.ui(), &mut memory.query, placeholder);
             });
             nav.content(|nav| {
+                // The pages are one menu: its rows the look's row gap
+                // apart, not the gap a content leaves between groups.
+                let row_gap = tokens(nav.ui().ctx()).shape.metrics.sidebar_row_gap;
+                nav.ui().spacing_mut().item_spacing.y = row_gap;
                 for (page_ix, page) in pages.iter().enumerate() {
                     if !page.visible() {
                         continue;
@@ -1320,6 +1324,50 @@ mod tests {
         // Listed once, drawn once; only the shown page's controls ran.
         assert_eq!(pages_seen, 2);
         assert_eq!(controls, 2);
+    }
+
+    #[test]
+    fn the_sidebar_lists_pages_as_one_menu() {
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, crate::Look::shadcn());
+        let mut tops = std::collections::HashMap::new();
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                Settings::new("settings").show(ui, |settings| {
+                    for title in ["General", "About"] {
+                        settings.page(title, |page| {
+                            page.group("", |group| {
+                                group.note(SettingItem::new("Version 1.0"));
+                            });
+                        });
+                    }
+                });
+            });
+            output.textures_delta.clear();
+            let mut stack: Vec<egui::Shape> = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    egui::Shape::Vec(shapes) => stack.extend(shapes),
+                    // The sidebar's titles, left of the page.
+                    egui::Shape::Text(text) if text.pos.x < 200.0 => {
+                        tops.insert(text.galley.text().to_owned(), text.pos.y);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        // shadcn's `SidebarMenu gap-1`: the rows 4 points apart, not the
+        // 24 a sidebar's content leaves between groups.
+        let metrics = crate::tokens(&ctx).shape.metrics;
+        assert_eq!(
+            tops["About"] - tops["General"],
+            metrics.sidebar_row.height + metrics.sidebar_row_gap,
+            "{tops:?}"
+        );
     }
 
     /// A setting row settles whatever its control does: one that keeps its
