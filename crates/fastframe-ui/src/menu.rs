@@ -2200,6 +2200,13 @@ fn level<R>(
                     let shown = ScrollArea::vertical()
                         .id_salt(id)
                         .max_height((max_height - 2.0 * edge).max(0.0))
+                        // egui keeps a scroll area at least 64 points tall
+                        // and reports that as the rect it laid out in, so
+                        // a menu shorter than that, such as two 28-point
+                        // rows, read as laid out taller than it was, and
+                        // the first frame it was seen in was laid out
+                        // twice to shrink it to the size it already had.
+                        .min_scrolled_height(0.0)
                         .auto_shrink([true, true])
                         .show(ui, |ui| {
                             ui.spacing_mut().item_spacing = vec2(0.0, menu.row_gap);
@@ -3301,10 +3308,26 @@ mod tests {
         assert_eq!(harness.focused().as_deref(), Some("trigger"));
     }
 
-    /// The width of the open menu holding `labels` in each of `frames`
-    /// frames after the one that measures it, from its last row.
-    fn menu_widths(labels: &[&str], frames: usize) -> Vec<f32> {
-        let ctx = crate::shadcn_context();
+    /// A fresh context in `look`, for the tests that run a menu in every
+    /// look: a menu sizes itself from its look's rows, so what holds for
+    /// one look's rows can fail for another's, as egui's 64-point floor
+    /// on a scroll area did only for menus under 64 points tall.
+    fn context_in(look: fn() -> crate::Look) -> egui::Context {
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, look());
+        ctx
+    }
+
+    /// The menu metrics of `look`.
+    fn menu_metrics(look: fn() -> crate::Look) -> crate::metrics::MenuMetrics {
+        look().tokens(false).shape.metrics.menu
+    }
+
+    /// The width of the open menu holding `labels` in `look` in each of
+    /// `frames` frames after the one that measures it, from its last row.
+    fn menu_widths(look: fn() -> crate::Look, labels: &[&str], frames: usize) -> Vec<f32> {
+        let ctx = context_in(look);
+        let padding = 2.0 * menu_metrics(look).padding;
         (0..=frames)
             .map(|_| {
                 let input = egui::RawInput {
@@ -3317,7 +3340,7 @@ mod tests {
                     Menu::new().default_open(true).show(&trigger, |menu| {
                         for label in labels {
                             let row = menu.item(*label);
-                            width = row.rect.width() + 2.0 * crate::Metrics::default().menu.padding;
+                            width = row.rect.width() + padding;
                         }
                     });
                 });
@@ -3330,26 +3353,28 @@ mod tests {
 
     #[test]
     fn a_menu_is_as_wide_as_its_widest_row() {
-        // Short rows: the narrowest menu.
-        let short = menu_widths(&["Copy", "Cut"], 5);
-        assert!(
-            short.iter().all(|width| (width - MIN_WIDTH).abs() < 0.5),
-            "{short:?}"
-        );
+        for (name, look) in crate::geometry_tests::LOOKS {
+            // Short rows: the narrowest menu.
+            let short = menu_widths(look, &["Copy", "Cut"], 5);
+            assert!(
+                short.iter().all(|width| (width - MIN_WIDTH).abs() < 0.5),
+                "{name}: {short:?}"
+            );
 
-        // Wider than the minimum: the rows' own width, frame after frame,
-        // never the max width.
-        let long = ["Save as new file\u{2026}", "Save as template\u{2026}"];
-        let widths = menu_widths(&long, 5);
-        let measured = widths[0];
-        assert!(
-            measured > MIN_WIDTH && measured < MAX_WIDTH / 2.0,
-            "{widths:?}"
-        );
-        assert!(
-            widths.iter().all(|width| (width - measured).abs() < 0.5),
-            "{widths:?}"
-        );
+            // Wider than the minimum: the rows' own width, frame after
+            // frame, never the max width.
+            let long = ["Save as new file\u{2026}", "Save as template\u{2026}"];
+            let widths = menu_widths(look, &long, 5);
+            let measured = widths[0];
+            assert!(
+                measured > MIN_WIDTH && measured < MAX_WIDTH / 2.0,
+                "{name}: {widths:?}"
+            );
+            assert!(
+                widths.iter().all(|width| (width - measured).abs() < 0.5),
+                "{name}: {widths:?}"
+            );
+        }
     }
 
     /// ZapFast's chat menu, taller than the 400 points egui measures a
@@ -3357,47 +3382,52 @@ mod tests {
     /// nothing to scroll.
     #[test]
     fn a_menu_taller_than_four_hundred_points_shows_every_row() {
-        let ctx = crate::shadcn_context();
-        let id = Id::NULL.with("tall menu");
-        let frame = |open: bool| {
-            let input = egui::RawInput {
-                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 900.0))),
-                ..Default::default()
-            };
-            let mut rows = Vec::new();
-            let mut rect = None;
-            let mut output = ctx.run_ui(input, |ui| {
-                let button = ui.add(crate::Button::new("Chat"));
-                if open {
-                    Menu::open_at(ui.ctx(), id, pos2(100.0, 40.0));
-                }
-                Menu::new().id(id).show_context(&button, |menu| {
-                    for row in 0..16 {
-                        rows.push(menu.item(format!("Row {row}")).rect);
+        for (name, look) in crate::geometry_tests::LOOKS {
+            let ctx = context_in(look);
+            let id = Id::NULL.with("tall menu");
+            let frame = |open: bool| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 900.0))),
+                    ..Default::default()
+                };
+                let mut rows = Vec::new();
+                let mut rect = None;
+                let mut output = ctx.run_ui(input, |ui| {
+                    let button = ui.add(crate::Button::new("Chat"));
+                    if open {
+                        Menu::open_at(ui.ctx(), id, pos2(100.0, 40.0));
                     }
+                    Menu::new().id(id).show_context(&button, |menu| {
+                        for row in 0..16 {
+                            rows.push(menu.item(format!("Row {row}")).rect);
+                        }
+                    });
+                    rect = Menu::rect(ui.ctx(), id);
                 });
-                rect = Menu::rect(ui.ctx(), id);
-            });
-            output.textures_delta.clear();
-            (rect, rows)
-        };
-        frame(false);
-        frame(true);
-        for _ in 0..3 {
-            let (menu, rows) = frame(false);
-            let menu = menu.expect("open");
-            let last = *rows.last().expect("rows");
-            assert!(menu.height() > 400.0, "{menu:?}");
-            assert!(menu.contains_rect(last), "{last:?} is cut off by {menu:?}");
-            let rows_height = last.bottom() - rows[0].top();
-            // The padding and the frame's hairline on either side, and no
-            // room held back for scrolling.
-            let padding = 2.0 * crate::Metrics::default().menu.padding;
-            let extra = menu.height() - rows_height - padding;
-            assert!(
-                (0.0..=2.5).contains(&extra),
-                "{menu:?} holds rows {rows_height} tall"
-            );
+                output.textures_delta.clear();
+                (rect, rows)
+            };
+            frame(false);
+            frame(true);
+            for _ in 0..3 {
+                let (menu, rows) = frame(false);
+                let menu = menu.expect("open");
+                let last = *rows.last().expect("rows");
+                assert!(menu.height() > 400.0, "{name}: {menu:?}");
+                assert!(
+                    menu.contains_rect(last),
+                    "{name}: {last:?} is cut off by {menu:?}"
+                );
+                let rows_height = last.bottom() - rows[0].top();
+                // The padding and the frame's hairline on either side, and
+                // no room held back for scrolling.
+                let padding = 2.0 * menu_metrics(look).padding;
+                let extra = menu.height() - rows_height - padding;
+                assert!(
+                    (0.0..=2.5).contains(&extra),
+                    "{name}: {menu:?} holds rows {rows_height} tall"
+                );
+            }
         }
     }
 
@@ -3904,12 +3934,12 @@ mod tests {
     /// The width of a menu `.width(260)` holding a short row, a row too
     /// long for it, a Share submenu of its own 320 points and a Copy
     /// submenu that takes the menu's, each frame once both submenus have
-    /// been open: (menu, Share, Copy), measured from their rows.
-    fn sized_menu_widths() -> Vec<(f32, f32, f32)> {
+    /// been open, in `look`: (menu, Share, Copy), measured from their rows.
+    fn sized_menu_widths(look: fn() -> crate::Look) -> Vec<(f32, f32, f32)> {
         const TOO_LONG: &str = "A row far too long to fit in a menu this narrow, so it ends early";
-        let ctx = crate::shadcn_context();
+        let ctx = context_in(look);
         let id = Id::NULL.with("sized menu");
-        let padding = 2.0 * crate::Metrics::default().menu.padding;
+        let padding = 2.0 * menu_metrics(look).padding;
         let frame = |events: Vec<Event>, open: bool| {
             let input = egui::RawInput {
                 events,
@@ -3961,12 +3991,14 @@ mod tests {
 
     #[test]
     fn a_menu_and_each_submenu_take_the_width_their_builders_give() {
-        let frames = sized_menu_widths();
-        let (menu, share, _) = frames[0];
-        let (_, _, copy) = frames[1];
-        assert!((menu - 260.0).abs() < 0.5, "{frames:?}");
-        assert!((share - 320.0).abs() < 0.5, "{frames:?}");
-        assert!((copy - 260.0).abs() < 0.5, "{frames:?}");
+        for (name, look) in crate::geometry_tests::LOOKS {
+            let frames = sized_menu_widths(look);
+            let (menu, share, _) = frames[0];
+            let (_, _, copy) = frames[1];
+            assert!((menu - 260.0).abs() < 0.5, "{name}: {frames:?}");
+            assert!((share - 320.0).abs() < 0.5, "{name}: {frames:?}");
+            assert!((copy - 260.0).abs() < 0.5, "{name}: {frames:?}");
+        }
     }
 
     /// One frame of TonePush's preset menu: a header, 30 presets in a
@@ -4236,7 +4268,13 @@ mod tests {
     /// the title at the start and the aside at the end, over the rows.
     #[test]
     fn a_header_puts_its_title_first_and_its_aside_at_the_end() {
-        let ctx = crate::shadcn_context();
+        for (name, look) in crate::geometry_tests::LOOKS {
+            header_in(name, look);
+        }
+    }
+
+    fn header_in(name: &str, look: fn() -> crate::Look) {
+        let ctx = context_in(look);
         ctx.enable_accesskit();
         let id = Id::NULL.with("header menu");
         let frame = |open: bool| {
@@ -4271,25 +4309,28 @@ mod tests {
                 .iter()
                 .find(|(painted, _)| painted == text)
                 .map(|(_, rect)| *rect)
-                .unwrap_or_else(|| panic!("{text} was not painted: {texts:?}"))
+                .unwrap_or_else(|| panic!("{name}: {text} was not painted: {texts:?}"))
         };
-        let inset = crate::Metrics::default().menu.inset;
+        let inset = menu_metrics(look).inset;
         let title = find("Pod Go");
         let aside = find("connected");
         let presets = find("Presets");
         assert!(
             (title.left() - presets.left()).abs() < 1.5,
-            "{title:?} {presets:?}"
+            "{name}: {title:?} {presets:?}"
         );
-        assert!(title.bottom() < row.top(), "{title:?} above {row:?}");
+        assert!(
+            title.bottom() < row.top(),
+            "{name}: {title:?} above {row:?}"
+        );
         assert!(
             (aside.right() - (row.right() - inset)).abs() < 1.5,
-            "{aside:?} {row:?}"
+            "{name}: {aside:?} {row:?}"
         );
         // On one baseline: neither text reaches below it.
         assert!(
             (aside.bottom() - title.bottom()).abs() < 1.5,
-            "{aside:?} {title:?}"
+            "{name}: {aside:?} {title:?}"
         );
 
         // A screen reader reads both, as one label's text.
@@ -4303,7 +4344,7 @@ mod tests {
                 .iter()
                 .any(|(_, node)| node.role() == accesskit::Role::Label
                     && node.value() == Some("Pod Go, connected")),
-            "no header label"
+            "{name}: no header label"
         );
     }
 
@@ -4313,7 +4354,13 @@ mod tests {
     /// the label heads a group, so it lines up with the rows' labels.
     #[test]
     fn a_header_and_a_custom_row_start_flush_and_a_label_at_the_labels() {
-        let ctx = crate::shadcn_context();
+        for (name, look) in crate::geometry_tests::LOOKS {
+            flush_rows_in(name, look);
+        }
+    }
+
+    fn flush_rows_in(name: &str, look: fn() -> crate::Look) {
+        let ctx = context_in(look);
         let id = Id::NULL.with("flush menu");
         let texture = egui::load::SizedTexture::new(egui::TextureId::Managed(0), vec2(16.0, 16.0));
         let mut last = None;
@@ -4351,22 +4398,28 @@ mod tests {
                 .iter()
                 .find(|(painted, _)| painted == text)
                 .map(|(_, rect)| *rect)
-                .unwrap_or_else(|| panic!("{text} was not painted: {texts:?}"))
+                .unwrap_or_else(|| panic!("{name}: {text} was not painted: {texts:?}"))
         };
-        let menu = crate::Metrics::default().menu;
+        let menu = menu_metrics(look);
         let start = row.left() + menu.inset;
         let title = find("Night Drive");
-        assert!((title.left() - start).abs() < 1.5, "{title:?} {row:?}");
-        assert!((rating.left() - start).abs() < 0.5, "{rating:?} {row:?}");
+        assert!(
+            (title.left() - start).abs() < 1.5,
+            "{name}: {title:?} {row:?}"
+        );
+        assert!(
+            (rating.left() - start).abs() < 0.5,
+            "{name}: {rating:?} {row:?}"
+        );
         let label = find("Rate it");
         let similar = find("Find similar");
         assert!(
             (label.left() - similar.left()).abs() < 1.5,
-            "{label:?} {similar:?}"
+            "{name}: {label:?} {similar:?}"
         );
         assert!(
             label.left() - start > menu.icon,
-            "the label sits past the icon column: {label:?} {row:?}"
+            "{name}: the label sits past the icon column: {label:?} {row:?}"
         );
     }
 
@@ -4374,7 +4427,13 @@ mod tests {
     /// track's colour in its icon column, as a plain row can.
     #[test]
     fn a_submenu_row_shows_a_swatch_where_an_icon_goes() {
-        let ctx = crate::shadcn_context();
+        for (name, look) in crate::geometry_tests::LOOKS {
+            swatch_row_in(name, look);
+        }
+    }
+
+    fn swatch_row_in(name: &str, look: fn() -> crate::Look) {
+        let ctx = context_in(look);
         let id = Id::NULL.with("swatch menu");
         let orange = Color32::from_rgb(0xf5, 0x9e, 0x0b);
         let mut last = None;
@@ -4421,7 +4480,7 @@ mod tests {
                 _ => {}
             }
         }
-        let menu = crate::Metrics::default().menu;
+        let menu = menu_metrics(look);
         let column = egui::Rangef::new(
             colour.left() + menu.inset,
             colour.left() + menu.inset + menu.icon,
@@ -4432,7 +4491,7 @@ mod tests {
                 .any(|swatch| colour.contains(swatch.center())
                     && column.contains(swatch.left())
                     && column.contains(swatch.right())),
-            "no swatch in the Colour row's icon column: {swatches:?} {colour:?}"
+            "{name}: no swatch in the Colour row's icon column: {swatches:?} {colour:?}"
         );
         // The swatch opens the icon column for every row, as an icon does.
         let left = |text: &str| {
@@ -4440,17 +4499,29 @@ mod tests {
                 .iter()
                 .find(|(painted, _)| painted == text)
                 .map(|(_, rect)| rect.left())
-                .unwrap_or_else(|| panic!("{text} was not painted: {texts:?}"))
+                .unwrap_or_else(|| panic!("{name}: {text} was not painted: {texts:?}"))
         };
-        assert!(left("Find similar") - find.left() > menu.inset + menu.icon);
-        assert!((left("Find similar") - left("Colour")).abs() < 1.5);
+        assert!(
+            left("Find similar") - find.left() > menu.inset + menu.icon,
+            "{name}"
+        );
+        assert!(
+            (left("Find similar") - left("Colour")).abs() < 1.5,
+            "{name}"
+        );
     }
 
     /// TonePush's device card: a chevron at the card's right end opens a
     /// menu that hangs below the whole card, lined up with its start.
     #[test]
     fn a_menu_hangs_below_the_rect_it_is_shown_beside() {
-        let ctx = crate::shadcn_context();
+        for (name, look) in crate::geometry_tests::LOOKS {
+            hanging_menu_in(name, look);
+        }
+    }
+
+    fn hanging_menu_in(name: &str, look: fn() -> crate::Look) {
+        let ctx = context_in(look);
         let card = Rect::from_min_size(pos2(40.0, 60.0), vec2(240.0, 56.0));
         let chevron = Rect::from_min_max(pos2(card.right() - 32.0, card.top()), card.max);
         let frame = |events: Vec<Event>| {
@@ -4475,13 +4546,13 @@ mod tests {
         frame(vec![pointer(at, false)]);
         frame(Vec::new());
         let row = frame(Vec::new()).expect("the menu is open");
-        let edge = crate::Metrics::default().menu.padding;
+        let edge = menu_metrics(look).padding;
         assert!(
             (row.left() - edge - card.left()).abs() <= 1.5,
-            "{row:?} is not under the card's start"
+            "{name}: {row:?} is not under the card's start"
         );
-        assert!(row.top() > card.bottom(), "{row:?}");
-        assert!(row.top() < card.bottom() + 20.0, "{row:?}");
+        assert!(row.top() > card.bottom(), "{name}: {row:?}");
+        assert!(row.top() < card.bottom() + 20.0, "{name}: {row:?}");
     }
 
     /// Whether the Share submenu shows, each frame from a menu opened at
@@ -4994,9 +5065,13 @@ mod tests {
     }
 
     /// What the open menu holding `contents[i]` in frame `i` draws in each
-    /// frame: the menu's rectangle, its rows' and how many passes egui ran.
-    fn content_frames(contents: &[Content<'_>]) -> Vec<(Rect, Vec<Rect>, usize)> {
-        let ctx = crate::shadcn_context();
+    /// frame in `look`: the menu's rectangle, its rows' and how many
+    /// passes egui ran.
+    fn content_frames(
+        look: fn() -> crate::Look,
+        contents: &[Content<'_>],
+    ) -> Vec<(Rect, Vec<Rect>, usize)> {
+        let ctx = context_in(look);
         let id = Id::NULL.with("changing menu");
         contents
             .iter()
@@ -5033,9 +5108,9 @@ mod tests {
             .collect()
     }
 
-    /// The size of the menu once `content` has shown a while.
-    fn settled_size(content: Content<'_>) -> Vec2 {
-        content_frames(&[content; 4])[3].0.size()
+    /// The size of the menu once `content` has shown a while in `look`.
+    fn settled_size(look: fn() -> crate::Look, content: Content<'_>) -> Vec2 {
+        content_frames(look, &[content; 4])[3].0.size()
     }
 
     /// Spotifast's playlist menus, whose rows a filter adds and takes
@@ -5062,29 +5137,31 @@ mod tests {
         .into_iter()
         .map(|rows| Content { rows, free: None })
         .collect();
-        let frames = content_frames(&sequence);
-        let padding = 2.0 * crate::Metrics::default().menu.padding;
-        // The first frame measures the menu unseen.
-        for (index, (content, (rect, rows, passes))) in
-            sequence.iter().zip(&frames).enumerate().skip(1)
-        {
-            let settled = settled_size(*content);
-            assert!(
-                (rect.size() - settled).length() < 0.5,
-                "frame {index}: {rect:?} rather than {settled:?}"
-            );
-            for row in rows {
+        for (name, look) in crate::geometry_tests::LOOKS {
+            let frames = content_frames(look, &sequence);
+            let padding = 2.0 * menu_metrics(look).padding;
+            // The first frame measures the menu unseen.
+            for (index, (content, (rect, rows, passes))) in
+                sequence.iter().zip(&frames).enumerate().skip(1)
+            {
+                let settled = settled_size(look, *content);
                 assert!(
-                    rect.contains_rect(*row),
-                    "frame {index}: {row:?} outside {rect:?}"
+                    (rect.size() - settled).length() < 0.5,
+                    "{name}: frame {index}: {rect:?} rather than {settled:?}"
                 );
-                assert!(
-                    (row.width() + padding - rect.width()).abs() < 2.5,
-                    "frame {index}: {row:?} is not as wide as {rect:?}"
-                );
-            }
-            if sequence[index - 1].rows == content.rows {
-                assert_eq!(*passes, 1, "frame {index} changed nothing");
+                for row in rows {
+                    assert!(
+                        rect.contains_rect(*row),
+                        "{name}: frame {index}: {row:?} outside {rect:?}"
+                    );
+                    assert!(
+                        (row.width() + padding - rect.width()).abs() < 2.5,
+                        "{name}: frame {index}: {row:?} is not as wide as {rect:?}"
+                    );
+                }
+                if sequence[index - 1].rows == content.rows {
+                    assert_eq!(*passes, 1, "{name}: frame {index} changed nothing");
+                }
             }
         }
     }
@@ -5103,16 +5180,21 @@ mod tests {
             rows,
             free: Some(40.0),
         };
-        let frames = content_frames(&[long, long, short, short, long, long]);
-        let settled = settled_size(long);
-        for index in [1, 4, 5] {
-            let rect = frames[index].0;
+        for (name, look) in crate::geometry_tests::LOOKS {
+            let frames = content_frames(look, &[long, long, short, short, long, long]);
+            let settled = settled_size(look, long);
+            for index in [1, 4, 5] {
+                let rect = frames[index].0;
+                assert!(
+                    (rect.height() - settled.y).abs() < 0.5,
+                    "{name}: frame {index}: {rect:?} rather than {settled:?}"
+                );
+            }
             assert!(
-                (rect.height() - settled.y).abs() < 0.5,
-                "frame {index}: {rect:?} rather than {settled:?}"
+                frames[3].0.height() < settled.y - 300.0,
+                "{name}: {frames:?}"
             );
         }
-        assert!(frames[3].0.height() < settled.y - 300.0, "{frames:?}");
     }
 
     /// How a menu in [`settling_frames`] opens.
@@ -5131,13 +5213,14 @@ mod tests {
     /// where `hover` says, if anywhere: how many passes egui ran, and the
     /// frame the menu asked for (`motion::requested_frame`).
     fn settling_frames(
+        look: fn() -> crate::Look,
         frames: usize,
         opening: Opening,
         width: Option<f32>,
         add: &dyn Fn(&mut MenuUi<'_>),
         hover: &dyn Fn() -> Option<Pos2>,
     ) -> Vec<(usize, Option<std::time::Duration>)> {
-        let ctx = crate::shadcn_context();
+        let ctx = context_in(look);
         let id = Id::NULL.with("settling menu");
         let mut button = Rect::NOTHING;
         (0..frames)
@@ -5256,9 +5339,12 @@ mod tests {
     /// icon column: opening it again forgot what it had learned.
     #[test]
     fn a_menu_settles_and_then_asks_for_no_frames() {
-        for opening in [Opening::Click, Opening::KeyEveryFrame] {
-            let frames = settling_frames(60, opening, Some(276.0), &preset_menu, &|| None);
-            assert_settles(&format!("preset menu, {opening:?}"), &frames);
+        for (look_name, look) in crate::geometry_tests::LOOKS {
+            for opening in [Opening::Click, Opening::KeyEveryFrame] {
+                let frames =
+                    settling_frames(look, 60, opening, Some(276.0), &preset_menu, &|| None);
+                assert_settles(&format!("{look_name}: preset menu, {opening:?}"), &frames);
+            }
         }
 
         // The other ways a menu sizes itself: rows the app draws in its
@@ -5292,22 +5378,25 @@ mod tests {
                 .map(|rect| rect.center())
         };
         let still = || None;
-        for (name, add, hover) in [
-            (
-                "free",
-                &free as &dyn Fn(&mut MenuUi<'_>),
-                &still as &dyn Fn() -> Option<Pos2>,
-            ),
-            ("tall", &tall, &still),
-            ("nested", &nested, &rests),
-        ] {
-            for opening in [Opening::Click, Opening::KeyEveryFrame] {
-                opened.set(false);
-                versions.set(Rect::NOTHING);
-                let frames = settling_frames(60, opening, None, add, hover);
-                assert_settles(&format!("{name} menu, {opening:?}"), &frames);
-                if name == "nested" {
-                    assert!(opened.get(), "the submenu opened, {opening:?}");
+        for (look_name, look) in crate::geometry_tests::LOOKS {
+            for (name, add, hover) in [
+                (
+                    "free",
+                    &free as &dyn Fn(&mut MenuUi<'_>),
+                    &still as &dyn Fn() -> Option<Pos2>,
+                ),
+                ("tall", &tall, &still),
+                ("nested", &nested, &rests),
+            ] {
+                for opening in [Opening::Click, Opening::KeyEveryFrame] {
+                    opened.set(false);
+                    versions.set(Rect::NOTHING);
+                    let frames = settling_frames(look, 60, opening, None, add, hover);
+                    let what = format!("{look_name}: {name} menu, {opening:?}");
+                    assert_settles(&what, &frames);
+                    if name == "nested" {
+                        assert!(opened.get(), "{what}: the submenu opened");
+                    }
                 }
             }
         }
