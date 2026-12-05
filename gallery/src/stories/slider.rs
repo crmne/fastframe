@@ -20,6 +20,7 @@ pub(crate) struct State {
     hsla: [f32; 4],
     speed: f32,
     quality: f32,
+    position: f32,
 }
 
 impl Default for State {
@@ -34,6 +35,7 @@ impl Default for State {
             hsla: [0.6, 0.7, 0.5, 1.0],
             speed: 1.0,
             quality: 128.0,
+            position: 84.0,
         }
     }
 }
@@ -238,6 +240,23 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             ui.add(
                 Slider::new(&mut state.quality, 0.0..=320.0)
                     .stops([24.0, 96.0, 128.0, 160.0, 320.0]),
+            );
+        });
+        // docs:end
+    });
+
+    section(ui, "Thumb on hover", |ui| {
+        // docs:begin thumb-on-hover
+        // A song's progress: a bare bar whose thumb shows under the
+        // pointer, as media players draw it.
+        ui.vertical(|ui| {
+            ui.set_max_width(360.0);
+            let time = |seconds: f32| format!("{}:{:02}", seconds as u32 / 60, seconds as u32 % 60);
+            header(ui, "Low Tide", format!("{} / 3:41", time(state.position)));
+            ui.add(
+                Slider::new(&mut state.position, 0.0..=221.0)
+                    .thumb_on_hover(true)
+                    .label("Position"),
             );
         });
         // docs:end

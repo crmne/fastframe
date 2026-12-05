@@ -58,6 +58,7 @@ pub struct Slider<'a> {
     thumb_color: Option<Color32>,
     label: Cow<'a, str>,
     disabled: bool,
+    thumb_on_hover: bool,
 }
 
 impl<'a> std::fmt::Debug for Slider<'a> {
@@ -100,6 +101,7 @@ impl<'a> Slider<'a> {
             thumb_color: None,
             label: Cow::Borrowed(""),
             disabled: false,
+            thumb_on_hover: false,
         }
     }
 
@@ -169,6 +171,16 @@ impl<'a> Slider<'a> {
     /// The name assistive technology announces for the slider.
     pub fn label(mut self, label: impl Into<Cow<'a, str>>) -> Self {
         self.label = label.into();
+        self
+    }
+
+    /// Shows the thumb only while the pointer is over the slider, it is
+    /// dragged or it has the keyboard, growing out of the bar's end of the
+    /// fill: a bare bar the rest of the time, as a media player's progress
+    /// bar is (Apple Music's, Spotify's). Pressing anywhere on the bar
+    /// still seeks there.
+    pub fn thumb_on_hover(mut self, thumb_on_hover: bool) -> Self {
+        self.thumb_on_hover = thumb_on_hover;
         self
     }
 
@@ -556,7 +568,18 @@ impl egui::Widget for Slider<'_> {
             );
         }
 
-        if enabled {
+        // How much of the thumb shows: all of it unless it waits for the
+        // pointer or the keyboard.
+        let shown = if self.thumb_on_hover {
+            ui.ctx().animate_bool_responsive(
+                id.with("thumb shown"),
+                response.hovered() || pressed || response.has_focus(),
+            )
+        } else {
+            1.0
+        };
+        if enabled && shown > 0.0 {
+            let thumb = thumb * shown;
             let hover = response.hover_pos();
             let grabbing_start = ui.memory(|memory| memory.data.get_temp::<bool>(grab_id));
             let thumbs: &[(bool, f32)] = if is_range {
@@ -747,6 +770,55 @@ mod tests {
         });
         assert_eq!(horizontal.size(), vec2(200.0, 24.0));
         assert_eq!(vertical.size(), vec2(24.0, 120.0));
+    }
+
+    /// How many circles (a thumb's edge and face, its ring) a frame of a
+    /// slider painted, with the pointer at `pointer`.
+    fn circles(thumb_on_hover: bool, pointer: Option<Pos2>) -> usize {
+        let ctx = egui::Context::default();
+        ctx.global_style_mut(|style| style.animation_time = 0.0);
+        let mut count = 0;
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                events: pointer.map(egui::Event::PointerMoved).into_iter().collect(),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let mut value = 0.4;
+                ui.add(
+                    Slider::new(&mut value, 0.0..=1.0)
+                        .length(200.0)
+                        .thumb_on_hover(thumb_on_hover),
+                );
+            });
+            fn count_circles(shape: &egui::Shape) -> usize {
+                match shape {
+                    egui::Shape::Vec(shapes) => shapes.iter().map(count_circles).sum(),
+                    egui::Shape::Circle(_) => 1,
+                    _ => 0,
+                }
+            }
+            count = output
+                .shapes
+                .iter()
+                .map(|clipped| count_circles(&clipped.shape))
+                .sum();
+            output.textures_delta.clear();
+        }
+        count
+    }
+
+    #[test]
+    fn a_thumb_on_hover_shows_only_under_the_pointer() {
+        // The slider sits at the top left; its bar runs along y = 12.
+        let over = Some(pos2(60.0, 12.0));
+        let away = Some(pos2(600.0, 400.0));
+        assert!(
+            circles(false, away) > 0,
+            "a plain slider always has its thumb"
+        );
+        assert_eq!(circles(true, away), 0, "no thumb away from the pointer");
+        assert!(circles(true, over) > 0, "the thumb shows under the pointer");
     }
 
     #[test]
