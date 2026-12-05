@@ -14,6 +14,16 @@ use super::{Probe, TestApp};
 pub(crate) const APP: TestApp = TestApp {
     name: "Settings",
     slug: "test-settings",
+    click: None,
+    draw,
+};
+
+/// The settings window on its Account page, with the profile form, for
+/// the checks and contact sheets.
+pub(crate) const ACCOUNT: TestApp = TestApp {
+    name: "Settings, account",
+    slug: "test-settings-account",
+    click: Some("Account"),
     draw,
 };
 

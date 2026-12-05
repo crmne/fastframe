@@ -16,6 +16,7 @@ use super::{Probe, TestApp, centred_stack, inset, padded, page_inset};
 pub(crate) const APP: TestApp = TestApp {
     name: "Music",
     slug: "test-music",
+    click: None,
     draw,
 };
 

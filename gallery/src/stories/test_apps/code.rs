@@ -16,6 +16,7 @@ use super::{Probe, TestApp};
 pub(crate) const APP: TestApp = TestApp {
     name: "Code",
     slug: "test-code",
+    click: None,
     draw,
 };
 

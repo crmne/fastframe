@@ -17,6 +17,7 @@ use super::{Probe, TestApp, centred_row, inset, padded, page_inset};
 pub(crate) const APP: TestApp = TestApp {
     name: "Tracker",
     slug: "test-tracker",
+    click: None,
     draw,
 };
 
@@ -25,6 +26,7 @@ pub(crate) const APP: TestApp = TestApp {
 pub(crate) const DIALOG: TestApp = TestApp {
     name: "Tracker, new issue",
     slug: "test-tracker-dialog",
+    click: None,
     draw: |ui, state, probe| {
         state.tracker.dialog = true;
         draw(ui, state, probe);
@@ -35,6 +37,7 @@ pub(crate) const DIALOG: TestApp = TestApp {
 pub(crate) const PALETTE: TestApp = TestApp {
     name: "Tracker, command palette",
     slug: "test-tracker-palette",
+    click: None,
     draw: |ui, state, probe| {
         state.tracker.palette = true;
         draw(ui, state, probe);

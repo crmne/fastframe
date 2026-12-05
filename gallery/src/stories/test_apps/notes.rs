@@ -19,6 +19,7 @@ use super::{Probe, TestApp, centred_row, centred_stack, padded};
 pub(crate) const APP: TestApp = TestApp {
     name: "Notes",
     slug: "test-notes",
+    click: None,
     draw,
 };
 
@@ -26,6 +27,7 @@ pub(crate) const APP: TestApp = TestApp {
 pub(crate) const RAIL: TestApp = TestApp {
     name: "Notes, sidebar folded",
     slug: "test-notes-rail",
+    click: None,
     draw: |ui, state, probe| {
         state.notes.rail = true;
         draw(ui, state, probe);
@@ -36,6 +38,7 @@ pub(crate) const RAIL: TestApp = TestApp {
 pub(crate) const SHARE: TestApp = TestApp {
     name: "Notes, sharing",
     slug: "test-notes-share",
+    click: None,
     draw: |ui, state, probe| {
         state.notes.share = true;
         draw(ui, state, probe);

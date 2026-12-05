@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use eframe::egui;
-use egui::epaint::{ClippedShape, ImageData, TextureId};
+use egui::epaint::{ClippedShape, ImageData, Shape, TextureId};
 
 use super::{Probe, State, TestApp, WINDOW};
 
@@ -19,6 +19,9 @@ pub(crate) struct Drawn {
     pub(crate) probe: Probe,
     /// Every texture as the last frame left it, by id.
     pub(crate) textures: HashMap<TextureId, egui::ColorImage>,
+    /// The last frame's accessibility tree: its widgets, their roles and
+    /// rects, and which holds which.
+    pub(crate) accesskit: Option<egui::accesskit::TreeUpdate>,
 }
 
 impl Drawn {
@@ -50,6 +53,7 @@ pub(crate) fn draw(app: &TestApp, look: &str, dark: bool, ppp: f32, label: Optio
             .definitions(),
     );
     ctx.set_pixels_per_point(ppp);
+    ctx.enable_accesskit();
     fastframe_ui::set_look(&ctx, crate::app::look_named(look, None));
     ctx.set_theme(crate::app::appearance(dark));
     ctx.global_style_mut(|style| style.animation_time = 0.0);
@@ -59,10 +63,27 @@ pub(crate) fn draw(app: &TestApp, look: &str, dark: bool, ppp: f32, label: Optio
     let mut probe = Probe::default();
     let mut shapes = Vec::new();
     let mut textures: HashMap<TextureId, egui::ColorImage> = HashMap::new();
-    for _ in 0..5 {
+    let mut accesskit = None;
+    // Five frames to settle; with a click, the pointer moves onto its
+    // text, presses and lets go, and five more frames settle what it
+    // opened.
+    let mut target: Option<egui::Pos2> = None;
+    let frames = if app.click.is_some() { 10 } else { 5 };
+    for frame in 0..frames {
         probe = Probe::default();
+        let events = match (target, frame) {
+            (Some(pos), 5) => vec![egui::Event::PointerMoved(pos)],
+            (Some(pos), 6 | 7) => vec![egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed: frame == 6,
+                modifiers: egui::Modifiers::NONE,
+            }],
+            _ => Vec::new(),
+        };
         let input = egui::RawInput {
             screen_rect: Some(screen),
+            events,
             ..egui::RawInput::default()
         };
         let output = ctx.run_ui(input, |ui| {
@@ -113,13 +134,35 @@ pub(crate) fn draw(app: &TestApp, look: &str, dark: bool, ppp: f32, label: Optio
         }
         output.textures_delta.clear();
         shapes = std::mem::take(&mut output.shapes);
+        accesskit = output.platform_output.accesskit_update.take();
+        if frame == 4
+            && let Some(text) = app.click
+        {
+            target = find_text(&shapes, text);
+            assert!(target.is_some(), "{}: no {text:?} to click", app.name);
+        }
     }
     Drawn {
         ctx,
         shapes,
         probe,
         textures,
+        accesskit,
     }
+}
+
+/// The centre of the first text painted that reads `text`.
+fn find_text(shapes: &[ClippedShape], text: &str) -> Option<egui::Pos2> {
+    fn walk(shape: &Shape, text: &str) -> Option<egui::Pos2> {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter().find_map(|shape| walk(shape, text)),
+            Shape::Text(shape) if shape.galley.job.text == text => {
+                Some(shape.pos + shape.galley.rect.center().to_vec2())
+            }
+            _ => None,
+        }
+    }
+    shapes.iter().find_map(|clipped| walk(&clipped.shape, text))
 }
 
 /// The height of a contact sheet tile's caption strip, in points.

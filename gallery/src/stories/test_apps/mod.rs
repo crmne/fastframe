@@ -16,6 +16,8 @@ use fastframe_ui::tokens;
 use super::Story;
 
 mod admin;
+#[cfg(test)]
+mod buttons;
 mod chat;
 mod code;
 #[cfg(test)]
@@ -40,6 +42,10 @@ pub(crate) use probe::Probe;
 pub(crate) struct TestApp {
     pub(crate) name: &'static str,
     pub(crate) slug: &'static str,
+    /// A text the checks and contact sheets click once the app has
+    /// settled, to open what the app keeps in its components' own state
+    /// (a settings page, say), or `None`.
+    pub(crate) click: Option<&'static str>,
     pub(crate) draw: fn(&mut egui::Ui, &mut State, &mut Probe),
 }
 
@@ -48,6 +54,7 @@ pub(crate) struct TestApp {
 pub(crate) const APPS: &[TestApp] = &[
     mail::APP,
     settings::APP,
+    settings::ACCOUNT,
     music::APP,
     tracker::APP,
     tracker::DIALOG,

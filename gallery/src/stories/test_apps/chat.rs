@@ -17,6 +17,7 @@ use super::{Probe, TestApp, centred_row, centred_stack, inset, padded};
 pub(crate) const APP: TestApp = TestApp {
     name: "Chat",
     slug: "test-chat",
+    click: None,
     draw,
 };
 
@@ -24,6 +25,7 @@ pub(crate) const APP: TestApp = TestApp {
 pub(crate) const POPOVER: TestApp = TestApp {
     name: "Chat, contact details",
     slug: "test-chat-popover",
+    click: None,
     draw: |ui, state, probe| {
         state.chat.details = true;
         draw(ui, state, probe);

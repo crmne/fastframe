@@ -41,14 +41,16 @@ cargo run -p fastframe-gallery -- app tracker --look fastframe --theme catppucci
 otherwise follows the system. The same flags work for the whole gallery,
 where the apps are listed under "Test apps".
 
-Seven more states are drawn by the checks and contact sheets and open alone
-too: `tracker-dialog`, `tracker-palette`, `chat-popover`, `admin-confirm`, `admin-edit`,
-`notes-rail` and `notes-share`.
+Eight more states are drawn by the checks and contact sheets and open alone
+too: `settings-account`, `tracker-dialog`, `tracker-palette`, `chat-popover`,
+`admin-confirm`, `admin-edit`, `notes-rail` and `notes-share`. The checks open
+the settings window's Account page with a click; alone it opens on General.
 
 ### Checks and contact sheets
 
 ```sh
-# Spacing rules over every app, look, appearance and 1x/2x density.
+# Spacing rules over every app, look, appearance and 1x/2x density, and
+# no two buttons touching outside a button group or a split button.
 cargo test -p fastframe-gallery test_apps
 
 # Every finding of every rule, including the ones left for a decision.

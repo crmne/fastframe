@@ -18,6 +18,7 @@ use super::{Probe, TestApp, centred_row, centred_stack, padded, page_inset};
 pub(crate) const APP: TestApp = TestApp {
     name: "Admin",
     slug: "test-admin",
+    click: None,
     draw,
 };
 
@@ -25,6 +26,7 @@ pub(crate) const APP: TestApp = TestApp {
 pub(crate) const CONFIRM: TestApp = TestApp {
     name: "Admin, delete order",
     slug: "test-admin-confirm",
+    click: None,
     draw: |ui, state, probe| {
         state.admin.confirm = true;
         draw(ui, state, probe);
@@ -35,6 +37,7 @@ pub(crate) const CONFIRM: TestApp = TestApp {
 pub(crate) const EDIT: TestApp = TestApp {
     name: "Admin, edit customer",
     slug: "test-admin-edit",
+    click: None,
     draw: |ui, state, probe| {
         state.admin.edit = true;
         draw(ui, state, probe);
