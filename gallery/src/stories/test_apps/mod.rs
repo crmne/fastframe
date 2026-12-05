@@ -53,6 +53,7 @@ pub(crate) struct TestApp {
 /// and contact sheets also draw (a dialog, a palette, a popover open).
 pub(crate) const APPS: &[TestApp] = &[
     mail::APP,
+    mail::ACCOUNTS,
     settings::APP,
     settings::ACCOUNT,
     music::APP,

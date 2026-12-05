@@ -1,12 +1,12 @@
-//! A mail client: mailboxes in a sidebar, a searchable message list, the
-//! open message with its toolbar, tags and attachments, a reply box and a
-//! status bar.
+//! A mail client: mailboxes in a sidebar whose header switches accounts
+//! from a menu, a searchable message list, the open message with its
+//! toolbar, tags and attachments, a reply box and a status bar.
 
 use eframe::egui;
 use fastframe_ui::{
-    Attachment, Avatar, Button, Input, Label, List, ListState, SidebarHeader, SidebarMenuItem,
-    Size, SplitColumn, SplitView, SplitViewState, StatusBar, Tag, TagColor, TextRole, Textarea,
-    TitleBar, Toolbar, button_styles, tokens,
+    Attachment, Avatar, Button, Input, Label, List, ListState, Menu, MenuItem, SidebarHeader,
+    SidebarMenuItem, Size, SplitColumn, SplitView, SplitViewState, StatusBar, Tag, TagColor,
+    TextRole, Textarea, TitleBar, Toolbar, button_styles, tokens,
 };
 
 use super::super::Story;
@@ -19,6 +19,22 @@ pub(crate) const APP: TestApp = TestApp {
     click: None,
     draw,
 };
+
+/// The mail client with its account menu open, for the checks and the
+/// contact sheets.
+pub(crate) const ACCOUNTS: TestApp = TestApp {
+    name: "Mail, accounts",
+    slug: "test-mail-accounts",
+    click: Some("fern@example.org"),
+    draw,
+};
+
+/// The accounts the sidebar's header switches between: name, address and
+/// icon.
+const ACCOUNT_NAMES: [(&str, &str, &str); 2] = [
+    ("Fern Post", "fern@example.org", "inbox"),
+    ("Fieldwork", "fern@fieldwork.org", "building"),
+];
 
 pub(crate) const STORY: Story = Story {
     name: "Mail",
@@ -99,6 +115,7 @@ const MAILBOXES: [(&str, &str, usize); 5] = [
 pub(crate) struct State {
     split: SplitViewState,
     mailbox: usize,
+    account: usize,
     list: ListState,
     search: String,
     reply: String,
@@ -111,6 +128,7 @@ impl Default for State {
         Self {
             split: SplitViewState::default(),
             mailbox: 0,
+            account: 0,
             list,
             search: String::new(),
             reply: String::new(),
@@ -146,6 +164,7 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
     let mailbox = &mut state.mailbox;
+    let account = &mut state.account;
     let list = &mut state.list;
     let search = &mut state.search;
     let reply = &mut state.reply;
@@ -156,14 +175,43 @@ fn draw(ui: &mut egui::Ui, state: &mut super::State, probe: &mut Probe) {
         .show(&mut columns_ui, |column| match column {
             SplitColumn::Sidebar(nav) => {
                 nav.header(|nav| {
-                    let tile = tokens(nav.ui().ctx()).hues.blue;
-                    let icon = glyph(nav.ui().ctx(), "inbox");
-                    nav.add_header(
-                        SidebarHeader::new("Fern Post")
-                            .subtitle("fern@example.org")
+                    let ui = nav.ui();
+                    let menu = ui.scope_id().with("accounts");
+                    let hues = tokens(ui.ctx()).hues;
+                    let tiles = [hues.blue, hues.green];
+                    let (name, address, icon) = ACCOUNT_NAMES[*account];
+                    let icon = glyph(ui.ctx(), icon);
+                    let open = egui::Popup::is_id_open(ui.ctx(), menu);
+                    let header = nav.add_header(
+                        SidebarHeader::new(name)
+                            .subtitle(address)
                             .icon(icon)
-                            .tile(tile),
+                            .tile(tiles[*account])
+                            .selected(open),
                     );
+                    Menu::new()
+                        .id(menu)
+                        .min_width(header.rect.width().ceil())
+                        .checks_on_right()
+                        .show(&header, |menu| {
+                            let ctx = menu.ui().ctx().clone();
+                            menu.label("Accounts");
+                            for (index, (name, _, icon)) in ACCOUNT_NAMES.into_iter().enumerate() {
+                                let item = MenuItem::new(name)
+                                    .icon(glyph(&ctx, icon))
+                                    .checked(*account == index);
+                                if menu.add(item).clicked() {
+                                    *account = index;
+                                }
+                            }
+                            menu.separator();
+                            menu.add(
+                                MenuItem::new("Add account\u{2026}").icon(glyph(&ctx, "plus")),
+                            );
+                            menu.add(
+                                MenuItem::new("Account settings").icon(glyph(&ctx, "settings")),
+                            );
+                        });
                 });
                 nav.content(|nav| {
                     nav.group("Mailboxes", |nav| {
