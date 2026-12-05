@@ -3,7 +3,7 @@
 
 use std::borrow::Cow;
 
-use egui::{Color32, Painter, Rect, Response, Role, Stroke, Ui, WidgetInfo};
+use egui::{Color32, Painter, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo};
 
 use crate::alert::icons;
 use crate::button::{Corners, Edges};
@@ -211,6 +211,10 @@ impl<'a> DropdownButton<'a> {
         }
 
         let anchor = response.rect.union(caret_response.rect);
+        // One control of two buttons, as a button group is: screen readers
+        // hear the halves as one group.
+        ui.interact(anchor, caret_response.id.with("split"), Sense::hover())
+            .widget_info(|| WidgetInfo::new(Role::Group));
         let inner = menu.show_beside(&caret_response, anchor, add);
         DropdownButtonResponse {
             response,
