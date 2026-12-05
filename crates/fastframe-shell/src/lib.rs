@@ -247,20 +247,6 @@ impl<A: Resident> Shell<A> {
         self
     }
 
-    /// Does nothing, and is kept so apps that pass `fastframe_tray::idle`
-    /// still build.
-    ///
-    /// The shell's own sleep between headless ticks now does what `idle` was
-    /// passed for: on macOS it runs AppKit's event loop, so the menu-bar
-    /// item, the Dock and the app menus answer, and on Windows it answers
-    /// the thread's window messages, so the app never looks hung. Unlike
-    /// `idle`, a wake ends it at once rather than at the next 150 ms slice.
-    #[deprecated(note = "the shell serves AppKit and Windows messages itself: remove the call")]
-    pub fn idle(self, idle: fn(Duration)) -> Self {
-        let _ = idle;
-        self
-    }
-
     /// Runs the app until it quits, then calls [`Resident::shutdown`].
     ///
     /// The calling thread runs every window and headless tick, so it is
@@ -1248,18 +1234,6 @@ mod tests {
                 HEADLESS_TICK,
             ]
         );
-    }
-
-    /// The deprecated `idle` is never called: the shell's own sleep serves
-    /// AppKit and Windows' messages.
-    #[test]
-    #[allow(deprecated, reason = "the call apps still make must keep building")]
-    fn an_idle_passed_by_an_older_app_is_not_used() {
-        let waker = Waker::default();
-        let script = script(&[Closed::Hide], &[Headless::Wait, Headless::Quit], false);
-        let shell = Shell::new(script, &waker).idle(|_| panic!("idle is not used"));
-        assert_eq!(run(shell, |_| {}), 1);
-        assert_eq!(slept(), [HEADLESS_TICK]);
     }
 
     /// When the sleep ends: a wake, a `wake_after` come due, or its own end,

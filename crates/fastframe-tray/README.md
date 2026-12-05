@@ -120,10 +120,6 @@ out and put back after the shown entries before it.
   window (AppKit calls that visible). While headless, fastframe-shell's
   sleep runs AppKit's loop, so the item, its menu and the Dock answer.
 - Anywhere else, `spawn` returns `None`.
-- `idle` is deprecated: fastframe-shell's headless sleep does what it did
-  (AppKit's loop on macOS, the thread's window messages on Windows) and,
-  unlike it, ends at once when the app is woken, so an app on the shell no
-  longer passes it to `Shell::idle`.
 
 ## The Dock alone (macOS)
 

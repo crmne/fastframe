@@ -76,9 +76,9 @@ window's options, such as which kind of window it is.
   at once, and `Waker::wake_after` ends it when due. A hidden app with
   nothing to do wakes twice a minute instead of 400 times.
 - The sleep serves the main thread's own events on every platform, so no
-  `idle` function is passed any more (`Shell::idle` is deprecated and does
-  nothing). On macOS it runs AppKit's loop, so the menu-bar item, the Dock
-  and the app menus answer; a wake from any thread stops the loop, and so
+  `idle` function is passed any more (`Shell::idle` and
+  `fastframe_tray::idle` were removed in 0.19.0). On macOS it runs AppKit's
+  loop, so the menu-bar item, the Dock and the app menus answer; a wake from any thread stops the loop, and so
   does a menu item chosen anywhere in the app, so an app menu whose clicks
   are queued for the next frame is read at once (with a window open, a
   chosen menu item repaints the window instead, so its next frame reads the

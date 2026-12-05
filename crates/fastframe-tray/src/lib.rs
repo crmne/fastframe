@@ -86,7 +86,6 @@
 
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux;
@@ -605,28 +604,6 @@ impl Dock {
         #[cfg(target_os = "macos")]
         macos::attach_dock(&self.router);
     }
-}
-
-/// Waits `duration` while no window exists.
-///
-/// On macOS this runs AppKit's event loop, so the menu-bar item, the Dock
-/// and the app menus keep answering. On Windows it answers the thread's
-/// window messages, so Windows never calls the app hung while it sits in
-/// the tray (winit keeps a window on this thread between windows). On Linux
-/// the tray has its own thread and this sleeps.
-///
-/// Nothing cuts it short, so an app idling with it in slices notices a
-/// wake only at the end of one. fastframe-shell's headless sleep now does
-/// the same as this and ends at once at a wake: apps on the shell no longer
-/// pass this to `Shell::idle`.
-#[deprecated(note = "fastframe-shell's headless sleep serves AppKit and Windows messages itself")]
-pub fn idle(duration: Duration) {
-    #[cfg(target_os = "macos")]
-    macos::pump(duration);
-    #[cfg(windows)]
-    windows::idle(duration);
-    #[cfg(not(any(target_os = "macos", windows)))]
-    std::thread::sleep(duration);
 }
 
 /// Routes a muda menu event to the tray when its id is one of the tray's,
