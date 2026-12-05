@@ -292,6 +292,7 @@ pub struct ButtonConfiguration<'a> {
     pub colors: Option<ButtonColors>,
     tokens: Arc<Tokens>,
     painter: Painter,
+    pixels_per_point: f32,
     label: Option<Arc<Galley>>,
     icon: Option<Image<'a>>,
     glyph: Option<Glyph>,
@@ -436,7 +437,7 @@ impl ButtonConfiguration<'_> {
                 ),
                 icon_size,
             )
-            .round_to_pixels(ui.pixels_per_point());
+            .round_to_pixels(self.pixels_per_point);
             crate::dropdown_button::caret(painter, chevron, color);
         }
         if self.has_icon() {
@@ -446,7 +447,7 @@ impl ButtonConfiguration<'_> {
                 egui::pos2(x, rect.center().y - icon_size.y / 2.0),
                 icon_size,
             )
-            .round_to_pixels(ui.pixels_per_point());
+            .round_to_pixels(self.pixels_per_point);
             let has_label = self.label.is_some();
             let trailing =
                 has_label && !self.loading && self.glyph.is_some_and(|glyph| glyph.trailing);
@@ -1044,11 +1045,11 @@ impl<'a> Button<'a> {
         self
     }
 
-    /// The name screen readers announce: the label, else the
-    /// accessibility label, else the tooltip's text.
-    fn accessible_name(&self) -> String {
-        if let Some(label) = &self.label {
-            return label.text().to_owned();
+    /// The name screen readers announce: the label, `label` once it is
+    /// laid out, else the accessibility label, else the tooltip's text.
+    fn accessible_name(&self, label: Option<&str>) -> String {
+        if let Some(label) = label.or_else(|| self.label.as_ref().map(WidgetText::text)) {
+            return label.to_owned();
         }
         self.accessibility_label
             .as_deref()
@@ -1309,6 +1310,7 @@ impl<'a> Button<'a> {
             corner_radius: corner_radius(&theme, self.rounded, height),
             tokens: theme,
             painter: ui.painter().clone(),
+            pixels_per_point: ui.pixels_per_point(),
             label: None,
             icon: None,
             glyph: None,
@@ -1690,27 +1692,27 @@ impl<'a> Button<'a> {
     /// }
     /// # }
     /// ```
-    pub fn show_at(self, ui: &Ui, id: egui::Id, rect: Rect) -> Response {
+    pub fn show_at(mut self, ui: &Ui, id: egui::Id, rect: Rect) -> Response {
         let measured = self.measure(ui);
         let rect = Rect::from_center_size(rect.center(), measured.size());
         let response = ui.interact(rect, id, measured.sense());
         self.draw(ui, measured, rect, response)
     }
 
-    /// Lays the button's label out and works out its size.
-    fn measure(&self, ui: &Ui) -> Measured<'a> {
+    /// Lays the button's label out, taking it, and works out its size.
+    fn measure(&mut self, ui: &Ui) -> Measured<'a> {
         let theme = tokens(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let style = self.resolved_style(ui.ctx());
         let (height, icon_size) = self.measures(&*style, &theme.shape.controls, size);
         let font = style.font(ui.ctx(), &theme, size, self.resolved_tint());
 
-        let galley = self.label.as_ref().map(|label| {
-            crate::bidi::reorder(label.clone().into_galley(
+        let galley = self.label.take().map(|label| {
+            crate::bidi::reorder(label.into_galley(
                 ui,
                 Some(egui::TextWrapMode::Extend),
                 f32::INFINITY,
-                font.clone(),
+                font,
             ))
         });
         let layout = self.layout(
@@ -1734,7 +1736,7 @@ impl<'a> Button<'a> {
     }
 
     /// Names, paints and tips the button placed at `rect`.
-    fn draw(self, ui: &Ui, measured: Measured<'_>, rect: Rect, response: Response) -> Response {
+    fn draw(mut self, ui: &Ui, measured: Measured<'_>, rect: Rect, response: Response) -> Response {
         let Measured {
             theme,
             size,
@@ -1755,11 +1757,12 @@ impl<'a> Button<'a> {
 
         // Named only when asked: most frames have no screen reader.
         response.widget_info(|| {
-            let mut info = WidgetInfo::labeled(Role::Button, enabled, self.accessible_name());
+            let label = galley.as_ref().map(|galley| galley.text());
+            let mut info = WidgetInfo::labeled(Role::Button, enabled, self.accessible_name(label));
             info.selected = self.selected.then_some(true);
             info
         });
-        let response = match self.tooltip.clone() {
+        let response = match self.tooltip.take() {
             Some(text) => crate::Tooltip::new(text).show(response),
             None => response,
         };
@@ -1769,7 +1772,9 @@ impl<'a> Button<'a> {
         }
         // Painted on whole pixels wherever the layout put it (centred in a
         // row of a fractional height), so its edges stay sharp.
-        let rect = rect.round_to_pixels(ui.pixels_per_point());
+        let pixels_per_point = ui.pixels_per_point();
+        let rect = rect.round_to_pixels(pixels_per_point);
+        let focused = response.has_focus();
 
         let configuration = ButtonConfiguration {
             rect,
@@ -1782,13 +1787,15 @@ impl<'a> Button<'a> {
                 pressed: response.is_pointer_button_down_on(),
                 selected: self.selected,
                 enabled,
-                focused: response.has_focus(),
-                keyboard_focused: crate::keyboard_focused(&response),
+                focused,
+                // `keyboard_focused`, without asking for focus again.
+                keyboard_focused: focused && crate::focus::keyboard_active(ui.ctx()),
             },
             loading: self.loading,
             corner_radius: corner_radius(&theme, self.rounded, height),
             tokens: theme,
             painter: ui.painter_at(rect.expand(4.0)),
+            pixels_per_point,
             label: galley,
             icon: self.icon,
             glyph: self.glyph,
@@ -1811,7 +1818,7 @@ impl<'a> Button<'a> {
 }
 
 impl egui::Widget for Button<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
+    fn ui(mut self, ui: &mut Ui) -> Response {
         let measured = self.measure(ui);
         let (rect, response) = ui.allocate_exact_size(measured.size(), measured.sense());
         self.draw(ui, measured, rect, response)
@@ -2276,6 +2283,14 @@ mod tests {
         assert_eq!(
             spoken(|ui| ui.add(Button::new("Save").tooltip("Save the draft"))),
             Some("Save".to_owned())
+        );
+        // Placed by hand, too.
+        assert_eq!(
+            spoken(|ui| {
+                let rect = Rect::from_min_size(egui::pos2(0.0, 0.0), Vec2::new(120.0, 40.0));
+                Button::new("More").show_at(ui, ui.scope_id().with("more"), rect)
+            }),
+            Some("More".to_owned())
         );
     }
 
