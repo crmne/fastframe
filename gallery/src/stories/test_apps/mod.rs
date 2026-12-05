@@ -105,6 +105,45 @@ pub(crate) fn window(ui: &mut egui::Ui, state: &mut super::State, app: &TestApp)
     let theme = tokens(ui.ctx());
     let width = ui.available_width().max(720.0);
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, WINDOW.y), egui::Sense::hover());
+    draw_in(ui, rect, state, app);
+    ui.painter().rect_stroke(
+        rect,
+        0.0,
+        egui::Stroke::new(1.0, theme.border),
+        egui::StrokeKind::Outside,
+    );
+}
+
+/// The test app shown as the story `slug`, if it is one.
+pub(crate) fn app_for(slug: &str) -> Option<&'static TestApp> {
+    APPS.iter().find(|app| app.slug == slug)
+}
+
+/// Draws `app` filling `ui` as its whole window, as the documentation
+/// embeds it: no margin, border or scroll bar round it. A frame smaller
+/// than the app's window scrolls it instead, so nothing is squeezed.
+/// Returns where it drew the app.
+pub(crate) fn fill(ui: &mut egui::Ui, state: &mut super::State, app: &TestApp) -> egui::Rect {
+    let available = ui.available_rect_before_wrap();
+    if available.width() >= WINDOW.x && available.height() >= WINDOW.y {
+        ui.allocate_rect(available, egui::Sense::hover());
+        draw_in(ui, available, state, app);
+        return available;
+    }
+    egui::ScrollArea::both()
+        .auto_shrink(false)
+        .show(ui, |ui| {
+            let size = WINDOW.max(available.size());
+            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+            draw_in(ui, rect, state, app);
+            rect
+        })
+        .inner
+}
+
+/// Paints the window's background over `rect` and draws `app` in it.
+fn draw_in(ui: &mut egui::Ui, rect: egui::Rect, state: &mut super::State, app: &TestApp) {
+    let theme = tokens(ui.ctx());
     ui.painter().rect_filled(rect, 0.0, theme.background);
     let mut child = ui.new_child(
         egui::UiBuilder::new()
@@ -114,12 +153,6 @@ pub(crate) fn window(ui: &mut egui::Ui, state: &mut super::State, app: &TestApp)
     );
     child.set_clip_rect(rect.intersect(ui.clip_rect()));
     (app.draw)(&mut child, &mut state.test_apps, &mut Probe::default());
-    ui.painter().rect_stroke(
-        rect,
-        0.0,
-        egui::Stroke::new(1.0, theme.border),
-        egui::StrokeKind::Outside,
-    );
 }
 
 /// The look's content inset: its text line, how far a panel's text (a
@@ -263,4 +296,56 @@ pub(crate) fn centred_stack<R>(
         ui.ctx().request_repaint();
     }
     shown
+}
+
+#[cfg(test)]
+mod fill_tests {
+    use eframe::egui;
+
+    use super::{STORIES, WINDOW, app_for, fill};
+
+    /// Where [`fill`] drew each test app story in a frame of `size`, drawn
+    /// as the gallery draws a story alone: in a panel with no margin.
+    fn drawn_in(size: egui::Vec2) -> Vec<(&'static str, egui::Rect)> {
+        STORIES
+            .iter()
+            .map(|story| {
+                let app = app_for(story.slug).expect("every test app story is a test app");
+                let ctx = egui::Context::default();
+                let mut state = crate::stories::State::default();
+                let mut drawn = egui::Rect::NOTHING;
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    egui::CentralPanel::default()
+                        .frame(egui::Frame::NONE)
+                        .show(ui, |ui| drawn = fill(ui, &mut state, app));
+                });
+                output.textures_delta.clear();
+                (story.slug, drawn)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_test_app_alone_fills_its_frame() {
+        // The size of the home page's demo frame.
+        let frame = egui::vec2(1104.0, 704.0);
+        for (slug, drawn) in drawn_in(frame) {
+            assert_eq!(
+                drawn,
+                egui::Rect::from_min_size(egui::Pos2::ZERO, frame),
+                "{slug}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_frame_smaller_than_the_window_scrolls_the_app_unsqueezed() {
+        for (slug, drawn) in drawn_in(egui::vec2(800.0, 600.0)) {
+            assert_eq!(drawn.size(), WINDOW, "{slug}");
+        }
+    }
 }

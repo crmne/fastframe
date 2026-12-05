@@ -255,6 +255,16 @@ fn post_height(last: &mut f32, height: f32) {
 impl eframe::App for Gallery {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let story = stories::everything()[self.selected];
+        if self.alone
+            && let Some(app) = stories::test_apps::app_for(story.slug)
+        {
+            // A test app is a whole window: it fills the page's frame, with
+            // no margin or scroll bar round it.
+            egui::CentralPanel::default()
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| stories::test_apps::fill(ui, &mut self.state, app));
+            return;
+        }
         if self.alone {
             let frame =
                 egui::Frame::central_panel(ui.style()).inner_margin(egui::Margin::symmetric(16, 8));
