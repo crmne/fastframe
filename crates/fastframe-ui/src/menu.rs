@@ -639,7 +639,10 @@ impl Menu {
             state.anchor = Some(anchor);
         }
         let inner = run(&self, &ctx, id, state, Some(trigger.rect), add);
-        mark_expanded(trigger, is_open(&ctx, id), accesskit::HasPopup::Menu);
+        // Whether it is open, only for a screen reader that is listening.
+        if ctx.accesskit_node_builder(trigger.id, |_| ()).is_some() {
+            mark_expanded(trigger, is_open(&ctx, id), accesskit::HasPopup::Menu);
+        }
         inner
     }
 
@@ -3020,6 +3023,9 @@ mod tests {
         open: bool,
         escape_seen: bool,
         close_on_click_outside: bool,
+        /// What the trigger tells screen readers, with them on: whether
+        /// its menu is open, and that it has one.
+        spoken: Option<(Option<bool>, Option<egui::accesskit::HasPopup>)>,
     }
 
     impl Harness {
@@ -3033,6 +3039,7 @@ mod tests {
                 open: false,
                 escape_seen: false,
                 close_on_click_outside: true,
+                spoken: None,
             }
         }
 
@@ -3074,6 +3081,15 @@ mod tests {
                     .is_some();
             });
             output.textures_delta.clear();
+            self.spoken = output.platform_output.accesskit_update.map(|update| {
+                update
+                    .nodes
+                    .iter()
+                    .find(|(node, _)| *node == trigger_id.accesskit_id())
+                    .map_or((None, None), |(_, node)| {
+                        (node.is_expanded(), node.has_popup())
+                    })
+            });
             self.trigger = trigger;
             self.trigger_id = trigger_id;
             self.rows = rows;
@@ -3132,6 +3148,23 @@ mod tests {
         harness.frame(Vec::new());
         harness.click(harness.trigger.center());
         assert!(!harness.open);
+    }
+
+    /// With a screen reader on, the trigger says it has a menu and
+    /// whether it is open; with none, it says nothing.
+    #[test]
+    fn the_trigger_tells_screen_readers_whether_its_menu_is_open() {
+        let mut harness = Harness::new();
+        harness.frame(Vec::new());
+        assert_eq!(harness.spoken, None);
+        harness.ctx.enable_accesskit();
+        harness.frame(Vec::new());
+        let menu = Some(egui::accesskit::HasPopup::Menu);
+        assert_eq!(harness.spoken, Some((Some(false), menu)));
+        harness.click(harness.trigger.center());
+        assert!(harness.open);
+        harness.frame(Vec::new());
+        assert_eq!(harness.spoken, Some((Some(true), menu)));
     }
 
     #[test]
