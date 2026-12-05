@@ -39,7 +39,9 @@ looks. A button has a role (primary, destructive, cancel), a tint and a
 size; a `ButtonStyle` draws it. The built-in styles draw gpui-kit's
 buttons; write your own by implementing `ButtonStyle`, and set it for one
 button with `.style(&MyStyle)` or for everything inside a closure with
-`ui.button_style(MyStyle, |ui| ...)`. `ui.control_size(Size::Small, ...)`
+`ui.button_style(MyStyle, |ui| ...)`. A style reads the theme's tokens
+from the `ButtonConfiguration` it is handed (`button.tokens()`), looked
+up once for the button. `ui.control_size(Size::Small, ...)`
 does the same for sizes. `.tooltip("Search")` shows a tooltip and, on a
 button with no label (`Button::icon_only`), is the name screen readers
 announce; `.accessibility_label(...)` names it when the tooltip says

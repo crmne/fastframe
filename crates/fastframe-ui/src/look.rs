@@ -20,7 +20,7 @@
 //!
 //! impl ButtonStyle for Square {
 //!     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
-//!         let theme = fastframe_ui::tokens(ui.ctx());
+//!         let theme = button.tokens();
 //!         button.paint_frame(0.0, theme.secondary.background, Some(theme.border));
 //!         button.paint_content(ui, theme.foreground, false);
 //!     }

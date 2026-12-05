@@ -187,7 +187,7 @@ impl ButtonColors {
 ///
 /// impl ButtonStyle for Pill {
 ///     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
-///         let theme = fastframe_ui::tokens(ui.ctx());
+///         let theme = button.tokens();
 ///         let hovered = button.state.hovered || button.state.pressed;
 ///         let (fill, text) = if hovered {
 ///             (theme.primary.background, theme.primary.foreground)
@@ -290,6 +290,7 @@ pub struct ButtonConfiguration<'a> {
     /// style's own when `None`. [`paint_colors`](Self::paint_colors) draws
     /// them.
     pub colors: Option<ButtonColors>,
+    tokens: Arc<Tokens>,
     painter: Painter,
     label: Option<Arc<Galley>>,
     icon: Option<Image<'a>>,
@@ -311,6 +312,14 @@ impl<'a> std::fmt::Debug for ButtonConfiguration<'a> {
 }
 
 impl ButtonConfiguration<'_> {
+    /// The tokens the button is drawn with, the ones
+    /// [`tokens`](crate::tokens) gives, looked up once for the button:
+    /// a style reads them here rather than looking them up again.
+    #[must_use]
+    pub fn tokens(&self) -> &Tokens {
+        &self.tokens
+    }
+
     /// A painter clipped to the button, with room for a focus ring.
     #[must_use]
     pub fn painter(&self) -> &Painter {
@@ -387,8 +396,7 @@ impl ButtonConfiguration<'_> {
     /// # struct Mine;
     /// impl ButtonStyle for Mine {
     ///     fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
-    ///         let theme = fastframe_ui::tokens(ui.ctx());
-    ///         if button.paint_colors(ui, &theme, button.corner_radius) {
+    ///         if button.paint_colors(ui, button.tokens(), button.corner_radius) {
     ///             return;
     ///         }
     ///         // ...the style's own look.
@@ -482,7 +490,7 @@ pub mod button_styles {
         ButtonConfiguration, ButtonRole, ButtonStyle, Scheme, Tint, paint_scheme, split_divider,
     };
     use crate::color::with_opacity;
-    use crate::{ControlSizes, Size, Tokens, TypeStyle, Weight, paint, tokens};
+    use crate::{ControlSizes, Size, Tokens, TypeStyle, Weight, paint};
 
     /// gpui-kit's standard button, and the default: outlined, or filled
     /// with its tint.
@@ -627,9 +635,9 @@ pub mod button_styles {
 
     impl ButtonStyle for Pill {
         fn paint(&self, ui: &egui::Ui, button: &ButtonConfiguration<'_>) {
-            let theme = tokens(ui.ctx());
+            let theme = button.tokens();
             let radius = button.rect.height() / 2.0;
-            if button.paint_colors(ui, &theme, radius) {
+            if button.paint_colors(ui, theme, radius) {
                 return;
             }
             let state = button.state;
@@ -662,7 +670,7 @@ pub mod button_styles {
             } else {
                 with_opacity(text, 0.5)
             };
-            button.paint_focus_ring(&theme, radius);
+            button.paint_focus_ring(theme, radius);
             button.paint_content(ui, text, false);
         }
 
@@ -703,8 +711,12 @@ pub mod button_styles {
                 icon.clone().tint(self.tint(state)).paint_at(ui, rect);
             }
             if state.keyboard_focused {
-                let theme = tokens(ui.ctx());
-                paint::focus_ring(button.painter(), button.rect, button.corner_radius, &theme);
+                paint::focus_ring(
+                    button.painter(),
+                    button.rect,
+                    button.corner_radius,
+                    button.tokens(),
+                );
             }
         }
 
@@ -745,8 +757,8 @@ impl From<Tint> for Scheme {
 
 /// Paints `button` in gpui-kit's `scheme`, outlined when `outline`.
 fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outline: bool) {
-    let theme = tokens(ui.ctx());
-    if button.paint_colors(ui, &theme, button.corner_radius) {
+    let theme = button.tokens();
+    if button.paint_colors(ui, theme, button.corner_radius) {
         return;
     }
     let s = button.state;
@@ -763,7 +775,7 @@ fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outli
     } else {
         State::Normal
     };
-    let mut look = look(&theme, scheme, outline, state);
+    let mut look = look(theme, scheme, outline, state);
     if button.loading {
         look = Look {
             background: with_opacity(look.background, 0.6),
@@ -772,7 +784,7 @@ fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outli
             ..look
         };
     }
-    if let Some(color) = tinted_text(&theme, scheme, button.tint, s) {
+    if let Some(color) = tinted_text(theme, scheme, button.tint, s) {
         look.foreground = color;
     }
     let bordered = scheme == Scheme::Default || outline;
@@ -781,7 +793,7 @@ fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outli
         look.background,
         bordered.then_some(look.border),
     );
-    button.paint_focus_ring(&theme, button.corner_radius);
+    button.paint_focus_ring(theme, button.corner_radius);
     button.paint_content(ui, look.foreground, look.underline);
 }
 
@@ -1295,6 +1307,7 @@ impl<'a> Button<'a> {
             },
             loading: self.loading,
             corner_radius: corner_radius(&theme, self.rounded, height),
+            tokens: theme,
             painter: ui.painter().clone(),
             label: None,
             icon: None,
@@ -1774,6 +1787,7 @@ impl<'a> Button<'a> {
             },
             loading: self.loading,
             corner_radius: corner_radius(&theme, self.rounded, height),
+            tokens: theme,
             painter: ui.painter_at(rect.expand(4.0)),
             label: galley,
             icon: self.icon,
@@ -2164,6 +2178,42 @@ mod tests {
             .map(|state| (state.focused, state.keyboard_focused))
             .collect();
         assert_eq!(seen, [(false, false), (true, false), (true, true)]);
+    }
+
+    /// Records the primary colour of the tokens it is handed.
+    struct Primaries(std::sync::Mutex<Vec<Color32>>);
+
+    impl ButtonStyle for &'static Primaries {
+        fn paint(&self, _: &Ui, button: &ButtonConfiguration<'_>) {
+            self.0
+                .lock()
+                .unwrap()
+                .push(button.tokens().primary.background);
+        }
+    }
+
+    /// A style is handed the tokens of the look and appearance the button
+    /// is drawn in, the ones `tokens` gives.
+    #[test]
+    fn a_style_gets_the_tokens_the_button_is_drawn_with() {
+        static SEEN: Primaries = Primaries(std::sync::Mutex::new(Vec::new()));
+        let style: &'static Primaries = &SEEN;
+        let ctx = egui::Context::default();
+        crate::set_look(
+            &ctx,
+            crate::Look::fastframe().with_theme(crate::Theme::rose()),
+        );
+        let mut expected = Vec::new();
+        for theme in [egui::Theme::Light, egui::Theme::Dark] {
+            ctx.set_theme(theme);
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                expected.push(tokens(ui.ctx()).primary.background);
+                ui.add(Button::new("Save").style(&style));
+            });
+            output.textures_delta.clear();
+        }
+        assert_ne!(expected[0], expected[1]);
+        assert_eq!(*SEEN.0.lock().unwrap(), expected);
     }
 
     /// Records the ids it is asked to paint.

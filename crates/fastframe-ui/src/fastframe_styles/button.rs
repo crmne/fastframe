@@ -5,7 +5,7 @@ use egui::{Color32, CornerRadius, FontId, Stroke, Ui};
 use super::{edge, focus_ring, font, raised, selection_wash};
 use crate::color::with_opacity;
 use crate::typography::Weight;
-use crate::{ButtonConfiguration, ButtonStyle, ControlSizes, Size, Tint, Tokens, tokens};
+use crate::{ButtonConfiguration, ButtonStyle, ControlSizes, Size, Tint, Tokens};
 
 /// fastframe's buttons. Each variant draws what the
 /// [`button_styles`](crate::button_styles) style of the same name asks
@@ -36,19 +36,19 @@ pub enum Button {
 
 impl ButtonStyle for Button {
     fn paint(&self, ui: &Ui, button: &ButtonConfiguration<'_>) {
-        let theme = tokens(ui.ctx());
-        let radius = radius(&theme, button);
-        if button.paint_colors(ui, &theme, radius) {
+        let theme = button.tokens();
+        let radius = radius(theme, button);
+        if button.paint_colors(ui, theme, radius) {
             return;
         }
         match self {
             Self::Standard => match button.tint.filter(|tint| *tint != Tint::Secondary) {
-                Some(tint) => paint_filled(ui, &theme, button, tint, radius),
-                None => paint_neutral(ui, &theme, button, radius),
+                Some(tint) => paint_filled(ui, theme, button, tint, radius),
+                None => paint_neutral(ui, theme, button, radius),
             },
-            Self::Outline => paint_outline(ui, &theme, button, radius),
-            Self::Ghost => paint_ghost(ui, &theme, button, radius),
-            Self::Link | Self::Plain => paint_text(ui, &theme, button, *self == Self::Link),
+            Self::Outline => paint_outline(ui, theme, button, radius),
+            Self::Ghost => paint_ghost(ui, theme, button, radius),
+            Self::Link | Self::Plain => paint_text(ui, theme, button, *self == Self::Link),
         }
     }
 
