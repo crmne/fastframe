@@ -24,8 +24,8 @@ pub enum Picker {
     Menu,
     /// A 12-point sunken circle with a signal-coloured dot when chosen.
     Radio,
-    /// A sunken strip split by seams; the chosen segment is lit with the
-    /// signal wash and its label in the signal colour.
+    /// A sunken strip whose chosen segment is lit inside it with the
+    /// signal wash, its label in the signal colour.
     Segmented,
 }
 
@@ -208,6 +208,10 @@ fn paint_radio(ui: &Ui, option: &PickerConfiguration<'_>) {
 
 // The segmented strip --------------------------------------------------------
 
+/// The gap between the well's edge and the lit segment, so the well reads
+/// all round the segment at Studio's tight radius.
+const LIFT_INSET: f32 = 2.0;
+
 fn segment_padding(size: Size) -> f32 {
     match size {
         Size::XSmall => 8.0,
@@ -277,17 +281,19 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
     let accent = option.tint.map_or(theme.primary.background, |tint| {
         tint.fill(&theme).background
     });
-    if option.index > 0 {
-        painter.vline(
-            rect.left(),
-            (rect.top() + 1.0)..=(rect.bottom() - 1.0),
-            Stroke::new(1.0, with_opacity(edge(&theme), fade)),
-        );
-    }
+    // The chosen segment is lit inside the well, the well showing all
+    // round it, as the segmented tab bar's is; under the pointer the
+    // others only brighten their labels.
+    let lift = rect.shrink(LIFT_INSET);
+    let lift_radius = (theme.shape.radius - LIFT_INSET).max(1.0);
     if t > 0.0 {
-        painter.rect_filled(rect, corners, with_opacity(wash(&theme, accent), t * fade));
-    } else if state.hovered && state.enabled {
-        painter.rect_filled(rect, corners, with_opacity(theme.foreground, 0.05));
+        painter.rect(
+            lift,
+            lift_radius,
+            with_opacity(wash(&theme, accent), t * fade),
+            Stroke::new(1.0, with_opacity(accent, 0.5 * t * fade)),
+            StrokeKind::Inside,
+        );
     }
     let rest = if state.hovered && state.enabled {
         theme.foreground
@@ -322,6 +328,6 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
         );
     }
     if state.keyboard_focused {
-        focus_ring(&painter, rect.shrink(1.0), theme.shape.radius - 1.0, &theme);
+        focus_ring(&painter, lift, lift_radius, &theme);
     }
 }

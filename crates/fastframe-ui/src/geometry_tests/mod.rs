@@ -10,6 +10,7 @@ mod capitals;
 mod controls;
 mod pixels;
 mod rows;
+mod segments;
 mod spacing;
 mod surfaces;
 

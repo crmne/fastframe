@@ -233,12 +233,14 @@ fn paint_radio(ui: &Ui, option: &PickerConfiguration<'_>) {
 
 // The segmented control ------------------------------------------------------
 
-/// The tray's corner radius; the lit key's is two less, so the two-point
-/// gap round it stays even.
+/// The tray's corner radius; the lit key's is the inset less, so the gap
+/// round it stays even.
 const TRACK_RADIUS: f32 = 6.0;
 
-/// The gap between the track's edge and the lifted segment.
-const LIFT_INSET: f32 = 2.0;
+/// The gap between the track's edge and the lit key, as shadcn's tabs
+/// leave (`p-[3px]`): the key sits inside the tray with the tray showing
+/// all round it.
+const LIFT_INSET: f32 = 3.0;
 
 fn segment_padding(size: Size) -> f32 {
     match size {
@@ -331,13 +333,17 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
         colors.face = with_opacity(colors.face, t * fade);
         colors.lip = with_opacity(colors.lip, t * fade);
         key(&painter, lift, lift_radius, colors, 1.5, 0.0, &theme);
-    } else if state.hovered && state.enabled {
-        painter.rect_filled(lift, lift_radius, with_opacity(theme.foreground, 0.06));
     }
+    // Under the pointer an unlit segment only brightens its label, so
+    // nothing but the lit key ever stands in the tray.
     let rest = super::blend(
         theme.muted_foreground,
         theme.foreground,
-        if state.hovered { 0.6 } else { 0.0 },
+        if state.hovered && state.enabled {
+            0.6
+        } else {
+            0.0
+        },
     );
     let ink = super::blend(rest, theme.primary.foreground, t);
     let ink = with_opacity(ink, fade);

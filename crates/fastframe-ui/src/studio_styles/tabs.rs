@@ -32,6 +32,10 @@ impl TabBar {
     }
 }
 
+/// The gap between the well's edge and the lit segment, as the segmented
+/// picker leaves.
+const SEGMENT_INSET: f32 = 2.0;
+
 impl TabBarStyle for TabBar {
     fn metrics(&self, size: Size) -> TabMetrics {
         let control = super::height(size);
@@ -59,10 +63,10 @@ impl TabBarStyle for TabBar {
             },
             Self::Segmented => TabMetrics {
                 height: control,
-                inner_height: control - 2.0,
+                inner_height: control - 2.0 * SEGMENT_INSET,
                 padding,
                 gap: 0.0,
-                bar_padding: 1.0,
+                bar_padding: SEGMENT_INSET,
             },
             Self::Pill | Self::Outline => TabMetrics {
                 height: control,
@@ -80,7 +84,7 @@ impl TabBarStyle for TabBar {
         let rect = tab.rect;
         let painter = tab.painter();
         let radius = match self {
-            Self::Segmented => (theme.shape.radius - 1.0).max(0.0),
+            Self::Segmented => (theme.shape.radius - SEGMENT_INSET).max(1.0),
             Self::Pill | Self::Outline => theme.shape.radius,
             Self::Standard | Self::Underline => 2.0,
         };
@@ -114,7 +118,9 @@ impl TabBarStyle for TabBar {
                     );
                 }
             }
-            Self::Pill | Self::Segmented if !s.selected && s.hovered && s.enabled => {
+            // A segment under the pointer only brightens its label, so
+            // nothing but the lit one stands in the well.
+            Self::Pill if !s.selected && s.hovered && s.enabled => {
                 painter.rect_filled(
                     shape,
                     CornerRadius::from(radius),
@@ -193,7 +199,7 @@ impl TabBarStyle for TabBar {
                 );
                 painter.rect(
                     inner,
-                    CornerRadius::from((theme.shape.radius - 1.0).max(0.0)),
+                    CornerRadius::from((theme.shape.radius - SEGMENT_INSET).max(1.0)),
                     wash(&theme, accent),
                     Stroke::new(1.0, with_opacity(accent, 0.5)),
                     StrokeKind::Inside,

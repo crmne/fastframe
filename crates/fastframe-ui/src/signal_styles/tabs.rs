@@ -37,7 +37,7 @@ impl TabBar {
 }
 
 const TRACK_RADIUS: f32 = 6.0;
-const INSET: f32 = 2.0;
+const INSET: f32 = 3.0;
 
 impl TabBarStyle for TabBar {
     fn metrics(&self, size: Size) -> TabMetrics {
@@ -117,7 +117,9 @@ impl TabBarStyle for TabBar {
                     StrokeKind::Inside,
                 );
             }
-            Self::Pill | Self::Segmented if !s.selected && s.hovered && s.enabled => {
+            // A segment under the pointer only brightens its label, so
+            // nothing but the lit key stands in the tray.
+            Self::Pill if !s.selected && s.hovered && s.enabled => {
                 painter.rect_filled(
                     shape,
                     CornerRadius::from(radius),

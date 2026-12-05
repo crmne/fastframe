@@ -243,12 +243,14 @@ fn paint_radio(ui: &Ui, option: &PickerConfiguration<'_>) {
 
 // The segmented control ------------------------------------------------------
 
-/// The track's corner radius; the lifted segment's is two less, so the
-/// two-point gap round it stays even.
+/// The track's corner radius; the lifted segment's is the inset less, so
+/// the gap round it stays even.
 const TRACK_RADIUS: f32 = 8.0;
 
-/// The gap between the track's edge and the lifted segment.
-const LIFT_INSET: f32 = 2.0;
+/// The gap between the track's edge and the lifted segment, as shadcn's
+/// tabs leave (`p-[3px]`): the chosen segment sits inside the track with
+/// the track showing all round it.
+const LIFT_INSET: f32 = 3.0;
 
 fn segment_padding(size: Size) -> f32 {
     match size {
@@ -350,13 +352,17 @@ fn paint_segment(ui: &Ui, option: &PickerConfiguration<'_>) {
             with_opacity(surface, t * fade),
             &theme,
         );
-    } else if state.hovered && state.enabled {
-        painter.rect_filled(lift, lift_radius, with_opacity(theme.foreground, 0.05));
     }
+    // Under the pointer an unchosen segment only brightens its label, so
+    // nothing but the chosen segment ever stands on the track.
     let ink = super::blend(
         theme.muted_foreground,
         theme.foreground,
-        t.max(if state.hovered { 0.6 } else { 0.0 }),
+        t.max(if state.hovered && state.enabled {
+            0.6
+        } else {
+            0.0
+        }),
     );
     let ink = with_opacity(ink, fade);
     let label = (!option.label.is_empty())

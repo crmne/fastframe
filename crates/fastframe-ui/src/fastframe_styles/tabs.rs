@@ -35,6 +35,10 @@ impl TabBar {
 
 const TRACK_RADIUS: f32 = 8.0;
 
+/// The gap between the track's edge and the lifted segment, as the
+/// segmented picker leaves.
+const INSET: f32 = 3.0;
+
 impl TabBarStyle for TabBar {
     fn metrics(&self, size: Size) -> TabMetrics {
         let control = super::height(size);
@@ -62,10 +66,10 @@ impl TabBarStyle for TabBar {
             },
             Self::Segmented => TabMetrics {
                 height: control,
-                inner_height: control - 4.0,
+                inner_height: control - 2.0 * INSET,
                 padding,
                 gap: 0.0,
-                bar_padding: 2.0,
+                bar_padding: INSET,
             },
             Self::Pill | Self::Outline => TabMetrics {
                 height: control,
@@ -83,7 +87,7 @@ impl TabBarStyle for TabBar {
         let rect = tab.rect;
         let painter = tab.painter();
         let radius = match self {
-            Self::Segmented => TRACK_RADIUS - 2.0,
+            Self::Segmented => TRACK_RADIUS - INSET,
             Self::Pill | Self::Outline => rect.height() / 2.0,
             Self::Standard | Self::Underline => 4.0,
         };
@@ -116,7 +120,9 @@ impl TabBarStyle for TabBar {
                     );
                 }
             }
-            Self::Pill | Self::Segmented if !s.selected && s.hovered && s.enabled => {
+            // A segment under the pointer only brightens its label, so
+            // nothing but the chosen one stands on the track.
+            Self::Pill if !s.selected && s.hovered && s.enabled => {
                 painter.rect_filled(
                     shape,
                     CornerRadius::from(radius),
@@ -200,7 +206,7 @@ impl TabBarStyle for TabBar {
                 raised(
                     painter,
                     inner,
-                    CornerRadius::from(TRACK_RADIUS - 2.0),
+                    CornerRadius::from(TRACK_RADIUS - INSET),
                     fill,
                     &theme,
                 );
