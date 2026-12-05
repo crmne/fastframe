@@ -238,6 +238,17 @@ pub mod input_styles {
             }
             field.paint_box(look.background, look.border, look.ring);
         }
+
+        /// shadcn's `px-3`, 8 when extra small: a field's text sits as far
+        /// in as a picker's or a combobox's (the look's
+        /// [`field_paddings`](crate::Metrics::field_paddings)), not a
+        /// button's 16 or 24.
+        fn padding(&self, _: &crate::ControlSizes, size: Size) -> f32 {
+            match size {
+                Size::XSmall => 8.0,
+                Size::Small | Size::Medium | Size::Large => 12.0,
+            }
+        }
     }
 
     impl InputStyle for Inline {
@@ -1572,6 +1583,40 @@ impl<'a> InputGroup<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// shadcn's `Input` pads its text by `px-3`, as its pickers and
+    /// comboboxes do, not by a button's `px-4`.
+    #[test]
+    fn a_bordered_field_starts_its_text_12_points_in() {
+        let ctx = egui::Context::default();
+        crate::set_look(&ctx, crate::Look::shadcn());
+        let mut field = Rect::NOTHING;
+        let mut text_left = None;
+        for _ in 0..2 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                ui.set_width(300.0);
+                let mut name = "Fern Post".to_owned();
+                field = ui.add(Input::new(&mut name)).rect;
+            });
+            output.textures_delta.clear();
+            let mut stack: Vec<egui::Shape> = output
+                .shapes
+                .into_iter()
+                .map(|clipped| clipped.shape)
+                .collect();
+            while let Some(shape) = stack.pop() {
+                match shape {
+                    egui::Shape::Vec(shapes) => stack.extend(shapes),
+                    egui::Shape::Text(text) if text.galley.text() == "Fern Post" => {
+                        text_left = Some(text.pos.x + text.galley.rect.left());
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let left = text_left.expect("the field draws its text") - field.left();
+        assert!((left - 12.0).abs() < 0.5, "text starts {left} in");
+    }
 
     /// A field given an id takes the keyboard when the app asks by that
     /// id, from outside the code that draws it.
