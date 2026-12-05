@@ -10,7 +10,7 @@ It is a crate of its own so only apps that dock pull egui_dock in.
 
 ```toml
 [dependencies]
-fastframe-ui-dock = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1" }
+fastframe-ui-dock = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
 ```
 
 ## Use

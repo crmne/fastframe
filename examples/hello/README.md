@@ -12,9 +12,9 @@ To start an app of your own, copy this folder and replace the path
 dependencies with a release tag:
 
 ```toml
-fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
-fastframe-fonts = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
-fastframe-text = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
+fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
+fastframe-fonts = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
+fastframe-text = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
 ```
 
 ## Size

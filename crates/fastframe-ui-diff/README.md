@@ -12,7 +12,7 @@ as quickly as a short one.
 
 ```toml
 [dependencies]
-fastframe-ui-diff = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1" }
+fastframe-ui-diff = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
 ```
 
 ## Use

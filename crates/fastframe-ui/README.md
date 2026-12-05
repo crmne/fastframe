@@ -12,7 +12,7 @@ whole windows, run one of the gallery's [test apps](../../gallery/README.md):
 
 ```toml
 [dependencies]
-fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v0.17.1" }
+fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
 ```
 
 ## Use
