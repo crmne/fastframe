@@ -521,7 +521,7 @@ mod tests {
     #[test]
     fn a_text_status_bar_is_24_points_tall() {
         let mut height = 0.0;
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         for _ in 0..3 {
             let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
                 height = StatusBar::new()

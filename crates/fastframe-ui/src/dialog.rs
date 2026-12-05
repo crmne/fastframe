@@ -1459,16 +1459,19 @@ mod tests {
         assert!(ease_enter(0.5) > 0.5, "the enter curve starts fast");
     }
 
-    /// In the default (shadcn) theme the page dims to half under a
+    /// In the shadcn look's Neutral theme the page dims to half under a
     /// dialog, and in the dark a dialog stands out on the raised popover
     /// colour rather than the page's.
     #[test]
     fn a_dialog_is_raised_over_a_dimmed_page() {
-        for theme in [Tokens::light(), Tokens::dark()] {
+        for theme in [
+            crate::Look::shadcn().tokens(false),
+            crate::Look::shadcn().tokens(true),
+        ] {
             assert_eq!(frame(&theme, 16.0).fill, theme.popover);
             assert!(theme.overlay.a() >= 0x80, "{:?}", theme.overlay);
         }
-        let dark = Tokens::dark();
+        let dark = crate::Look::shadcn().tokens(true);
         assert_ne!(dark.popover, dark.background);
     }
 

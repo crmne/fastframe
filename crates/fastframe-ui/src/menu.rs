@@ -3304,7 +3304,7 @@ mod tests {
     /// The width of the open menu holding `labels` in each of `frames`
     /// frames after the one that measures it, from its last row.
     fn menu_widths(labels: &[&str], frames: usize) -> Vec<f32> {
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         (0..=frames)
             .map(|_| {
                 let input = egui::RawInput {
@@ -3357,7 +3357,7 @@ mod tests {
     /// nothing to scroll.
     #[test]
     fn a_menu_taller_than_four_hundred_points_shows_every_row() {
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         let id = Id::NULL.with("tall menu");
         let frame = |open: bool| {
             let input = egui::RawInput {
@@ -3907,7 +3907,7 @@ mod tests {
     /// been open: (menu, Share, Copy), measured from their rows.
     fn sized_menu_widths() -> Vec<(f32, f32, f32)> {
         const TOO_LONG: &str = "A row far too long to fit in a menu this narrow, so it ends early";
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         let id = Id::NULL.with("sized menu");
         let padding = 2.0 * crate::Metrics::default().menu.padding;
         let frame = |events: Vec<Event>, open: bool| {
@@ -4236,7 +4236,7 @@ mod tests {
     /// the title at the start and the aside at the end, over the rows.
     #[test]
     fn a_header_puts_its_title_first_and_its_aside_at_the_end() {
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         ctx.enable_accesskit();
         let id = Id::NULL.with("header menu");
         let frame = |open: bool| {
@@ -4313,7 +4313,7 @@ mod tests {
     /// the label heads a group, so it lines up with the rows' labels.
     #[test]
     fn a_header_and_a_custom_row_start_flush_and_a_label_at_the_labels() {
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         let id = Id::NULL.with("flush menu");
         let texture = egui::load::SizedTexture::new(egui::TextureId::Managed(0), vec2(16.0, 16.0));
         let mut last = None;
@@ -4374,7 +4374,7 @@ mod tests {
     /// track's colour in its icon column, as a plain row can.
     #[test]
     fn a_submenu_row_shows_a_swatch_where_an_icon_goes() {
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         let id = Id::NULL.with("swatch menu");
         let orange = Color32::from_rgb(0xf5, 0x9e, 0x0b);
         let mut last = None;
@@ -4450,7 +4450,7 @@ mod tests {
     /// menu that hangs below the whole card, lined up with its start.
     #[test]
     fn a_menu_hangs_below_the_rect_it_is_shown_beside() {
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         let card = Rect::from_min_size(pos2(40.0, 60.0), vec2(240.0, 56.0));
         let chevron = Rect::from_min_max(pos2(card.right() - 32.0, card.top()), card.max);
         let frame = |events: Vec<Event>| {
@@ -4996,7 +4996,7 @@ mod tests {
     /// What the open menu holding `contents[i]` in frame `i` draws in each
     /// frame: the menu's rectangle, its rows' and how many passes egui ran.
     fn content_frames(contents: &[Content<'_>]) -> Vec<(Rect, Vec<Rect>, usize)> {
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         let id = Id::NULL.with("changing menu");
         contents
             .iter()
@@ -5137,7 +5137,7 @@ mod tests {
         add: &dyn Fn(&mut MenuUi<'_>),
         hover: &dyn Fn() -> Option<Pos2>,
     ) -> Vec<(usize, Option<std::time::Duration>)> {
-        let ctx = egui::Context::default();
+        let ctx = crate::shadcn_context();
         let id = Id::NULL.with("settling menu");
         let mut button = Rect::NOTHING;
         (0..frames)

@@ -564,8 +564,8 @@ fn setup(ctx: &egui::Context) {
 }
 ```
 
-With nothing set, components draw the shadcn look in the Neutral theme.
-Either way they follow egui's appearance by themselves: `set_look` builds
+With nothing set, components draw the fastframe look in its own theme,
+as if the app had called `set_look(ctx, Look::fastframe())`. Either way they follow egui's appearance by themselves: `set_look` builds
 the look's tokens for light and dark once, and `fastframe_ui::tokens(ctx)`
 picks the one egui is in (the system's, or one the app chose with
 `ctx.set_theme`). egui's own `Style` stays the app's; a look built with
@@ -586,26 +586,31 @@ draws every `Kbd` and every menu row's keycap filled or bordered, in the
 caption weight or its own. `Kbd::outline()` still outlines one keycap in
 a look that fills them.
 
-- `Look::shadcn()`: shadcn/ui's look, spaced as
-  shadcn/ui's own components and example apps are (36-point controls,
-  content 16 in), and the default. Its theme is Neutral.
-- `Look::fastframe()`: fastframe-ui's own, from the desktop look its apps
-  share: pill buttons, raised surfaces, tracked captions, laid out as
-  macOS 14 and 15 are (fills inset from a pane's edges, text further in,
-  rows back to back) at shadcn's size: 36-point controls, 14-point text,
-  fills 12 in, text 20, pages 24. Its theme is fastframe. Its styles are in `fastframe_styles`;
-  the design note is `docs/research/2026-11-25-fastframe-look.md`.
-  A progress indicator that names no style spins the look's arc; one
-  that names `progress_styles::Circular` keeps the default spinner, and
-  with a value draws the look's ring.
-- `Look::signal()` and `Look::studio()`: two more of fastframe-ui's own,
-  in `signal_styles` and `studio_styles`, in the Signal and Studio themes.
-  Signal is spaced as fastframe is. Studio is the denser, darker one: a
-  step under shadcn's controls (32 at the default size), 13-point text,
-  flat groups split by hairlines, its chrome one shade off the content
-  and its cyan on what is on, chosen or focused. As in the fastframe
-  look, an indicator that names no style draws the look's own spinner
-  (Signal's dial, Studio's arc); one that names
+- `Look::fastframe()`: fastframe-ui's own, and the default: from the
+  desktop look its apps share, with pill buttons, raised surfaces and
+  tracked captions, laid out as macOS 14 and 15 are (fills inset from a
+  pane's edges, text further in, rows back to back) at shadcn's size:
+  36-point controls, 14-point text, fills 12 in, text 20, pages 24. Its
+  theme is fastframe. Its styles are in `fastframe_styles`; the design
+  note is `docs/research/2026-11-25-fastframe-look.md`. A progress
+  indicator that names no style spins the look's arc; one that names
+  `progress_styles::Circular` keeps the default spinner, and with a value
+  draws the look's ring. It holds fastframe-ui's styles only: an app
+  with a dock sets it with the dock's fastframe style too,
+  `Look::fastframe().replace(dock_styles::Standard, dock_styles::Fastframe)`.
+- `Look::signal()`: another of fastframe-ui's own, in `signal_styles` and
+  the Signal theme, spaced as fastframe is. An indicator that names no
+  style draws the look's dial.
+- `Look::shadcn()`: shadcn/ui's look, spaced as shadcn/ui's own
+  components and example apps are (36-point controls, content 16 in),
+  with every component's built-in style. Its theme is Neutral.
+- `Look::studio()`: the denser, darker one, in `studio_styles` and the
+  Studio theme: a step under shadcn's controls (32 at the default size),
+  13-point text, flat groups split by hairlines, its chrome one shade off
+  the content and its cyan on what is on, chosen or focused. An indicator
+  that names no style draws the look's arc.
+
+  In Signal and Studio, as in fastframe, an indicator that names
   `progress_styles::Circular` keeps the default spinner, and with a value
   draws the look's ring (Studio's gauge) at that ring's size.
 - `Look::new(name, shape).with_shape(|s| ..).style::<Key>(..).replace(built_in, style)`:

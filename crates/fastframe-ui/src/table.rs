@@ -2838,7 +2838,7 @@ mod tests {
 
     #[test]
     fn sizes_follow_shadcns_table() {
-        let table = Tokens::light().shape.metrics.table;
+        let table = crate::Look::shadcn().tokens(false).shape.metrics.table;
         assert_eq!(table.row_heights[Size::XSmall], 28.0);
         assert_eq!(table.row_heights[Size::Small], 32.0);
         // `p-2` round a 20-point line, under an `h-10` head.

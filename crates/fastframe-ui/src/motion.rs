@@ -489,7 +489,7 @@ mod tests {
 
     #[test]
     fn reduced_motion_makes_every_speed_instant() {
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             assert!((Speed::Quick.seconds(ui) - 0.15).abs() < 1e-6);
             assert!((Speed::Slow.seconds_in(ui.ctx()) - 0.3).abs() < 1e-6);
             ui.style_mut().animation_time = 0.0;

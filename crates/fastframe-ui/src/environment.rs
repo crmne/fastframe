@@ -140,6 +140,10 @@ struct Slot<V> {
     /// The look's replacements for built-in styles, by the built-in
     /// style's type.
     replacements: Vec<(TypeId, V)>,
+    /// Whether `look` and `replacements` are the current look's: false
+    /// until a look sets them or the slot is first read, which sets the
+    /// fastframe look first if the context has none.
+    settled: bool,
 }
 
 impl<V> Default for Slot<V> {
@@ -148,8 +152,20 @@ impl<V> Default for Slot<V> {
             stack: Vec::new(),
             look: None,
             replacements: Vec::new(),
+            settled: false,
         }
     }
+}
+
+/// Sets the fastframe look when the context has none yet, and marks
+/// `K`'s slot as holding the look's values: what [`get`] and [`style`]
+/// do once per key and context, the first time a slot is read.
+fn settle<K: Key>(ctx: &Context) {
+    crate::look::set_default(ctx);
+    ctx.data_mut(|data| {
+        data.get_temp_mut_or_default::<Slot<K::Value>>(slot_id::<K>())
+            .settled = true;
+    });
 }
 
 fn slot_id<K: Key>() -> Id {
@@ -177,10 +193,16 @@ pub fn with<K: Key, R>(ui: &mut Ui, value: K::Value, add_contents: impl FnOnce(&
 /// either has one.
 pub fn get<K: Key>(ctx: &Context) -> Option<K::Value> {
     // Peeks at the slot in place: `get_temp` would clone all of it.
-    ctx.data_mut(|data| {
+    let peek = |data: &mut egui::util::IdTypeMap| {
         let slot = data.get_temp_mut_or_default::<Slot<K::Value>>(slot_id::<K>());
-        slot.stack.last().or(slot.look.as_ref()).cloned()
-    })
+        slot.settled
+            .then(|| slot.stack.last().or(slot.look.as_ref()).cloned())
+    };
+    if let Some(value) = ctx.data_mut(peek) {
+        return value;
+    }
+    settle::<K>(ctx);
+    ctx.data_mut(peek).flatten()
 }
 
 /// A key whose value is a style, so a [`Look`](crate::Look) can replace
@@ -312,32 +334,42 @@ pub fn style<'a, K: StyleKey>(
     default: &'a K::Style,
 ) -> Styled<'a, K::Style> {
     // A component's own style needs no lookup until some look replaces
-    // built-in styles.
+    // built-in styles, once the context has a look.
     if let Some(style) = own
         && !REPLACING.load(Ordering::Relaxed)
+        && crate::look::is_set(ctx)
     {
         return Styled::Borrowed(style);
     }
-    ctx.data_mut(|data| {
+    let resolve = |data: &mut egui::util::IdTypeMap| {
         let slot = data.get_temp_mut_or_default::<Slot<K::Value>>(slot_id::<K>());
+        if !slot.settled {
+            return None;
+        }
         let chosen = match (own, slot.stack.last()) {
             (Some(style), _) => Styled::Borrowed(style),
             (None, Some(style)) => Styled::Shared(Arc::clone(style)),
             (None, None) => match &slot.look {
                 // The look's own default is never replaced again.
-                Some(style) => return Styled::Shared(Arc::clone(style)),
+                Some(style) => return Some(Styled::Shared(Arc::clone(style))),
                 None => Styled::Borrowed(default),
             },
         };
         if slot.replacements.is_empty() {
-            return chosen;
+            return Some(chosen);
         }
         let kind = K::type_of(&chosen);
-        match slot.replacements.iter().find(|(id, _)| *id == kind) {
+        Some(match slot.replacements.iter().find(|(id, _)| *id == kind) {
             Some((_, style)) => Styled::Shared(Arc::clone(style)),
             None => chosen,
-        }
-    })
+        })
+    };
+    if let Some(style) = ctx.data_mut(resolve) {
+        return style;
+    }
+    settle::<K>(ctx);
+    ctx.data_mut(resolve)
+        .unwrap_or_else(|| unreachable!("settle marks the slot settled"))
 }
 
 /// Whether any look in this process has replaced a built-in style, so a
@@ -358,6 +390,7 @@ pub(crate) fn set_look_value<K: Key>(
         let slot = data.get_temp_mut_or_default::<Slot<K::Value>>(slot_id::<K>());
         slot.look = value;
         slot.replacements = replacements;
+        slot.settled = true;
     });
 }
 

@@ -1551,7 +1551,7 @@ mod tests {
     fn the_style_and_size_around_a_bar_reach_it_and_its_own_win() {
         use crate::UiExt;
         let mut heights = Vec::new();
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             let mut selected = 0;
             ui.control_size(Size::Large, |ui| {
                 ui.tab_bar_style(tab_bar_styles::Underline, |ui| {

@@ -1380,7 +1380,7 @@ mod tests {
     #[test]
     fn a_calendar_is_seven_days_wide_plus_padding() {
         let mut sizes = Vec::new();
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             let mut day = Some(date(2026, 11, 24));
             sizes.push(ui.add(Calendar::new(&mut day)).rect.size());
             sizes.push(

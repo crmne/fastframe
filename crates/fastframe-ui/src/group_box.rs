@@ -359,7 +359,7 @@ mod tests {
     #[test]
     fn a_surface_pads_its_content() {
         let mut sizes = Vec::new();
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             let styles: [&dyn GroupBoxStyle; 3] = [
                 &group_box_styles::Plain,
                 &group_box_styles::Outline,
@@ -382,7 +382,7 @@ mod tests {
     fn the_style_around_a_group_box_reaches_it() {
         use crate::UiExt;
         let mut heights = Vec::new();
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             ui.group_box_style(group_box_styles::Outline, |ui| {
                 let around = GroupBox::new().show(ui, |ui| ui.add_space(20.0));
                 let own = GroupBox::new()

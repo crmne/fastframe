@@ -996,15 +996,15 @@ enum Mode {
 type RawColors = BTreeMap<String, Color32>;
 
 impl Tokens {
-    /// The default tokens in a light appearance: the shadcn look in the
-    /// Neutral theme, what components draw with when nothing is set.
+    /// The default tokens in a light appearance: the fastframe look in its
+    /// own theme, what components draw with when nothing is set.
     #[must_use]
     pub fn light() -> Self {
         Tokens::clone(&defaults().light)
     }
 
-    /// The default tokens in a dark appearance: the shadcn look in the
-    /// Neutral theme.
+    /// The default tokens in a dark appearance: the fastframe look in its
+    /// own theme.
     #[must_use]
     pub fn dark() -> Self {
         Tokens::clone(&defaults().dark)
@@ -1176,15 +1176,17 @@ impl Default for Tokens {
 }
 
 /// The tokens the components in `ctx` draw with: the current look
-/// ([`set_look`](crate::set_look)) in its theme, or the shadcn look in
-/// Neutral, for egui's current appearance. Cheap enough for every
+/// ([`set_look`](crate::set_look)) in its theme, or the fastframe look
+/// when none is set, for egui's current appearance. Cheap enough for every
 /// component to call every frame: it clones an [`Arc`].
 #[must_use]
 pub fn tokens(ctx: &Context) -> Arc<Tokens> {
     let dark = ctx.global_style().visuals.dark_mode;
-    let resolved = ctx
-        .data(|data| data.get_temp::<Arc<Resolved>>(theme_id()))
-        .unwrap_or_else(|| Arc::clone(defaults()));
+    let read = || ctx.data(|data| data.get_temp::<Arc<Resolved>>(theme_id()));
+    let resolved = read().unwrap_or_else(|| {
+        crate::look::set_default(ctx);
+        read().unwrap_or_else(|| Arc::clone(defaults()))
+    });
     Arc::clone(if dark {
         &resolved.dark
     } else {
@@ -1196,6 +1198,11 @@ pub fn tokens(ctx: &Context) -> Arc<Tokens> {
 struct Resolved {
     light: Arc<Tokens>,
     dark: Arc<Tokens>,
+}
+
+/// Whether tokens are set in `ctx`, by a look or on their own.
+pub(crate) fn is_resolved(ctx: &Context) -> bool {
+    ctx.data(|data| data.get_temp::<Arc<Resolved>>(theme_id()).is_some())
 }
 
 /// Sets the tokens the components draw with in each appearance.
@@ -1220,15 +1227,14 @@ fn theme_id() -> Id {
     *ID
 }
 
-/// The default tokens, the shadcn look in Neutral, built once.
+/// The default tokens, the fastframe look's, built once.
 fn defaults() -> &'static Arc<Resolved> {
     static DEFAULTS: OnceLock<Arc<Resolved>> = OnceLock::new();
     DEFAULTS.get_or_init(|| {
-        let neutral = crate::Theme::neutral();
-        let shape = Shape::default();
+        let look = crate::Look::fastframe();
         Arc::new(Resolved {
-            light: Arc::new(Tokens::new(neutral.light, shape.clone())),
-            dark: Arc::new(Tokens::new(neutral.dark, shape)),
+            light: Arc::new(look.tokens(false)),
+            dark: Arc::new(look.tokens(true)),
         })
     })
 }
@@ -1660,9 +1666,25 @@ mod tests {
     use super::*;
     use crate::color::from_rgb;
 
+    /// The shadcn look's tokens: the Neutral theme in the default shape.
+    fn shadcn(dark: bool) -> Tokens {
+        crate::Look::shadcn().tokens(dark)
+    }
+
     #[test]
-    fn the_defaults_match_the_neutral_theme() {
-        let light = Tokens::light();
+    fn the_defaults_are_the_fastframe_looks() {
+        for dark in [false, true] {
+            assert_eq!(
+                Tokens::for_dark(dark),
+                crate::Look::fastframe().tokens(dark)
+            );
+        }
+        assert_eq!(Tokens::default(), Tokens::light());
+    }
+
+    #[test]
+    fn the_shadcn_look_is_the_neutral_theme() {
+        let light = shadcn(false);
         assert_eq!(light.name, "Neutral Light");
         assert!(!light.dark);
         assert_eq!(light.background, Color32::WHITE);
@@ -1674,7 +1696,7 @@ mod tests {
         // Darker than shadcn's neutral-400, to stand 3:1 off the page.
         assert_eq!(light.ring, from_rgb(0x737373));
 
-        let dark = Tokens::dark();
+        let dark = shadcn(true);
         assert_eq!(dark.name, "Neutral Dark");
         assert!(dark.dark);
         assert_eq!(dark.background, from_rgb(0x0a0a0a));
@@ -1686,7 +1708,7 @@ mod tests {
 
     #[test]
     fn button_tints_derive_from_status_colours() {
-        let light = Tokens::light();
+        let light = shadcn(false);
         assert_eq!(
             light.button.danger.background,
             with_opacity(light.danger.background, 0.2)
@@ -1718,7 +1740,7 @@ mod tests {
         assert_eq!(shadows.tooltip, Color32::from_black_alpha(16));
         assert_eq!(shadows.dialog, ShadowColors::DEFAULT.dialog);
         assert_eq!(shadows.command, ShadowColors::DEFAULT.command);
-        assert_eq!(Tokens::dark().shadows, ShadowColors::DEFAULT);
+        assert_eq!(shadcn(true).shadows, ShadowColors::DEFAULT);
     }
 
     #[test]
@@ -1733,7 +1755,7 @@ mod tests {
             egui::Shadow::NONE
         );
         let flat = Tokens::new(
-            Tokens::dark().colors,
+            shadcn(true).colors,
             Shape {
                 elevation: Elevation::NONE,
                 ..Shape::default()
@@ -1787,7 +1809,7 @@ mod tests {
         // the primary colour.
         assert_eq!(plum.link.rest, plum.primary.background);
         // No rule: from the default dark theme.
-        assert_eq!(plum.border, Tokens::dark().border);
+        assert_eq!(plum.border, shadcn(true).border);
     }
 
     #[test]
@@ -1838,9 +1860,9 @@ mod tests {
         assert_eq!(theme.primary.foreground, Color32::BLACK);
         assert_eq!(theme.button.primary.background, accent);
         assert_eq!(theme.ring, accent);
-        assert_eq!(theme.border, Tokens::dark().border);
-        assert_eq!(theme.popover, Tokens::dark().popover);
-        assert_eq!(theme.overlay, Tokens::dark().overlay);
+        assert_eq!(theme.border, shadcn(true).border);
+        assert_eq!(theme.popover, shadcn(true).popover);
+        assert_eq!(theme.overlay, shadcn(true).overlay);
     }
 
     /// What every app that set its colours from base colours wrote after
@@ -1865,7 +1887,7 @@ mod tests {
     /// A list can take a table's colours in one assignment.
     #[test]
     fn lists_and_tables_share_their_row_colours() {
-        let mut colors = Tokens::light().colors.clone();
+        let mut colors = shadcn(false).colors.clone();
         colors.table.hover = from_rgb(0x123456);
         colors.list = colors.table;
         assert_eq!(colors.list.hover, from_rgb(0x123456));
@@ -1876,11 +1898,7 @@ mod tests {
     #[test]
     fn neutral_base_colours_are_the_neutral_themes() {
         for dark in [false, true] {
-            let neutral = if dark {
-                Tokens::dark()
-            } else {
-                Tokens::light()
-            };
+            let neutral = if dark { shadcn(true) } else { shadcn(false) };
             let theme = Colors::from_base("Neutral", dark, &BaseColors::neutral(dark));
             assert_eq!(theme.background, neutral.background);
             assert_eq!(theme.sidebar.background, neutral.sidebar.background);
@@ -1918,7 +1936,7 @@ mod tests {
 
     #[test]
     fn egui_visuals_take_the_theme_colours() {
-        let theme = Tokens::dark();
+        let theme = shadcn(true);
         let visuals = theme.visuals();
         assert!(visuals.dark_mode);
         assert_eq!(visuals.panel_fill, theme.background);
@@ -1928,10 +1946,10 @@ mod tests {
 
     #[test]
     fn tables_follow_the_list_colours_unless_set() {
-        let light = Tokens::light();
+        let light = shadcn(false);
         assert_eq!(light.table.head_foreground, from_rgb(0x737373));
         assert_eq!(light.table.hover, from_rgb(0xf5f5f5));
-        let dark = Tokens::dark();
+        let dark = shadcn(true);
         assert_eq!(dark.table.head, dark.list.head);
         assert_eq!(dark.table.head_foreground, from_rgb(0xa3a3a3));
         assert!(dark.table.active.a() <= 52);
@@ -1939,7 +1957,7 @@ mod tests {
 
     #[test]
     fn selections_stay_see_through() {
-        let theme = Tokens::light();
+        let theme = shadcn(false);
         assert!(theme.list.active.a() <= 52);
         assert!(theme.selection.a() <= 77);
     }

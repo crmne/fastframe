@@ -439,7 +439,7 @@ mod tests {
 
     #[test]
     fn gaps_follow_the_size() {
-        let theme = crate::Tokens::light();
+        let theme = crate::Look::shadcn().tokens(false);
         // shadcn's dialog-demo: fields `gap-4` apart at the default size.
         assert_eq!(form_gap(&theme, Size::Small), 12.0);
         assert_eq!(form_gap(&theme, Size::Medium), 16.0);
@@ -504,7 +504,7 @@ mod tests {
     #[test]
     fn a_two_column_form_wraps_its_fields() {
         let mut rects = Vec::new();
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             ui.set_width(424.0);
             Form::vertical().columns(2).show(ui, |form| {
                 for _ in 0..3 {

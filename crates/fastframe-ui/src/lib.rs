@@ -4,11 +4,11 @@
 //! How the components look comes from two choices, made apart:
 //!
 //! - a [`Look`] decides shape: each component's style, corners, density,
-//!   the type scale, motion and depth. [`Look::shadcn`] (the default) is
-//!   shadcn/ui's; [`Look::fastframe`] is
-//!   fastframe-ui's own, from the desktop look its apps share
-//!   ([`fastframe_styles`]); [`Look::signal`] and [`Look::studio`] are two
-//!   more.
+//!   the type scale, motion and depth. [`Look::fastframe`] (the default)
+//!   is fastframe-ui's own, from the desktop look its apps share
+//!   ([`fastframe_styles`]); [`Look::signal`] is another of its own,
+//!   [`Look::shadcn`] is shadcn/ui's and [`Look::studio`] the denser,
+//!   darker one.
 //! - a [`Theme`] decides colour, in a light and a dark appearance. Every
 //!   look has its own, and takes any other: the built-in ones
 //!   ([`Theme::built_in`]) or any theme file in the JSON format
@@ -34,8 +34,8 @@
 //! ```
 //!
 //! Components read the result, the [`Tokens`] for the current appearance,
-//! with [`tokens`]. With nothing set they draw the shadcn look in the
-//! Neutral theme, following egui's own appearance. An app with its own
+//! with [`tokens`]. With nothing set they draw the fastframe look in its
+//! own theme, following egui's own appearance. An app with its own
 //! palette builds colours from fastframe's shared colour names with
 //! [`Colors::from_base`].
 //!
@@ -430,10 +430,31 @@ mod rich_text_tests;
 #[cfg(all(test, debug_assertions))]
 mod auto_id_tests;
 
-/// Runs one frame of `add` in a fresh context, for tests.
+/// Runs one frame of `add` in a fresh context, in the default look, for
+/// tests.
 #[cfg(test)]
-pub(crate) fn test_ui(mut add: impl FnMut(&mut egui::Ui)) {
-    let ctx = egui::Context::default();
+pub(crate) fn test_ui(add: impl FnMut(&mut egui::Ui)) {
+    run_test_ui(&egui::Context::default(), add);
+}
+
+/// Runs one frame of `add` in a fresh context in the shadcn look, for
+/// tests of shadcn's sizes and colours.
+#[cfg(test)]
+pub(crate) fn shadcn_test_ui(add: impl FnMut(&mut egui::Ui)) {
+    run_test_ui(&shadcn_context(), add);
+}
+
+#[cfg(test)]
+fn run_test_ui(ctx: &egui::Context, mut add: impl FnMut(&mut egui::Ui)) {
     let mut output = ctx.run_ui(egui::RawInput::default(), |ui| add(ui));
     output.textures_delta.clear();
+}
+
+/// A fresh context in the shadcn look, for tests of shadcn's sizes and
+/// colours.
+#[cfg(test)]
+pub(crate) fn shadcn_context() -> egui::Context {
+    let ctx = egui::Context::default();
+    set_look(&ctx, Look::shadcn());
+    ctx
 }

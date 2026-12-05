@@ -88,7 +88,7 @@ impl Look {
 
     /// The shadcn look, after shadcn/ui: the default shape, every
     /// component's built-in default style and the [`Theme::neutral`]
-    /// theme. What an app gets with no look set.
+    /// theme.
     #[must_use]
     pub fn shadcn() -> Self {
         Self::new("shadcn", Shape::default())
@@ -359,14 +359,39 @@ pub fn set_theme(ctx: &Context, theme: Theme) {
     set_look(ctx, Look::clone(&look(ctx)).with_theme(theme));
 }
 
-/// The look set with [`set_look`], or shadcn's when none is.
+/// The look set with [`set_look`], or [`Look::fastframe`] when none is.
 #[must_use]
 pub fn look(ctx: &Context) -> Arc<Look> {
-    if let Some(look) = ctx.data_mut(|data| data.get_temp::<Arc<Look>>(look_id())) {
+    if let Some(look) = current(ctx) {
         return look;
     }
-    static SHADCN: OnceLock<Arc<Look>> = OnceLock::new();
-    Arc::clone(SHADCN.get_or_init(|| Arc::new(Look::shadcn())))
+    set_default(ctx);
+    current(ctx).unwrap_or_else(|| unreachable!("set_default sets a look"))
+}
+
+fn current(ctx: &Context) -> Option<Arc<Look>> {
+    ctx.data(|data| data.get_temp::<Arc<Look>>(look_id()))
+}
+
+/// Whether a look, the default one included, is set in `ctx`.
+pub(crate) fn is_set(ctx: &Context) -> bool {
+    current(ctx).is_some()
+}
+
+/// Sets [`Look::fastframe`], the look an app gets when it sets none, if
+/// `ctx` has no look yet: its styles, and its tokens unless some were set
+/// on their own. Every reader of the look (its tokens, its styles, the
+/// look itself) calls it first, so the default arrives on first use.
+pub(crate) fn set_default(ctx: &Context) {
+    if is_set(ctx) {
+        return;
+    }
+    static FASTFRAME: OnceLock<Look> = OnceLock::new();
+    let look = FASTFRAME.get_or_init(Look::fastframe);
+    install(ctx, look.clone());
+    if !crate::theme::is_resolved(ctx) {
+        crate::theme::set_resolved(ctx, look.tokens(false), look.tokens(true));
+    }
 }
 
 #[cfg(test)]
@@ -400,6 +425,7 @@ mod tests {
         let ctx = Context::default();
         let standard = TypeId::of::<button_styles::Standard>();
         let ghost = TypeId::of::<button_styles::Ghost>();
+        set_look(&ctx, Look::shadcn());
         assert_eq!(resolved(&ctx, None), standard);
         set_look(
             &ctx,
@@ -439,16 +465,53 @@ mod tests {
     }
 
     #[test]
-    fn with_no_look_set_the_reader_gives_shadcns() {
+    fn with_no_look_set_the_reader_gives_the_fastframe_look() {
         let ctx = Context::default();
-        assert_eq!(look(&ctx).name(), "shadcn");
-        assert_eq!(*look(&ctx).theme(), Theme::neutral());
-        assert_eq!(
-            *crate::tokens(&ctx),
-            Tokens::for_dark(ctx.global_style().visuals.dark_mode)
-        );
+        assert_eq!(look(&ctx).name(), "fastframe");
+        assert_eq!(*look(&ctx).theme(), Theme::fastframe());
+        assert_eq!(look(&ctx).shape(), Look::fastframe().shape());
         set_look(&ctx, Look::new("Mine", Shape::default()));
         assert_eq!(look(&ctx).name(), "Mine");
+    }
+
+    #[test]
+    fn with_no_look_set_components_draw_in_the_fastframe_look() {
+        // Its tokens, in either appearance, whichever is read first.
+        for dark in [false, true] {
+            let ctx = Context::default();
+            ctx.set_theme(if dark {
+                egui::Theme::Dark
+            } else {
+                egui::Theme::Light
+            });
+            assert_eq!(*crate::tokens(&ctx), Look::fastframe().tokens(dark));
+            assert_eq!(Tokens::for_dark(dark), Look::fastframe().tokens(dark));
+            assert_eq!(look(&ctx).name(), "fastframe");
+        }
+        // Its styles, from the first one read, a component's own built-in
+        // style included.
+        let ctx = Context::default();
+        let fastframe_outline = {
+            let other = Context::default();
+            set_look(&other, Look::fastframe());
+            resolved(&other, Some(&button_styles::Outline))
+        };
+        assert_ne!(fastframe_outline, TypeId::of::<button_styles::Outline>());
+        assert_eq!(
+            resolved(&ctx, Some(&button_styles::Outline)),
+            fastframe_outline
+        );
+        assert_eq!(look(&ctx).name(), "fastframe");
+        // An app's look replaces it whole.
+        set_look(&ctx, Look::shadcn());
+        assert_eq!(
+            resolved(&ctx, Some(&button_styles::Outline)),
+            TypeId::of::<button_styles::Outline>()
+        );
+        assert_eq!(
+            *crate::tokens(&ctx),
+            Look::shadcn().tokens(ctx.global_style().visuals.dark_mode)
+        );
     }
 
     #[test]

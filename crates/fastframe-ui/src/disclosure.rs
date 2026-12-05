@@ -1103,7 +1103,7 @@ mod tests {
     #[test]
     fn a_row_header_spans_the_width() {
         let mut rect = Rect::NOTHING;
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             ui.set_width(200.0);
             rect = Disclosure::new("Details").show(ui, |_| {}).header.rect;
         });

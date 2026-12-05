@@ -970,7 +970,7 @@ mod tests {
     #[test]
     fn the_focus_ring_follows_the_look() {
         let rect = Rect::from_min_size(pos2(10.0, 10.0), vec2(40.0, 20.0));
-        let mut theme = crate::Tokens::light();
+        let mut theme = crate::Look::shadcn().tokens(false);
         let ring_with = |theme: &crate::Tokens| {
             let ctx = egui::Context::default();
             let mut stroke = None;

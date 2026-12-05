@@ -460,11 +460,11 @@ mod tests {
     #[test]
     fn only_bordered_cells_are_padded() {
         assert_eq!(
-            metrics(&Tokens::light(), Size::Medium, true),
+            metrics(&crate::Look::shadcn().tokens(false), Size::Medium, true),
             (vec2(8.0, 4.0), 0.0)
         );
         assert_eq!(
-            metrics(&Tokens::light(), Size::Large, false),
+            metrics(&crate::Look::shadcn().tokens(false), Size::Large, false),
             (egui::Vec2::ZERO, 8.0)
         );
     }

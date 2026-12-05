@@ -507,7 +507,7 @@ mod tests {
 
     #[test]
     fn the_defaults_are_shadcns() {
-        let metrics = Tokens::dark().shape.metrics;
+        let metrics = crate::Look::shadcn().tokens(true).shape.metrics;
         assert_eq!(metrics, Metrics::default());
         // `ui/table.tsx`: `p-2` cells round a 20-point line, `h-10` head.
         assert_eq!(

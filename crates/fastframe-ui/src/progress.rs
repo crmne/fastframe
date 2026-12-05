@@ -1321,7 +1321,7 @@ mod tests {
     fn bars_rings_and_spinners_match_the_default_sizes() {
         let sizes = [Size::XSmall, Size::Small, Size::Medium, Size::Large];
         let mut measured = Vec::new();
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             for size in sizes {
                 let bar = Progress::new().value(10.0).size(size).width(100.0);
                 measured.push(ui.add(bar).rect.height());
@@ -1462,6 +1462,7 @@ mod tests {
         assert_eq!(lit, vec![0, 1, 2, 3, 4, 5, 6, 7, 0]);
         let alphas = |time: f64| {
             let (_, shapes) = crate::spinner::frame_at(false, time, |ui| {
+                crate::set_look(ui.ctx(), crate::Look::shadcn());
                 Progress::new()
                     .color(Color32::WHITE)
                     .paint_at(ui, Rect::from_min_size(egui::Pos2::ZERO, Vec2::splat(24.0)));

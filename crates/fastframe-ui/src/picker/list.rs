@@ -945,7 +945,7 @@ mod tests {
 
     #[test]
     fn dropdown_rows_line_up_with_the_trigger_text() {
-        let theme = Tokens::light();
+        let theme = crate::Look::shadcn().tokens(false);
         let medium = Metrics::dropdown(&theme, Size::Medium);
         assert_eq!(medium.height, 32.0);
         assert_eq!(
@@ -954,7 +954,7 @@ mod tests {
         );
         assert_eq!(Metrics::dropdown(&theme, Size::Small).height, 28.0);
         assert_eq!(Metrics::dropdown(&theme, Size::Large).height, 36.0);
-        assert_eq!(input_height(&egui::Context::default(), Size::Large), 40.0);
+        assert_eq!(input_height(&crate::shadcn_context(), Size::Large), 40.0);
     }
 
     #[test]

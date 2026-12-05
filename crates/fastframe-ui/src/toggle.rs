@@ -1028,7 +1028,7 @@ mod tests {
     fn an_unlabelled_switch_is_its_track_and_a_checkbox_its_box() {
         let mut sizes = Vec::new();
         let mut checkbox = Vec2::ZERO;
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             let mut on = false;
             for size in [Size::Small, Size::Medium, Size::Large] {
                 sizes.push(
@@ -1052,7 +1052,7 @@ mod tests {
     #[test]
     fn a_label_first_switch_puts_its_track_at_the_end() {
         let mut row = Rect::NOTHING;
-        crate::test_ui(|ui| {
+        crate::shadcn_test_ui(|ui| {
             let mut on = true;
             row = ui.add(Toggle::new(&mut on, "Wi-Fi").label_first()).rect;
         });
