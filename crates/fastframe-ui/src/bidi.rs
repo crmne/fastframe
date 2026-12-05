@@ -29,8 +29,8 @@
 //!
 //! Without it, [`REORDERS`] is `false` and [`reorder`] hands every galley
 //! back unchanged, as egui laid it out. The direction helpers
-//! ([`base_rtl`], [`message_rtl`], [`is_rtl`]) and [`char_bounds`] work
-//! either way.
+//! ([`base_rtl`], [`message_rtl`], [`is_rtl`], [`has_rtl`]) and
+//! [`char_bounds`] work either way.
 
 use std::sync::Arc;
 
@@ -97,7 +97,7 @@ pub fn label_text(
     wrap: egui::TextWrapMode,
 ) -> egui::WidgetText {
     let text = text.into();
-    if !REORDERS || !text.text().chars().any(is_rtl) {
+    if !REORDERS || !has_rtl(text.text()) {
         return text;
     }
     let galley = text.into_galley(
@@ -168,10 +168,33 @@ pub fn message_rtl(text: &str) -> bool {
 /// Whether `c` is a strong right-to-left character: Unicode bidi class R or
 /// AL.
 pub fn is_rtl(c: char) -> bool {
+    // Nothing before Hebrew is: Latin, Greek and Cyrillic text, accents
+    // and all, needs no lookup in the bidi table.
+    if c < FIRST_RTL {
+        return false;
+    }
     matches!(
         unicode_bidi::bidi_class(c),
         unicode_bidi::BidiClass::R | unicode_bidi::BidiClass::AL
     )
+}
+
+/// Where the right-to-left scripts start, at the Hebrew block (U+0590):
+/// no character before it is bidi class R or AL.
+const FIRST_RTL: char = '\u{0590}';
+
+/// Whether `text` holds a strong right-to-left letter anywhere ([`is_rtl`]),
+/// so its runs need reordering even when it reads left to right. Text in
+/// scripts before Hebrew, such as Latin, Greek and Cyrillic, is ruled out
+/// from its bytes alone, without decoding a character: the check every
+/// label in [`reorder`] goes through, which an app can use for its own
+/// text instead of a scan of its own.
+#[must_use]
+pub fn has_rtl(text: &str) -> bool {
+    // Every character before U+0590 is encoded in UTF-8 with bytes below
+    // 0xD6 (U+0590 is 0xD6 0x90), so text without such a byte has none
+    // from Hebrew on.
+    text.bytes().any(|byte| byte >= 0xD6) && text.chars().any(is_rtl)
 }
 
 #[cfg(test)]
@@ -238,6 +261,58 @@ mod direction_tests {
         assert!(!base_rtl("123\nשלום"));
         assert!(!message_rtl("hello\nשלום"));
         assert!(!message_rtl("123"));
+    }
+
+    /// No character before U+0590 is right to left, and every character
+    /// from it on has a byte of 0xD6 or more, so the shortcuts in `is_rtl`
+    /// and `has_rtl` never miss one.
+    #[test]
+    fn nothing_before_hebrew_reads_right_to_left() {
+        for c in '\0'..FIRST_RTL {
+            assert!(
+                !matches!(
+                    unicode_bidi::bidi_class(c),
+                    unicode_bidi::BidiClass::R | unicode_bidi::BidiClass::AL
+                ),
+                "{c:?}"
+            );
+        }
+        let mut bytes = [0; 4];
+        for c in FIRST_RTL..=char::MAX {
+            assert!(
+                c.encode_utf8(&mut bytes).bytes().any(|byte| byte >= 0xD6),
+                "{c:?}"
+            );
+        }
+        assert!(is_rtl('\u{05D0}'));
+    }
+
+    /// `has_rtl` finds a right-to-left letter anywhere, and nothing in
+    /// text without one, whatever its script.
+    #[test]
+    fn text_has_right_to_left_letters_anywhere_in_it() {
+        for text in [
+            "שלום",
+            "Hello שלום",
+            "Beyoncé — مرحبا",
+            "😀 \u{0710}",
+            "a\u{10800}",
+        ] {
+            assert!(has_rtl(text), "{text}");
+        }
+        for text in [
+            "",
+            "Hello",
+            "Beyoncé",
+            "Καλημέρα Привет",
+            "你好 नमस्ते 😀",
+            "١٢٣",
+            "\u{0590}\u{05AF}",
+        ] {
+            let naive = text.chars().any(is_rtl);
+            assert_eq!(has_rtl(text), naive, "{text}");
+        }
+        assert!(!has_rtl("Beyoncé"));
     }
 
     #[test]

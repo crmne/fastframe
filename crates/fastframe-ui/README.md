@@ -693,6 +693,10 @@ fn paint(ui: &egui::Ui, job: egui::text::LayoutJob, at: egui::Pos2) {
 in a `Tooltip::show_with_body`, say), `bidi::layout_field` is a single-line
 `TextEdit` layouter, and
 `bidi::base_rtl`, `message_rtl` and `is_rtl` tell a text's direction.
+`bidi::has_rtl` says whether a text holds a right-to-left letter at all,
+ruling out text in Latin, Greek, Cyrillic and the other scripts before
+Hebrew from its bytes: `reorder` makes that check itself, so an app need
+not scan a label before handing it over.
 
 ## Licence
 

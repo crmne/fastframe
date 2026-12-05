@@ -28,7 +28,7 @@ use super::{is_rtl as is_strong_rtl, message_rtl};
 /// bound refresh again would change that rect without moving any glyphs, so
 /// a galley already reordered is left alone.
 pub(super) fn needs_reordering(galley: &Galley) -> bool {
-    galley.text().chars().any(is_strong_rtl)
+    super::has_rtl(galley.text())
         && !galley
             .rows
             .iter()
