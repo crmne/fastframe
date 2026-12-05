@@ -636,6 +636,26 @@ impl SidebarUi<'_> {
         item: SidebarMenuItem<'_>,
         add: impl FnOnce(&mut SidebarUi<'_>) -> R,
     ) -> SidebarSubmenuResponse<R> {
+        // The item and its sub-items are one row of the menu, as shadcn's
+        // `SidebarMenuItem` holds its `SidebarMenuSub`: the sub-items hang
+        // right under the item, not the gap between the menu's rows (or a
+        // content's groups) below it.
+        let shared = &mut *self.shared;
+        self.ui
+            .vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                SidebarUi { ui, shared }.submenu_rows(item, add)
+            })
+            .inner
+    }
+
+    /// [`Self::submenu`]'s item and sub-items, in a `Ui` that stacks them
+    /// without a gap.
+    fn submenu_rows<R>(
+        &mut self,
+        item: SidebarMenuItem<'_>,
+        add: impl FnOnce(&mut SidebarUi<'_>) -> R,
+    ) -> SidebarSubmenuResponse<R> {
         let collapsed = self.shared.collapsed;
         let theme = self.shared.theme.clone();
         let open_id = self.ui.scope_id().with(("submenu", item.label.text()));
@@ -689,7 +709,14 @@ impl SidebarUi<'_> {
                             ui.add_space(space.xxsmall);
                             let space = crate::theme::spacing(ui.ctx());
                             ui.spacing_mut().item_spacing.y = space.xsmall;
+                            // Sub-items start their text on the guide's
+                            // inset alone (shadcn's `SidebarMenuSubButton`
+                            // has no icon column), which puts it under
+                            // the item's label, not an icon's width
+                            // further in. One with an icon draws it.
+                            let icons = std::mem::replace(&mut shared.icons, false);
                             let inner = add(&mut SidebarUi { ui, shared });
+                            shared.icons = icons;
                             let space = crate::theme::spacing(ui.ctx());
                             ui.add_space(space.xxsmall);
                             inner
@@ -1590,6 +1617,56 @@ mod tests {
             }
         }
         assert_eq!(lefts.get("Inbox"), lefts.get("Family"), "{lefts:?}");
+    }
+
+    #[test]
+    fn a_submenus_items_hang_under_its_label() {
+        for look in [crate::Look::shadcn, crate::Look::studio] {
+            let ctx = egui::Context::default();
+            crate::set_look(&ctx, look());
+            let mut lefts = std::collections::HashMap::new();
+            let mut rows = (Rect::NOTHING, Rect::NOTHING);
+            for _ in 0..3 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    Sidebar::new("nav").show(ui, |nav| {
+                        nav.content(|nav| {
+                            let icon =
+                                egui::Image::new(egui::ImageSource::Uri("bytes://icon".into()));
+                            let shown = nav.submenu(
+                                SidebarMenuItem::new("General")
+                                    .icon(icon)
+                                    .default_open(true),
+                                |nav| nav.item(SidebarMenuItem::new("Startup")).rect,
+                            );
+                            rows = (shown.response.rect, shown.inner.unwrap_or(Rect::NOTHING));
+                        });
+                    });
+                });
+                output.textures_delta.clear();
+                let mut stack: Vec<egui::Shape> = output
+                    .shapes
+                    .into_iter()
+                    .map(|clipped| clipped.shape)
+                    .collect();
+                while let Some(shape) = stack.pop() {
+                    match shape {
+                        egui::Shape::Vec(shapes) => stack.extend(shapes),
+                        egui::Shape::Text(text) => {
+                            lefts.insert(text.galley.text().to_owned(), text.pos.x);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            // shadcn's `SidebarMenuSub`: 14 points to the guide, 10 past
+            // it, then the sub-button's own padding, which puts the text
+            // under the item's label (past its 16-point icon and 8-point
+            // gap); and only its 2-point `py-0.5` below the item, not the
+            // content's gap between groups.
+            assert_eq!(lefts.get("General"), lefts.get("Startup"), "{lefts:?}");
+            let space = crate::theme::spacing(&ctx);
+            assert_eq!(rows.1.top() - rows.0.bottom(), space.xxsmall);
+        }
     }
 
     #[test]
