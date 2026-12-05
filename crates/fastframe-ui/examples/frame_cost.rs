@@ -10,9 +10,15 @@
 //! the same over the rows in a Hover-mode `Scrollable`, the pointer
 //! resting on them where the dialog opens.
 //!
+//! With `--buttons`, a screen of nothing but buttons at rest, as a music
+//! app's home page has: a toolbar of 16 bare icon buttons with tooltips,
+//! a sidebar of 16 ghost buttons with an icon and a label, and a row of
+//! 12 small labelled toggles, 44 buttons in all.
+//!
 //! ```sh
 //! cargo run --release -p fastframe-ui --example frame_cost
 //! cargo run --release -p fastframe-ui --example frame_cost -- --dialog
+//! cargo run --release -p fastframe-ui --example frame_cost -- --buttons
 //! ```
 
 // A benchmark reports on standard output.
@@ -22,7 +28,9 @@ use std::hint::black_box;
 use std::time::Instant;
 
 use egui::{Context, Event, RawInput, Rect, Sense, Ui, pos2, vec2};
-use fastframe_ui::{Button, Look, Scrollable, ScrollbarMode, SettingItem, Toggle};
+use fastframe_ui::{
+    Button, Look, Scrollable, ScrollbarMode, SettingItem, Size, Toggle, UiExt as _, button_styles,
+};
 
 const WARM_UP: usize = 200;
 const FRAMES: usize = 2000;
@@ -87,7 +95,7 @@ fn measure(dark: bool, scroll: bool, mut screen: impl FnMut(&mut Ui)) -> (f64, f
 }
 
 fn report(name: &str, (median, p90, shapes): (f64, f64, usize)) {
-    println!("{name:<36} median {median:.3} ms  p90 {p90:.3} ms  {shapes} shapes");
+    println!("{name:<36} median {median:.4} ms  p90 {p90:.4} ms  {shapes} shapes");
 }
 
 fn settings(ui: &mut Ui, values: &mut [bool; 20]) {
@@ -156,6 +164,62 @@ fn rows_egui(ui: &mut Ui) {
                 });
             });
         }
+    });
+}
+
+/// The bare icon style of [`buttons`]' toolbar.
+static BARE: button_styles::FramelessIcon = button_styles::FramelessIcon {
+    color: egui::Color32::GRAY,
+    hover: egui::Color32::WHITE,
+};
+
+/// The sidebar's entries and the toggles' labels.
+const NAMES: [&str; 16] = [
+    "Home",
+    "Search",
+    "Your Library",
+    "Liked Songs",
+    "Recently Played",
+    "Made For You",
+    "New Releases",
+    "Podcasts",
+    "Audiobooks",
+    "Charts",
+    "Radio",
+    "Concerts",
+    "Downloads",
+    "Settings",
+    "Friends",
+    "Queue",
+];
+
+/// A screen of 44 buttons at rest: a toolbar, a sidebar and a row of
+/// toggles.
+fn buttons(ui: &mut Ui) {
+    ui.horizontal(|ui| {
+        for name in NAMES {
+            ui.add(
+                Button::icon_only(icon())
+                    .icon_size(18.0)
+                    .height(30.0)
+                    .tooltip(name)
+                    .style(&BARE),
+            );
+        }
+    });
+    ui.horizontal(|ui| {
+        ui.vertical(|ui| {
+            ui.button_style(button_styles::Ghost, |ui| {
+                for (index, name) in NAMES.into_iter().enumerate() {
+                    ui.add(Button::new(name).icon(icon()).selected(index == 0));
+                }
+            });
+        });
+        ui.horizontal_wrapped(|ui| {
+            for (index, name) in NAMES.into_iter().take(12).enumerate() {
+                ui.add(Button::new(name).size(Size::Small).selected(index % 3 == 0));
+            }
+        });
     });
 }
 
@@ -296,6 +360,15 @@ fn main() {
                     if *asked { ", asks for the next" } else { "" }
                 );
             }
+        }
+        return;
+    }
+    if std::env::args().any(|arg| arg == "--buttons") {
+        for (theme, dark) in [("light", false), ("dark", true)] {
+            report(
+                &format!("buttons at rest, {theme}"),
+                measure(dark, false, buttons),
+            );
         }
         return;
     }
