@@ -40,6 +40,7 @@ for event in tray.events() {
     match event {
         Event::Toggle | Event::Menu("show") => { /* show or hide */ }
         Event::Show => { /* show */ }
+        Event::MiddleClick => { /* Windows: the app's choice */ }
         Event::Menu("play-pause") => { /* ... */ }
         Event::Menu("quit") => { /* quit */ }
         Event::Menu(_) => {}
@@ -108,7 +109,9 @@ out and put back after the shown entries before it.
 - **Windows**: tray-icon on its own thread with a message loop. A left click
   is `Event::Show`: the two releases of a double-click arrive separately,
   possibly on both sides of window creation, and a toggle would hide the
-  window again. The menu opens on right click only.
+  window again. A middle click is `Event::MiddleClick`, for the app to give
+  its own meaning; each release of a double-click is one. The menu opens on
+  right click only.
 - **macOS**: status items only exist on the main thread while AppKit's loop
   runs, so the first `attach` makes the item, and each `attach` brings the
   app forward; `create_item` makes it without activating the app, for a

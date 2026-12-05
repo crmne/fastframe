@@ -36,6 +36,7 @@
 //!         match event {
 //!             Event::Toggle => { /* show or hide the window */ }
 //!             Event::Show => { /* show the window */ }
+//!             Event::MiddleClick => { /* Windows: the app's choice */ }
 //!             Event::Menu("quit") => { /* quit */ }
 //!             Event::Menu(_) => {}
 //!         }
@@ -71,7 +72,8 @@
 //! - **Windows**: tray-icon on its own thread with a message loop. A left
 //!   click asks to [`Event::Show`] (each release of a double-click arrives
 //!   separately, possibly on both sides of window creation, so a toggle
-//!   would flicker); the menu opens on right click.
+//!   would flicker); a middle click is [`Event::MiddleClick`]; the menu
+//!   opens on right click.
 //! - **macOS**: status items live on the main thread and only while AppKit's
 //!   event loop runs, so the item is made by the first [`Tray::attach`] (or,
 //!   for an app with no window yet, [`Tray::create_item`]), and
@@ -184,6 +186,8 @@ pub enum Event {
     /// Bring the window up: a left click on Windows, or a Dock click on
     /// macOS (even for a minimized window, which AppKit reports as visible).
     Show,
+    /// A middle click on Windows. The app chooses what it does.
+    MiddleClick,
     /// A menu entry was chosen.
     Menu(&'static str),
 }
@@ -723,6 +727,16 @@ fn native_left_click(on_macos: bool) -> Option<Event> {
     if on_macos { None } else { Some(Event::Show) }
 }
 
+/// A native icon's middle-click event, or `None` where the icon has none.
+#[cfg(any(windows, target_os = "macos", test))]
+fn native_middle_click(on_macos: bool) -> Option<Event> {
+    if on_macos {
+        None
+    } else {
+        Some(Event::MiddleClick)
+    }
+}
+
 /// Changes the label of `id` in `menu`; whether it was there.
 #[cfg(any(target_os = "linux", target_os = "freebsd", target_os = "macos", test))]
 fn set_label(menu: &mut [MenuItem], id: &str, new: String) -> bool {
@@ -870,6 +884,15 @@ mod tests {
     fn native_clicks_open_the_menu_on_macos_and_show_the_window_on_windows() {
         assert_eq!(native_left_click(true), None);
         assert_eq!(native_left_click(false), Some(Event::Show));
+    }
+
+    /// A macOS menu-bar item keeps opening its menu on any click. On Windows
+    /// a middle click reaches the app, each release of a double-click
+    /// separately.
+    #[test]
+    fn a_middle_click_reaches_the_app_on_windows_only() {
+        assert_eq!(native_middle_click(true), None);
+        assert_eq!(native_middle_click(false), Some(Event::MiddleClick));
     }
 
     #[test]

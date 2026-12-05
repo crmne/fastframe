@@ -158,8 +158,9 @@ pub(crate) fn build(
     let entries = Entries::new(&config.menu)?;
     // A macOS menu-bar item opens its menu on either click. On Windows the
     // menu opens on right click (Spotifast #310), while left click shows the
-    // window.
+    // window and a middle click goes to the app.
     let left_click = crate::native_left_click(cfg!(target_os = "macos"));
+    let middle_click = crate::native_middle_click(cfg!(target_os = "macos"));
     let builder = TrayIconBuilder::new();
     #[cfg(target_os = "macos")]
     let builder = if template {
@@ -184,13 +185,20 @@ pub(crate) fn build(
     let previous = MenuEvent::set_event_handler(None);
     MenuEvent::set_event_handler(Some(menu_handler(previous)));
     TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
-        if let TrayIconEvent::Click {
-            button: MouseButton::Left,
+        let TrayIconEvent::Click {
+            button,
             button_state: MouseButtonState::Up,
             ..
         } = event
-            && let Some(action) = left_click
-        {
+        else {
+            return;
+        };
+        let action = match button {
+            MouseButton::Left => left_click,
+            MouseButton::Middle => middle_click,
+            MouseButton::Right => None,
+        };
+        if let Some(action) = action {
             router.send(action);
         }
     }));
