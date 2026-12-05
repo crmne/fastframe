@@ -90,6 +90,10 @@ without taking space, at any size and colour, for one that sits inside
 something else (over a picture, in a row, round an avatar); it loops and
 holds still as the widget does.
 
+`Button::show_at(ui, id, rect)` draws a button at its size, centred in a
+rect, without taking space or making a Ui for it, sensed as `id`: for a
+button placed by hand, such as one in a table's painted cell.
+
 ### Busy indicators and their frame budget
 
 A busy indicator is drawn for as long as the work takes, often minutes,

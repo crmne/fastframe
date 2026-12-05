@@ -1632,8 +1632,59 @@ fn corner_radius(theme: &Tokens, rounded: Rounded, height: f32) -> f32 {
     }
 }
 
-impl egui::Widget for Button<'_> {
-    fn ui(self, ui: &mut Ui) -> Response {
+/// A button measured, before it is placed.
+struct Measured<'a> {
+    theme: Arc<Tokens>,
+    size: Size,
+    style: ResolvedStyle<'a>,
+    height: f32,
+    icon_size: f32,
+    galley: Option<Arc<Galley>>,
+    layout: ButtonLayout,
+    enabled: bool,
+    interactive: bool,
+}
+
+impl Measured<'_> {
+    fn size(&self) -> Vec2 {
+        Vec2::new(self.layout.width, self.height)
+    }
+
+    fn sense(&self) -> Sense {
+        if self.interactive {
+            Sense::click()
+        } else {
+            Sense::hover()
+        }
+    }
+}
+
+impl<'a> Button<'a> {
+    /// Draws the button at its own size, centred in `rect`, without
+    /// taking space in `ui`'s layout or making a Ui for it, and senses it
+    /// as `id`: for a button placed by hand, such as one in a row that
+    /// paints its cells rather than laying them out. Give `id` a salt for
+    /// each button in one place.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, rect: egui::Rect) {
+    /// use fastframe_ui::Button;
+    ///
+    /// let id = ui.scope_id().with("more");
+    /// if Button::new("More").show_at(ui, id, rect).clicked() {
+    ///     // ...
+    /// }
+    /// # }
+    /// ```
+    pub fn show_at(self, ui: &Ui, id: egui::Id, rect: Rect) -> Response {
+        let measured = self.measure(ui);
+        let rect = Rect::from_center_size(rect.center(), measured.size());
+        let response = ui.interact(rect, id, measured.sense());
+        self.draw(ui, measured, rect, response)
+    }
+
+    /// Lays the button's label out and works out its size.
+    fn measure(&self, ui: &Ui) -> Measured<'a> {
         let theme = tokens(ui.ctx());
         let size = self.resolved_size(ui.ctx());
         let style = self.resolved_style(ui.ctx());
@@ -1648,25 +1699,45 @@ impl egui::Widget for Button<'_> {
                 font.clone(),
             ))
         });
-        let ButtonLayout {
-            width,
-            content_width,
-            gap,
-            shift,
-        } = self.layout(
+        let layout = self.layout(
             &*style,
             &theme.shape.controls,
             size,
             galley.as_ref().map(|galley| galley.size().x),
         );
         let enabled = ui.is_enabled() && !self.disabled;
-        let interactive = enabled && !self.loading;
-        let sense = if interactive {
-            Sense::click()
-        } else {
-            Sense::hover()
-        };
-        let (rect, response) = ui.allocate_exact_size(Vec2::new(width, height), sense);
+        Measured {
+            theme,
+            size,
+            style,
+            height,
+            icon_size,
+            galley,
+            layout,
+            enabled,
+            interactive: enabled && !self.loading,
+        }
+    }
+
+    /// Names, paints and tips the button placed at `rect`.
+    fn draw(self, ui: &Ui, measured: Measured<'_>, rect: Rect, response: Response) -> Response {
+        let Measured {
+            theme,
+            size,
+            style,
+            height,
+            icon_size,
+            galley,
+            layout:
+                ButtonLayout {
+                    content_width,
+                    gap,
+                    shift,
+                    ..
+                },
+            enabled,
+            interactive,
+        } = measured;
 
         // Named only when asked: most frames have no screen reader.
         response.widget_info(|| {
@@ -1721,6 +1792,14 @@ impl egui::Widget for Button<'_> {
             Some(cursor) if interactive => response.on_hover_cursor(cursor),
             _ => response,
         }
+    }
+}
+
+impl egui::Widget for Button<'_> {
+    fn ui(self, ui: &mut Ui) -> Response {
+        let measured = self.measure(ui);
+        let (rect, response) = ui.allocate_exact_size(measured.size(), measured.sense());
+        self.draw(ui, measured, rect, response)
     }
 }
 
@@ -2318,5 +2397,57 @@ mod tests {
             let standard = Button::new("Retry");
             assert!(link.desired_size(ui).x < standard.desired_size(ui).x);
         });
+    }
+
+    /// A button shown at a rect is as big as one laid out, centred in the
+    /// rect, takes no space in the layout, senses as the id it was given,
+    /// clicks and is named for screen readers.
+    #[test]
+    fn a_button_shown_at_a_rect_is_centred_there_and_clicks() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let place = Rect::from_min_size(egui::pos2(100.0, 100.0), Vec2::new(120.0, 60.0));
+        let id = egui::Id::unique("save-at");
+        let frame = |events: Vec<egui::Event>| {
+            let mut shown = None;
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    events,
+                    ..egui::RawInput::default()
+                },
+                |ui| {
+                    let laid_out = ui.add(Button::new("Save")).rect;
+                    let cursor = ui.cursor().min;
+                    let at = Button::new("Save").show_at(ui, id, place);
+                    shown = Some((laid_out, cursor, ui.cursor().min, at));
+                },
+            );
+            output.textures_delta.clear();
+            (shown.expect("the frame ran"), output.platform_output)
+        };
+        let ((laid_out, before, after, at), platform) = frame(Vec::new());
+        assert_eq!(at.id, id);
+        assert_eq!(at.rect.size(), laid_out.size());
+        assert!((at.rect.center() - place.center()).length() < 0.01);
+        assert_eq!(before, after, "it took no space");
+        let named = platform
+            .accesskit_update
+            .expect("accesskit is on")
+            .nodes
+            .iter()
+            .find(|(node, _)| *node == id.accesskit_id())
+            .and_then(|(_, node)| node.label().map(str::to_owned));
+        assert_eq!(named.as_deref(), Some("Save"));
+
+        let pos = place.center();
+        let press = |pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![egui::Event::PointerMoved(pos)]);
+        let ((.., clicked), _) = frame(vec![press(true), press(false)]);
+        assert!(clicked.clicked());
     }
 }
