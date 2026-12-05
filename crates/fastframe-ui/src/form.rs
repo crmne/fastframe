@@ -380,7 +380,9 @@ impl FormUi<'_> {
     }
 
     /// Adds a row across every column, its content aligned to the end, for
-    /// the form's buttons.
+    /// the form's buttons. They stand the look's
+    /// [`small`](crate::Spacing::small) step apart, as a dialog's footer
+    /// does, whatever spacing the form sits in.
     pub fn footer<R>(&mut self, add: impl FnOnce(&mut Ui) -> R) -> R {
         if self.column != 0 {
             self.column = 0;
@@ -391,6 +393,8 @@ impl FormUi<'_> {
                 .max_rect(Rect::from_min_size(rect.min, vec2(rect.width(), 0.0)))
                 .layout(Layout::right_to_left(Align::Min)),
         );
+        let gap = crate::theme::spacing(child.ctx()).small;
+        child.spacing_mut().item_spacing = vec2(gap, gap);
         let result = add(&mut child);
         self.row_bottom = self.row_bottom.max(child.min_rect().bottom());
         self.column = 0;
@@ -518,5 +522,26 @@ mod tests {
         assert_eq!(rects[1].left() - rects[0].left(), 236.0);
         assert_eq!(rects[2].left(), rects[0].left());
         assert_eq!(rects[2].top() - rects[0].top(), 32.0 + 16.0);
+    }
+
+    #[test]
+    fn a_footers_buttons_stand_apart_in_a_ui_without_spacing() {
+        let mut rects = Vec::new();
+        let mut small = 0.0;
+        crate::test_ui(|ui| {
+            small = crate::theme::spacing(ui.ctx()).small;
+            ui.set_width(400.0);
+            // An app that lays its window out edge to edge.
+            ui.spacing_mut().item_spacing = egui::Vec2::ZERO;
+            Form::horizontal().show(ui, |form| {
+                form.footer(|ui| {
+                    rects.push(ui.add(crate::Button::primary("Save")).rect);
+                    rects.push(ui.add(crate::Button::new("Cancel")).rect);
+                });
+            });
+        });
+        assert!(small > 0.0);
+        // Right to left: Save at the end, Cancel before it.
+        assert_eq!(rects[0].left() - rects[1].right(), small);
     }
 }
