@@ -767,8 +767,11 @@ pub(crate) fn paint_bars_at(
         let on_thumb = pointer.is_some_and(|pos| thumb_span.contains(&along(pos)));
 
         if response.drag_started() {
-            memory.grab = Some(pointer.map_or(thumb.length / 2.0, |pos| {
-                if on_thumb {
+            // Where the press was, not where egui decided it was a drag:
+            // the points the pointer moved before then scroll as well.
+            let pressed = ui.input(|input| input.pointer.press_origin());
+            memory.grab = Some(pressed.or(pointer).map_or(thumb.length / 2.0, |pos| {
+                if thumb_span.contains(&along(pos)) {
                     along(pos) - start
                 } else {
                     thumb.length / 2.0
@@ -847,6 +850,12 @@ pub(crate) fn paint_bars_at(
         if opacity <= 0.0 {
             continue;
         }
+        // A dragged thumb shows where the drag puts it, under the pointer,
+        // as egui's does, though the content gets there a frame later.
+        let start = match wanted {
+            Some(target) if dragging => thumb.start(target[axis]),
+            _ => start,
+        };
         let fill = if vertical {
             Rect::from_min_max(
                 pos2(bar.right() - THUMB_INSET - width, start),
@@ -1331,5 +1340,79 @@ mod tests {
         println!("MEASURE Scrollable, hover mode: {hover:?}");
         println!("MEASURE egui ScrollArea, ZapFast-like: {zapfast:?}");
         println!("MEASURE Scrollable, rows that fit: {few:?}");
+    }
+
+    /// How far a drag of the thumb scrolls a 300-point list of 50 rows
+    /// 30 points tall: pressed `grab` points down the thumb, moved 120
+    /// points in steps of 10 a frame, as a hand drags, then released.
+    /// Returns the offset it scrolled and the thumb it dragged.
+    fn thumb_drag(grab: f32) -> (f32, Thumb) {
+        let ctx = egui::Context::default();
+        let mut time = 0.0;
+        let mut frame = |events: Vec<egui::Event>| {
+            time += 1.0 / 60.0;
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, vec2(400.0, 400.0))),
+                time: Some(time),
+                events,
+                ..egui::RawInput::default()
+            };
+            let mut shown = None;
+            let mut output = ctx.run_ui(input, |ui| {
+                let output = Scrollable::vertical()
+                    .max_height(300.0)
+                    .auto_shrink(false)
+                    .show(ui, |ui| {
+                        for _ in 0..50 {
+                            ui.allocate_exact_size(vec2(100.0, 30.0), Sense::hover());
+                        }
+                    });
+                shown = Some((
+                    output.inner_rect,
+                    output.content_size,
+                    output.state.clamped_offset(),
+                ));
+            });
+            output.textures_delta.clear();
+            shown.expect("the list shows")
+        };
+        let (inner, content, _) = frame(Vec::new());
+        let bar = inner.right() - TRACK_WIDTH / 2.0;
+        let thumb = Thumb::new(inner.top(), inner.height(), inner.height(), content.y);
+        let press = pos2(bar, thumb.start(0.0) + grab);
+        frame(vec![egui::Event::PointerMoved(press)]);
+        let button = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        frame(vec![button(press, true)]);
+        for step in 1..=12u8 {
+            frame(vec![egui::Event::PointerMoved(
+                press + vec2(0.0, 10.0 * f32::from(step)),
+            )]);
+        }
+        frame(vec![button(press + vec2(0.0, 120.0), false)]);
+        let mut offset = 0.0;
+        for _ in 0..4 {
+            offset = frame(Vec::new()).2.y;
+        }
+        (offset, thumb)
+    }
+
+    /// A thumb dragged scrolls the content as far as the thumb moved, in
+    /// the content's scale: the drag's first points, before egui knows it
+    /// is a drag, count as well.
+    #[test]
+    fn a_thumb_drag_scrolls_as_far_as_the_thumb_moved() {
+        for grab in [10.0, 40.0] {
+            let (scrolled, thumb) = thumb_drag(grab);
+            let expected = thumb.offset(thumb.start(0.0) + 120.0, 0.0);
+            assert!(
+                (scrolled - expected).abs() < 0.5,
+                "grabbed {grab} down the thumb: scrolled {scrolled}, expected {expected}"
+            );
+        }
     }
 }

@@ -1941,6 +1941,18 @@ impl<'a> Table<'a> {
             }
         }
 
+        // Where a thumb drag or a track click last asked the rows to go.
+        // egui_table's scroll area is animated: a scroll asked for lands
+        // as it begins two frames on, after it has laid the rows out, so
+        // during a drag two are on their way, and a scroll measured from
+        // where the rows were laid out would count them again.
+        let aim_id = id.with("scroll_aim");
+        let aim = ui
+            .data(|data| data.get_temp::<(Vec2, u64)>(aim_id))
+            .filter(|&(aim, asked_on)| {
+                pass <= asked_on + LANDING_PASSES && (aim - scroll).length() > 0.5
+            })
+            .map(|(aim, _)| aim);
         let bars = Bars {
             id: id.with("scroll"),
             inner,
@@ -1948,7 +1960,10 @@ impl<'a> Table<'a> {
                 total_width + spare,
                 content_height + empty_height + bottom_inset,
             ),
-            offset: scroll,
+            // Where the bars last asked the rows to go, while they are on
+            // their way: a dragged thumb follows the pointer, and asks for
+            // the next scroll from there.
+            offset: aim.unwrap_or(scroll),
         };
         let insets = Insets {
             top: header_height,
@@ -1968,7 +1983,9 @@ impl<'a> Table<'a> {
         if let Some(target) =
             paint_bars_at(ui, bars, Vec2b::TRUE, self.scrollbars, insets, &paint_bar)
         {
-            scroll_by += target - scroll;
+            let target = target.clamp(Vec2::ZERO, max_scroll);
+            scroll_by += target - bars.offset;
+            ui.data_mut(|data| data.insert_temp(aim_id, (target, pass)));
         }
         if with_page && scroll_by.y != 0.0 {
             // The table does not scroll up and down: its page does.

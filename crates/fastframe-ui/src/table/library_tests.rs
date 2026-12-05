@@ -304,6 +304,90 @@ fn a_thumb_measures_only_what_scrolls() {
     );
 }
 
+/// The sideways thumb, pressed past the fixed column and dragged 120
+/// points in steps of 10 a frame, as a hand drags, moves 120 points with
+/// the pointer, and the columns scroll as far as that is of what scrolls:
+/// the first points, before egui knows it is a drag, count as well.
+#[test]
+fn a_sideways_thumb_follows_the_pointer_past_the_fixed_columns() {
+    let columns = [
+        Column::new("name", "Name").width(160.0).fixed(),
+        Column::new("amp", "Amp").width(500.0),
+        Column::new("cab", "Cab").width(400.0),
+    ];
+    let style = Noting::default();
+    let mut state = TableState::default();
+    let mut window = Window::new();
+    let (header, row) = window.heights();
+    let mut library = Library {
+        rows: 10,
+        ..Library::default()
+    };
+    let mut frame = |events: Vec<Event>| {
+        style.0.lock().expect("not poisoned").bars.clear();
+        let (table, _) = window.frame(events, |ui| {
+            Table::new(&mut state, &columns)
+                .style(&style)
+                .scrollbar_mode(ScrollbarMode::Always)
+                .max_height(header + 6.0 * row + 2.0)
+                .show(ui, &mut library)
+                .response
+                .rect
+        });
+        let thumb = style
+            .0
+            .lock()
+            .expect("not poisoned")
+            .bars
+            .iter()
+            .find(|bar| !bar.0)
+            .map(|&(_, track, thumb)| (track, thumb));
+        (table, thumb)
+    };
+    let mut shown = (Rect::NOTHING, None);
+    for _ in 0..40 {
+        shown = frame(Vec::new());
+    }
+    let (_, Some((track, before))) = shown else {
+        panic!("the sideways bar shows");
+    };
+    let press = pos2(before.left() + 20.0, before.center().y);
+    let button = |pos, pressed| Event::PointerButton {
+        pos,
+        button: PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    frame(vec![Event::PointerMoved(press)]);
+    frame(vec![button(press, true)]);
+    // Under the pointer on every frame of the drag.
+    for step in 1..=12u8 {
+        let moved = 10.0 * f32::from(step);
+        let (_, thumb) = frame(vec![Event::PointerMoved(press + vec2(moved, 0.0))]);
+        let left = thumb.expect("the sideways bar shows").1.left();
+        assert!(
+            (left - before.left() - moved).abs() < 0.5,
+            "{moved} points into the drag, the thumb moved {}",
+            left - before.left()
+        );
+    }
+    frame(vec![button(press + vec2(120.0, 0.0), false)]);
+    for _ in 0..4 {
+        shown = frame(Vec::new());
+    }
+    // Once the rows have landed, the thumb is drawn where they are, so
+    // there it measures how far they scrolled.
+    let (_, Some((_, after))) = shown else {
+        panic!("the sideways bar shows");
+    };
+    assert!(
+        (after.left() - before.left() - 120.0).abs() < 0.5,
+        "the rows scrolled as far as the thumb moving {} on a track {} long",
+        after.left() - before.left(),
+        track.width()
+    );
+}
+
 /// A bar over the rows is a thumb floating over them: its track, the
 /// page's own colour in most looks, shows only where the rows leave the
 /// bar room of its own (the gap of a bar at rest, the bottom inset), so
