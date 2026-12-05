@@ -28,8 +28,13 @@ pub struct MessageScrollerState {
     scrolled_up: bool,
     unread: usize,
     jump: bool,
+    /// The next jump lands at once rather than gliding: it follows rows
+    /// that grew under a view already at the end.
+    snap: bool,
     prepended: bool,
     content_height: f32,
+    /// How far the view could scroll last frame.
+    max_offset: f32,
     offset: Option<f32>,
     shown: bool,
 }
@@ -108,7 +113,20 @@ impl MessageScrollerState {
         } else {
             None
         };
+        // Rows that grew below a view following the end (rows measuring
+        // themselves on the frames after the first, a message appended),
+        // or a view that grew shorter (a composer growing under it), leave
+        // it short of the new end: it follows on to it, rather than count
+        // as scrolled up and offer to jump where it already was.
+        let farther = max - self.max_offset;
+        let seen = self.content_height > 0.0;
         self.content_height = content;
+        self.max_offset = max;
+        if keep.is_none() && seen && !self.scrolled_up && farther > 0.5 {
+            self.jump = true;
+            self.snap = true;
+            return None;
+        }
         let at = keep.unwrap_or(offset);
         self.scrolled_up = max > 0.0 && at < max - 1.0;
         if !self.scrolled_up {
@@ -245,7 +263,7 @@ impl<'s> MessageScroller<'s> {
         // A transcript opens at its newest message.
         let first = !std::mem::replace(&mut self.state.shown, true);
         let jump = std::mem::take(&mut self.state.jump) || (first && self.state.offset.is_none());
-        let instant = reduced || first;
+        let instant = reduced || first || std::mem::take(&mut self.state.snap);
         let mut area = egui::ScrollArea::vertical()
             .id_salt(id)
             .auto_shrink([false, false])
@@ -300,6 +318,11 @@ impl<'s> MessageScroller<'s> {
             self.state.offset = Some(keep);
             ui.ctx()
                 .request_discard("older messages loaded above the view");
+        }
+        if self.state.jump {
+            // Rows grew under a view following the end: it moves on to the
+            // new end next frame.
+            ui.ctx().request_repaint();
         }
         if jump {
             // The animated scroll lands at the bottom; count it as there now
@@ -468,6 +491,27 @@ mod tests {
     }
 
     #[test]
+    fn rows_growing_under_a_following_view_are_followed() {
+        let mut state = MessageScrollerState::new();
+        state.settle(600.0, 1000.0, 400.0);
+        assert_eq!(state.settle(600.0, 1200.0, 400.0), None);
+        assert!(state.is_following());
+        assert!(state.jump && state.snap);
+        // A view that grows shorter at the end follows on too.
+        let mut state = MessageScrollerState::new();
+        state.settle(600.0, 1000.0, 400.0);
+        state.settle(600.0, 1000.0, 300.0);
+        assert!(state.is_following());
+        assert!(state.jump);
+        // Scrolled up, the view stays where it is.
+        let mut state = MessageScrollerState::new();
+        state.settle(100.0, 1000.0, 400.0);
+        state.settle(100.0, 1200.0, 400.0);
+        assert!(state.is_scrolled_up());
+        assert!(!state.jump);
+    }
+
+    #[test]
     fn short_content_is_never_scrolled_up() {
         let mut state = MessageScrollerState::new();
         state.settle(0.0, 200.0, 400.0);
@@ -488,6 +532,30 @@ mod tests {
             assert!(shown.response.rect.height() <= 200.0);
         });
         assert_eq!(seen, vec![0, 1, 2]);
+    }
+
+    /// A transcript that opens at its newest message is at the bottom, so
+    /// it offers no jump to it, even when its rows grow on the frames after
+    /// the first, as rows that measure themselves do.
+    #[test]
+    fn a_transcript_opened_at_its_end_is_not_scrolled_up() {
+        for grows in [false, true] {
+            let ctx = egui::Context::default();
+            ctx.global_style_mut(|style| style.animation_time = 0.0);
+            let mut state = MessageScrollerState::new();
+            for frame in 0..6 {
+                let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                    MessageScroller::new(&mut state)
+                        .max_height(200.0)
+                        .show_rows(ui, 30, |ui, _| {
+                            let height = if grows && frame > 0 { 40.0 } else { 20.0 };
+                            ui.allocate_exact_size(egui::vec2(100.0, height), Sense::hover());
+                        });
+                });
+                output.textures_delta.clear();
+            }
+            assert!(state.is_following(), "rows grow: {grows}");
+        }
     }
 
     /// A transcript that opens at its newest message has older ones under
