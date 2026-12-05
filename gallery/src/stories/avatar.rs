@@ -16,7 +16,7 @@ pub(crate) struct State {
 }
 
 const PEOPLE: [&str; 7] = [
-    "Jason Lee",
+    "Jonah Lee",
     "Alex Morgan",
     "Taylor Lee",
     "Sam Chen",
@@ -34,7 +34,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin image
         ui.add(
             Avatar::new()
-                .name("Jason Lee")
+                .name("Jonah Lee")
                 .image(portrait(ui.ctx(), 0))
                 .size(size),
         );
@@ -44,8 +44,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Fallback", |ui| {
         // docs:begin fallback
-        ui.add(Avatar::new().name("Jason Lee").size(size));
-        ui.add(Avatar::new().name("huacnlee").size(size));
+        ui.add(Avatar::new().name("Jonah Lee").size(size));
+        ui.add(Avatar::new().name("harbourlights").size(size));
         ui.add(Avatar::new().size(size));
         ui.add(
             Avatar::new()

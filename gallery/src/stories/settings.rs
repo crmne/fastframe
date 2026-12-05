@@ -31,7 +31,7 @@ impl Default for State {
             font_size: 14.0,
             line_height: 1.5,
             locked: false,
-            name: "Jason Lee".to_owned(),
+            name: "Jonah Lee".to_owned(),
             outline: true,
         }
     }

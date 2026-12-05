@@ -25,7 +25,7 @@ impl Default for State {
         Self {
             horizontal: false,
             two_columns: false,
-            name: "Jason Lee".to_owned(),
+            name: "Jonah Lee".to_owned(),
             email: "jason@".to_owned(),
             bio: "Hello 世界, this is fastframe.".to_owned(),
             subscribe: false,

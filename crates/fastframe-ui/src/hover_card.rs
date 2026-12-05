@@ -28,9 +28,9 @@ const CLOSE_DELAY: Duration = Duration::from_millis(300);
 /// # fn ui(ui: &mut egui::Ui) {
 /// use fastframe_ui::HoverCard;
 ///
-/// let trigger = ui.link("@huacnlee");
+/// let trigger = ui.link("@jonahlee");
 /// HoverCard::new().show(&trigger, |ui| {
-///     ui.strong("Jason Lee");
+///     ui.strong("Jonah Lee");
 ///     ui.label("Builds Rust apps for the desktop.");
 /// });
 /// # }

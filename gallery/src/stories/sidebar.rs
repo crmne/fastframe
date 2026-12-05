@@ -209,7 +209,7 @@ fn sidebar(ui: &mut egui::Ui, state: &mut State) {
             });
             nav.footer(|nav| {
                 let user = glyph(nav.ui().ctx(), "check");
-                nav.add_header(SidebarHeader::new("Jason Lee").icon(user));
+                nav.add_header(SidebarHeader::new("Jonah Lee").icon(user));
             });
         });
     // docs:end

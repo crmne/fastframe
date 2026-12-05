@@ -74,9 +74,9 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
             if state.loaded {
-                ui.add(Avatar::new().name("Jason Lee"));
+                ui.add(Avatar::new().name("Jonah Lee"));
                 ui.vertical(|ui| {
-                    ui.label("Jason Lee");
+                    ui.label("Jonah Lee");
                     ui.label("Joined in March");
                 });
             } else {

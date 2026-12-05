@@ -25,19 +25,19 @@ const HUES: u64 = 12;
 /// # fn ui(ui: &mut egui::Ui, photo: egui::Image<'static>) {
 /// use fastframe_ui::{Avatar, Size};
 ///
-/// ui.add(Avatar::new().name("Jason Lee"));
-/// ui.add(Avatar::new().name("Jason Lee").image(photo).size(Size::Large));
+/// ui.add(Avatar::new().name("Jonah Lee"));
+/// ui.add(Avatar::new().name("Jonah Lee").image(photo).size(Size::Large));
 /// ui.add(Avatar::new().size(Size::Small));
 ///
 /// // A colour that follows an id rather than a name that can change, and
 /// // a click that opens the person's profile.
 /// let hue = 210.0;
-/// if ui.add(Avatar::new().name("Jason Lee").hue(hue).sense(egui::Sense::click())).clicked() {
+/// if ui.add(Avatar::new().name("Jonah Lee").hue(hue).sense(egui::Sense::click())).clicked() {
 ///     // ...
 /// }
 ///
 /// // The app's own palette colour, with initials that read on it.
-/// ui.add(Avatar::new().name("Jason Lee").color(egui::Color32::from_rgb(0x1f, 0x8a, 0x8a)));
+/// ui.add(Avatar::new().name("Jonah Lee").color(egui::Color32::from_rgb(0x1f, 0x8a, 0x8a)));
 /// # }
 /// ```
 #[must_use = "add it with `ui.add(avatar)`"]
@@ -791,9 +791,9 @@ mod tests {
 
     #[test]
     fn initials_come_from_the_first_two_words() {
-        assert_eq!(initials("Jason Lee"), "JL");
+        assert_eq!(initials("Jonah Lee"), "JL");
         assert_eq!(initials("Foo Bar Dar"), "FB");
-        assert_eq!(initials("huacnlee"), "HU");
+        assert_eq!(initials("harbourlights"), "HA");
         assert_eq!(initials("Émile Zola"), "ÉZ");
         assert_eq!(initials(""), "");
     }
@@ -817,7 +817,7 @@ mod tests {
     /// whole name, and stays the same for that name.
     #[test]
     fn people_with_the_same_initials_get_their_own_colours() {
-        let names = ["Jason Lee", "Julia Lopez", "Jamie Lin", "John Lennon"];
+        let names = ["Jonah Lee", "Julia Lopez", "Jamie Lin", "John Lennon"];
         let hues: std::collections::BTreeSet<u32> =
             names.iter().map(|name| hue_for(name) as u32).collect();
         assert_eq!(hues.len(), names.len(), "{hues:?}");
@@ -1003,18 +1003,18 @@ mod tests {
         let shapes = painted(|ui| {
             ui.add(
                 Avatar::new()
-                    .name("Jason Lee")
+                    .name("Jonah Lee")
                     .image(Image::new("file://no/such/picture.png")),
             );
         });
         assert_eq!(texts(&shapes), ["JL"]);
-        let identity = identity_colors("Jason Lee", false);
+        let identity = identity_colors("Jonah Lee", false);
         assert!(filled_with(&shapes, identity.background));
     }
 
     #[test]
     fn a_given_hue_colours_the_avatar_whatever_its_name() {
-        for name in ["Jason Lee", "Julia Lopez"] {
+        for name in ["Jonah Lee", "Julia Lopez"] {
             let avatar = Avatar::new().name(name).hue(210.0);
             assert_eq!(avatar.identity(true), Some(identity_for_hue(210.0, true)));
         }
@@ -1035,14 +1035,14 @@ mod tests {
     #[test]
     fn a_given_colour_fills_the_avatar_exactly() {
         let teal = Color32::from_rgb(0x0f, 0x5e, 0x5e);
-        let avatar = Avatar::new().name("Jason Lee").hue(210.0).color(teal);
+        let avatar = Avatar::new().name("Jonah Lee").hue(210.0).color(teal);
         for dark in [false, true] {
             let identity = avatar.identity(dark).expect("named");
             assert_eq!(identity.background, teal);
             assert_eq!(identity.border, teal);
         }
         let shapes = painted(|ui| {
-            ui.add(Avatar::new().name("Jason Lee").color(teal));
+            ui.add(Avatar::new().name("Jonah Lee").color(teal));
         });
         assert!(filled_with(&shapes, teal));
         let ink: Vec<Color32> = shapes
@@ -1108,7 +1108,7 @@ mod tests {
                 ..Default::default()
             };
             let mut output = ctx.run_ui(input, |ui| {
-                let response = ui.add(Avatar::new().name("Jason Lee").sense(Sense::click()));
+                let response = ui.add(Avatar::new().name("Jonah Lee").sense(Sense::click()));
                 id.set(response.id);
                 if response.clicked() {
                     clicks.set(clicks.get() + 1);
@@ -1150,7 +1150,7 @@ mod tests {
     fn a_plain_avatar_takes_no_clicks() {
         let mut sense = None;
         crate::test_ui(|ui| {
-            sense = Some(ui.add(Avatar::new().name("Jason Lee")).sense);
+            sense = Some(ui.add(Avatar::new().name("Jonah Lee")).sense);
         });
         assert_eq!(sense, Some(Sense::hover()));
     }
@@ -1226,7 +1226,7 @@ mod tests {
         crate::test_ui(|ui| {
             for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {
                 sides.push(
-                    ui.add(Avatar::new().name("Jason Lee").size(size))
+                    ui.add(Avatar::new().name("Jonah Lee").size(size))
                         .rect
                         .width(),
                 );

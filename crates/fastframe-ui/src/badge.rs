@@ -185,7 +185,7 @@ crate::environment::style_key!(
 /// # fn ui(ui: &mut egui::Ui) {
 /// use fastframe_ui::{Avatar, Badge};
 ///
-/// Badge::new().count(3).show(ui, |ui| ui.add(Avatar::new().name("Jason Lee")));
+/// Badge::new().count(3).show(ui, |ui| ui.add(Avatar::new().name("Jonah Lee")));
 /// Badge::new().dot().show(ui, |ui| ui.label("Inbox"));
 /// # }
 /// ```
@@ -341,7 +341,7 @@ impl<'a> Badge<'a> {
     /// # fn ui(ui: &mut egui::Ui) {
     /// use fastframe_ui::{Avatar, Badge};
     ///
-    /// let avatar = ui.add(Avatar::new().name("Jason Lee").large());
+    /// let avatar = ui.add(Avatar::new().name("Jonah Lee").large());
     /// let corner = avatar.rect.right_top() + egui::vec2(-4.0, 4.0);
     /// Badge::new().count(3).paint_at(ui, avatar.id.with("unread"), corner);
     /// # }

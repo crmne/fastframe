@@ -34,13 +34,13 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
     section(ui, "Rich content", |ui| {
         // docs:begin rich
         ui.label("Hover over");
-        let trigger = ui.link("@huacnlee");
+        let trigger = ui.link("@jonahlee");
         HoverCard::new().show(&trigger, |ui| {
             ui.horizontal(|ui| {
-                ui.add(Avatar::new().name("Jason Lee"));
+                ui.add(Avatar::new().name("Jonah Lee"));
                 ui.vertical(|ui| {
-                    ui.strong("Jason Lee");
-                    ui.colored_label(tokens(ui.ctx()).muted_foreground, "@huacnlee");
+                    ui.strong("Jonah Lee");
+                    ui.colored_label(tokens(ui.ctx()).muted_foreground, "@jonahlee");
                     ui.label("Builds Rust apps for the desktop.");
                 });
             });
