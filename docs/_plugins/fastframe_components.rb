@@ -112,13 +112,34 @@ module FastframeDocs
       path = File.join(root, 'gallery/src/stories/mod.rs')
       doc = Jekyll::Document.new(path, site: site, collection: collection)
       doc.content = html(site, <<~MARKDOWN)
-        [`fastframe-ui`](/fastframe-ui/) draws gpui-kit's components with egui: the same variants, sizes and theme colours, and every gpui-kit theme file. Each page shows the component running (compiled to WebAssembly from the gallery's own Rust), then the code for each example.
+        [`fastframe-ui`](/fastframe-ui/) draws gpui-kit's components with egui: the same variants, sizes and theme colours, and every gpui-kit theme file. Everything on these pages is the real thing, compiled to WebAssembly from the gallery's own Rust and running in your browser. Each component's page shows it running, then the code for each example.
 
-        The whole gallery, with its theme picker:
+        The whole gallery. Pick a look and a theme at the top; light or dark follows this page:
 
         #{frame(nil, 'fastframe-ui gallery', height: 720)}
 
-        Run it natively with `cargo run -p fastframe-gallery`, or pass a story's name, such as `cargo run -p fastframe-gallery -- button`.
+        ## Looks and themes
+
+        A look decides how components are drawn: their shapes, sizes, spacing and type. A theme decides their colours. Any look takes any theme.
+
+        | Look | What it is |
+        | :--- | :--- |
+        | shadcn | shadcn/ui's look as gpui-kit ports it, and the default. Neutral greys. |
+        | fastframe | The desktop look the apps share: pill buttons, raised surfaces, laid out as macOS is. Stone greys. |
+        | Signal | Spaced as fastframe is, with its own spinner and dial. Warm greys. |
+        | Studio | The denser, darker one: smaller controls, flat groups split by hairlines, cyan on what is on. Cool greys. |
+
+        The 21 theme files gpui-kit bundles (Catppuccin, Gruvbox, Tokyo Night, Solarized and the rest) come with the crate, each in light and dark.
+
+        ## Test apps
+
+        Made-up apps built only from fastframe-ui's public API, on synthetic content, to check how components sit together. Open one on its own in a look:
+
+        | App | Studio | fastframe | Signal | shadcn |
+        | :--- | :--- | :--- | :--- | :--- |
+        #{test_app_rows}
+
+        Run it natively with `cargo run -p fastframe-gallery`, pass a story's name, such as `cargo run -p fastframe-gallery -- button`, or open a test app in a window of its own: `cargo run -p fastframe-gallery -- app mail --look studio --dark`.
       MARKDOWN
       doc.data.merge!(
         'layout' => 'default',
@@ -129,6 +150,18 @@ module FastframeDocs
         'render_with_liquid' => false
       )
       collection.docs << doc
+    end
+
+    TEST_APPS = %w[mail settings music tracker code chat admin notes].freeze
+    LOOKS = [%w[studio Studio], %w[fastframe fastframe], %w[signal Signal], %w[shadcn shadcn]].freeze
+
+    # One table row a test app: a link to it alone in each look, at the
+    # browser gallery's ?story= and ?look=.
+    def test_app_rows
+      TEST_APPS.map do |app|
+        links = LOOKS.map { |slug, name| "[#{name}](/gallery/?story=test-#{app}&look=#{slug})" }
+        "| #{app.capitalize} | #{links.join(' | ')} |"
+      end.join("\n")
     end
 
     # The pages' sources are Rust files, which Jekyll would not convert by

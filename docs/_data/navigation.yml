@@ -2,15 +2,17 @@
   url: /what-is-fastframe/
   collections:
     - guide
+- title: Gallery
+  url: /components/
+  collections:
+    - components
 - title: Crates
   url: /fastframe-text/
   collections:
     - crates
-- title: Components
-  url: /components/
-  collections:
-    - components
 - title: Reference
   url: /moving-apps/
   collections:
     - reference
+- title: Get started
+  url: /getting-started/

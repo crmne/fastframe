@@ -1,0 +1,134 @@
+{%- assign version = site.jekyll_vitepress.version.value | default: "0.18.0" -%}
+<div class="ff">
+
+<header class="ff-hero">
+  <img class="ff-mark" src="{{ '/assets/images/logo.svg' | relative_url }}" alt="" width="72" height="72">
+  <h1>Meet fastframe.<br>egui on rails.</h1>
+  <p class="ff-sub">A native egui app needs much more than its interface: text that looks like the rest of the desktop, themes, a tray, media keys, notifications, updates that roll back. fastframe is all of that, taken from four Rust apps that already ship it on Linux, macOS and Windows.</p>
+
+  <div class="ff-install" data-copy-box>
+    <div class="ff-install-head"><span>Cargo.toml</span><button type="button" class="ff-copy" data-copy>Copy</button></div>
+    <pre><code data-copy-text>fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v{{ version }}" }</code></pre>
+  </div>
+  <p class="ff-star">{% include github_star_button.html show_count=true %}</p>
+  <p class="ff-after">Free and open source (MIT) · <a href="{{ '/getting-started/' | relative_url }}">Get started</a> · <a href="{{ '/components/' | relative_url }}">Gallery</a> · <a href="{{ '/what-is-fastframe/' | relative_url }}">What is fastframe?</a></p>
+  {%- if site.data.launch.post_url and site.data.launch.post_url != "" %}
+  <p class="ff-post"><a href="{{ site.data.launch.post_url }}">{{ site.data.launch.post_title }}</a></p>
+  {%- endif %}
+</header>
+
+<section class="ff-demo-section">
+  <h2>Try it here, it's running in your browser</h2>
+  <p class="ff-lede">These are made-up apps built only from fastframe-ui's public components, compiled to WebAssembly. Pick an app and a look. Light or dark follows this page.</p>
+  <figure class="ff-demo" data-demo data-gallery="{{ '/gallery/' | relative_url }}">
+    <div class="ff-demo-bar">
+      <div class="ff-seg" role="group" aria-label="App">
+        <button type="button" data-app="test-music" aria-pressed="true">Music</button>
+        <button type="button" data-app="test-mail" aria-pressed="false">Mail</button>
+        <button type="button" data-app="test-tracker" aria-pressed="false">Tracker</button>
+        <button type="button" data-app="test-code" aria-pressed="false">Code</button>
+        <button type="button" data-app="test-chat" aria-pressed="false">Chat</button>
+        <button type="button" data-app="test-notes" aria-pressed="false">Notes</button>
+        <button type="button" data-app="test-settings" aria-pressed="false">Settings</button>
+      </div>
+      <div class="ff-seg" role="group" aria-label="Look">
+        <button type="button" data-look="studio" aria-pressed="true">Studio</button>
+        <button type="button" data-look="fastframe" aria-pressed="false">fastframe</button>
+        <button type="button" data-look="signal" aria-pressed="false">Signal</button>
+        <button type="button" data-look="shadcn" aria-pressed="false">shadcn</button>
+      </div>
+      <label class="ff-theme">Theme
+        <select data-theme>
+          <option value="">The look's own</option>
+          <option value="catppuccin">Catppuccin</option>
+          <option value="gruvbox">Gruvbox</option>
+          <option value="tokyo">Tokyo Night</option>
+          <option value="solarized">Solarized</option>
+          <option value="flexoki">Flexoki</option>
+          <option value="everforest">Everforest</option>
+          <option value="macos-classic">macOS Classic</option>
+        </select>
+      </label>
+    </div>
+    <div class="ff-demo-stage">
+      <iframe class="ff-demo-frame" title="A fastframe-ui test app running in the browser" loading="lazy"></iframe>
+      <a class="ff-demo-poster" href="{{ '/gallery/?story=test-music&look=studio' | relative_url }}">
+        <img class="ff-light" src="{{ '/assets/images/demo-music-light.webp' | relative_url }}" alt="The Music test app in the Studio look, light" width="1040" height="680" loading="lazy">
+        <img class="ff-dark" src="{{ '/assets/images/demo-music-dark.webp' | relative_url }}" alt="The Music test app in the Studio look, dark" width="1040" height="680" loading="lazy">
+        <span>Run it full screen</span>
+      </a>
+      <noscript>The live demo needs JavaScript and WebGL. <a href="{{ '/components/' | relative_url }}">See the gallery</a>.</noscript>
+    </div>
+    <figcaption>fastframe-ui draws gpui-kit's components with egui: their variants, sizes and theme files. Four looks, 21 bundled theme files, light and dark. Every component has a page with its code: <a href="{{ '/components/' | relative_url }}">open the gallery</a>.</figcaption>
+  </figure>
+</section>
+
+<section class="ff-apps">
+  <h2>Four apps ship on it</h2>
+  <p class="ff-lede">fastframe wasn't designed first. Every crate shipped in one of these apps, then moved here so the others could use it.</p>
+  <div class="ff-app-grid">
+    <a class="ff-app" href="https://zapfast.rocks" target="_blank" rel="noreferrer">
+      <img src="{{ '/assets/images/apps/zapfast.webp' | relative_url }}" alt="ZapFast showing a conversation with a document, voice messages, a quoted reply and a link preview" width="1200" height="907" loading="lazy">
+      <span><b>ZapFast</b> A WhatsApp client</span>
+    </a>
+    <a class="ff-app" href="https://spotifast.rocks" target="_blank" rel="noreferrer">
+      <img src="{{ '/assets/images/apps/spotifast.webp' | relative_url }}" alt="Spotifast Home with the playlist library, recommendations, queue and player" width="1200" height="750" loading="lazy">
+      <span><b>Spotifast</b> A Spotify client</span>
+    </a>
+    <a class="ff-app" href="https://getsolco.com" target="_blank" rel="noreferrer">
+      <img src="{{ '/assets/images/apps/solco.webp' | relative_url }}" alt="Solco's track table with waveforms, cue points and each track's energy and character" width="1200" height="657" loading="lazy">
+      <span><b>Solco</b> A DJ library manager for Pioneer and AlphaTheta players</span>
+    </a>
+    <a class="ff-app" href="https://docs.tonepush.rocks" target="_blank" rel="noreferrer">
+      <img src="{{ '/assets/images/apps/tonepush.webp' | relative_url }}" alt="TonePush editing a preset on an HX Stomp: the signal chain, the amp's knobs and the footswitches" width="1280" height="760" loading="lazy">
+      <span><b>TonePush</b> An editor for Line 6 HX pedals</span>
+    </a>
+  </div>
+  <p class="ff-small">Each is one native binary, no browser engine, on Linux, macOS and Windows. Screenshots show demo content. <a href="https://github.com/crmne/chatwithwork-desktop" target="_blank" rel="noreferrer">Chat with Work Desktop</a> uses fastframe's audio, notifications and start-at-login crates too.</p>
+</section>
+
+<section class="ff-numbers">
+  <h2>Fast, measured</h2>
+  <p class="ff-lede">What changed when each app moved onto fastframe and egui 0.38. Release builds, measured with each app's own probes.</p>
+  <div class="ff-stat-grid">
+    <div class="ff-stat"><p class="ff-app-name">TonePush</p><p class="ff-figure">7.4 ms <i>→</i> 0.63 ms</p><p>a frame of the library with 2,000 tones</p></div>
+    <div class="ff-stat"><p class="ff-app-name">TonePush</p><p class="ff-figure">2.3 s <i>→</i> 0.30 s</p><p>to start with 2,000 tones</p></div>
+    <div class="ff-stat"><p class="ff-app-name">TonePush</p><p class="ff-figure">41 <i>→</i> 7.3 ms</p><p>CPU a second while a busy indicator turns, and no frames at all when idle</p></div>
+    <div class="ff-stat"><p class="ff-app-name">Solco</p><p class="ff-figure">890 <i>→</i> 295</p><p>wakeups a second while idle</p></div>
+    <div class="ff-stat"><p class="ff-app-name">Solco</p><p class="ff-figure">280 <i>→</i> 38 ms</p><p>to the first page of the library</p></div>
+    <div class="ff-stat"><p class="ff-app-name">ZapFast</p><p class="ff-figure">400 <i>→</i> 4</p><p>wakes a minute with the window hidden</p></div>
+    <div class="ff-stat"><p class="ff-app-name">ZapFast</p><p class="ff-figure">589 <i>→</i> 49 MiB</p><p>of textures to show 200 phone photos</p></div>
+    <div class="ff-stat"><p class="ff-app-name">Spotifast</p><p class="ff-figure">0.166 ms</p><p>a frame of Home, the same as its hand-rolled egui before fastframe-ui</p></div>
+  </div>
+  <p class="ff-small">Components keep a frame budget: spinners step at 10 frames a second, smooth animations draw at most 30, and indicators hold still in a window in the background. <a href="{{ '/fastframe-ui/' | relative_url }}">How fastframe-ui keeps it</a>.</p>
+</section>
+
+<section class="ff-more">
+  <h2>Everything around the interface</h2>
+  <dl>
+    <div><dt><a href="{{ '/fastframe-text/' | relative_url }}">Text that looks native</a></dt><dd>Hinting and antialiasing follow the desktop. Inter with tabular figures, and installed fonts for every script it lacks.</dd></div>
+    <div><dt><a href="{{ '/fastframe-theme/' | relative_url }}">Themes people can edit</a></dt><dd>JSON palettes, light and dark that follow the system, and live Omarchy themes.</dd></div>
+    <div><dt><a href="{{ '/fastframe-shell/' | relative_url }}">Runs without a window</a></dt><dd>A tray item on every platform, and the window back on demand at its size and place.</dd></div>
+    <div><dt><a href="{{ '/fastframe-update/' | relative_url }}">Updates that roll back</a></dt><dd>Signed updates from GitHub or HTTPS. If the new version doesn't start, the old one comes back.</dd></div>
+    <div><dt><a href="{{ '/fastframe-now-playing/' | relative_url }}">Media keys</a></dt><dd>Desktop media controls with artwork, and playback commands from the keyboard.</dd></div>
+    <div><dt><a href="{{ '/fastframe-notifications/' | relative_url }}">Notifications</a></dt><dd>Native, with click actions, replacement and withdrawal.</dd></div>
+    <div><dt><a href="{{ '/fastframe-audio/' | relative_url }}">Audio</a></dt><dd>Input and output that survive device changes, with your app's name in the volume mixer.</dd></div>
+    <div><dt><a href="{{ '/fastframe-i18n/' | relative_url }}">Translations built in</a></dt><dd>gettext catalogs compiled into the binary. No libintl at run time.</dd></div>
+    <div><dt><a href="{{ '/fastframe-log/' | relative_url }}">Logs for bug reports</a></dt><dd>Size-capped, with private targets rewritten and panic payloads never written.</dd></div>
+  </dl>
+  <p class="ff-small">{{ site.crates | size }} crates in all, each with one job. Take only the ones you use: <a href="{{ '/fastframe-text/' | relative_url }}">see them all</a>.</p>
+</section>
+
+<section class="ff-didnt">
+  <h2>Things we left out</h2>
+  <dl>
+    <div><dt>A browser engine</dt><dd>One native binary. No webview, no JavaScript, no Electron.</dd></div>
+    <div><dt>Design up front</dt><dd>Every crate shipped in an app before it moved here.</dd></div>
+    <div><dt>Telemetry</dt><dd>Nothing phones home. No hosted service to depend on.</dd></div>
+    <div><dt>A framework that owns your app</dt><dd>Your layout, branding and wording stay yours. fastframe takes the parts that are the same everywhere.</dd></div>
+    <div><dt>Patches carried forever</dt><dd>Bugs in egui and winit are fixed upstream. <a href="{{ '/getting-started/' | relative_url }}#egui-and-winit-forks">The forks</a> only hold fixes until a release includes them.</dd></div>
+  </dl>
+  <p class="ff-end">The desktop around your egui app, already built. <a href="{{ '/getting-started/' | relative_url }}">Get started</a>, open <a href="{{ '/components/' | relative_url }}">the gallery</a>, or read <a href="https://github.com/crmne/fastframe" target="_blank" rel="noreferrer">the source</a>.</p>
+</section>
+</div>
+<script src="{{ '/assets/js/fastframe-home.js' | relative_url }}" defer></script>

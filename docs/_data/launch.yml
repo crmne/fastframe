@@ -1,0 +1,4 @@
+# The launch post, linked under the home page's hero once it is out.
+# Leave post_url empty to hide the link.
+post_title: Introducing fastframe and fastframe-ui
+post_url: ""
