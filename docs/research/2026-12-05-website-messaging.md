@@ -84,7 +84,7 @@ fastframe is a library, not a CLI, so "the first real step" is a `Cargo.toml` li
 
 | Takt | fastframe |
 | --- | --- |
-| "Meet Takt. The job scheduler for coding agents." | "Meet fastframe. egui on rails." plus the category: the foundation for native Rust desktop apps |
+| "Meet Takt. The job scheduler for coding agents." | "egui on rails." with the category in the first line under it: the foundation for native Rust desktop apps. Not "Meet fastframe": that opening is overplayed now |
 | Subhead: problem, mechanism, result | Every native egui app rebuilds the same desktop plumbing; fastframe is that plumbing, taken from four shipping apps |
 | Install box | A copyable `Cargo.toml` snippet pinned to the release tag |
 | Animated terminal scenes | The live WebAssembly gallery: test apps (mail, music, tracker...) with look and appearance switches, then real app screenshots |
