@@ -190,12 +190,38 @@
 .dark .ff-code .f { color: #61afef; }
 .dark .ff-code .s { color: #98c379; }
 
+/* A frame that runs one story the page picks: the component browser and
+   the bigger components. */
+.ff-live {
+  border: 1px solid var(--ff-line);
+  border-radius: 12px;
+  background: var(--vp-c-bg);
+  overflow: hidden;
+  box-shadow: 0 1px 0 var(--ff-line), 0 28px 56px -36px rgba(0, 0, 0, 0.45);
+}
+.ff-live-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+
+/* Every component: the list beside the selected one, running. */
+.ff-browse { display: grid; grid-template-columns: 236px minmax(0, 1fr); height: 720px; }
+.ff-browse-list { overflow-y: auto; padding: 6px 8px 16px; border-right: 1px solid var(--ff-line); background: var(--ff-surface); }
+.ff-browse-list h3 { margin: 14px 10px 4px; font: 600 11.5px/1.4 var(--vp-font-family-base); letter-spacing: 0.06em; text-transform: uppercase; color: var(--vp-c-text-3); }
+.ff-browse-list ul { margin: 0; padding: 0; list-style: none; }
+.ff .ff-browse-list a { display: block; padding: 4px 10px; border-radius: 6px; font-size: 14px; line-height: 1.45; color: var(--ff-soft); text-decoration: none; }
+.ff .ff-browse-list a:hover { color: var(--ff-text); background: var(--vp-c-default-soft); }
+.ff .ff-browse-list a[aria-current] { color: var(--ff-text); background: var(--vp-c-default-soft); font-weight: 600; }
+.ff-browse-main { display: flex; flex-direction: column; min-width: 0; }
+.ff-browse-bar { align-items: flex-start; padding: 12px 14px; }
+.ff-browse-head { flex: 1 1 360px; min-width: 0; padding: 2px 0 0 4px; }
+.ff-browse-head h3 { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.3; letter-spacing: -0.01em; }
+.ff-browse-head p { margin: 2px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--ff-soft); }
+.ff-browse-stage { flex: 1; min-height: 0; }
+.ff-browse-links { margin: 0; padding: 10px 20px 11px; border-top: 1px solid var(--ff-line); background: var(--ff-surface); font-size: 14px; color: var(--ff-soft); }
+
 /* The bigger components, each running live under the code sample. */
 .ff-big-title { margin: 56px 0 18px; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
 .ff-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
 .ff-big-item { border: 1px solid var(--ff-line); border-radius: 12px; overflow: hidden; background: var(--ff-surface); }
 .ff-big-stage { position: relative; height: 300px; border-bottom: 1px solid var(--ff-line); background: var(--vp-c-bg); }
-.ff-live-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
 .ff a.ff-big-run { display: none; }
 .ff-big-item h4 { margin: 16px 18px 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
 .ff .ff-big-item h4 a { text-decoration: none; }
@@ -286,10 +312,18 @@
 }
 /* Narrow screens get no WebAssembly: a link to each component instead. */
 @media (max-width: 760px) {
+  .ff-live { box-shadow: none; }
+  .ff-live .ff-demo-bar, .ff-browse-main { display: none; }
   .ff-big-item { display: flex; flex-direction: column; }
   .ff-big-stage { order: 1; display: flex; height: auto; border-bottom: 0; background: none; }
   .ff-live-frame { display: none; }
   .ff a.ff-big-run { display: inline-block; align-self: flex-start; margin: 0 18px 18px; padding: 7px 12px; border-radius: 8px; background: #c2410c; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
+  .ff-browse { display: block; height: auto; }
+  .ff-browse-list { padding: 4px 14px 16px; border-right: 0; }
+  .ff-browse-list h3 { margin: 16px 0 6px; }
+  .ff-browse-list ul { display: flex; flex-wrap: wrap; gap: 6px; }
+  .ff .ff-browse-list a { padding: 3px 9px; border: 1px solid var(--ff-line); background: var(--vp-c-bg); color: var(--ff-text); font-size: 13.5px; }
+  .ff .ff-browse-list a[aria-current] { font-weight: 400; background: var(--vp-c-bg); }
 }
 @media (max-width: 640px) {
   .ff { padding: 48px 20px 80px; }

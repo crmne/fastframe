@@ -70,6 +70,58 @@
   </figure>
 </section>
 
+{%- assign browser = site.data.component_browser %}
+{%- if browser %}
+{%- assign first = browser.first.components.first %}
+{%- assign count = 0 %}{% for group in browser %}{% assign count = count | plus: group.components.size %}{% endfor %}
+<section class="ff-browse-section">
+  <h2>Every component, one click away</h2>
+  <p class="ff-lede">All {{ count }} of fastframe-ui's components, by what they are for. Pick one, and on a wide screen it runs beside the list: the same Rust, compiled to WebAssembly. Each one's page has its code.</p>
+  <div class="ff-browse ff-live" data-browse data-gallery="{{ '/gallery/' | relative_url }}">
+    <nav class="ff-browse-list" aria-label="fastframe-ui components">
+      {%- for group in browser %}
+      <h3>{{ group.title }}</h3>
+      <ul>
+        {%- for component in group.components %}
+        <li><a href="{{ '/components/' | append: component.slug | append: '/' | relative_url }}" data-story="{{ component.slug }}" data-description="{{ component.description | escape }}"{% if component.slug == first.slug %} aria-current="true"{% endif %}>{{ component.name }}</a></li>
+        {%- endfor %}
+      </ul>
+      {%- endfor %}
+    </nav>
+    <div class="ff-browse-main">
+      <div class="ff-demo-bar ff-browse-bar">
+        <div class="ff-browse-head">
+          <h3 data-browse-name>{{ first.name }}</h3>
+          <p data-browse-description>{{ first.description }}</p>
+        </div>
+        <div class="ff-seg" role="group" aria-label="Look">
+          <button type="button" data-look="fastframe" aria-pressed="true">fastframe</button>
+          <button type="button" data-look="signal" aria-pressed="false">Signal</button>
+          <button type="button" data-look="shadcn" aria-pressed="false">shadcn</button>
+          <button type="button" data-look="studio" aria-pressed="false">Studio</button>
+        </div>
+        <label class="ff-theme">Theme
+          <select data-theme>
+            <option value="">The look's own</option>
+            <option value="catppuccin">Catppuccin</option>
+            <option value="gruvbox">Gruvbox</option>
+            <option value="tokyo">Tokyo Night</option>
+            <option value="solarized">Solarized</option>
+            <option value="flexoki">Flexoki</option>
+            <option value="everforest">Everforest</option>
+            <option value="macos-classic">macOS Classic</option>
+          </select>
+        </label>
+      </div>
+      <div class="ff-browse-stage">
+        <iframe class="ff-live-frame" title="The selected fastframe-ui component, compiled to WebAssembly for this page" loading="lazy"></iframe>
+      </div>
+      <p class="ff-browse-links"><a data-browse-page href="{{ '/components/' | append: first.slug | append: '/' | relative_url }}">Its page, with the code</a> · <a data-browse-full href="{{ '/gallery/?story=' | append: first.slug | relative_url }}">Run it full screen</a> · <a href="{{ '/gallery/' | relative_url }}">The whole gallery</a></p>
+    </div>
+  </div>
+</section>
+{%- endif %}
+
 <section class="ff-apps">
   <h2>Rust desktop apps that ship on fastframe</h2>
   <p class="ff-lede">Every crate shipped in one of these apps first, then moved here so the others could use it. Each card has one number, measured on that app before and after the move: release builds, with the app's own probes.</p>

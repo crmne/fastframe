@@ -1,0 +1,22 @@
+# The groups the home page's component browser lists fastframe-ui's
+# components in, by story slug (gallery/src/stories/<name>.rs), in the order
+# given here. _plugins/fastframe_components.rb warns about a slug that is
+# not a story, and lists a story no group names under "More".
+- title: Buttons and actions
+  stories: [button, button-group, dropdown-button, toggle, link, clipboard, kbd, menu, command, toolbar]
+- title: Forms and input
+  stories: [input, textarea, number-input, otp-input, editable-text, combobox, picker, date-picker, time-field, color-picker, slider, rating, form, label, settings, questionnaire]
+- title: Navigation and layout
+  stories: [sidebar, tabs, breadcrumb, pagination, stepper, title-bar, status-bar, split-view, resizable, scrollable, separator, grid-layout, group-box, disclosure, view-that-fits]
+- title: Overlays
+  stories: [dialog, sheet, popover, hover-card, tooltip, notification]
+- title: Data
+  stories: [table, list, virtual-list, tree, description-list, carousel, drag-and-drop]
+- title: Status and feedback
+  stories: [alert, badge, tag, progress, skeleton, shimmer, empty, avatar]
+- title: Chat and media
+  stories: [message, bubble, message-scroller, marker, attachment, speech, image]
+- title: Text and foundations
+  stories: [text-view, rich-text, typography, icon, modifiers, motion]
+- title: Editors and tools
+  stories: [code-editor, diff, dock]

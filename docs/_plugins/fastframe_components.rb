@@ -41,9 +41,34 @@ module FastframeDocs
         [path, story] if story
       end
       overview(site, collection, root, parsed.length)
+      site.data['component_browser'] = browser(site, parsed.map(&:last))
       parsed.each do |path, story|
         add(site, collection, path, root, story, order.index(File.basename(path, '.rs')) || order.length)
       end
+    end
+
+    # The components in the groups _data/component_groups.yml gives them, for
+    # the home page's component browser: each group's title and its stories'
+    # names, slugs and descriptions. A story no group names goes under
+    # "More", so a new component shows up before it has a group.
+    def browser(site, stories)
+      by_slug = stories.to_h { |story| [story['slug'], story] }
+      listed = []
+      groups = Array(site.data['component_groups']).map do |group|
+        entries = Array(group['stories']).filter_map do |slug|
+          story = by_slug[slug]
+          Jekyll.logger.warn 'fastframe:', "component_groups.yml names #{slug}, which is not a story" unless story
+          listed << slug
+          story&.slice('name', 'slug', 'description')
+        end
+        { 'title' => group['title'], 'components' => entries }
+      end
+      rest = stories.reject { |story| listed.include?(story['slug']) }
+      unless rest.empty?
+        Jekyll.logger.warn 'fastframe:', "No group in component_groups.yml lists #{rest.map { |s| s['slug'] }.join(', ')}"
+        groups << { 'title' => 'More', 'components' => rest.map { |story| story.slice('name', 'slug', 'description') } }
+      end
+      groups.reject { |group| group['components'].empty? }
     end
 
     APPS = { 'solco' => 'Solco', 'spotifast' => 'Spotifast', 'zapfast' => 'ZapFast', 'tonepush' => 'TonePush' }.freeze
