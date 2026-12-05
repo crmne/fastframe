@@ -8,7 +8,9 @@ use fastframe_ui::{
 };
 use fastframe_ui_diff::{Diff, DiffDocument};
 use fastframe_ui_dock::{Dock, DockState, NodeIndex, TabViewer};
-use fastframe_ui_editor::{CodeEditor, Language};
+use fastframe_ui_editor::{
+    CodeEditor, CodeEditorStyle, EditorColors, Language, TokenKind, code_editor_styles,
+};
 
 use super::super::Story;
 use super::{Probe, TestApp};
@@ -123,6 +125,24 @@ const PROBLEMS: [(&str, &str); 3] = [
     ("note", "consider `chars().count()` for Unicode, count.rs:2"),
 ];
 
+/// The editor as an IDE's pane shows it: the look's syntax colours, with
+/// no outline of its own, since the pane's edges already frame it.
+struct InPane;
+
+impl CodeEditorStyle for InPane {
+    fn token_color(&self, theme: &fastframe_ui::Tokens, kind: TokenKind) -> egui::Color32 {
+        code_editor_styles::Themed.token_color(theme, kind)
+    }
+
+    fn colors(&self, theme: &fastframe_ui::Tokens) -> EditorColors {
+        EditorColors {
+            border: egui::Color32::TRANSPARENT,
+            focused_border: egui::Color32::TRANSPARENT,
+            ..EditorColors::from_theme(theme)
+        }
+    }
+}
+
 struct Panes<'a> {
     source: &'a mut String,
     diff: &'a mut DiffDocument,
@@ -143,10 +163,27 @@ impl TabViewer for Panes<'_> {
         tab.title().into()
     }
 
+    // The tree's and the list's rows sit in from the pane's sides and
+    // pad their own tops, and the editor and the diff run edge to edge
+    // with their line numbers at the pane's start, as in an IDE: padded
+    // again by the dock, everything would start twice as far in as the
+    // tabs, and the first rows a gap below them.
+    fn tab_style_override(
+        &self,
+        tab: &Pane,
+        style: &fastframe_ui_dock::egui_dock::TabStyle,
+    ) -> Option<fastframe_ui_dock::egui_dock::TabStyle> {
+        let mut style = fastframe_ui_dock::flush_sides(style);
+        style.tab_body.inner_margin.top = 0;
+        if matches!(tab, Pane::Editor | Pane::Changes) {
+            style.tab_body.inner_margin = egui::Margin::ZERO;
+        }
+        Some(style)
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, tab: &mut Pane) {
         let spacing = tokens(ui.ctx()).shape.spacing;
         match tab {
-            // The dock pads each pane by the look's content inset.
             Pane::Files => {
                 Tree::new(self.tree, self.items)
                     .id_salt("test-code-files")
@@ -156,6 +193,7 @@ impl TabViewer for Panes<'_> {
             Pane::Editor => {
                 CodeEditor::new(self.source)
                     .id_salt("test-code-editor")
+                    .style(&InPane)
                     .language(Language::Rust)
                     .max_height(ui.available_height())
                     .show(ui);
