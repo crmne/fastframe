@@ -127,7 +127,7 @@ module FastframeDocs
         | fastframe | The default: the desktop look the apps share, with pill buttons and raised surfaces, laid out as macOS is. Stone greys. |
         | Signal | Spaced as fastframe is, with its own spinner and dial. Warm greys. |
         | shadcn | shadcn/ui's look. Neutral greys. |
-        | Studio | The denser, darker one: smaller controls, flat groups split by hairlines, cyan on what is on. Cool greys. |
+        | Studio | The denser, darker one: smaller controls, flat groups split by hairlines. Cool greys. |
 
         21 theme files (Catppuccin, Gruvbox, Tokyo Night, Solarized and the rest) come with the crate, each in light and dark.
 
