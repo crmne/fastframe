@@ -90,6 +90,9 @@
 .ff-star .VPMetricButton { min-height: 40px; padding: 0 18px; font-size: 15px; gap: 10px; }
 .ff-after { margin: 16px auto 0; font-size: 15px; color: var(--ff-soft); }
 .ff-post { margin: 10px auto 0; font-size: 15px; }
+/* The proof strip: short facts, each checkable, separated by dots. */
+.ff-proof { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 0; margin: 18px auto 0; padding: 0; list-style: none; font-size: 14px; line-height: 1.6; color: var(--ff-soft); }
+.ff-proof li + li::before { content: "\00b7"; margin: 0 10px; color: var(--vp-c-text-3); }
 
 /* The live demo */
 .ff-demo-section { text-align: left; }
@@ -187,14 +190,34 @@
 .dark .ff-code .f { color: #61afef; }
 .dark .ff-code .s { color: #98c379; }
 
-/* The desktop around your interface: four results, each with a picture. */
-.ff-desk-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
-.ff-desk-item { border: 1px solid var(--ff-line); border-radius: 12px; overflow: hidden; background: var(--ff-surface); }
-.ff-desk-pic { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-bottom: 1px solid var(--ff-line); background: var(--ff-surface); }
-.ff-desk-item h3 { margin: 16px 18px 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
-.ff .ff-desk-item h3 a { text-decoration: none; }
-.ff .ff-desk-item h3 a:hover { text-decoration: underline; }
-.ff-desk-item p { margin: 6px 18px 18px; font-size: 15.5px; color: var(--ff-soft); }
+/* The bigger components, each running live under the code sample. */
+.ff-big-title { margin: 56px 0 18px; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
+.ff-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+.ff-big-item { border: 1px solid var(--ff-line); border-radius: 12px; overflow: hidden; background: var(--ff-surface); }
+.ff-big-stage { position: relative; height: 300px; border-bottom: 1px solid var(--ff-line); background: var(--vp-c-bg); }
+.ff-live-frame { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+.ff a.ff-big-run { display: none; }
+.ff-big-item h4 { margin: 16px 18px 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.ff .ff-big-item h4 a { text-decoration: none; }
+.ff .ff-big-item h4 a:hover { text-decoration: underline; }
+.ff-big-item p { margin: 6px 18px 0; font-size: 15.5px; color: var(--ff-soft); }
+.ff-big-item .ff-crates { margin: 12px 18px 18px; }
+
+/* Everything a desktop app needs: a group a row, its picture beside its
+   crates. */
+.ff-group { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 40px; align-items: start; padding: 40px 0; border-top: 1px solid var(--ff-line); }
+.ff-group:first-of-type { margin-top: 12px; }
+.ff-group-head h3 { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; }
+.ff-group-head > p { margin: 8px 0 20px; font-size: 16px; color: var(--ff-soft); }
+.ff-desk-pic { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border: 1px solid var(--ff-line); border-radius: 12px; background: var(--ff-surface); }
+.ff-crate-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.ff-crate-list li { display: flex; flex-direction: column; padding: 14px 16px 14px; border: 1px solid var(--ff-line); border-radius: 10px; background: var(--ff-surface); }
+.ff-crate-list h4 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.3; }
+.ff .ff-crate-list h4 a { text-decoration: none; }
+.ff .ff-crate-list h4 a::after { content: " \2192"; color: var(--ff-accent); }
+.ff .ff-crate-list h4 a:hover { text-decoration: underline; }
+.ff-crate-list p { flex: 1; margin: 4px 0 10px; font-size: 14.5px; line-height: 1.5; color: var(--ff-soft); }
+.ff-crate-list code { align-self: flex-start; font: 500 12px/1.4 var(--ff-mono); color: var(--ff-soft); background: none; padding: 0; }
 /* The font specimen is a native render; show its lower part, larger. */
 .ff-desk-photo img { position: absolute; left: -2%; bottom: -1%; width: 150%; max-width: none; height: auto; }
 .ff-desk-photo .ff-dark, .dark .ff-desk-photo .ff-light { display: none; }
@@ -227,16 +250,23 @@
 .ff-ill .acc-card { stroke: #c2410c; stroke-width: 1.5; }
 .dark .ff-ill .acc-card { stroke: #f97316; }
 
-/* Take one crate, or all of them */
+/* Fast, small and native: one measured figure a tile. */
+.ff-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; }
+.ff-stat { display: flex; flex-direction: column; gap: 10px; padding: 18px 18px 20px; border: 1px solid var(--ff-line); border-radius: 12px; background: var(--ff-surface); }
+.ff-stat strong { font: 700 28px/1.15 var(--ff-mono); letter-spacing: -0.02em; color: var(--ff-text); font-variant-numeric: tabular-nums; }
+.ff-stat strong i { font-style: normal; color: var(--ff-accent); }
+.ff-stat span { font-size: 14.5px; line-height: 1.5; color: var(--ff-soft); }
+
+/* Add one crate to the egui app you have */
 .ff-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; margin: 0; padding: 0; list-style: none; counter-reset: ff-step; }
 .ff-steps li { position: relative; padding: 20px 20px 18px; border: 1px solid var(--ff-line); border-radius: 12px; background: var(--ff-surface); counter-increment: ff-step; }
 .ff-steps li::before { content: counter(ff-step); display: inline-grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #c2410c; color: #fff; font: 700 13px/1 var(--ff-mono); }
 .ff-steps h3 { margin: 12px 0 0; font-size: 17px; font-weight: 600; line-height: 1.3; }
 .ff-steps p { margin: 6px 0 0; font-size: 15.5px; color: var(--ff-soft); }
-.ff-steps .ff-crates { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
+.ff-crates { display: flex; flex-wrap: wrap; gap: 6px; }
+.ff-steps .ff-crates { margin-top: 14px; }
 .ff .ff-crates a { padding: 3px 8px; border: 1px solid var(--ff-line); border-radius: 6px; background: var(--vp-c-bg); font: 500 12.5px/1.4 var(--ff-mono); text-decoration: none; }
 .ff .ff-crates a:hover { border-color: var(--ff-accent); }
-.ff-budget { margin: 32px 0 0; padding-top: 20px; border-top: 1px solid var(--ff-line); font-size: 15.5px; color: var(--ff-soft); max-width: 60em; }
 
 /* The close repeats the hero's first step. */
 .ff-close { text-align: center; padding-top: 72px; border-top: 1px solid var(--ff-line); }
@@ -244,14 +274,27 @@
 .ff-close .ff-install { margin-top: 28px; }
 .ff-close .ff-after { margin-top: 20px; font-size: 16px; }
 
+@media (max-width: 1100px) {
+  .ff-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 960px) {
   .ff-code-section { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .ff-steps { grid-template-columns: minmax(0, 1fr); }
+  .ff-group { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+  .ff-group-head .ff-desk-pic { max-width: 560px; }
+  .ff-big { grid-template-columns: minmax(0, 1fr); }
+}
+/* Narrow screens get no WebAssembly: a link to each component instead. */
+@media (max-width: 760px) {
+  .ff-big-item { display: flex; flex-direction: column; }
+  .ff-big-stage { order: 1; display: flex; height: auto; border-bottom: 0; background: none; }
+  .ff-live-frame { display: none; }
+  .ff a.ff-big-run { display: inline-block; align-self: flex-start; margin: 0 18px 18px; padding: 7px 12px; border-radius: 8px; background: #c2410c; color: #fff; font-size: 14px; font-weight: 600; text-decoration: none; }
 }
 @media (max-width: 640px) {
   .ff { padding: 48px 20px 80px; }
   .ff section { margin-top: 72px; }
-  .ff-app-grid, .ff-desk-grid { grid-template-columns: minmax(0, 1fr); }
+  .ff-app-grid, .ff-crate-list, .ff-stats { grid-template-columns: minmax(0, 1fr); }
   .ff-sub { font-size: 17px; }
   .ff-install code { font-size: 12px; }
   .ff-code code { font-size: 12px; }

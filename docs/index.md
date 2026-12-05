@@ -3,8 +3,8 @@ layout: home
 title: fastframe
 markdown_styles: false
 seo:
-  title: "fastframe: egui on rails."
-description: egui on rails. Native text, themes, a tray, media keys, notifications, updates that roll back and themed components for egui apps on Linux, macOS and Windows.
+  title: "fastframe: egui on rails for native Rust desktop apps"
+description: "Native Rust desktop apps with egui: GPU-drawn components and themes, tray icons, notifications, media keys and self-update on Linux, macOS and Windows."
 permalink: /
 ---
 

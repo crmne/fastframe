@@ -58,3 +58,25 @@
   if (wide.addEventListener) wide.addEventListener('change', load);
   load();
 })();
+
+// The bigger components (dock, diff, code editor), each running its gallery
+// story in a frame of its own. Like the demo, only on wide screens, and
+// reloaded when the site's appearance changes.
+(function () {
+  var frames = Array.prototype.slice.call(document.querySelectorAll('iframe.ff-live-frame'));
+  var demo = document.querySelector('[data-demo]');
+  if (!frames.length) return;
+  var base = (demo && demo.getAttribute('data-gallery')) || '/gallery/';
+  var wide = window.matchMedia('(min-width: 761px)');
+  function load() {
+    if (!wide.matches) return;
+    var dark = document.documentElement.classList.contains('dark') ? 1 : 0;
+    frames.forEach(function (frame) {
+      var src = base + '?story=' + frame.getAttribute('data-story') + '&dark=' + dark;
+      if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
+    });
+  }
+  window.addEventListener('vp:appearance-change', load);
+  if (wide.addEventListener) wide.addEventListener('change', load);
+  load();
+})();
