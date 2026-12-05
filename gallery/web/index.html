@@ -3,6 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Takes the colour scheme of the page that embeds it. Without this, a
+       dark page's frame paints a light backdrop under the canvas, which shows
+       as a bright line where the frame is clipped to rounded corners. -->
+  <meta name="color-scheme" content="light dark">
   <title>egui demo: fastframe-ui gallery in WebAssembly</title>
   <meta name="description" content="Every fastframe-ui component and test app, egui compiled to WebAssembly and drawn with WebGL in your browser.">
   <!-- The component pages show this app beside each example's code; search engines should list them. -->
