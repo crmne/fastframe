@@ -56,6 +56,7 @@ pub(crate) const APPS: &[TestApp] = &[
     settings::APP,
     settings::ACCOUNT,
     music::APP,
+    music::LIBRARIES,
     tracker::APP,
     tracker::DIALOG,
     tracker::PALETTE,

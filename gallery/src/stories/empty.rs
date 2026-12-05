@@ -184,6 +184,20 @@ fn arc(center: (f32, f32), radius: f32, from: f32, to: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
+/// A triangle pointing right, with its flat side at `top` to `bottom` and
+/// its point at `tip`, as two-unit strokes packed half a unit apart from
+/// the flat side to the point, so they fill it with rounded corners.
+fn filled_triangle(top: (f32, f32), bottom: (f32, f32), tip: (f32, f32)) -> Vec<Vec<(f32, f32)>> {
+    let steps = ((tip.0 - top.0) * 2.0).round().max(1.0) as usize;
+    (0..=steps)
+        .map(|step| {
+            let t = step as f32 / steps as f32;
+            let at = |(x, y): (f32, f32)| (x + (tip.0 - x) * t, y + (tip.1 - y) * t);
+            vec![at(top), at(bottom)]
+        })
+        .collect()
+}
+
 /// The polylines of an icon in a 24-unit square.
 fn strokes(name: &str) -> Vec<Vec<(f32, f32)>> {
     match name {
@@ -310,6 +324,103 @@ fn strokes(name: &str) -> Vec<Vec<(f32, f32)>> {
             vec![(21.0, 3.0), (21.0, 8.0), (16.0, 8.0)],
         ],
         "loader-circle" => vec![arc((12.0, 12.0), 9.0, 0.0, 290.0)],
+        // A media player's transport, filled as players draw it: strokes
+        // packed a point apart cover the shape.
+        "play" => filled_triangle((7.0, 4.0), (7.0, 20.0), (20.0, 12.0)),
+        "pause" => [6.5, 7.5, 8.5, 15.5, 16.5, 17.5]
+            .into_iter()
+            .map(|x| vec![(x, 5.0), (x, 19.0)])
+            .collect(),
+        "skip-forward" => {
+            let mut lines = filled_triangle((4.0, 5.0), (4.0, 19.0), (16.0, 12.0));
+            lines.extend([
+                vec![(19.0, 5.0), (19.0, 19.0)],
+                vec![(20.0, 5.0), (20.0, 19.0)],
+            ]);
+            lines
+        }
+        "skip-back" => strokes("skip-forward")
+            .into_iter()
+            .map(|line| line.into_iter().map(|(x, y)| (24.0 - x, y)).collect())
+            .collect(),
+        "shuffle" => vec![
+            vec![
+                (2.0, 18.0),
+                (3.4, 18.0),
+                (6.7, 16.3),
+                (12.8, 7.7),
+                (16.1, 6.0),
+                (22.0, 6.0),
+            ],
+            vec![(18.0, 2.0), (22.0, 6.0), (18.0, 10.0)],
+            vec![(2.0, 6.0), (3.9, 6.0), (7.5, 8.2)],
+            vec![(22.0, 18.0), (16.1, 18.0), (12.8, 16.2), (12.3, 15.4)],
+            vec![(18.0, 14.0), (22.0, 18.0), (18.0, 22.0)],
+        ],
+        "repeat" => {
+            let mut top = vec![(3.0, 11.0)];
+            top.extend(arc((7.0, 10.0), 4.0, 180.0, 270.0));
+            top.push((21.0, 6.0));
+            let mut bottom = vec![(21.0, 13.0)];
+            bottom.extend(arc((17.0, 14.0), 4.0, 0.0, 90.0));
+            bottom.push((3.0, 18.0));
+            vec![
+                vec![(17.0, 2.0), (21.0, 6.0), (17.0, 10.0)],
+                top,
+                vec![(7.0, 22.0), (3.0, 18.0), (7.0, 14.0)],
+                bottom,
+            ]
+        }
+        "list-music" => vec![
+            vec![(21.0, 15.0), (21.0, 6.0)],
+            arc((18.5, 15.5), 2.5, 0.0, 360.0),
+            vec![(12.0, 12.0), (3.0, 12.0)],
+            vec![(16.0, 6.0), (3.0, 6.0)],
+            vec![(12.0, 18.0), (3.0, 18.0)],
+        ],
+        "music" => vec![
+            vec![(9.0, 18.0), (9.0, 5.0), (21.0, 3.0), (21.0, 16.0)],
+            arc((6.0, 18.0), 3.0, 0.0, 360.0),
+            arc((18.0, 16.0), 3.0, 0.0, 360.0),
+        ],
+        "mic" => {
+            let mut capsule = arc((12.0, 5.0), 3.0, 180.0, 360.0);
+            capsule.extend(arc((12.0, 12.0), 3.0, 0.0, 180.0));
+            capsule.push((9.0, 5.0));
+            let mut stand = vec![(19.0, 10.0)];
+            stand.extend(arc((12.0, 12.0), 7.0, 0.0, 180.0));
+            stand.push((5.0, 10.0));
+            vec![capsule, stand, vec![(12.0, 19.0), (12.0, 22.0)]]
+        }
+        "book" => vec![vec![
+            (12.0, 7.0),
+            (8.0, 4.0),
+            (2.0, 4.0),
+            (2.0, 18.0),
+            (8.0, 18.0),
+            (12.0, 21.0),
+            (16.0, 18.0),
+            (22.0, 18.0),
+            (22.0, 4.0),
+            (16.0, 4.0),
+            (12.0, 7.0),
+            (12.0, 21.0),
+        ]],
+        "settings" => {
+            let mut lines = vec![
+                arc((12.0, 12.0), 3.0, 0.0, 360.0),
+                arc((12.0, 12.0), 7.0, 0.0, 360.0),
+            ];
+            for i in 0..8 {
+                let angle = (45.0 * i as f32).to_radians();
+                let (sin, cos) = angle.sin_cos();
+                lines.push(vec![
+                    (12.0 + 7.0 * cos, 12.0 + 7.0 * sin),
+                    (12.0 + 9.5 * cos, 12.0 + 9.5 * sin),
+                ]);
+            }
+            lines
+        }
         _ => Vec::new(),
     }
 }
