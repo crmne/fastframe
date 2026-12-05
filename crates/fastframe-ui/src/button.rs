@@ -1699,6 +1699,39 @@ impl<'a> Button<'a> {
         self.draw(ui, measured, rect, response)
     }
 
+    /// [`show_at`](Self::show_at), sensing the whole of `cell`: the button
+    /// is painted at its own size centred in `cell`, but its response
+    /// (hover, clicks, focus, the tooltip's anchor) covers the cell, so a
+    /// click at the cell's edge presses it. It is what `ui.add(button)`
+    /// gives in a Ui that fills `cell` with
+    /// [`Layout::centered_and_justified`](egui::Layout::centered_and_justified),
+    /// pixel for pixel, without making that Ui: for a button smaller than
+    /// the cell it sits in, such as a transport's or a table row's icon.
+    ///
+    /// ```
+    /// # fn ui(ui: &mut egui::Ui, cell: egui::Rect, heart: egui::Image<'static>) {
+    /// use fastframe_ui::Button;
+    ///
+    /// let id = ui.scope_id().with("like");
+    /// let like = Button::icon_only(heart).tooltip("Like");
+    /// if like.show_in_cell(ui, id, cell).clicked() {
+    ///     // ...
+    /// }
+    /// # }
+    /// ```
+    pub fn show_in_cell(mut self, ui: &Ui, id: egui::Id, cell: Rect) -> Response {
+        let measured = self.measure(ui);
+        // As a centred, justified layout places it (on egui's grid of
+        // 1/32 point), so it senses the same rect and lands on the same
+        // pixels.
+        let cell = cell.round_ui();
+        let rect = egui::Align2::CENTER_CENTER
+            .align_size_within_rect(measured.size(), cell)
+            .round_ui();
+        let response = ui.interact(cell, id, measured.sense());
+        self.draw(ui, measured, rect, response)
+    }
+
     /// Lays the button's label out, taking it, and works out its size.
     fn measure(&mut self, ui: &Ui) -> Measured<'a> {
         let theme = tokens(ui.ctx());
@@ -2515,5 +2548,197 @@ mod tests {
         frame(vec![egui::Event::PointerMoved(pos)]);
         let ((.., clicked), _) = frame(vec![press(true), press(false)]);
         assert!(clicked.clicked());
+    }
+
+    /// The pointer events of one frame, at `at`: none, moving there,
+    /// pressing there, or letting go there.
+    fn pointer(step: usize, at: egui::Pos2) -> Vec<egui::Event> {
+        let press = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        match step {
+            0 => Vec::new(),
+            1 => vec![egui::Event::PointerMoved(at)],
+            2 => vec![press(true)],
+            _ => vec![press(false)],
+        }
+    }
+
+    /// An icon that needs no loader.
+    fn texture_icon() -> Image<'static> {
+        let texture = egui::load::SizedTexture::new(egui::TextureId::Managed(0), Vec2::splat(64.0));
+        Image::from_texture(texture)
+    }
+
+    /// A 28-point ghost icon button, as in Spotifast's transport.
+    fn transport_button() -> Button<'static> {
+        Button::icon_only(texture_icon())
+            .height(28.0)
+            .icon_size(16.0)
+            .style(&button_styles::Ghost)
+    }
+
+    /// Records the rects it is asked to paint and whether each was hovered.
+    struct Placed(std::sync::Mutex<Vec<(Rect, bool)>>);
+
+    impl ButtonStyle for &'static Placed {
+        fn paint(&self, _: &Ui, button: &ButtonConfiguration<'_>) {
+            self.0
+                .lock()
+                .unwrap()
+                .push((button.rect, button.state.hovered));
+        }
+    }
+
+    /// A button shown in a cell is painted at its own size centred in
+    /// the cell, but senses the whole cell: hovered and clicked at the
+    /// cell's edge, outside the button's shape.
+    #[test]
+    fn a_button_shown_in_a_cell_senses_the_whole_cell() {
+        static SEEN: Placed = Placed(std::sync::Mutex::new(Vec::new()));
+        let style: &'static Placed = &SEEN;
+        let ctx = egui::Context::default();
+        let cell = Rect::from_min_size(egui::pos2(100.0, 100.0), Vec2::new(29.0, 36.0));
+        let id = egui::Id::unique("play");
+        let edge = cell.min + Vec2::splat(0.5);
+        let mut responses = Vec::new();
+        for step in 0..4 {
+            let input = egui::RawInput {
+                events: pointer(step, edge),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let button = transport_button().style(&style);
+                responses.push(button.show_in_cell(ui, id, cell));
+            });
+            output.textures_delta.clear();
+        }
+        let seen = SEEN.0.lock().unwrap().clone();
+        assert_eq!(seen.len(), 4);
+        for (painted, _) in &seen {
+            assert_eq!(painted.size(), Vec2::splat(28.0));
+            assert!(cell.contains_rect(*painted), "{painted:?}");
+            assert!((painted.center() - cell.center()).length() <= 0.5);
+            assert!(!painted.contains(edge), "the edge is off the button");
+        }
+        assert!(!seen[0].1, "at rest");
+        assert!(seen[1].1, "hovered from the cell's edge");
+        for response in &responses {
+            assert_eq!(response.id, id);
+            assert_eq!(response.rect, cell, "it senses the whole cell");
+        }
+        assert!(!responses[2].clicked());
+        assert!(responses[3].clicked(), "clicked at the cell's edge");
+    }
+
+    /// What four frames showed: the shapes painted, and the response's
+    /// rect, whether it was hovered, held down and clicked.
+    type Frames = Vec<(Vec<egui::epaint::ClippedShape>, Rect, bool, bool, bool)>;
+
+    /// Four frames, at rest, then hovered, pressed and let go at `at`.
+    fn four_frames(
+        pixels_per_point: f32,
+        at: egui::Pos2,
+        mut show: impl FnMut(&mut Ui) -> Response,
+    ) -> Frames {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(pixels_per_point);
+        (0..4)
+            .map(|step| {
+                let input = egui::RawInput {
+                    events: pointer(step, at),
+                    ..Default::default()
+                };
+                let mut response = None;
+                let mut output = ctx.run_ui(input, |ui| response = Some(show(ui)));
+                output.textures_delta.clear();
+                let response = response.expect("the frame ran");
+                (
+                    output.shapes,
+                    response.rect,
+                    response.hovered(),
+                    response.is_pointer_button_down_on(),
+                    response.clicked(),
+                )
+            })
+            .collect()
+    }
+
+    /// A button shown in a cell paints exactly what `ui.add` paints in a
+    /// centred, justified child Ui filling the cell (Spotifast's
+    /// `heart_cell`), at rest, hovered, pressed and clicked from the
+    /// cell's edge, and senses the same rect, on whole and fractional
+    /// pixels.
+    #[test]
+    fn a_button_shown_in_a_cell_paints_as_one_in_a_centred_ui() {
+        static FRAMELESS: button_styles::FramelessIcon = button_styles::FramelessIcon {
+            color: Color32::GRAY,
+            hover: Color32::WHITE,
+        };
+        type Make = fn() -> Button<'static>;
+        let at = |x: f32, y: f32, width: f32, height: f32| {
+            Rect::from_min_size(egui::pos2(x, y), Vec2::new(width, height))
+        };
+        let cases: [(Make, Rect); 4] = [
+            (transport_button, at(100.0, 100.0, 29.0, 36.0)),
+            (transport_button, at(40.3, 71.7, 29.0, 36.0)),
+            (
+                || Button::new("Like").style(&button_styles::Ghost).small(),
+                at(12.0, 300.25, 120.0, 56.0),
+            ),
+            (
+                || {
+                    Button::icon_only(texture_icon())
+                        .size(Size::Small)
+                        .icon_size(16.0)
+                        .style(&FRAMELESS)
+                },
+                at(500.0, 20.5, 36.0, 56.0),
+            ),
+        ];
+        for pixels_per_point in [1.0, 1.5] {
+            for (index, (make, cell)) in cases.into_iter().enumerate() {
+                let edge = egui::pos2(cell.left() + 1.0, cell.center().y);
+                let laid_out = four_frames(pixels_per_point, edge, |ui| {
+                    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(cell).layout(
+                        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+                    ));
+                    child.add(make())
+                });
+                let id = egui::Id::unique("cell");
+                let shown = four_frames(pixels_per_point, edge, |ui| {
+                    make().show_in_cell(ui, id, cell)
+                });
+                let case = format!("case {index} at {pixels_per_point}x");
+                assert!(!shown[0].0.is_empty(), "{case}: it painted");
+                assert_eq!(shown, laid_out, "{case}");
+                assert!(shown[1].2 && shown[2].3 && shown[3].4, "{case}");
+            }
+        }
+        // The hover highlight fills the button's shape, not the cell.
+        let (make, cell) = cases[0];
+        let edge = egui::pos2(cell.left() + 1.0, cell.center().y);
+        let id = egui::Id::unique("cell");
+        let hovered = &four_frames(1.0, edge, |ui| make().show_in_cell(ui, id, cell))[1];
+        let fills: Vec<Rect> = hovered
+            .0
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                // Not the icon's image, a textured rect.
+                egui::Shape::Rect(rect)
+                    if rect.fill != Color32::TRANSPARENT && rect.brush.is_none() =>
+                {
+                    Some(rect.rect)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(!fills.is_empty(), "a hovered ghost fills");
+        for fill in fills {
+            assert_eq!(fill.size(), Vec2::splat(28.0), "{fill:?}");
+        }
     }
 }

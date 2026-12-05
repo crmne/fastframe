@@ -241,9 +241,10 @@ impl<'a> Column<'a> {
     /// [`TableDelegate::cell`] then gets the row's Ui, clipped to the
     /// cell, which lays nothing out where the cell is: draw at
     /// [`TableCell::rect`], and name what senses by [`TableCell::id`] (a
-    /// button with [`Button::show_at`](crate::Button::show_at)), as the
-    /// row's Ui gives its own widgets ids that change as the rows scroll.
-    /// A cell being edited gets its Ui back.
+    /// button with [`Button::show_at`](crate::Button::show_at), or with
+    /// [`Button::show_in_cell`](crate::Button::show_in_cell) to sense the
+    /// whole cell), as the row's Ui gives its own widgets ids that change
+    /// as the rows scroll. A cell being edited gets its Ui back.
     pub fn painted(mut self) -> Self {
         self.painted = true;
         self

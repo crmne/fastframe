@@ -8,7 +8,8 @@
 //! (Spotifast's), the buttons in a Ui of their own each (Spotifast's rows
 //! moving aside for a drop), the cells that only paint in
 //! [`Column::painted`] columns, and every column painted, the buttons
-//! placed by `Button::show_at`. It prints the median and 90th percentile
+//! placed by `Button::show_in_cell`, sensing their whole cells as the
+//! child Uis do. It prints the median and 90th percentile
 //! of `Context::run_ui` at rest and with the wheel turning.
 //!
 //! ```sh
@@ -70,7 +71,7 @@ enum Cells {
     /// The cells that only paint in painted columns, the buttons' cells
     /// with a Ui each.
     Painted,
-    /// Every column painted, the buttons placed by `Button::show_at`.
+    /// Every column painted, the buttons placed by `Button::show_in_cell`.
     AllPainted,
 }
 
@@ -170,7 +171,7 @@ fn row_button(ui: &mut Ui, place: Place, hovered: bool, tooltip: &str) -> egui::
             }
             ui.add(button)
         }
-        Place::At(id, rect) => button.show_at(ui, id, rect),
+        Place::At(id, rect) => button.show_in_cell(ui, id, rect),
     };
     response.widget_info(|| egui::WidgetInfo::labeled(Role::Button, ui.is_enabled(), tooltip));
     response.on_hover_text(tooltip)
@@ -627,7 +628,7 @@ fn main() {
                 ("a Ui per cell", Cells::Uis),
                 ("buttons in child Uis", Cells::ChildButtons),
                 ("painted cells", Cells::Painted),
-                ("all painted, show_at", Cells::AllPainted),
+                ("all painted, show_in_cell", Cells::AllPainted),
             ] {
                 let mut state = TableState::default();
                 report(

@@ -95,6 +95,17 @@ holds still as the widget does.
 `Button::show_at(ui, id, rect)` draws a button at its size, centred in a
 rect, without taking space or making a Ui for it, sensed as `id`: for a
 button placed by hand, such as one in a table's painted cell.
+`Button::show_in_cell(ui, id, cell)` paints it the same way but senses
+the whole cell, so a click at the cell's edge presses it: what `ui.add`
+gives in a centred, justified Ui filling the cell, pixel for pixel,
+without the Ui.
+
+```rust
+let like = Button::icon_only(heart).tooltip("Like");
+if like.show_in_cell(ui, cell.id.with("like"), cell.rect).clicked() {
+    // ...
+}
+```
 
 ### Busy indicators and their frame budget
 
@@ -313,7 +324,8 @@ or state field, off until asked for:
   is most of what a table of such cells costs a frame (a third of the
   frame in `examples/playlist_cost.rs`, a Spotifast playlist). Draw at
   `TableCell::rect` and name what senses by `TableCell::id`, which stays
-  with the row as it scrolls (a button with `Button::show_at`). A
+  with the row as it scrolls (a button with `Button::show_at`, or
+  `Button::show_in_cell` to sense the whole cell). A
   painted cell being edited gets its Ui back.
 - `Table::scrollbar_mode(ScrollbarMode::Always)`: the scrollbars show at
   rest (they show while scrolling by default), and the columns leave the
