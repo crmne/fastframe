@@ -40,7 +40,7 @@ impl App {
                         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                     }
                 }
-                Event::Menu(_) => {}
+                Event::MiddleClick | Event::Menu(_) => {}
             }
         }
         if self.show
