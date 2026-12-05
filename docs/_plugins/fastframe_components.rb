@@ -36,13 +36,27 @@ module FastframeDocs
       collection = site.collections.fetch('components')
       order = story_order(File.join(root, 'gallery/src/stories/mod.rs'))
 
-      overview(site, collection, root)
-      stories.each do |path|
+      parsed = stories.filter_map do |path|
         story = parse(File.read(path))
-        next unless story
-
+        [path, story] if story
+      end
+      overview(site, collection, root, parsed.length)
+      parsed.each do |path, story|
         add(site, collection, path, root, story, order.index(File.basename(path, '.rs')) || order.length)
       end
+    end
+
+    APPS = { 'solco' => 'Solco', 'spotifast' => 'Spotifast', 'zapfast' => 'ZapFast', 'tonepush' => 'TonePush' }.freeze
+
+    # The title a component page has in search results: what it is, and that
+    # it is for egui. App-specific stories name their app, so two stories of
+    # one name keep apart.
+    def search_title(story)
+      app = APPS[story['slug'].split('-').first]
+      return "#{story['name']}: an egui test app | fastframe-ui" if story['slug'].start_with?('test-')
+      return "#{story['name']} from #{app}, for egui | fastframe-ui" if app
+
+      "#{story['name']} for egui | fastframe-ui"
     end
 
     # The order of the gallery's `ALL` list: module names.
@@ -87,6 +101,7 @@ module FastframeDocs
         'layout' => 'default',
         'title' => story['name'],
         'description' => story['description'],
+        'seo' => { 'title' => search_title(story) },
         'permalink' => "/components/#{story['slug']}/",
         'nav_order' => order + 2,
         'render_with_liquid' => false
@@ -108,7 +123,7 @@ module FastframeDocs
       MARKDOWN
     end
 
-    def overview(site, collection, root)
+    def overview(site, collection, root, count)
       path = File.join(root, 'gallery/src/stories/mod.rs')
       doc = Jekyll::Document.new(path, site: site, collection: collection)
       doc.content = html(site, <<~MARKDOWN)
@@ -144,7 +159,9 @@ module FastframeDocs
       doc.data.merge!(
         'layout' => 'default',
         'title' => 'Gallery',
-        'description' => 'Every fastframe-ui component, running in the browser.',
+        'description' => "#{count} egui components and examples running in your browser, each beside its Rust code: " \
+                         'buttons, tables, dialogs, a code editor, a diff viewer and more.',
+        'seo' => { 'title' => 'egui examples: every fastframe-ui component, running live' },
         'permalink' => '/components/',
         'nav_order' => 1,
         'render_with_liquid' => false

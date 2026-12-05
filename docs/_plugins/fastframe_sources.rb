@@ -24,13 +24,21 @@ module FastframeDocs
     def apply(site)
       root = File.join(site.source, '..')
       crates = crate_table(File.read(File.join(root, 'README.md')))
+      groups = site.data.fetch('crate_groups', [])
+      grouped = groups.flat_map { |group| group['crates'].map { |entry| [entry['name'], [group, entry]] } }.to_h
+      missing = crates.keys - grouped.keys
+      raise "docs/_data/crate_groups.yml lacks #{missing.join(', ')}" unless missing.empty?
 
       crates.each_with_index do |(name, description), index|
-        add(site, 'crates', "crates/#{name}/README.md", crates.keys,
-            'title' => name,
-            'description' => plain(description),
-            'permalink' => "/#{name}/",
-            'nav_order' => index + 1)
+        group, entry = grouped.fetch(name)
+        doc = add(site, 'crates', "crates/#{name}/README.md", crates.keys,
+                  'title' => name,
+                  'description' => plain(description),
+                  'seo' => { 'title' => entry['title'], 'description' => entry['description'] },
+                  'keywords' => cargo_keywords(File.join(root, 'crates', name, 'Cargo.toml')),
+                  'permalink' => "/#{name}/",
+                  'nav_order' => index + 1)
+        doc.content += related(group, name, crates.length)
       end
 
       add(site, 'reference', 'MIGRATION.md', crates.keys,
@@ -60,6 +68,30 @@ module FastframeDocs
       doc.data['last_updated_at'] = committed if committed
       doc.data.merge!(data)
       collection.docs << doc
+      doc
+    end
+
+    # The end of a crate page: the other crates that do the same kind of
+    # job, and the way back to all of them.
+    def related(group, name, count)
+      others = group['crates'].reject { |entry| entry['name'] == name }
+      links = others.map { |entry| "- [#{entry['heading']}](/#{entry['name']}/): #{entry['line']}" }
+      <<~MARKDOWN
+
+        ## Related crates
+
+        #{group['title']}, like this one:
+
+        #{links.join("\n")}
+
+        [All #{count} fastframe crates](/crates/), by what they do for an app.
+      MARKDOWN
+    end
+
+    # A crate's crates.io keywords, for its page's structured data.
+    def cargo_keywords(cargo_toml)
+      line = File.read(cargo_toml)[/^keywords\s*=\s*\[(.*?)\]/, 1]
+      line ? line.scan(/"([^"]+)"/).flatten : []
     end
 
     # The theme dates pages by Git only inside the site source (docs/), so

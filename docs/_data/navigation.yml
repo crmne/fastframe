@@ -7,7 +7,7 @@
   collections:
     - components
 - title: Crates
-  url: /fastframe-text/
+  url: /crates/
   collections:
     - crates
 - title: Reference

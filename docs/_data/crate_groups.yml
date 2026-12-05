@@ -1,0 +1,165 @@
+# The crates by what they do for an app: the home page's sections, the
+# /crates/ index, and each crate page's search title and description
+# (_plugins/fastframe_sources.rb reads `title` and `description`). `heading`
+# is how people search for the job, `line` one sentence about it. Every crate
+# in the workspace README's table appears here once; the site build fails
+# when one is missing.
+- id: interface
+  title: Draws the interface
+  lede: Themed egui components, and the bigger ones an editor or a tool needs.
+  crates:
+    - name: fastframe-ui
+      heading: egui components and widgets
+      line: Buttons, tables, dialogs, pickers and the rest, with four looks, 21 bundled theme files, light and dark.
+      title: "egui components and widgets with themes: fastframe-ui"
+      description: Themed egui components with variants, sizes, four looks and 21 bundled theme files, light and dark. Each one runs in your browser in the gallery.
+    - name: fastframe-ui-dock
+      heading: Dockable panels
+      line: Drag tabs to move, split or float them, drawn in the look and theme of the rest.
+      title: "Dockable tabbed panels for egui: fastframe-ui-dock"
+      description: Dockable tabbed panels for egui apps. Drag tabs to move, split or float them, drawn in fastframe-ui's look and theme.
+    - name: fastframe-ui-diff
+      heading: Diff viewer
+      line: Unified or side by side, with word highlights and folded lines, fast on long files.
+      title: "A diff viewer for egui: fastframe-ui-diff"
+      description: A diff viewer for egui apps, unified or side by side, with word highlights and folded unchanged lines, fast for long files.
+    - name: fastframe-ui-editor
+      heading: Code editor
+      line: Line numbers, syntax colours for common languages, the current line and find.
+      title: "A code editor widget for egui: fastframe-ui-editor"
+      description: A code editor widget for egui apps, with line numbers, syntax colours for common languages, the current line and find.
+
+- id: background
+  title: Runs in the background
+  lede: The app keeps working with its window closed, and starts with the desktop.
+  crates:
+    - name: fastframe-tray
+      heading: System tray icons and menus
+      line: A tray icon and menu on Linux, macOS and Windows, and Dock clicks on macOS when there is none.
+      title: "System tray icons and menus in Rust: fastframe-tray"
+      description: A system tray icon with your app's own menu, for egui and Rust apps. StatusNotifier on Linux, the notification area on Windows, the macOS menu bar.
+    - name: fastframe-shell
+      heading: Close to the tray, reopen where it was
+      line: Keep running without a window, then bring it back at its size, place and zoom.
+      title: "Run in the background, close to tray: fastframe-shell"
+      description: Keep an egui app running without a window, recreate the window on demand at its size, place and zoom, and bring back windows restored off-screen.
+    - name: fastframe-instance
+      heading: Single instance
+      line: One running copy per user; a second launch hands its request to the first.
+      title: "Single instance for Rust desktop apps: fastframe-instance"
+      description: Single instance for egui and Rust desktop apps. One running copy per user, a crash-safe lock, and a private channel a second launch hands its request over.
+    - name: fastframe-autostart
+      heading: Launch at login
+      line: Start with the desktop on every platform, Flatpak included, with the window or hidden in the tray.
+      title: "Launch at login for Rust apps: fastframe-autostart"
+      description: Launch at login for Rust desktop apps, with the window or hidden in the tray. XDG autostart or the Flatpak portal, a macOS login item, the Windows Run key.
+    - name: fastframe-power
+      heading: Sleep, wake and keep-awake
+      line: Know when the computer sleeps, wakes or goes offline, and keep it awake while the app works.
+      title: "Sleep, wake and keep-awake in Rust: fastframe-power"
+      description: Power, session and network state for egui apps. Battery, energy saver, lock, sleep and wake, metered networks, and keeping the computer awake.
+
+- id: desktop
+  title: Talks to the desktop
+  lede: The platform's own notifications, media controls, badges and audio devices.
+  crates:
+    - name: fastframe-notifications
+      heading: Native desktop notifications
+      line: Notifications with click actions, replacement and withdrawal, through each platform's own service.
+      title: "Desktop notifications in Rust: fastframe-notifications"
+      description: Native desktop notifications for egui and Rust apps, with click actions, replacement, withdrawal and permissions, on Linux, macOS and Windows.
+    - name: fastframe-now-playing
+      heading: Media keys and now playing
+      line: Media keys, headset buttons and the desktop's player controls with artwork, through MPRIS, the Windows media overlay and macOS Now Playing.
+      title: "Media keys, MPRIS and now playing: fastframe-now-playing"
+      description: The desktop's media controls for an egui app. What is playing, with artwork, in MPRIS, the Windows media overlay and macOS Now Playing, and the media keys back.
+    - name: fastframe-dock
+      heading: Dock icons and unread badges
+      line: Show or hide the macOS Dock icon, and put an unread count on it, the Linux launcher and the Windows taskbar.
+      title: "Dock icons and unread badges in Rust: fastframe-dock"
+      description: Show or hide the macOS Dock icon from a Rust app, and put an unread badge on the Dock, the Linux launcher and the Windows taskbar.
+    - name: fastframe-audio
+      heading: Audio input and output
+      line: Playback and recording that idle when paused, follow the default device and show your app's name in the volume mixer.
+      title: "Audio input and output for Rust apps: fastframe-audio"
+      description: Audio output and input for egui apps. A stream that idles when paused, follows the default device, reopens after failures and names the app in volume mixers.
+    - name: fastframe-desktop
+      heading: Flatpak and desktop portals
+      line: The desktop entry name a Flatpak exports, GNOME detection and desktop settings read through the portal.
+      title: "Flatpak and desktop portals in Rust: fastframe-desktop"
+      description: Who a Rust app is to the Linux desktop. The desktop entry name a Flatpak exports, whether it runs on GNOME, and settings read through the desktop portal.
+
+- id: native
+  title: Looks and reads native
+  lede: Text, emoji, icons, colours and scrolling that match the rest of the desktop.
+  crates:
+    - name: fastframe-text
+      heading: Native font rendering
+      line: Hinting, antialiasing and text scale follow the desktop's settings.
+      title: "Native font rendering for egui: fastframe-text"
+      description: Make egui text look like the rest of the desktop. Hinting, antialiasing and text scale follow the system's settings on Linux, macOS and Windows.
+    - name: fastframe-fonts
+      heading: Fonts for every script
+      line: Inter or the system face, with installed fallbacks for every script, regional Han included.
+      title: "Fonts for every script in egui: fastframe-fonts"
+      description: Inter or the system's interface font for egui, with installed fonts for every other script, regional Han forms included.
+    - name: fastframe-emoji
+      heading: Colour emoji
+      line: The platform's own colour emoji, inline in text, drawn off the UI thread, with a bundled fallback.
+      title: "Colour emoji for egui apps: fastframe-emoji"
+      description: Colour emoji in the platform's own style, inline in egui text. Apple's on macOS, Segoe UI Emoji on Windows, the desktop's font on Linux.
+    - name: fastframe-icons
+      heading: SVG icons
+      line: Lucide and your own SVG icon sets, embedded in the binary and cached.
+      title: "SVG and Lucide icons for egui: fastframe-icons"
+      description: Embedded SVG icon sets for egui apps, with persistent image loading and the Lucide icons the apps share.
+    - name: fastframe-theme
+      heading: Themes and dark mode
+      line: Follow the system's light or dark appearance, read JSON palettes, and animate the change.
+      title: "egui themes, dark mode and palettes: fastframe-theme"
+      description: Colour themes for egui apps. Editable JSON palettes, light and dark that follow the system's appearance, live Omarchy themes and colour transitions.
+    - name: fastframe-titlebar
+      heading: Custom title bars
+      line: Draggable headers with the platform's button layout, double-click actions and resize edges.
+      title: "Custom title bars for egui windows: fastframe-titlebar"
+      description: The title bar an egui app draws itself. A header that moves the window, double-click actions, and caption buttons in the desktop's layout.
+    - name: fastframe-scroll
+      heading: Scrolling that feels native
+      line: Wheel steps like other apps', touchpad momentum on Linux and middle-click autoscroll.
+      title: "Native-feeling scrolling for egui: fastframe-scroll"
+      description: Scrolling for egui apps that feels like the platform's. Wheel steps like other apps', touchpad momentum on Linux, axis locking and middle-click autoscroll.
+    - name: fastframe-i18n
+      heading: Translations with gettext
+      line: Bundled gettext catalogs compiled into the binary, plural forms and language detection.
+      title: "Translations with gettext for Rust apps: fastframe-i18n"
+      description: Bundled gettext catalogs for egui and Rust apps. PO files compiled at build time, plural forms and language detection, with no libintl at run time.
+
+- id: ships
+  title: Ships and updates itself
+  lede: Opening on any computer, updating safely, and the logs a bug report needs.
+  crates:
+    - name: fastframe-update
+      heading: Self-update with rollback
+      line: Signed updates from GitHub releases or your own feed; if the new version does not start, the old one comes back.
+      title: "Self-update with rollback for Rust apps: fastframe-update"
+      description: Self-update for Rust desktop apps from GitHub releases or an HTTPS feed. Signed, verified, installed by a helper that rolls back if the new version fails.
+    - name: fastframe-graphics
+      heading: Opens on any graphics card
+      line: Falls back from OpenGL to wgpu, picks Metal first on macOS, and says why if nothing can draw.
+      title: "wgpu, Metal and OpenGL fallback for egui: fastframe-graphics"
+      description: Open an egui window on the graphics a computer has. Fall back from OpenGL to wgpu, and say in a native dialog why no window opens.
+    - name: fastframe-log
+      heading: Logs for bug reports
+      line: Per-run, size-capped log files with private data kept out and panics written down.
+      title: "Logs for bug reports in Rust desktop apps: fastframe-log"
+      description: Logs for bug reports in Rust desktop apps. Per-run, size-capped files on stderr and disk, private data kept out, and panics recorded without their payload.
+    - name: fastframe-dirs
+      heading: Config, state and cache folders
+      line: The right per-user folders on each platform, portable Windows installs included.
+      title: "Config, state and cache folders in Rust: fastframe-dirs"
+      description: An app's config, state and cache folders in Rust. The platform's per-user folders, or a folder next to a portable copy on Windows.
+    - name: fastframe-file
+      heading: Safe file saves
+      line: Atomic replacement and background writes, private when they need to be.
+      title: "Atomic file saves in Rust: fastframe-file"
+      description: Replace a file without ever leaving it half written. A temporary file beside it, flushed, then moved over it, with private permissions when needed.
