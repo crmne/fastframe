@@ -76,17 +76,17 @@ together to get those fixes. Apps on fastframe 0.17 and earlier keep their
 
 ```toml
 [patch.crates-io]
-ecolor = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-eframe = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-egui = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-egui-wgpu = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-egui-winit = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-egui_extras = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-egui_glow = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-emath = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-epaint = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "92f6e955fce26299351a3f08ea91337c17c7badd" }
-winit = { git = "https://github.com/crmne/winit", rev = "acce80fbb955c1f3c98ed49d730e71d3b6a28a37" }
+ecolor = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+eframe = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+egui = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+egui-wgpu = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+egui-winit = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+egui_extras = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+egui_glow = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+emath = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+epaint = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+epaint_default_fonts = { git = "https://github.com/crmne/egui", rev = "f10a3930533697a5eabac28981bf559acd6e1f4a" }
+winit = { git = "https://github.com/crmne/winit", rev = "87de1de06e4561e7a77a1f05ab337fbaac4adbb9" }
 ```
 
 Patch every egui crate the app uses from the same revision, so they share one
@@ -123,7 +123,7 @@ release includes it; then the fork drops it.
 
 | Fix | Fork | Upstream |
 | --- | --- | --- |
-| Right-to-left text shaped in its direction, wrapped in reading order, with the caret, arrows and selection following it | egui `8eb085aa`, `f06fffe1`, `5ae5c2b6` | [emilk/egui#8577](https://github.com/emilk/egui/pull/8577), open |
+| Right-to-left text shaped in its direction, wrapped in reading order, with the caret, arrows and selection following it | egui `8eb085aa`, `f06fffe1`, `8ef56509` | [emilk/egui#8577](https://github.com/emilk/egui/pull/8577), open |
 | No busy loop while waiting for a redraw | included in 0.36.2, removed from the patch stack | [emilk/egui#8398](https://github.com/emilk/egui/pull/8398), merged |
 | No freeze when a Wayland window is hidden: frames paced by the compositor's callbacks | in 0.37.0, removed from the patch stack | [emilk/egui#8631](https://github.com/emilk/egui/pull/8631), in 0.37.0 |
 | The same, eframe's side of winit's `Occluded` | egui `d5806bd0` | [emilk/egui#8660](https://github.com/emilk/egui/pull/8660), closed |
@@ -131,18 +131,20 @@ release includes it; then the fork drops it.
 | Paste and file drops together on Wayland: one data device for both (crmne/spotifast#614) | winit `1a8306ad`, `fb8b24c3`; egui `3a370802` | [rust-windowing/winit#4729](https://github.com/rust-windowing/winit/pull/4729) (0.30), open; on winit's main branch, the clipboard pull request [#4658](https://github.com/rust-windowing/winit/pull/4658) uses the same data device. [emilk/egui#8657](https://github.com/emilk/egui/pull/8657), a draft that waits for winit#4729 |
 | Each emoji one emoji wide (families, skin tones, keycaps, flags) | egui `5d00149f` | not proposed: egui's main branch already draws each of these one emoji wide through the system's colour emoji fonts, and the patch only changes the monochrome fonts an app opts into |
 | No runaway resizing on Windows when a window moves between monitors of different scale | winit `f4fed12c` | on winit's main branch (`39c4009c`); the fork carries it for 0.30 |
-| macOS Quit through close requests, behind a feature | winit `a7b78b27`, and `08284b59` adds `take_quit_request` to tell a Quit from a close click; `acce80fb` keeps a quit Apple Event's sender waiting for the app's answer (`reply_to_quit_request`) | [rust-windowing/winit#4692](https://github.com/rust-windowing/winit/pull/4692), open |
+| macOS Quit through close requests, behind a feature | winit `a7b78b27`, and `a9160675` adds `take_quit_request` to tell a Quit from a close click; `87de1de0` keeps a quit Apple Event's sender waiting for the app's answer (`reply_to_quit_request`) | [rust-windowing/winit#4692](https://github.com/rust-windowing/winit/pull/4692), open |
 | A focus request for a widget not drawn yet no longer crashes accessibility on Windows and macOS | in 0.37.0, removed from the patch stack | [emilk/egui#8621](https://github.com/emilk/egui/pull/8621), in 0.37.0 |
 | Windows starts on OpenGL drivers older than 3.3: a compatibility-profile fallback | in 0.37.0, removed from the patch stack | [emilk/egui#8655](https://github.com/emilk/egui/pull/8655), in 0.37.0 |
 | A window keeps its size across restarts at any interface zoom | egui `0d4f3c10` | [emilk/egui#8656](https://github.com/emilk/egui/pull/8656), open |
 | A closed window leaves the screen on Touch Bar Macs | winit `ed7caa90` | [rust-windowing/winit#4728](https://github.com/rust-windowing/winit/pull/4728), a draft until confirmed on a Touch Bar Mac |
-| Transparent undecorated windows on Windows get no system shadow unless they ask for one | egui `add211cd` | [emilk/egui#8834](https://github.com/emilk/egui/pull/8834), open |
-| Smooth frame pacing on Windows with glow: frames wait on `DwmFlush` instead of a vsync swap | egui `a6ee898e` | [emilk/egui#8900](https://github.com/emilk/egui/pull/8900), open |
-| A Wayland connection the compositor closed is reported as an error instead of panicking | egui `4c04521c` | [emilk/egui#8969](https://github.com/emilk/egui/pull/8969), open |
-| Wayland touchpads scroll as far as they do in GTK | egui `7123d3ab` | [emilk/egui#8985](https://github.com/emilk/egui/pull/8985), open |
-| One glyph per character when a cluster shapes into more glyphs, so carets, clicks and selection stay on character edges | egui `3a44b0b8` | [emilk/egui#8990](https://github.com/emilk/egui/pull/8990), open |
-| Text at a new size no longer re-analyses an auto-hinted font (Inter, emoji fonts): about 40% faster first layout | egui `99fb06de` | [emilk/egui#8911](https://github.com/emilk/egui/pull/8911), merged after 0.38.0 |
-| Input methods can delete text around the caret: winit's `Ime::DeleteSurrounding` forwarded to egui | egui `c7bd301d` | not proposed upstream yet |
+| Transparent undecorated windows on Windows get no system shadow unless they ask for one | egui `20d11aa9` | [emilk/egui#8834](https://github.com/emilk/egui/pull/8834), open |
+| Smooth frame pacing on Windows with glow: frames wait on `DwmFlush` instead of a vsync swap | egui `7472df6a` | [emilk/egui#8900](https://github.com/emilk/egui/pull/8900), open |
+| No accessibility bookkeeping while no screen reader listens: no context lock per widget for an empty node | egui `e94b3564` | [emilk/egui#9014](https://github.com/emilk/egui/pull/9014), open |
+| A scroll target lands on the frame it is asked, not one frame later | egui `f10a3930` | [emilk/egui#9015](https://github.com/emilk/egui/pull/9015), open |
+| A Wayland connection the compositor closed is reported as an error instead of panicking | egui `fcad9947` | [emilk/egui#8969](https://github.com/emilk/egui/pull/8969), open |
+| Wayland touchpads scroll as far as they do in GTK | egui `dbc0d6e1` | [emilk/egui#8985](https://github.com/emilk/egui/pull/8985), open |
+| One glyph per character when a cluster shapes into more glyphs, so carets, clicks and selection stay on character edges | egui `8ced38c5` | [emilk/egui#8990](https://github.com/emilk/egui/pull/8990), open |
+| Text at a new size no longer re-analyses an auto-hinted font (Inter, emoji fonts): about 40% faster first layout | egui `159cd8d6` | [emilk/egui#8911](https://github.com/emilk/egui/pull/8911), merged after 0.38.0 |
+| Input methods can delete text around the caret: winit's `Ime::DeleteSurrounding` forwarded to egui | egui `f61df739` | not proposed upstream yet |
 
 On stock egui and winit, fastframe still builds and works, without these
 fixes.
