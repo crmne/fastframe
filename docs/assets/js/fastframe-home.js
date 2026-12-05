@@ -1,4 +1,5 @@
-// The home page: the Cargo.toml line's Copy button, and the live demo's
+// The home page: the Copy buttons (the Cargo.toml line, at the top and the
+// end, and the code sample), and the live demo's
 // app, look and theme switches. The demo runs the gallery's browser build
 // (/gallery/) with ?story=, ?look=, ?theme= and ?dark=, and reloads it when
 // a switch or the site's appearance changes.

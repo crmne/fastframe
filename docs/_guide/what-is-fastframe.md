@@ -33,7 +33,18 @@ Each is one native binary, with no browser engine. [Chat with Work Desktop](http
 
 **It updates itself, safely.** Signed updates from GitHub releases or an HTTPS feed. If the new version doesn't start, the previous one comes back. See [fastframe-update](/fastframe-update/).
 
-**It stays fast.** Components keep a frame budget: spinners step at 10 frames a second and stop in a window in the background. When TonePush moved onto fastframe-ui and egui 0.38, a frame of its library with 2,000 tones went from 7.4 ms to 0.63 ms, and its start from 2.3 s to 0.30 s.
+**It stays fast.** Components keep a frame budget: spinners step at 10 frames a second and stop in a window in the background. Here is what changed when each app moved onto fastframe and egui 0.38, in release builds measured with each app's own probes:
+
+| App | Before | After | What |
+| :--- | ---: | ---: | :--- |
+| TonePush | 7.4 ms | 0.63 ms | a frame of the library with 2,000 tones |
+| TonePush | 2.3 s | 0.30 s | to start with 2,000 tones |
+| TonePush | 60 | 10.5 | frames a second while a busy indicator turns |
+| Solco | 280 ms | 38 ms | to the first page of the library |
+| Solco | 890 | 295 | wakeups a second while idle |
+| ZapFast | 400 | 4 | wakes a minute with the window hidden |
+| ZapFast | 589 MiB | 49 MiB | of textures to show 200 phone photos |
+| Spotifast | 0.166 ms | 0.166 ms | a frame of Home, the same as its hand-written egui before fastframe-ui |
 
 ## Words fastframe uses
 
@@ -51,8 +62,9 @@ Each is one native binary, with no browser engine. [Chat with Work Desktop](http
 - **Shared, or general enough to be.** A piece moves in once two apps have it, or once one app has shipped it and it is general enough for the others. An app's own product need stays in that app.
 - **Small crates, one workspace.** Each piece is its own `fastframe-*` crate, so an app takes only what it uses.
 - **Good defaults, few knobs.** A crate does the right thing with no configuration. Apps keep their own decisions (branding, layout, product choices).
+- **No browser engine.** Nothing in fastframe needs a webview or JavaScript. An egui app built on it is one native binary.
 - **No telemetry, no hosted services.** Nothing here phones home or depends on a server run by us.
-- **Fix upstream.** Bugs in egui, winit and friends are fixed in those projects, not carried here as patches forever.
+- **Fix upstream.** Bugs in egui, winit and friends are fixed in those projects, not carried here as patches forever. [The forks](/getting-started/#egui-and-winit-forks) only hold fixes until a release includes them.
 
 ## What stays in the apps
 

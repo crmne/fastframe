@@ -4,7 +4,7 @@
 <header class="ff-hero">
   <img class="ff-mark" src="{{ '/assets/images/logo.svg' | relative_url }}" alt="" width="72" height="72">
   <h1>egui on rails.</h1>
-  <p class="ff-sub">fastframe is the foundation for native Rust desktop apps. An egui app needs much more than its interface: text that looks like the rest of the desktop, themes, a tray, media keys, notifications, updates that roll back. It is all of that, taken from four Rust apps that already ship it on Linux, macOS and Windows.</p>
+  <p class="ff-sub">Components, themes, native text, a tray, notifications and updates that roll back for your egui app, taken from four apps that ship them on Linux, macOS and Windows.</p>
 
   <div class="ff-install" data-copy-box>
     <div class="ff-install-head"><span>Cargo.toml</span><button type="button" class="ff-copy" data-copy>Copy</button></div>
@@ -65,70 +65,210 @@
 
 <section class="ff-apps">
   <h2>Four apps ship on it</h2>
-  <p class="ff-lede">fastframe wasn't designed first. Every crate shipped in one of these apps, then moved here so the others could use it.</p>
+  <p class="ff-lede">Every crate shipped in one of these apps first, then moved here so the others could use it. Each card has one number, measured on that app before and after the move: release builds, with the app's own probes.</p>
   <div class="ff-app-grid">
     <a class="ff-app" href="https://zapfast.rocks" target="_blank" rel="noreferrer">
       <img src="{{ '/assets/images/apps/zapfast.webp' | relative_url }}" alt="ZapFast showing a conversation with a document, voice messages, a quoted reply and a link preview" width="1200" height="907" loading="lazy">
-      <span><b>ZapFast</b> A WhatsApp client</span>
+      <span class="ff-app-body">
+        <span class="ff-app-title"><b>ZapFast</b> A WhatsApp client</span>
+        <span class="ff-app-stat"><strong>400 <i>→</i> 4</strong> wakes a minute with the window hidden</span>
+      </span>
     </a>
     <a class="ff-app" href="https://spotifast.rocks" target="_blank" rel="noreferrer">
       <img src="{{ '/assets/images/apps/spotifast.webp' | relative_url }}" alt="Spotifast Home with the playlist library, recommendations, queue and player" width="1200" height="750" loading="lazy">
-      <span><b>Spotifast</b> A Spotify client</span>
+      <span class="ff-app-body">
+        <span class="ff-app-title"><b>Spotifast</b> A Spotify client</span>
+        <span class="ff-app-stat"><strong>0.166 ms</strong> a frame of Home, as fast as the hand-written egui it replaced</span>
+      </span>
     </a>
     <a class="ff-app" href="https://getsolco.com" target="_blank" rel="noreferrer">
       <img src="{{ '/assets/images/apps/solco.webp' | relative_url }}" alt="Solco's track table with waveforms, cue points and each track's energy and character" width="1200" height="657" loading="lazy">
-      <span><b>Solco</b> A DJ library manager for Pioneer and AlphaTheta players</span>
+      <span class="ff-app-body">
+        <span class="ff-app-title"><b>Solco</b> A DJ library manager for Pioneer and AlphaTheta players</span>
+        <span class="ff-app-stat"><strong>280 <i>→</i> 38 ms</strong> to the first page of the library</span>
+      </span>
     </a>
     <a class="ff-app" href="https://docs.tonepush.rocks" target="_blank" rel="noreferrer">
       <img src="{{ '/assets/images/apps/tonepush.webp' | relative_url }}" alt="TonePush editing a preset on an HX Stomp: the signal chain, the amp's knobs and the footswitches" width="1280" height="760" loading="lazy">
-      <span><b>TonePush</b> An editor for Line 6 HX pedals</span>
+      <span class="ff-app-body">
+        <span class="ff-app-title"><b>TonePush</b> An editor for Line 6 HX pedals</span>
+        <span class="ff-app-stat"><strong>7.4 <i>→</i> 0.63 ms</strong> a frame of a library with 2,000 tones</span>
+      </span>
     </a>
   </div>
   <p class="ff-small">Each is one native binary, no browser engine, on Linux, macOS and Windows. Screenshots show demo content. <a href="https://github.com/crmne/chatwithwork-desktop" target="_blank" rel="noreferrer">Chat with Work Desktop</a> uses fastframe's audio, notifications and start-at-login crates too.</p>
 </section>
 
-<section class="ff-numbers">
-  <h2>Fast, measured</h2>
-  <p class="ff-lede">What changed when each app moved onto fastframe and egui 0.38. Release builds, measured with each app's own probes.</p>
-  <div class="ff-stat-grid">
-    <div class="ff-stat"><p class="ff-app-name">TonePush</p><p class="ff-figure">7.4 ms <i>→</i> 0.63 ms</p><p>a frame of the library with 2,000 tones</p></div>
-    <div class="ff-stat"><p class="ff-app-name">TonePush</p><p class="ff-figure">2.3 s <i>→</i> 0.30 s</p><p>to start with 2,000 tones</p></div>
-    <div class="ff-stat"><p class="ff-app-name">TonePush</p><p class="ff-figure">41 <i>→</i> 7.3 ms</p><p>CPU a second while a busy indicator turns, and no frames at all when idle</p></div>
-    <div class="ff-stat"><p class="ff-app-name">Solco</p><p class="ff-figure">890 <i>→</i> 295</p><p>wakeups a second while idle</p></div>
-    <div class="ff-stat"><p class="ff-app-name">Solco</p><p class="ff-figure">280 <i>→</i> 38 ms</p><p>to the first page of the library</p></div>
-    <div class="ff-stat"><p class="ff-app-name">ZapFast</p><p class="ff-figure">400 <i>→</i> 4</p><p>wakes a minute with the window hidden</p></div>
-    <div class="ff-stat"><p class="ff-app-name">ZapFast</p><p class="ff-figure">589 <i>→</i> 49 MiB</p><p>of textures to show 200 phone photos</p></div>
-    <div class="ff-stat"><p class="ff-app-name">Spotifast</p><p class="ff-figure">0.166 ms</p><p>a frame of Home, the same as its hand-rolled egui before fastframe-ui</p></div>
+<section class="ff-code-section">
+  <div class="ff-code-text">
+    <h2>Components are ordinary egui widgets</h2>
+    <p class="ff-lede">You <code>ui.add</code> them next to egui's own. A button says what it is (primary, destructive, cancel), and the look decides how it is drawn. Swap the look or the theme, and this code stays the same.</p>
+    <p class="ff-small"><a href="{{ '/fastframe-ui/' | relative_url }}">How fastframe-ui works</a> · <a href="{{ '/components/button/' | relative_url }}">Every button, running</a></p>
   </div>
-  <p class="ff-small">Components keep a frame budget: spinners step at 10 frames a second, smooth animations draw at most 30, and indicators hold still in a window in the background. <a href="{{ '/fastframe-ui/' | relative_url }}">How fastframe-ui keeps it</a>.</p>
+  <div class="ff-install ff-code" data-copy-box>
+    <div class="ff-install-head"><span>Rust</span><button type="button" class="ff-copy" data-copy>Copy</button></div>
+    <pre><code data-copy-text><span class="k">use</span> fastframe_ui::{<span class="t">Button</span>, <span class="t">UiExt</span>, button_styles};
+
+<span class="k">fn</span> <span class="f">toolbar</span>(ui: <span class="k">&amp;mut</span> egui::<span class="t">Ui</span>) {
+    <span class="k">if</span> ui.<span class="f">add</span>(<span class="t">Button</span>::<span class="f">primary</span>(<span class="s">"Save"</span>)).<span class="f">clicked</span>() {
+        <span class="c">// save</span>
+    }
+    ui.<span class="f">add</span>(<span class="t">Button</span>::<span class="f">destructive</span>(<span class="s">"Delete"</span>).<span class="f">small</span>());
+    ui.<span class="f">button_style</span>(button_styles::<span class="t">Ghost</span>, |ui| {
+        ui.<span class="f">add</span>(<span class="t">Button</span>::<span class="f">new</span>(<span class="s">"Cut"</span>));
+        ui.<span class="f">add</span>(<span class="t">Button</span>::<span class="f">new</span>(<span class="s">"Copy"</span>));
+    });
+}</code></pre>
+  </div>
 </section>
 
-<section class="ff-more">
-  <h2>Everything around the interface</h2>
-  <dl>
-    <div><dt><a href="{{ '/fastframe-text/' | relative_url }}">Text that looks native</a></dt><dd>Hinting and antialiasing follow the desktop. Inter with tabular figures, and installed fonts for every script it lacks.</dd></div>
-    <div><dt><a href="{{ '/fastframe-theme/' | relative_url }}">Themes people can edit</a></dt><dd>JSON palettes, light and dark that follow the system, and live Omarchy themes.</dd></div>
-    <div><dt><a href="{{ '/fastframe-shell/' | relative_url }}">Runs without a window</a></dt><dd>A tray item on every platform, and the window back on demand at its size and place.</dd></div>
-    <div><dt><a href="{{ '/fastframe-update/' | relative_url }}">Updates that roll back</a></dt><dd>Signed updates from GitHub or HTTPS. If the new version doesn't start, the old one comes back.</dd></div>
-    <div><dt><a href="{{ '/fastframe-now-playing/' | relative_url }}">Media keys</a></dt><dd>Desktop media controls with artwork, and playback commands from the keyboard.</dd></div>
-    <div><dt><a href="{{ '/fastframe-notifications/' | relative_url }}">Notifications</a></dt><dd>Native, with click actions, replacement and withdrawal.</dd></div>
-    <div><dt><a href="{{ '/fastframe-audio/' | relative_url }}">Audio</a></dt><dd>Input and output that survive device changes, with your app's name in the volume mixer.</dd></div>
-    <div><dt><a href="{{ '/fastframe-i18n/' | relative_url }}">Translations built in</a></dt><dd>gettext catalogs compiled into the binary. No libintl at run time.</dd></div>
-    <div><dt><a href="{{ '/fastframe-log/' | relative_url }}">Logs for bug reports</a></dt><dd>Size-capped, with private targets rewritten and panic payloads never written.</dd></div>
-  </dl>
-  <p class="ff-small">{{ site.crates | size }} crates in all, each with one job. Take only the ones you use: <a href="{{ '/fastframe-text/' | relative_url }}">see them all</a>.</p>
+<section class="ff-desk">
+  <h2>The desktop around your interface</h2>
+  <p class="ff-lede">Every native app rebuilds the same things. These already ship.</p>
+  <div class="ff-desk-grid">
+    <article class="ff-desk-item">
+      <div class="ff-desk-pic ff-desk-photo">
+        <img class="ff-light" src="{{ '/assets/images/fonts-light.png' | relative_url }}" alt="egui text drawn with fastframe's fonts: four weights, then Chinese, Japanese, Korean, Greek and Ukrainian from installed fonts on one baseline" width="1333" height="827" loading="lazy">
+        <img class="ff-dark" src="{{ '/assets/images/fonts-dark.png' | relative_url }}" alt="egui text drawn with Inter: four weights, then Chinese, Japanese, Korean, Greek and Ukrainian from installed fonts on one baseline" width="1333" height="827" loading="lazy">
+      </div>
+      <h3><a href="{{ '/fastframe-text/' | relative_url }}">Text that looks native</a></h3>
+      <p>Hinting and antialiasing follow the desktop. The platform's own face, or Inter with tabular figures, and installed fonts for every script it lacks.</p>
+    </article>
+    <article class="ff-desk-item">
+      <div class="ff-desk-pic">
+        <svg class="ff-ill" viewBox="0 0 400 225" role="img" aria-label="A tray menu opened from the panel while no window is open: Show or hide Spotifast, Play and Quit">
+          <rect class="bg" width="400" height="225"/>
+          <rect class="panel" width="400" height="26"/>
+          <circle class="dim" cx="16" cy="13" r="4"/><circle class="dim" cx="30" cy="13" r="4"/><circle class="dim" cx="44" cy="13" r="4"/>
+          <rect class="dim" x="236" y="8" width="10" height="10" rx="2"/>
+          <rect class="dim" x="254" y="8" width="10" height="10" rx="5"/>
+          <rect class="acc" x="270" y="5" width="16" height="16" rx="4"/>
+          <path class="on-acc" d="M276 9.5v7l5.5-3.5z"/>
+          <text class="t1 mono" x="384" y="17.5" text-anchor="end" font-size="11">10:42</text>
+          <rect class="ghost" x="22" y="52" width="170" height="146" rx="10"/>
+          <text class="t2" x="107" y="120" text-anchor="middle" font-size="13">No window open.</text>
+          <text class="t2" x="107" y="138" text-anchor="middle" font-size="13">The app keeps running.</text>
+          <rect class="card lift" x="208" y="32" width="178" height="118" rx="9"/>
+          <rect class="hover" x="214" y="38" width="166" height="28" rx="5"/>
+          <text class="t1" x="224" y="56.5" font-size="13">Show or hide Spotifast</text>
+          <line class="rule" x1="222" y1="74" x2="372" y2="74"/>
+          <text class="t1" x="224" y="96.5" font-size="13">Play</text>
+          <line class="rule" x1="222" y1="114" x2="372" y2="114"/>
+          <text class="t1" x="224" y="136.5" font-size="13">Quit</text>
+        </svg>
+      </div>
+      <h3><a href="{{ '/fastframe-shell/' | relative_url }}">Runs without a window</a></h3>
+      <p>A tray item on every platform, one running copy per user, start at login, and the window back at its size and place.</p>
+    </article>
+    <article class="ff-desk-item">
+      <div class="ff-desk-pic">
+        <svg class="ff-ill" viewBox="0 0 400 225" role="img" aria-label="A notification saying Export complete, and the desktop's media controls with artwork, beside the keyboard's media keys">
+          <defs>
+            <linearGradient id="ff-art" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#fb923c"/>
+              <stop offset="1" stop-color="#7c2d12"/>
+            </linearGradient>
+          </defs>
+          <rect class="bg" width="400" height="225"/>
+          <rect class="card" x="22" y="52" width="46" height="40" rx="7"/>
+          <path class="t1" d="M37 64v16h2.5V64zM41 72l10-8v16z"/>
+          <rect class="card key-on" x="22" y="100" width="46" height="40" rx="7"/>
+          <path class="acc" d="M35 112v16l9-8zM47 112h3v16h-3zM53 112h3v16h-3z"/>
+          <rect class="card" x="22" y="148" width="46" height="40" rx="7"/>
+          <path class="t1" d="M39 160l10 8-10 8zM50.5 160h2.5v16h-2.5z"/>
+          <rect class="card lift" x="92" y="20" width="290" height="70" rx="10"/>
+          <rect class="acc" x="106" y="34" width="28" height="28" rx="7"/>
+          <path class="on-acc-line" d="M113.5 48.5l4 4 9-9"/>
+          <text class="t1" x="146" y="46" font-size="13.5" font-weight="600">Export complete</text>
+          <text class="t2" x="146" y="65" font-size="13">24 tracks copied</text>
+          <text class="t2" x="368" y="46" text-anchor="end" font-size="11.5">now</text>
+          <rect class="card lift" x="92" y="104" width="290" height="100" rx="10"/>
+          <rect x="106" y="118" width="72" height="72" rx="7" fill="url(#ff-art)"/>
+          <text class="t1" x="192" y="137" font-size="13.5" font-weight="600">Night Drive</text>
+          <text class="t2" x="192" y="155" font-size="13">The Example Band</text>
+          <rect class="track" x="192" y="167" width="176" height="4" rx="2"/>
+          <rect class="acc" x="192" y="167" width="70" height="4" rx="2"/>
+          <path class="t1" d="M193 179v11h2v-11zM196.5 184.5l7.5-5.5v11z"/>
+          <path class="t1" d="M222 179v11h2.6v-11zM227.4 179v11h2.6v-11z"/>
+          <path class="t1" d="M248 179l7.5 5.5-7.5 5.5zM256.5 179h2v11h-2z"/>
+        </svg>
+      </div>
+      <h3><a href="{{ '/fastframe-notifications/' | relative_url }}">Notifications and media keys</a></h3>
+      <p>Native notifications with click actions. Media keys and the desktop's media controls, with artwork. Audio that survives device changes.</p>
+    </article>
+    <article class="ff-desk-item">
+      <div class="ff-desk-pic">
+        <svg class="ff-ill" viewBox="0 0 400 225" role="img" aria-label="An update from 1.4.0 to 1.5.0: the signature is checked, the app relaunches, and if 1.5.0 does not start, 1.4.0 comes back">
+          <defs>
+            <marker id="ff-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="t2" d="M0 0L10 5L0 10z"/>
+            </marker>
+            <marker id="ff-arrow-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path class="acc" d="M0 0L10 5L0 10z"/>
+            </marker>
+          </defs>
+          <rect class="bg" width="400" height="225"/>
+          <rect class="card" x="16" y="30" width="108" height="64" rx="9"/>
+          <text class="t1 mono" x="70" y="59" text-anchor="middle" font-size="18" font-weight="700">1.4.0</text>
+          <text class="t2" x="70" y="80" text-anchor="middle" font-size="12">running</text>
+          <line class="arrow" x1="127" y1="62" x2="143" y2="62" marker-end="url(#ff-arrow)"/>
+          <rect class="card" x="146" y="30" width="108" height="64" rx="9"/>
+          <text class="t1 mono" x="200" y="59" text-anchor="middle" font-size="18" font-weight="700">1.5.0</text>
+          <text class="t2" x="200" y="80" text-anchor="middle" font-size="12">signed, verified</text>
+          <line class="arrow" x1="257" y1="62" x2="273" y2="62" marker-end="url(#ff-arrow)"/>
+          <rect class="card" x="276" y="30" width="108" height="64" rx="9"/>
+          <text class="t1" x="330" y="58" text-anchor="middle" font-size="13.5" font-weight="600">Relaunch</text>
+          <text class="t2" x="330" y="79" text-anchor="middle" font-size="12">does it start?</text>
+          <line class="arrow" x1="330" y1="97" x2="330" y2="136" marker-end="url(#ff-arrow)"/>
+          <text class="t2" x="338" y="121" font-size="11.5">yes</text>
+          <rect class="card" x="276" y="140" width="108" height="58" rx="9"/>
+          <text class="t1 mono" x="330" y="166" text-anchor="middle" font-size="16" font-weight="700">1.5.0</text>
+          <text class="t2" x="330" y="185" text-anchor="middle" font-size="12">running</text>
+          <path class="arrow acc-line" d="M276 86 C 230 118, 150 112, 108 137" marker-end="url(#ff-arrow-acc)"/>
+          <text class="acc" x="196" y="129" text-anchor="middle" font-size="11.5" font-weight="600">no</text>
+          <rect class="card acc-card" x="16" y="140" width="108" height="58" rx="9"/>
+          <text class="t1 mono" x="70" y="166" text-anchor="middle" font-size="16" font-weight="700">1.4.0</text>
+          <text class="acc" x="70" y="185" text-anchor="middle" font-size="12" font-weight="600">comes back</text>
+        </svg>
+      </div>
+      <h3><a href="{{ '/fastframe-update/' | relative_url }}">Updates that roll back</a></h3>
+      <p>Signed updates from GitHub releases or an HTTPS feed. If the new version doesn't start, the previous one comes back.</p>
+    </article>
+  </div>
+  <p class="ff-small">Themes, translations, logs for bug reports and more: <a href="{{ '/fastframe-text/' | relative_url }}">see all {{ site.crates | size }} crates</a>.</p>
 </section>
 
-<section class="ff-didnt">
-  <h2>Things we left out</h2>
-  <dl>
-    <div><dt>A browser engine</dt><dd>One native binary. No webview, no JavaScript, no Electron.</dd></div>
-    <div><dt>Design up front</dt><dd>Every crate shipped in an app before it moved here.</dd></div>
-    <div><dt>Telemetry</dt><dd>Nothing phones home. No hosted service to depend on.</dd></div>
-    <div><dt>A framework that owns your app</dt><dd>Your layout, branding and wording stay yours. fastframe takes the parts that are the same everywhere.</dd></div>
-    <div><dt>Patches carried forever</dt><dd>Bugs in egui and winit are fixed upstream. <a href="{{ '/getting-started/' | relative_url }}#egui-and-winit-forks">The forks</a> only hold fixes until a release includes them.</dd></div>
-  </dl>
-  <p class="ff-end">The desktop around your egui app, already built. <a href="{{ '/getting-started/' | relative_url }}">Get started</a>, open <a href="{{ '/components/' | relative_url }}">the gallery</a>, or read <a href="https://github.com/crmne/fastframe" target="_blank" rel="noreferrer">the source</a>.</p>
+<section class="ff-adopt">
+  <h2>Take one crate, or all of them</h2>
+  <p class="ff-lede">Each crate has one job. Your app depends on the ones it uses and nothing else, so an egui app you already have can start small.</p>
+  <ol class="ff-steps">
+    <li>
+      <h3>Fix the text</h3>
+      <p>Add fastframe-text and fastframe-fonts to your egui app. Text follows the desktop, and every script finds a font. Nothing else changes.</p>
+      <p class="ff-crates"><a href="{{ '/fastframe-text/' | relative_url }}">fastframe-text</a> <a href="{{ '/fastframe-fonts/' | relative_url }}">fastframe-fonts</a></p>
+    </li>
+    <li>
+      <h3>Draw with fastframe-ui</h3>
+      <p>Use its components beside your own widgets, one screen at a time. Four looks and 21 bundled themes, light and dark.</p>
+      <p class="ff-crates"><a href="{{ '/fastframe-ui/' | relative_url }}">fastframe-ui</a> <a href="{{ '/fastframe-theme/' | relative_url }}">fastframe-theme</a></p>
+    </li>
+    <li>
+      <h3>Hand over the desktop</h3>
+      <p>Tray, notifications, media keys and updates. Your layout, branding and wording stay yours.</p>
+      <p class="ff-crates"><a href="{{ '/fastframe-tray/' | relative_url }}">fastframe-tray</a> <a href="{{ '/fastframe-notifications/' | relative_url }}">fastframe-notifications</a> <a href="{{ '/fastframe-now-playing/' | relative_url }}">fastframe-now-playing</a> <a href="{{ '/fastframe-update/' | relative_url }}">fastframe-update</a></p>
+    </li>
+  </ol>
+  <p class="ff-budget">Components keep a frame budget: spinners step at 10 frames a second and hold still in a window in the background. TonePush's busy indicator went from 60 to 10.5 frames a second. <a href="{{ '/fastframe-ui/#busy-indicators-and-their-frame-budget' | relative_url }}">How fastframe-ui keeps it</a>.</p>
+</section>
+
+<section class="ff-close">
+  <h2>The desktop around your egui app, already built.</h2>
+  <p class="ff-lede">No browser engine, no telemetry, nothing that owns your app.</p>
+  <div class="ff-install" data-copy-box>
+    <div class="ff-install-head"><span>Cargo.toml</span><button type="button" class="ff-copy" data-copy>Copy</button></div>
+    <pre><code data-copy-text>fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v{{ version }}" }</code></pre>
+  </div>
+  <p class="ff-after"><a href="{{ '/getting-started/' | relative_url }}">Get started</a> · <a href="{{ '/components/' | relative_url }}">Open the gallery</a> · <a href="https://github.com/crmne/fastframe" target="_blank" rel="noreferrer">Read the source</a></p>
 </section>
 </div>
 <script src="{{ '/assets/js/fastframe-home.js' | relative_url }}" defer></script>
