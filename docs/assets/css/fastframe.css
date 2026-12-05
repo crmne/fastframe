@@ -57,7 +57,11 @@
   font-weight: 800;
   line-height: 1.04;
   letter-spacing: -0.03em;
+  text-wrap: balance;
 }
+.ff-hero h1 .ff-tag { font-weight: 600; color: var(--ff-soft); }
+/* On phones the tagline takes its own line, after the colon. */
+@media (max-width: 600px) { .ff-hero h1 .ff-tag-words { display: block; } }
 .ff-sub { margin: 24px auto 0; max-width: 40em; color: var(--ff-soft); font-size: 19px; line-height: 1.55; }
 .ff-install {
   margin: 36px auto 0;
