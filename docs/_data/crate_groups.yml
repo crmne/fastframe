@@ -12,7 +12,7 @@
       heading: egui components and widgets
       line: Buttons, tables, dialogs, pickers and the rest, with four looks, 21 bundled theme files, light and dark.
       title: "egui components and widgets with themes: fastframe-ui"
-      description: Themed egui components with variants, sizes, four looks and 21 bundled theme files, light and dark. Each one runs in your browser in the gallery.
+      description: Themed egui components with variants, sizes, four looks and 21 bundled theme files, light and dark. Try each one live in the gallery.
     - name: fastframe-ui-dock
       heading: Dockable panels
       line: Drag tabs to move, split or float them, drawn in the look and theme of the rest.

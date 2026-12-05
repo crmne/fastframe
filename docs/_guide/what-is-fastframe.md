@@ -8,7 +8,7 @@ fastframe is the foundation for native desktop apps written in Rust with [egui](
 
 Every native app rebuilds the same things: text that looks like the rest of the desktop, fonts for every script, themes, a tray, media keys, notifications, a log for bug reports, updates. fastframe is those pieces, taken from four apps that already ship them on Linux, macOS and Windows.
 
-[Get started](/getting-started/), or [open the gallery](/components/) to see the components running in your browser.
+[Get started](/getting-started/), or [open the gallery](/components/) to try the components live: the same Rust code, compiled to WebAssembly.
 
 ## The apps it comes from
 
