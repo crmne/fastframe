@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["desktop", "flatpak", "gnome", "portal", "settings"]
-categories = ["gui", "os"]
+keywords = ["flatpak", "xdg-portal", "desktop-entry", "linux", "desktop"]
+categories = ["os::linux-apis"]
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 # One blocking portal call needs no tokio: zbus's own small executor does,

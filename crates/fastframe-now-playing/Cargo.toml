@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["mpris", "media-keys", "now-playing", "egui", "desktop"]
-categories = ["gui", "multimedia::audio"]
+keywords = ["mpris", "media-keys", "now-playing", "smtc", "media-controls"]
+categories = ["multimedia", "os"]
 
 [dependencies]
 # A warning when the controls cannot be set up.

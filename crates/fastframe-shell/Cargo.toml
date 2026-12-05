@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "eframe", "tray", "background", "desktop"]
+keywords = ["egui", "tray", "background", "window-state", "desktop"]
 categories = ["gui"]
 
 [dependencies]

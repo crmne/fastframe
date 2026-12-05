@@ -10,7 +10,7 @@ license = "MIT AND Apache-2.0 AND ISC"
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "components", "widgets", "theme"]
+keywords = ["egui", "gui", "widgets", "components", "ui"]
 categories = ["gui"]
 include = ["build.rs", "src/**", "themes/**", "README.md", "NOTICE"]
 

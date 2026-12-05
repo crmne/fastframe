@@ -1,6 +1,6 @@
 [package]
 name = "fastframe-autostart"
-description = "Start an app when the person logs in, with its window or hidden in the tray: XDG autostart or the background portal, a macOS login item, the Windows Run key"
+description = "Launch at login: start an app when the person logs in, with its window or hidden in the tray: XDG autostart or the background portal, a macOS login item, the Windows Run key"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["autostart", "login", "startup", "tray", "desktop"]
-categories = ["gui", "os"]
+keywords = ["autostart", "login", "startup", "launch-at-login", "flatpak"]
+categories = ["os"]
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 # Why a registration could not be read or made.

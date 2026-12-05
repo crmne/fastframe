@@ -1,6 +1,6 @@
 [package]
 name = "fastframe-instance"
-description = "One running copy of an egui app per user: a crash-safe lock, and a private channel a second launch hands its request over"
+description = "Single instance for egui apps: one running copy per user, a crash-safe lock, and a private channel a second launch hands its request over"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["single-instance", "lock", "ipc", "egui", "desktop"]
-categories = ["gui", "os"]
+keywords = ["single-instance", "singleton", "ipc", "desktop", "egui"]
+categories = ["os"]
 
 [dependencies]
 # The per-user runtime (or local data) directory a slot lives in.

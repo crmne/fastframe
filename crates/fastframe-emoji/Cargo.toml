@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "emoji", "fonts", "colour", "text"]
+keywords = ["egui", "emoji", "color-emoji", "fonts", "unicode"]
 categories = ["gui"]
 
 [dependencies]

@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["atomic", "file", "save", "settings", "desktop"]
+keywords = ["atomic", "file", "atomic-write", "permissions", "save"]
 categories = ["filesystem"]
 
 [dependencies]

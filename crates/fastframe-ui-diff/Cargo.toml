@@ -10,7 +10,7 @@ license = "MIT"
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "diff", "components", "fastframe"]
+keywords = ["egui", "diff", "diff-viewer", "side-by-side", "gui"]
 categories = ["gui", "text-processing"]
 include = ["src/**", "README.md", "NOTICE"]
 

@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "theme", "palette", "omarchy"]
+keywords = ["egui", "theme", "dark-mode", "color-scheme", "omarchy"]
 categories = ["gui"]
 
 [dependencies]

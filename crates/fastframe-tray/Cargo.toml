@@ -1,6 +1,6 @@
 [package]
 name = "fastframe-tray"
-description = "A tray item with the app's own menu: StatusNotifier on Linux, the notification area on Windows, the menu bar on macOS"
+description = "A system tray icon with the app's own menu: StatusNotifier on Linux, the notification area on Windows, the menu bar on macOS"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["tray", "statusnotifier", "menu-bar", "egui", "desktop"]
-categories = ["gui"]
+keywords = ["tray", "system-tray", "tray-icon", "systray", "egui"]
+categories = ["gui", "os"]
 
 [dependencies]
 # Why no tray host was found, and what AppKit refused.

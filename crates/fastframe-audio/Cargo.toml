@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["audio", "cpal", "output", "input", "egui"]
+keywords = ["audio", "cpal", "pipewire", "volume-mixer", "egui"]
 categories = ["multimedia::audio"]
 
 [features]

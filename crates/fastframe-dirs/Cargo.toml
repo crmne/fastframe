@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["portable", "directories", "config", "desktop", "windows"]
-categories = ["filesystem", "os"]
+keywords = ["directories", "xdg", "config", "cache", "portable"]
+categories = ["filesystem", "config"]
 
 [dependencies]
 # The platform's per-user folders, as the apps already compute them.

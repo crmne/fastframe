@@ -9,7 +9,7 @@ license = "MIT"
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "dock", "tabs", "components", "fastframe"]
+keywords = ["egui", "dock", "docking", "tabs", "panels"]
 categories = ["gui"]
 include = ["src/**", "README.md", "NOTICE"]
 

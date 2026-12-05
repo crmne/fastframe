@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["desktop", "notifications", "toast"]
+keywords = ["notification", "notifications", "desktop", "toast", "egui"]
 categories = ["gui", "os"]
 
 [dependencies]
