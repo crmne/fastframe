@@ -1,0 +1,22 @@
+[package]
+name = "fastframe-hello"
+description = "The smallest fastframe app: one eframe window with fastframe-ui components, fastframe-fonts and fastframe-text"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+fastframe-ui = { path = "../../crates/fastframe-ui" }
+fastframe-fonts = { path = "../../crates/fastframe-fonts" }
+fastframe-text = { path = "../../crates/fastframe-text" }
+egui = { workspace = true, features = ["default_fonts"] }
+# The workspace's eframe (glow, Wayland and X11) with screen reader support,
+# as the apps ship it.
+eframe = { workspace = true, features = ["accesskit"] }
+
+[lints]
+workspace = true

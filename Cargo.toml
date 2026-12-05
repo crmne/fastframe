@@ -2,8 +2,9 @@
 resolver = "3"
 # `tests/*` are unpublished app-shaped fixtures that exercise build-time
 # helpers the way an app does. `gallery` is the unpublished fastframe-ui
-# component gallery, native and in the browser.
-members = ["crates/*", "tests/*", "gallery"]
+# component gallery, native and in the browser. `examples/*` are unpublished
+# starter apps.
+members = ["crates/*", "tests/*", "gallery", "examples/*"]
 
 [workspace.package]
 version = "0.18.0"
