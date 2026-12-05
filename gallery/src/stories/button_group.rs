@@ -4,7 +4,7 @@ use fastframe_ui::{Button, ButtonGroup, Size, Tint, button_styles};
 use super::{Story, section};
 
 pub(crate) const STORY: Story = Story {
-    name: "ButtonGroup",
+    name: "Button group",
     slug: "button-group",
     description: "Buttons joined into one strip, sharing their outline, as actions or a toggle group.",
     show,

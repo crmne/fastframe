@@ -6,7 +6,7 @@ use fastframe_ui::{
 use super::{Story, section};
 
 pub(crate) const STORY: Story = Story {
-    name: "GroupBox",
+    name: "Group box",
     slug: "group-box",
     description: "Groups related controls under a muted title, on a surface its style draws: plain, filled, outlined or your own.",
     show,

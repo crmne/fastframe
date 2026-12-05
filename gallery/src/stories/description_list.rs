@@ -4,7 +4,7 @@ use fastframe_ui::{DescriptionList, Size};
 use super::{Story, section};
 
 pub(crate) const STORY: Story = Story {
-    name: "DescriptionList",
+    name: "Description list",
     slug: "description-list",
     description: "Labels and values in rows and columns, beside or above each other, with or without borders.",
     show,
