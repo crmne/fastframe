@@ -10,7 +10,7 @@ use egui::epaint::{ClippedShape, ImageData, TextureId};
 use super::{Probe, State, TestApp, WINDOW};
 
 /// The looks the checks and sheets draw, by the gallery's names.
-pub(crate) const LOOKS: [&str; 4] = ["shadcn", "fastframe", "Signal", "Studio"];
+pub(crate) const LOOKS: [&str; 4] = ["fastframe", "Signal", "shadcn", "Studio"];
 
 /// One settled frame of a test app.
 pub(crate) struct Drawn {

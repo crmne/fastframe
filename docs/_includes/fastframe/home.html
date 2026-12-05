@@ -32,10 +32,10 @@
         <button type="button" data-app="test-settings" aria-pressed="false">Settings</button>
       </div>
       <div class="ff-seg" role="group" aria-label="Look">
-        <button type="button" data-look="studio" aria-pressed="true">Studio</button>
-        <button type="button" data-look="fastframe" aria-pressed="false">fastframe</button>
+        <button type="button" data-look="fastframe" aria-pressed="true">fastframe</button>
         <button type="button" data-look="signal" aria-pressed="false">Signal</button>
         <button type="button" data-look="shadcn" aria-pressed="false">shadcn</button>
+        <button type="button" data-look="studio" aria-pressed="false">Studio</button>
       </div>
       <label class="ff-theme">Theme
         <select data-theme>
@@ -52,9 +52,9 @@
     </div>
     <div class="ff-demo-stage">
       <iframe class="ff-demo-frame" title="A fastframe-ui test app running in the browser" loading="lazy"></iframe>
-      <a class="ff-demo-poster" href="{{ '/gallery/?story=test-music&look=studio' | relative_url }}">
-        <img class="ff-light" src="{{ '/assets/images/demo-music-light.webp' | relative_url }}" alt="The Music test app in the Studio look, light" width="1040" height="680" loading="lazy">
-        <img class="ff-dark" src="{{ '/assets/images/demo-music-dark.webp' | relative_url }}" alt="The Music test app in the Studio look, dark" width="1040" height="680" loading="lazy">
+      <a class="ff-demo-poster" href="{{ '/gallery/?story=test-music&look=fastframe' | relative_url }}">
+        <img class="ff-light" src="{{ '/assets/images/demo-music-light.webp' | relative_url }}" alt="The Music test app in the fastframe look, light" width="1040" height="680" loading="lazy">
+        <img class="ff-dark" src="{{ '/assets/images/demo-music-dark.webp' | relative_url }}" alt="The Music test app in the fastframe look, dark" width="1040" height="680" loading="lazy">
         <span>Run it full screen</span>
       </a>
       <noscript>The live demo needs JavaScript and WebGL. <a href="{{ '/components/' | relative_url }}">See the gallery</a>.</noscript>

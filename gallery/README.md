@@ -35,7 +35,7 @@ cargo run -p fastframe-gallery -- app music --look studio --dark
 cargo run -p fastframe-gallery -- app tracker --look fastframe --theme catppuccin --light
 ```
 
-`--look` takes `shadcn` (the default), `fastframe`, `signal` or `studio`;
+`--look` takes `fastframe` (the default), `signal`, `shadcn` or `studio`;
 `--theme` any built-in theme or bundled preset, in lower case with dashes
 (`signal-orange`); `--dark` and `--light` choose the appearance, which
 otherwise follows the system. The same flags work for the whole gallery,

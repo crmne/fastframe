@@ -753,7 +753,7 @@ fn frame_bench() {
 
 /// What fastframe-ui's table costs against bare egui_table drawing the
 /// same playlist (see [`playlist`]), at rest, hovering and scrolling, in
-/// the shadcn look and in fastframe's own:
+/// fastframe's own look and in the shadcn look:
 ///
 /// ```sh
 /// cargo test --locked --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::table_cost
@@ -781,7 +781,7 @@ fn table_cost() {
         .unwrap_or(5);
     let only = env("FASTFRAME_BENCH_ONLY");
     let picked = env("FASTFRAME_BENCH_LOOK");
-    let looks: Vec<&'static str> = ["shadcn", "fastframe"]
+    let looks: Vec<&'static str> = ["fastframe", "shadcn"]
         .into_iter()
         .filter(|look| {
             picked
@@ -1039,7 +1039,7 @@ fn sites(traces: &[(Backtrace, usize)]) -> HashMap<(String, String), (usize, usi
 /// Where a frame's allocations come from, for each test app at rest and
 /// hovering, in one look:
 /// `cargo test --release -p fastframe-gallery -- --ignored --nocapture --test-threads=1 --exact frame_bench::allocation_sites`.
-/// `FASTFRAME_BENCH_ONLY` and `FASTFRAME_BENCH_LOOK` (shadcn) pick what
+/// `FASTFRAME_BENCH_ONLY` and `FASTFRAME_BENCH_LOOK` (fastframe) pick what
 /// runs, `FASTFRAME_BENCH_TOP` how many sites each lists (25).
 #[test]
 #[ignore = "a measurement to read, not a check; run it in release, alone"]
@@ -1054,7 +1054,7 @@ fn allocation_sites() {
                 .find(|look| look.eq_ignore_ascii_case(&name))
                 .copied()
         })
-        .unwrap_or("shadcn");
+        .unwrap_or("fastframe");
     let top = env("FASTFRAME_BENCH_TOP")
         .and_then(|value| value.parse().ok())
         .unwrap_or(25);

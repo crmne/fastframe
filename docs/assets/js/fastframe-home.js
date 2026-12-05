@@ -20,7 +20,7 @@
   if (!demo) return;
   var frame = demo.querySelector('iframe');
   var select = demo.querySelector('[data-theme]');
-  var state = { app: 'test-music', look: 'studio', theme: '' };
+  var state = { app: 'test-music', look: 'fastframe', theme: '' };
 
   function dark() {
     return document.documentElement.classList.contains('dark');

@@ -124,9 +124,9 @@ module FastframeDocs
 
         | Look | What it is |
         | :--- | :--- |
-        | shadcn | shadcn/ui's look, and the default. Neutral greys. |
-        | fastframe | The desktop look the apps share: pill buttons, raised surfaces, laid out as macOS is. Stone greys. |
+        | fastframe | The default: the desktop look the apps share, with pill buttons and raised surfaces, laid out as macOS is. Stone greys. |
         | Signal | Spaced as fastframe is, with its own spinner and dial. Warm greys. |
+        | shadcn | shadcn/ui's look. Neutral greys. |
         | Studio | The denser, darker one: smaller controls, flat groups split by hairlines, cyan on what is on. Cool greys. |
 
         21 theme files (Catppuccin, Gruvbox, Tokyo Night, Solarized and the rest) come with the crate, each in light and dark.
@@ -135,11 +135,11 @@ module FastframeDocs
 
         Made-up apps built only from fastframe-ui's public API, on synthetic content, to check how components sit together. Open one on its own in a look:
 
-        | App | Studio | fastframe | Signal | shadcn |
+        | App | fastframe | Signal | shadcn | Studio |
         | :--- | :--- | :--- | :--- | :--- |
         #{test_app_rows}
 
-        Run it natively with `cargo run -p fastframe-gallery`, pass a story's name, such as `cargo run -p fastframe-gallery -- button`, or open a test app in a window of its own: `cargo run -p fastframe-gallery -- app mail --look studio --dark`.
+        Run it natively with `cargo run -p fastframe-gallery`, pass a story's name, such as `cargo run -p fastframe-gallery -- button`, or open a test app in a window of its own: `cargo run -p fastframe-gallery -- app mail --look fastframe --dark`.
       MARKDOWN
       doc.data.merge!(
         'layout' => 'default',
@@ -153,7 +153,7 @@ module FastframeDocs
     end
 
     TEST_APPS = %w[mail settings music tracker code chat admin notes].freeze
-    LOOKS = [%w[studio Studio], %w[fastframe fastframe], %w[signal Signal], %w[shadcn shadcn]].freeze
+    LOOKS = [%w[fastframe fastframe], %w[signal Signal], %w[shadcn shadcn], %w[studio Studio]].freeze
 
     # One table row a test app: a link to it alone in each look, at the
     # browser gallery's ?story= and ?look=.

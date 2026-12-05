@@ -5,7 +5,7 @@
 //! the browser (see `gallery/build-web.sh`) it fills the page's canvas, and
 //! `?story=button` shows one component alone, as the documentation embeds
 //! it; `&dark=1` or `&dark=0` picks the appearance, `&look=fastframe`
-//! the look (shadcn's when absent) and `&theme=catppuccin` its theme (the
+//! the look (fastframe's when absent) and `&theme=catppuccin` its theme (the
 //! look's own when absent; any built-in theme or bundled preset, by name
 //! in lower case with dashes, such as `signal-orange`). Natively,
 //! `--look fastframe`, `--theme catppuccin` and `--dark` or `--light` do
@@ -109,7 +109,7 @@ fn test_app(args: Args) -> eframe::Result {
                     .chain(fastframe_ui::presets::themes().iter().cloned())
                     .find(|theme| app::slug(&theme.name) == app::slug(name))
             });
-            let look = app::look_named(args.look.as_deref().unwrap_or("shadcn"), theme);
+            let look = app::look_named(args.look.as_deref().unwrap_or("fastframe"), theme);
             fastframe_ui::set_look(&cc.egui_ctx, look);
             let dark = args
                 .dark
@@ -191,17 +191,16 @@ mod frame_costs {
                     .system_fallbacks(false)
                     .definitions(),
             );
-            // `FASTFRAME_LOOK=fastframe` (or `signal` or `studio`) measures the stories
-            // in that look, and `FASTFRAME_THEME=blue` (any theme the gallery
-            // offers) in that theme.
+            // `FASTFRAME_LOOK=signal` (or `shadcn` or `studio`) measures the
+            // stories in that look instead of fastframe's, and
+            // `FASTFRAME_THEME=blue` (any theme the gallery offers) in that
+            // theme.
             let look = std::env::var("FASTFRAME_LOOK").ok();
             let theme = std::env::var("FASTFRAME_THEME")
                 .ok()
                 .and_then(|name| fastframe_ui::Theme::named(&name));
-            if look.is_some() || theme.is_some() {
-                let look = app::look_named(look.as_deref().unwrap_or_default(), theme);
-                fastframe_ui::set_look(&ctx, look);
-            }
+            let look = app::look_named(look.as_deref().unwrap_or_default(), theme);
+            fastframe_ui::set_look(&ctx, look);
             let mut state = State::default();
             let frame = |ctx: &egui::Context, state: &mut State| {
                 let mut output = ctx.run_ui(

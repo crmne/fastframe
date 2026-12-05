@@ -170,10 +170,9 @@ impl Gallery {
     }
 }
 
-/// The looks the gallery offers, as `?look=` names them: shadcn's, then
-/// fastframe-ui's own candidates with the styles of the crates beside
-/// fastframe-ui.
-pub(crate) const LOOKS: [&str; 4] = ["shadcn", "fastframe", "Signal", "Studio"];
+/// The looks the gallery offers, as `?look=` names them, with the styles
+/// of the crates beside fastframe-ui: fastframe's, the default, first.
+pub(crate) const LOOKS: [&str; 4] = ["fastframe", "Signal", "shadcn", "Studio"];
 
 /// egui's appearance for a dark (`true`) or light one.
 pub(crate) fn appearance(dark: bool) -> egui::Theme {
@@ -184,14 +183,14 @@ pub(crate) fn appearance(dark: bool) -> egui::Theme {
     }
 }
 
-/// The look `name` from [`LOOKS`] (shadcn's for any other name), with the
+/// The look `name` from [`LOOKS`] (fastframe's for any other name), with the
 /// styles of the crates beside fastframe-ui, in `theme` or its own.
 pub(crate) fn look_named(name: &str, theme: Option<Theme>) -> Look {
     let look = match name.to_ascii_lowercase().as_str() {
-        "fastframe" => crate::stories::fastframe_look(),
         "signal" => crate::stories::signal_look(),
+        "shadcn" => Look::shadcn(),
         "studio" => crate::stories::studio_look(),
-        _ => Look::shadcn(),
+        _ => crate::stories::fastframe_look(),
     };
     // The gallery gives egui's own widgets the theme's colours too.
     let look = look.egui_visuals(true);

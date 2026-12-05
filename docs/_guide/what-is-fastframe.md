@@ -51,7 +51,7 @@ Each is one native binary, with no browser engine. [Chat with Work Desktop](http
 | Word | Meaning |
 | :--- | :--- |
 | Crate | One `fastframe-*` package with one job. Apps take only the ones they use. |
-| Look | How fastframe-ui draws its components: shadcn (the default), fastframe, Signal or Studio. |
+| Look | How fastframe-ui draws its components: fastframe (the default), Signal, shadcn or Studio. |
 | Theme | The colours a look draws with, read from a JSON theme file. |
 | Gallery | Every fastframe-ui component, and test apps that combine them, in the browser and natively with `cargo run -p fastframe-gallery`. |
 | Fork | The apps' builds of egui and winit, carrying fixes sent upstream until a release includes them. See [the forks](/getting-started/#egui-and-winit-forks). |
