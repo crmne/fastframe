@@ -64,7 +64,7 @@ const PAGES: [&str; 8] = [
     "License",
 ];
 
-/// The story's pages, the second one disabled, as gpui-kit's story.
+/// The story's pages, the second one disabled.
 fn pages() -> Vec<Tab<'static>> {
     PAGES
         .iter()

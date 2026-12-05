@@ -51,7 +51,7 @@ pub(crate) fn place(column: usize, span: usize, columns: usize) -> Cell {
 }
 
 /// One field of a [`Form`]: a label, the control, a description and an
-/// error. gpui-kit's `Field`.
+/// error.
 #[must_use = "add it with `form.field(field, |ui| ...)`"]
 #[derive(Debug)]
 pub struct Field {
@@ -121,8 +121,8 @@ impl Field {
 }
 
 /// A form: fields laid out with their labels above them (vertical) or in
-/// a column beside them (horizontal), in one or more columns. gpui-kit's
-/// `Form`. Spotifast labels its fields above; Solco uses a label column.
+/// a column beside them (horizontal), in one or more columns. Spotifast
+/// labels its fields above; Solco uses a label column.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, name: &mut String, email: &mut String, valid: bool) {

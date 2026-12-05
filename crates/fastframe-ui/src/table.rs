@@ -962,7 +962,7 @@ const SELECTED_TINT: f32 = 1.0 / 3.0;
 /// primary colour.
 const CURRENT_OPACITY: f32 = 0.08;
 
-/// A data table, as gpui-kit's `DataTable`: a sticky header with sortable,
+/// A data table: a sticky header with sortable,
 /// resizable columns, columns fixed at the left, striped rows, row
 /// selection (Shift and Ctrl or Cmd for several), a footer and cell
 /// editing, building only the rows and columns in view (the rows laid out
@@ -1099,7 +1099,7 @@ impl<'a> Table<'a> {
         self
     }
 
-    /// Row height, padding and text size (gpui-kit's: 26, 30, 32 and 40
+    /// Row height, padding and text size (by default 26, 30, 32 and 40
     /// points tall). A font the app sets around the table
     /// ([`egui::Style::override_font_id`]) takes the text size's place,
     /// in the cells, the titles and what fitting a column measures.

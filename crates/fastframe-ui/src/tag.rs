@@ -13,8 +13,7 @@ use crate::button::Tint;
 use crate::color::{from_rgb, with_opacity};
 use crate::{Size, Tokens, environment, tailwind, tokens};
 
-/// A colour family for [`Tag::color`], from the Tailwind palette gpui-kit's
-/// colour names use.
+/// A colour family for [`Tag::color`], named as in the Tailwind palette.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[allow(missing_docs, reason = "each variant is the colour it names")]
 pub enum TagColor {
@@ -40,7 +39,8 @@ pub enum TagColor {
 }
 
 impl TagColor {
-    /// Every colour, in gpui-kit's order.
+    /// Every colour: the neutrals, then the hues in the Tailwind palette's
+    /// order.
     pub const ALL: [Self; 19] = [
         Self::Neutral,
         Self::Gray,
@@ -63,7 +63,7 @@ impl TagColor {
         Self::Rose,
     ];
 
-    /// The colour's name, as gpui-kit writes it ("Blue").
+    /// The colour's name, capitalised ("Blue").
     #[must_use]
     pub fn name(self) -> &'static str {
         match self {
@@ -186,7 +186,7 @@ impl TagConfiguration<'_> {
         self.painter
     }
 
-    /// The tag's colours as gpui-kit draws them, filled or, with
+    /// The tag's colours as the default style draws them, filled or, with
     /// `outline`, as an outline with no fill. An unchosen selectable tag
     /// under the pointer takes the theme's hover fill.
     #[must_use]
@@ -239,7 +239,7 @@ impl TagConfiguration<'_> {
     }
 }
 
-/// gpui-kit's tags.
+/// The built-in tag styles.
 pub mod tag_styles {
     use super::{TagConfiguration, TagStyle};
     use crate::tokens;
@@ -467,7 +467,7 @@ fn content_width(text: f32, count: Option<f32>) -> f32 {
     text + count.map_or(0.0, |count| COUNT_GAP + count)
 }
 
-/// The colours of a tag, following gpui-kit's `TagVariant`.
+/// The colours of a tag, filled or, with `outline`, outlined.
 pub(crate) fn colors(theme: &crate::theme::Colors, colors: Colors, outline: bool) -> TagColors {
     let dark = theme.dark;
     let status = |fill: crate::Fill| TagColors {
@@ -553,7 +553,7 @@ impl egui::Widget for Tag<'_> {
                 Color32::PLACEHOLDER,
             ))
         });
-        // gpui-kit's line height of 1.25, the padding and a 1-point border.
+        // A line height of 1.25, the padding and a 1-point border.
         let line = (text_size * 1.25).round();
         let content = content_width(galley.size().x, count.as_ref().map(|count| count.size().x));
         let desired = Vec2::new(

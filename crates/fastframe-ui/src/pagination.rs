@@ -1,5 +1,5 @@
 //! Pagination: previous and next buttons around the page numbers, with
-//! ellipses for the pages in between, as gpui-kit's `Pagination`.
+//! ellipses for the pages in between.
 
 use std::ops::Range;
 
@@ -86,9 +86,9 @@ pub(crate) enum PageItem {
     Ellipsis(Range<usize>),
 }
 
-/// The page list gpui-kit shows: the first and last page always, the
-/// current page with its neighbours, and an ellipsis for each run of
-/// pages left out. Nothing for a single page.
+/// The pages to show: the first and last page always, the current page
+/// with its neighbours, and an ellipsis for each run of pages left out.
+/// Nothing for a single page.
 pub(crate) fn page_items(current: usize, total: usize, visible: usize) -> Vec<PageItem> {
     if total <= 1 {
         return Vec::new();

@@ -1,6 +1,6 @@
-//! A row of commands, as gpui-kit's `Toolbar`: quiet compact buttons in
-//! the toolbar's size, groups with an accessible name, separators, and the
-//! arrow keys moving focus along it.
+//! A row of commands: quiet compact buttons in the toolbar's size, groups
+//! with an accessible name, separators, and the arrow keys moving focus
+//! along it.
 
 use std::borrow::Cow;
 
@@ -23,7 +23,7 @@ use crate::{Button, Separator, Size, tokens};
 /// [`attached`](Toolbar::attached) one by the gap between its items.
 ///
 /// Buttons added with [`ToolbarUi::button`] take the toolbar's size and
-/// gpui-kit's toolbar treatment (ghost, compact). With focus on one of
+/// the default toolbar treatment (ghost, compact). With focus on one of
 /// them, Left and Right move it along the toolbar.
 ///
 /// ```
@@ -99,7 +99,7 @@ pub(crate) fn metrics(shape: &crate::Shape, size: Size) -> Metrics {
 
 /// The item focus should move to when an arrow key is pressed with focus
 /// on `current` of `count` focusable items: the next one, or the previous
-/// when not `forward`, stopping at the ends as gpui-kit's toolbar does.
+/// when not `forward`, stopping at the ends.
 pub(crate) fn step_focus(count: usize, current: usize, forward: bool) -> Option<usize> {
     if forward {
         (current + 1 < count).then_some(current + 1)
@@ -127,7 +127,7 @@ impl<'a> Toolbar<'a> {
     }
 
     /// The size of the toolbar and of the buttons added to it. `Large`
-    /// draws as `Medium`, as in gpui-kit.
+    /// draws as `Medium`.
     pub fn size(mut self, size: Size) -> Self {
         self.size = if size == Size::Large {
             Size::Medium
@@ -144,7 +144,7 @@ impl<'a> Toolbar<'a> {
     }
 
     /// A one-point border in the theme's border colour with the look's
-    /// radius, as gpui-kit's stories draw a toolbar, when `bordered`.
+    /// radius, when `bordered`.
     pub fn bordered(mut self, bordered: bool) -> Self {
         if bordered {
             self.frame = Frame::Bordered;

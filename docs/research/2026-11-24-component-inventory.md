@@ -1,10 +1,10 @@
-# Component inventory: four apps against gpui-kit
+# Component inventory: four apps against the original kit
 
-The four apps (ZapFast, Spotifast, TonePush, Solco) hold 123 distinct general components once duplicates are merged: 70 of them match a gpui-kit component and 53 have no gpui-kit equivalent. Of gpui-kit's 85 listed components, at least one app already has 70, and 15 have no app counterpart. The 53 general components gpui-kit lacks are the candidates for fastframe-ui beyond a plain gpui-kit port. This note merges the four per-app inventories made on 2026-11-24 (read-only audit, nothing in the apps changed).
+The four apps (ZapFast, Spotifast, TonePush, Solco) hold 123 distinct general components once duplicates are merged: 70 of them match a component of the original kit and 53 have no equivalent there. Of the original kit's 85 listed components, at least one app already has 70, and 15 have no app counterpart. The 53 general components the original kit lacks are the candidates for fastframe-ui beyond a plain port of the original kit. This note merges the four per-app inventories made on 2026-11-24 (read-only audit, nothing in the apps changed).
 
-Counts: distinct general components = gpui-kit matches (app has it) + extras gpui-kit lacks. A gpui-kit component counts as matched when any app has a function whose job it covers, even if a looser fit; app-specific items are excluded (last section). Several apps' near-identical widgets are one component.
+Counts: distinct general components = matches in the original kit (app has it) + extras the original kit lacks. A component of the original kit counts as matched when any app has a function whose job it covers, even if a looser fit; app-specific items are excluded (last section). Several apps' near-identical widgets are one component.
 
-## gpui-kit components
+## The original kit's components
 
 Cells give the function or type name and file:line. Paths are relative to each app's `src/` (TonePush: `crates/tonepush-gui/src/`; Solco: repository root, so `src/...` where shown).
 
@@ -96,7 +96,7 @@ Cells give the function or type name and file:line. Paths are relative to each a
 | TitleBar | `header_room` ui/mod.rs:938; ui/pane.rs:185 | `caption_buttons` ui/mod.rs:669 |  | title helpers ui.rs:359-390 | Overlaps fastframe-titlebar, which already exists. |
 | ToggleGroup | `filter_chip` ui/widgets.rs:1990 | `chips`, `wrapped_chips` ui/widgets.rs:3411, :3434 | `segmented` theme/widgets.rs:619 | `segmented` theme.rs:3164 | TonePush segmented has theme-specific lift and prefix/suffix counts. |
 
-## In our apps, not in gpui-kit
+## In our apps, not in the original kit
 
 ### Controls
 

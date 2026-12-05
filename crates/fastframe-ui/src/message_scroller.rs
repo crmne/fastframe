@@ -1,6 +1,6 @@
-//! A transcript's scroll view, as gpui-kit's `MessageScroller` behaves: it
-//! follows new messages while at the bottom, keeps its place when older ones
-//! load above, and offers a "jump to latest" button with the unread count.
+//! A transcript's scroll view: it follows new messages while at the
+//! bottom, keeps its place when older ones load above, and offers a "jump
+//! to latest" button with the unread count.
 
 use std::borrow::Cow;
 
@@ -122,7 +122,7 @@ impl MessageScrollerState {
 /// arrive, keeps its place when older messages load at the top, and shows a
 /// round "jump to latest" button with the unread count while scrolled up.
 ///
-/// Rows are padded as gpui-kit pads them: 12 points at the sides, 32 between
+/// Rows are padded by default: 12 points at the sides, 32 between
 /// rows, and 8 above the first and below the last. Every row is laid out each
 /// frame, which suits transcripts of a few hundred messages.
 ///
@@ -324,7 +324,7 @@ impl<'s> MessageScroller<'s> {
         }
 
         let scrolled_up = self.state.scrolled_up;
-        // Standard, gpui-kit's 200 ms.
+        // Standard, 200 ms.
         let time = crate::Speed::Standard.seconds(ui);
         if self.bottom_fade {
             let shown = ui

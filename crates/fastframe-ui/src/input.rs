@@ -204,7 +204,7 @@ pub mod input_styles {
     use crate::color::with_opacity;
     use crate::{Size, tokens};
 
-    /// gpui-kit's bordered box, and the default: the input colour's border,
+    /// The bordered box, and the default: the input colour's border,
     /// the ring colour's border and ring when focused, the danger colour's
     /// when invalid.
     #[derive(Clone, Copy, Debug, Default)]
@@ -232,8 +232,7 @@ pub mod input_styles {
                 },
                 field.kind == InputKind::Group,
             );
-            // gpui-kit's `input_style` when disabled: a standalone control
-            // halves its border too.
+            // When disabled, a standalone control halves its border too.
             if !s.enabled && matches!(field.kind, InputKind::Number | InputKind::Code) {
                 look.border = with_opacity(theme.input, 0.5);
             }
@@ -357,10 +356,10 @@ pub(crate) struct FieldLook {
     pub(crate) text: Color32,
 }
 
-/// The colours of a field in `state`, following gpui-kit's `Input` (the
-/// input background, the input border, the ring colour when focused) and,
-/// when `group`, its `InputGroup` (a clear background in light themes, and
-/// a danger border and ring when invalid).
+/// The colours of a field in `state`: the input background, the input
+/// border and the ring colour when focused, and, when `group`, an input
+/// group's colours (a clear background in light themes, and a danger
+/// border and ring when invalid).
 pub(crate) fn field_look(theme: &Tokens, state: FieldState, group: bool) -> FieldLook {
     let background = if state.disabled {
         if group {
@@ -439,8 +438,8 @@ pub(crate) fn field_radius(theme: &Tokens, rounded: Rounded, height: f32) -> f32
 }
 
 /// A small borderless icon button inside a field, such as the clear button
-/// or the password toggle: gpui-kit's extra-small text button. Not a tab
-/// stop, as in gpui-kit; the field keeps the keyboard.
+/// or the password toggle: an extra-small text button. Not a tab stop;
+/// the field keeps the keyboard.
 pub(crate) fn field_button(ui: &mut Ui, glyph: GlyphFn, icon: f32, label: &str) -> Response {
     let side = input_height(ui.ctx(), Size::XSmall);
     let enabled = ui.is_enabled();
@@ -575,7 +574,7 @@ pub struct InputResponse {
 /// toggle, and disabled, read-only, invalid and loading states. It edits a
 /// `String` through egui's `TextEdit`, so selection, the clipboard, undo and
 /// IME all work as in any egui field. An [`InputStyle`] draws its frame:
-/// gpui-kit's bordered box unless it or the area around it picks another.
+/// the default bordered box unless it or the area around it picks another.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, name: &mut String, query: &mut String, secret: &mut String) {
@@ -843,7 +842,7 @@ impl<'a> Input<'a> {
     }
 
     /// This wide, in points. Without it the field fills the width
-    /// available, as gpui-kit's does.
+    /// available.
     pub fn width(mut self, width: f32) -> Self {
         self.width = Some(width);
         self
@@ -1436,7 +1435,7 @@ impl egui::Widget for Input<'_> {
     }
 }
 
-/// gpui-kit's `InputGroup`: an [`Input`] or a [`crate::Textarea`] with
+/// An input group: an [`Input`] or a [`crate::Textarea`] with
 /// text, icons and buttons joined to it inside one border, and rows above
 /// or below it for a toolbar.
 ///

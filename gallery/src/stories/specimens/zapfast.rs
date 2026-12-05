@@ -1,5 +1,5 @@
 //! Specimens from ZapFast (`~/Code/zapfast`): the components it draws that
-//! gpui-kit has no counterpart for, copied onto synthetic data and
+//! fastframe-ui has no counterpart for, copied onto synthetic data and
 //! fastframe-ui's theme. Each submodule holds a few of them.
 
 mod effects;

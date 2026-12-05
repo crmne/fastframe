@@ -123,7 +123,7 @@ pub struct TypeStyle {
 }
 
 impl TypeStyle {
-    /// A style of `size` points in `weight`, with gpui-kit's line height:
+    /// A style of `size` points in `weight`, with the default line height:
     /// a quarter more than the size, and at least four points more,
     /// rounded to a whole point.
     #[must_use]
@@ -187,7 +187,7 @@ impl TypeStyle {
     }
 }
 
-/// gpui-kit's line height for text of `size` points (its 1.25rem line).
+/// The default line height for text of `size` points (a 1.25rem line).
 pub(crate) fn line_height(size: f32) -> f32 {
     (size * 1.25).max(size + 4.0).round()
 }
@@ -325,7 +325,7 @@ mod tests {
             sizes,
             [26.0, 22.0, 18.0, 16.0, 14.0, 14.0, 13.0, 12.0, 12.0]
         );
-        // A label's 18-point line at 14, as gpui-kit's 1.25rem.
+        // A label's 18-point line at 14, a 1.25rem line.
         assert_eq!(scale.body.line_height, 18.0);
         assert_eq!(scale.caption.line_height, 16.0);
         assert_eq!(scale.title3.weight, Weight::SemiBold);

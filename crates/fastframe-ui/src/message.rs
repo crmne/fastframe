@@ -1,6 +1,6 @@
-//! Chat messages, as gpui-kit's `Message` lays them out: an avatar, a
-//! header with the author and time, the content, and a footer with the
-//! delivery status and actions that appear on hover.
+//! Chat messages: an avatar, a header with the author and time, the
+//! content, and a footer with the delivery status and actions that appear
+//! on hover.
 
 use egui::{
     Align, Color32, FontId, Id, Layout, Painter, Rect, Response, Role, Sense, Shape, Ui, UiBuilder,
@@ -310,11 +310,11 @@ pub struct MessageResponse<R, A = ()> {
     pub actions: Option<A>,
 }
 
-/// The avatar column's width (gpui-kit's `size_8`).
+/// The avatar column's width.
 const AVATAR: f32 = 32.0;
 /// Between the avatar and the content.
 const AVATAR_GAP: f32 = 8.0;
-/// Between the header, the content and the footer (gpui-kit's `0.625rem`).
+/// Between the header, the content and the footer (0.625 rem).
 const GAP: f32 = 10.0;
 /// The header's and footer's inset from the content's edge.
 const INSET: f32 = 12.0;

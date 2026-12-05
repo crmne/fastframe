@@ -1,5 +1,5 @@
 //! Links: underlined text in the link colour that opens a URL or acts on
-//! a click, as gpui-kit's `Link`.
+//! a click.
 
 use std::borrow::Cow;
 
@@ -17,7 +17,7 @@ use crate::{Tokens, paint, tokens};
 /// # fn ui(ui: &mut egui::Ui) {
 /// use fastframe_ui::Link;
 ///
-/// ui.add(Link::new("Documentation").href("https://gpui-kit.com"));
+/// ui.add(Link::new("Documentation").href("https://github.com/crmne/fastframe"));
 /// if ui.add(Link::new("Show details")).clicked() {
 ///     // show them
 /// }
@@ -72,8 +72,8 @@ pub(crate) enum State {
     Disabled,
 }
 
-/// The text and underline colours in `state`, following gpui-kit: the
-/// link colour with a half-strength underline, 80 percent under the
+/// The text and underline colours in `state`, by default: the link
+/// colour with a half-strength underline, 80 percent under the
 /// pointer and 60 percent pressed, both with a full underline.
 pub(crate) fn colors(theme: &Tokens, state: State) -> (Color32, Color32) {
     let link = theme.link.rest;

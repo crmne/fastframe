@@ -1,5 +1,4 @@
-//! Button groups: buttons joined into one outlined strip, as gpui-kit's
-//! `ButtonGroup`.
+//! Button groups: buttons joined into one outlined strip.
 
 use egui::{Response, Role, Sense, Ui, WidgetInfo};
 
@@ -238,9 +237,9 @@ pub(crate) fn select(selection: &mut Vec<usize>, index: usize, multiple: bool) {
 }
 
 /// Which corners round and which edges draw for button `index` of
-/// `count`, as gpui-kit joins them: the first keeps all its edges, each
-/// later one drops the edge it shares with the one before, and only the
-/// group's outer corners round.
+/// `count`, as the default group joins them: the first keeps all its
+/// edges, each later one drops the edge it shares with the one before, and
+/// only the group's outer corners round.
 pub(crate) fn joins(index: usize, count: usize, vertical: bool) -> (Corners, Edges) {
     if count <= 1 {
         return (Corners::ALL, Edges::ALL);

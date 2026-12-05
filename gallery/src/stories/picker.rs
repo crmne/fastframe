@@ -236,7 +236,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin prefix
         ui.add(
             Picker::new("ui", &mut state.ui)
-                .items([("egui", "egui"), ("gpui", "GPUI"), ("iced", "iced")])
+                .items([("egui", "egui"), ("slint", "Slint"), ("iced", "iced")])
                 .title_prefix("UI: "),
         );
         // docs:end

@@ -224,7 +224,10 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 .variant(BubbleVariant::Outline)
                 .show(ui, |ui| {
                     ui.label("The implementation guide is available online.");
-                    ui.hyperlink_to("Open the component documentation", "https://gpui-kit.com/");
+                    ui.hyperlink_to(
+                        "Open the component documentation",
+                        "https://github.com/crmne/fastframe",
+                    );
                 });
             Bubble::new()
                 .variant(BubbleVariant::Muted)

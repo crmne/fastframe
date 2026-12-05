@@ -1,13 +1,12 @@
 //! The questionnaire's behaviour, free of drawing: answers, validation,
-//! navigation, review and shortcuts, as gpui-kit's
-//! `gpui_base::questionnaire::QuestionnaireState`.
+//! navigation, review and shortcuts.
 
 use std::collections::HashSet;
 use std::fmt;
 use std::sync::Arc;
 
 /// How long a newly chosen single answer stays on screen, selected, before
-/// the question confirms, in seconds (gpui-kit's 150 ms).
+/// the question confirms, in seconds (150 ms).
 pub(crate) const CHOICE_CONFIRM_DELAY: f64 = 0.15;
 
 /// Checks one question's answer, returning the sentence to show when it is

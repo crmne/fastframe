@@ -1,6 +1,5 @@
-//! Popovers: a floating panel anchored to a trigger, as gpui-kit's
-//! `Popover`, and the placement and dismissal that menus and hover cards
-//! share with it.
+//! Popovers: a floating panel anchored to a trigger, and the placement
+//! and dismissal that menus and hover cards share with it.
 
 use egui::emath::GuiRounding as _;
 use egui::{
@@ -13,7 +12,7 @@ use crate::keys::consume_plain_key;
 use crate::{Tokens, tokens};
 
 /// How far a floating surface keeps from the window's edges, in points
-/// (gpui-kit's positioner margin).
+/// (the positioner's margin).
 pub(crate) const WINDOW_MARGIN: f32 = 8.0;
 
 /// How far the arrow reaches out of the surface, in points (0.375 rem).
@@ -172,9 +171,9 @@ pub(crate) fn ring_color(theme: &Tokens) -> Color32 {
     with_opacity(theme.foreground, 0.1)
 }
 
-/// gpui-kit's popup surface: the popover fill, a hairline ring, the
-/// look's [`popover`](crate::Metrics::popover) corners (its radius in
-/// gpui-kit's) and a medium shadow, with no padding.
+/// The default popup surface: the popover fill, a hairline ring, the
+/// look's [`popover`](crate::Metrics::popover) corners (its radius in the
+/// default look) and a medium shadow, with no padding.
 pub(crate) fn surface_frame(theme: &Tokens) -> Frame {
     Frame::new()
         .fill(theme.popover)
@@ -369,10 +368,10 @@ struct PopoverState {
     seen: bool,
 }
 
-/// A floating panel anchored to a trigger, as gpui-kit's `Popover`. A
-/// click on the trigger opens and closes it; Escape, a click outside or
-/// [`Ui::close`] inside it closes it, and the keyboard focus goes back to
-/// the trigger when it was inside.
+/// A floating panel anchored to a trigger. A click on the trigger opens
+/// and closes it; Escape, a click outside or [`Ui::close`] inside it
+/// closes it, and the keyboard focus goes back to the trigger when it was
+/// inside.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui) {

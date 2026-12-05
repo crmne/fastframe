@@ -1,5 +1,5 @@
 //! A combobox: a text field that filters a list of options as you type,
-//! for one value or several shown as tags, as gpui-kit's `Combobox`.
+//! for one value or several shown as tags.
 //!
 //! It stays apart from the [`Picker`](crate::Picker), as SwiftUI keeps a
 //! text field with suggestions apart from its picker, but looks like a
@@ -242,7 +242,7 @@ pub(crate) struct TagMetrics {
     pub(crate) close: f32,
 }
 
-/// A tag's geometry: gpui-kit's badge of a selected item, extra-small text
+/// A tag's geometry: the badge of a selected item, extra-small text
 /// in a bordered chip with a small close button.
 pub(crate) fn tag_metrics(size: Size) -> TagMetrics {
     match size {

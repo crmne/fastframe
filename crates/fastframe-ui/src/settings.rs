@@ -1,9 +1,9 @@
-//! A settings window, as gpui-kit's `Settings`: pages in a searchable
+//! A settings window: pages in a searchable
 //! sidebar, each page a column of titled groups, and each group a column
 //! of rows with a title, a description and a control on the right.
 //!
-//! A row puts its control under its text when the page is narrow (gpui-kit
-//! stacks below 480 points) or when the text would get narrower than 140
+//! A row puts its control under its text when the page is narrow (below
+//! 480 points) or when the text would get narrower than 140
 //! points beside it (Spotifast and Solco wrap their setting rows the same
 //! way). [`SettingItem::show`] draws one row on its own, outside the window.
 
@@ -391,7 +391,7 @@ impl SettingGroupUi<'_> {
 }
 
 /// Whether a row's control fits beside its text: `width` for both, the
-/// control `control` wide, gpui-kit's 60 % cap on the text.
+/// control `control` wide, with the text capped at 60 % of `width`.
 pub(crate) fn side_by_side(width: f32, control: f32, stacked: bool) -> Option<f32> {
     if stacked {
         return None;
@@ -931,7 +931,7 @@ fn settings_sidebar(
         });
 }
 
-/// gpui-kit's search input: a bordered 32-point field with a search icon.
+/// The search input: a bordered 32-point field with a search icon.
 /// Escape clears a query; on an empty one it lets go of the field.
 fn search_field(ui: &mut Ui, query: &mut String, placeholder: &WidgetText) {
     let theme = tokens(ui.ctx());

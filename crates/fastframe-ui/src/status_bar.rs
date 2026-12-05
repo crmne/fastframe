@@ -1,4 +1,4 @@
-//! A status bar along the bottom of a window, as gpui-kit's `StatusBar`:
+//! A status bar along the bottom of a window:
 //! left, centre and right slots in the muted foreground at 12 points.
 //!
 //! The slot layout is shared with the toolbar and the title bar: the slots
@@ -59,7 +59,7 @@ impl Measured {
 }
 
 /// Where each slot starts, from left, for a bar whose content spans
-/// `left..right`, `gap` apart, as gpui-kit's status bar places them: the
+/// `left..right`, `gap` apart, as the default bar places them: the
 /// left slot at the start, the right slot at the end, and the centre slot
 /// centred between them when both are there, against the left slot's end
 /// when only it is, and at the start otherwise.
@@ -405,7 +405,7 @@ mod tests {
     }
 
     #[test]
-    fn the_centre_follows_gpui_kits_alignment() {
+    fn the_centre_slot_aligns_against_its_neighbours() {
         // Centre only: at the start.
         let starts = slot_starts(&measured(None, Some(40.0), None), 0.0, 400.0, 8.0);
         assert_eq!(starts[1], 0.0);

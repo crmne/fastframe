@@ -1,5 +1,5 @@
 //! Dropdown buttons: a button that opens a menu, whole or split into a
-//! main action and a caret, as gpui-kit's `DropdownButton`.
+//! main action and a caret.
 
 use std::borrow::Cow;
 
@@ -220,7 +220,7 @@ impl<'a> DropdownButton<'a> {
     }
 }
 
-/// gpui-kit's dropdown caret: a chevron in the button's text colour at
+/// The default dropdown caret: a chevron in the button's text colour at
 /// 75%.
 pub(crate) fn caret(painter: &Painter, rect: Rect, color: Color32) {
     icons::chevron_down(painter, rect, with_opacity(color, 0.75));

@@ -4,7 +4,7 @@
 //! A [`Disclosure`] says what it is: its title and icon, whether it is
 //! open, and its [`Size`]. A [`DisclosureStyle`] decides how its header
 //! looks and how its content is inset. The built-in styles in
-//! [`disclosure_styles`] draw gpui-kit's collapsible trigger and accordion
+//! [`disclosure_styles`] draw the default collapsible trigger and accordion
 //! item; an app can write its own and set it for one disclosure with
 //! [`Disclosure::style`] or for every disclosure in a part of the window
 //! with [`UiExt::disclosure_style`](crate::UiExt::disclosure_style). A
@@ -189,7 +189,7 @@ impl DisclosureConfiguration<'_> {
     }
 }
 
-/// The styles that draw gpui-kit's disclosures.
+/// The built-in disclosure styles.
 pub mod disclosure_styles {
     use std::f32::consts::PI;
 
@@ -199,14 +199,14 @@ pub mod disclosure_styles {
     use crate::alert::{icons, weighted_font};
     use crate::{Size, tokens};
 
-    /// gpui-kit's collapsible trigger, and the default: a 28 point row with
+    /// A collapsible trigger, and the default: a 28 point row with
     /// a chevron pointing right when closed and down when open, then the
     /// title, washed with the accent colour under the pointer. The content
     /// is not inset.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Row;
 
-    /// gpui-kit's accordion item, and the default inside a
+    /// An accordion item, and the default inside a
     /// [`DisclosureGroup`](super::DisclosureGroup): a medium-weight title
     /// with a chevron at the end that turns as it opens, padded by the
     /// size, and content inset to line up with the title. A disabled item
@@ -254,7 +254,7 @@ pub mod disclosure_styles {
     }
 
     /// An accordion item's padding, gap between icon and title, and text
-    /// size: gpui-kit's 4 by 6 points of padding when extra small, 6 by 8
+    /// size: 4 by 6 points of padding when extra small, 6 by 8
     /// when small, 8 by 12 at medium and 12 by 16 when large.
     pub(crate) fn accordion_metrics(size: Size) -> (Vec2, f32, f32) {
         let (padding_y, padding_x) = match size {
@@ -288,7 +288,7 @@ pub mod disclosure_styles {
                 theme.muted_foreground
             };
             disclosure.paint_title(ui, color);
-            // A disabled item has no chevron, as in gpui-kit.
+            // A disabled item has no chevron.
             if enabled {
                 let (padding, _, _) = accordion_metrics(disclosure.size);
                 let center = pos2(rect.right() - padding.x - CHEVRON / 2.0, rect.center().y);
@@ -560,9 +560,9 @@ impl<'a> Disclosure<'a> {
     }
 }
 
-/// Shows a header, then the content under it while open, sliding, as
-/// gpui-kit's `Collapsible`, given the caller's open state (if any),
-/// whether it starts open, and the gap above the content.
+/// Shows a header, then the content under it while open, sliding, given
+/// the caller's open state (if any), whether it starts open, and the gap
+/// above the content.
 fn show_inner<H, B>(
     ui: &mut Ui,
     id: Id,

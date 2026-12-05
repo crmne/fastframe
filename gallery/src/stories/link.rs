@@ -20,7 +20,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
 
     section(ui, "Basic", |ui| {
         // docs:begin basic
-        ui.add(Link::new("gpui-kit on GitHub").href("https://github.com/longbridge/gpui-kit"));
+        ui.add(Link::new("fastframe on GitHub").href("https://github.com/crmne/fastframe"));
         if ui
             .add(Link::new(format!("Clicked {} times", state.clicks)))
             .clicked()
@@ -35,7 +35,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         // docs:begin inline
         ui.spacing_mut().item_spacing.x = 4.0;
         ui.label("Read the");
-        ui.add(Link::new("getting started guide").href("https://github.com/longbridge/gpui-kit"));
+        ui.add(Link::new("getting started guide").href("https://github.com/crmne/fastframe"));
         ui.label("before you install.");
         // docs:end
     });

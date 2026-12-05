@@ -1,4 +1,4 @@
-//! Scrollable: scroll areas with gpui-kit's overlay scrollbars.
+//! Scrollable: scroll areas with overlay scrollbars.
 use eframe::egui;
 use fastframe_ui::{Scrollable, ScrollbarMode, Tag, tokens};
 

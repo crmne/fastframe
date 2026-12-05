@@ -1,6 +1,6 @@
 //! Spotifast's own components, on synthetic songs and painted covers, in
-//! fastframe-ui's theme: what the app draws that gpui-kit has no
-//! counterpart for.
+//! fastframe-ui's theme: what the app draws that fastframe-ui's built-in
+//! components have no counterpart for.
 
 use super::super::Story;
 

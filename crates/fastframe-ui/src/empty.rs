@@ -1,5 +1,5 @@
-//! The placeholder shown where content will be, as gpui-kit's `Empty`
-//! lays it out: media, a title, a description and actions, centred.
+//! The placeholder shown where content will be: media, a title, a
+//! description and actions, centred.
 
 use std::sync::Arc;
 
@@ -10,7 +10,7 @@ use egui::{
 
 use crate::tokens;
 
-/// The widest the header and the actions grow (gpui-kit's 24 rem).
+/// The widest the header and the actions grow (24 rem).
 const MAX_WIDTH: f32 = 384.0;
 /// The space between the header and the actions.
 const SECTION_GAP: f32 = 16.0;
@@ -27,7 +27,7 @@ enum Media<'a> {
 /// with actions below, centred in the available width.
 ///
 /// It has no border or fill unless given one; [`Empty::outline`] draws
-/// gpui-kit's dashed border. The app decides when to show it, and owns
+/// the default dashed border. The app decides when to show it, and owns
 /// its actions.
 ///
 /// ```
@@ -173,7 +173,7 @@ impl<'a> Empty<'a> {
                             ui.scope(add);
                         }
                     }
-                    // gpui-kit's media keeps a margin below it, on top of the gap.
+                    // The media keeps a margin below it, on top of the gap.
                     let space = crate::theme::spacing(ui.ctx());
                     ui.add_space(space.small);
                     header = true;

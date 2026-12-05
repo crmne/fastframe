@@ -18,8 +18,7 @@ use crate::color::with_opacity;
 use crate::keys::{consume_plain_key, count_and_consume_plain_key};
 use crate::{Size, Tokens, rich_text};
 
-/// The inset between a dropdown surface and its rows (gpui-kit's
-/// `DROPDOWN_LIST_PADDING`).
+/// The inset between a dropdown surface and its rows.
 pub(crate) const PADDING: f32 = 4.0;
 
 /// How far below its trigger a dropdown opens.
@@ -29,20 +28,20 @@ pub(crate) const OFFSET: f32 = 6.0;
 const ENTER_SLIDE: f32 = 8.0;
 
 /// The height of an input-like trigger: the look's control height (20,
-/// 24, 32 and 32 points in gpui-kit's).
+/// 24, 32 and 32 points in the default look).
 pub(crate) fn input_height(ctx: &egui::Context, size: Size) -> f32 {
     crate::tokens(ctx).shape.controls.heights[size]
 }
 
 /// The horizontal padding inside an input-like trigger: the theme's
 /// [`field_paddings`](crate::Metrics::field_paddings) (4, 8, 10 and 12
-/// points in gpui-kit's).
+/// points in the default look).
 pub(crate) fn input_padding(ctx: &egui::Context, size: Size) -> f32 {
     crate::tokens(ctx).shape.metrics.field_paddings[size]
 }
 
 /// The text size of an input and its rows: the look's control text size
-/// (12, 14, 14 and 16 points in gpui-kit's).
+/// (12, 14, 14 and 16 points in the default look).
 pub(crate) fn text_size(ctx: &egui::Context, size: Size) -> f32 {
     crate::tokens(ctx).shape.controls.text_sizes[size]
 }
@@ -94,7 +93,7 @@ impl Metrics {
             text_size,
             radius: theme.shape.radius,
             hover_fill: true,
-            // gpui-kit's section header: the rows' own size and padding.
+            // The section header: the rows' own size and padding.
             heading_text: text_size,
             heading_height: line_height(text_size) + 2.0 * padding_y,
             heading_medium: false,
@@ -132,8 +131,7 @@ pub(crate) struct Dropdown {
 }
 
 /// Whether the pointer went down this frame outside the dropdown `id` and
-/// outside `keep` (its trigger), which closes it, as gpui-kit's
-/// `on_mouse_down_out`.
+/// outside `keep` (its trigger), which closes it.
 pub(crate) fn pressed_outside(ctx: &egui::Context, id: Id, keep: Rect) -> bool {
     let popup = ctx.memory(|memory| memory.area_rect(id));
     ctx.input(|input| {
@@ -151,7 +149,7 @@ pub(crate) fn show<R>(ui: &Ui, dropdown: &Dropdown, add: impl FnOnce(&mut Ui) ->
     let theme = crate::tokens(ui.ctx());
     let ctx = ui.ctx().clone();
     let enter_id = dropdown.id.with("enter");
-    // Quick, gpui-kit's 150 ms.
+    // Quick, 150 ms.
     let animation_time = crate::Speed::Quick.seconds(ui);
     let progress = ctx.animate_bool_with_time(enter_id, true, animation_time);
     let eased = 1.0 - (1.0 - progress).powi(3);
@@ -307,7 +305,7 @@ pub(crate) fn rows(
     output
 }
 
-/// A group's heading: small muted text, as gpui-kit's section header.
+/// A group's heading: small muted text, as a section header.
 fn heading(ui: &mut Ui, text: &WidgetText, metrics: Metrics) {
     let theme = crate::tokens(ui.ctx());
     let font = if metrics.heading_medium {
@@ -360,9 +358,9 @@ pub(crate) struct RowLook {
     pub(crate) icon: Color32,
 }
 
-/// The colours of a row, as gpui-kit's list items: the accent when
-/// highlighted, a faint accent when only hovered, and muted text when
-/// disabled.
+/// The colours of a row, as the default list items draw them: the accent
+/// when highlighted, a faint accent when only hovered, and muted text
+/// when disabled.
 pub(crate) fn row_look(
     theme: &Tokens,
     highlighted: bool,
@@ -550,7 +548,8 @@ pub(crate) fn label_galley(
 }
 
 /// The empty state: Lucide's inbox, 28 points, in the muted colour at
-/// 60 %, with 24 points above and below, as gpui-kit's searchable list.
+/// 60 %, with 24 points above and below, as the default searchable list
+/// draws it.
 pub(crate) fn empty(ui: &mut Ui, text: Option<&WidgetText>) {
     let theme = crate::tokens(ui.ctx());
     let color = with_opacity(theme.muted_foreground, 0.6);
@@ -799,7 +798,7 @@ pub(crate) fn next_with_letter(
 
 /// The byte ranges of `text` that equal `query`, ignoring case, without
 /// overlaps; None when there are none. An empty query matches with no
-/// ranges. This is how gpui-kit's searchable lists filter.
+/// ranges. This is how the searchable lists filter.
 pub(crate) fn substring_matches(text: &str, query: &str) -> Option<Vec<Range<usize>>> {
     let query: Vec<char> = query.trim().chars().flat_map(char::to_lowercase).collect();
     if query.is_empty() {

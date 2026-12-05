@@ -3,7 +3,7 @@
 //!
 //! An [`Alert`] says what it is: its message and title, its [`Tint`] (what
 //! kind of news it is) and its [`Size`]. A style decides how it looks: the
-//! card gpui-kit draws by default, a full-width [`alert_styles::Banner`],
+//! card drawn by default, a full-width [`alert_styles::Banner`],
 //! TonePush's [`alert_styles::Callout`], or one of your own, set for one
 //! alert with [`Alert::style`] or for a part of the window with
 //! [`UiExt::alert_style`](crate::UiExt::alert_style).
@@ -92,7 +92,7 @@ pub struct AlertLayout {
 }
 
 impl AlertLayout {
-    /// gpui-kit's card: 14-point text, a semibold title and the padding,
+    /// The default card: 14-point text, a semibold title and the padding,
     /// gap and colours of `size` and `tint`.
     #[must_use]
     pub fn standard(ui: &Ui, tint: Option<Tint>, size: Size) -> Self {
@@ -231,7 +231,7 @@ pub mod alert_styles {
     use crate::color::with_opacity;
     use crate::{Size, tokens};
 
-    /// gpui-kit's card, and the default: a faint wash of the tint, a
+    /// The default card: a faint wash of the tint, a
     /// border in it, and its colour for the text and icon.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Standard;
@@ -659,7 +659,7 @@ pub(crate) struct AlertLook {
     pub(crate) foreground: Color32,
 }
 
-/// The colours of an alert tinted `tint`, following gpui-kit: a 4 percent
+/// The colours of an alert tinted `tint`, by default: a 4 percent
 /// wash of the tint's colour behind it, a 30 percent one as its border,
 /// and the full colour for its text and icon. Untinted, or
 /// [`Tint::Secondary`], it sits on the background.

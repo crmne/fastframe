@@ -229,7 +229,7 @@ pub(crate) enum TreeAction {
 }
 
 /// What `key` does with row `selected` of `rows` selected. Up and Down
-/// wrap at the ends, as gpui-kit's; Right opens a closed folder or steps
+/// wrap at the ends; Right opens a closed folder or steps
 /// into an open one, Left closes an open folder or steps out to the
 /// parent; Enter toggles a folder or activates a leaf.
 pub(crate) fn key_action(rows: &[Row<'_>], selected: Option<usize>, key: TreeKey) -> TreeAction {
@@ -265,7 +265,7 @@ pub(crate) fn key_action(rows: &[Row<'_>], selected: Option<usize>, key: TreeKey
     }
 }
 
-/// An expandable tree of items, as gpui-kit's `Tree`: rows indented by
+/// An expandable tree of items: rows indented by
 /// level with a chevron, a folder or file icon and indent guides, one
 /// selected item, and only the rows in view laid out.
 ///
@@ -340,8 +340,8 @@ impl<'a> Tree<'a> {
     }
 
     /// How tall each row is, instead of the theme's
-    /// [`tree_row`](crate::Metrics::tree_row) height (28 points in
-    /// gpui-kit's).
+    /// [`tree_row`](crate::Metrics::tree_row) height (28 points by
+    /// default).
     pub fn row_height(mut self, height: f32) -> Self {
         self.row_height = Some(height.max(1.0));
         self
@@ -611,7 +611,7 @@ impl<'a> Tree<'a> {
                 &mut selected,
             );
             state.reveal = false;
-            // A click on a folder opens or closes it, as gpui-kit's.
+            // A click on a folder opens or closes it.
             if rows[index].folder() {
                 let action = if rows[index].expanded {
                     TreeAction::Collapse(index)

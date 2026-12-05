@@ -83,7 +83,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             Marker::new("Archived conversation")
                 .variant(MarkerVariant::Separator)
                 .show(ui, |ui| {
-                    ui.hyperlink_to("Learn more", "https://gpui-kit.com/")
+                    ui.hyperlink_to("Learn more", "https://github.com/crmne/fastframe")
                 });
             // docs:end
         });

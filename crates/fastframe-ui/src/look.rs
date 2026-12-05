@@ -86,9 +86,9 @@ impl Look {
         }
     }
 
-    /// The shadcn look, shadcn/ui's as gpui-kit ports it: gpui-kit's shape,
-    /// every component's built-in default style and the
-    /// [`Theme::neutral`] theme. What an app gets with no look set.
+    /// The shadcn look, after shadcn/ui: the default shape, every
+    /// component's built-in default style and the [`Theme::neutral`]
+    /// theme. What an app gets with no look set.
     #[must_use]
     pub fn shadcn() -> Self {
         Self::new("shadcn", Shape::default())

@@ -1,5 +1,5 @@
-//! A breadcrumb trail: where the user is in a hierarchy, as gpui-kit's
-//! `Breadcrumb`, with shadcn's ellipsis for a long trail.
+//! A breadcrumb trail: where the user is in a hierarchy, with shadcn's
+//! ellipsis for a long trail.
 
 use egui::{FontId, Id, Rect, Response, Role, Sense, Ui, Vec2, WidgetInfo, WidgetText, pos2, vec2};
 

@@ -1,8 +1,8 @@
-//! A grid whose items the person drags and resizes into place, as
-//! gpui-kit's `GridLayout`: items in grid cells on a fixed number of
-//! columns, pushed out of each other's way and floated up as space opens,
-//! a dashed placeholder where a dragged item will land, a grip in each
-//! item's corner, and the keyboard moving and resizing the selected item.
+//! A grid whose items the person drags and resizes into place: items in
+//! grid cells on a fixed number of columns, pushed out of each other's way
+//! and floated up as space opens, a dashed placeholder where a dragged item
+//! will land, a grip in each item's corner, and the keyboard moving and
+//! resizing the selected item.
 //!
 //! The same grid lays out read-only tiles: give it areas and turn dragging
 //! and resizing off, and its responsive column counts reflow the tiles for
@@ -263,7 +263,7 @@ pub(crate) enum Command {
     Cancel,
 }
 
-/// gpui-kit's grid keys: the arrows move, Shift and the arrows resize, Tab
+/// The grid's keys: the arrows move, Shift and the arrows resize, Tab
 /// and Shift-Tab select the next and previous item, Escape lets go.
 pub(crate) fn command(key: Key, modifiers: Modifiers) -> Option<Command> {
     let shift = modifiers.shift_only();
@@ -419,7 +419,8 @@ pub struct GridLayout<'a> {
 
 /// The side of the resize corner, in points.
 const GRIP: f32 = 16.0;
-/// How long items take to settle, in seconds (gpui-kit's normal duration).
+/// How long items take to settle, in seconds (the normal motion
+/// duration).
 const SETTLE_SECONDS: f32 = 0.18;
 
 impl<'a> GridLayout<'a> {
@@ -488,8 +489,8 @@ impl<'a> GridLayout<'a> {
     }
 
     /// Shows the areas in this many columns, read-only, without changing
-    /// them: one column stacks them, as gpui-kit's `reflow`; more scale
-    /// each area's span to the narrower grid.
+    /// them: one column stacks them; more scale each area's span to the
+    /// narrower grid.
     pub fn reflow(mut self, columns: usize) -> Self {
         self.reflow = Some(columns.max(1));
         self
@@ -852,8 +853,8 @@ impl<'a> GridLayout<'a> {
     }
 }
 
-/// gpui-kit's drop placeholder: a faint primary fill under a dashed
-/// primary border, with the large radius.
+/// The drop placeholder: a faint primary fill under a dashed primary
+/// border, with the large radius.
 fn placeholder(ui: &Ui, rect: Rect, theme: &crate::Tokens) {
     let painter = ui.painter();
     let primary = theme.primary.background;
@@ -891,8 +892,8 @@ fn placeholder(ui: &Ui, rect: Rect, theme: &crate::Tokens) {
     }
 }
 
-/// gpui-kit's resize grip: the corner of a 6-point square, 3 points in
-/// from the item's corner, stronger under the pointer.
+/// The resize grip: the corner of a 6-point square, 3 points in from the
+/// item's corner, stronger under the pointer.
 fn paint_grip(ui: &Ui, corner: Rect, color: Color32, strong: bool) {
     let color = with_opacity(color, if strong { 0.9 } else { 0.35 });
     let stroke = Stroke::new(2.0, color);
@@ -941,7 +942,7 @@ mod tests {
     }
 
     #[test]
-    fn keys_follow_gpui_kit() {
+    fn keys_move_resize_select_and_let_go() {
         assert_eq!(
             command(Key::ArrowLeft, Modifiers::NONE),
             Some(Command::Move(-1, 0))

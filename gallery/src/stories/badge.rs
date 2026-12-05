@@ -17,7 +17,7 @@ pub(crate) struct State {
     size: Size,
 }
 
-/// An icon at gpui-kit's icon size for `size`, in the theme's foreground.
+/// An icon at the default icon size for `size`, in the theme's foreground.
 fn icon(ui: &egui::Ui, name: &'static str, size: Size) -> egui::Image<'static> {
     let side = match size {
         Size::XSmall => 12.0,

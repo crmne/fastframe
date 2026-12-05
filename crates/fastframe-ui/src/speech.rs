@@ -1,6 +1,6 @@
-//! Voice input controls, as gpui-kit's speech component draws them: a
-//! dictation button, a level indicator and a scrolling waveform, plus
-//! ZapFast's voice-note waveform with a playback scrubber.
+//! Voice input controls: a dictation button, a level indicator and a
+//! scrolling waveform, plus ZapFast's voice-note waveform with a playback
+//! scrubber.
 //!
 //! Only the interface lives here. The app captures audio however it likes
 //! and hands the samples (or levels it measured itself) to a
@@ -18,7 +18,7 @@ use crate::color::with_opacity;
 use crate::spinner::{reduced_motion, request_live_frame};
 use crate::{Button, Size, paint, tokens};
 
-/// How often a level is measured, in seconds (gpui-kit's 80 ms).
+/// How often a level is measured, in seconds (80 ms).
 const LEVEL_INTERVAL: f64 = 0.08;
 /// How many levels are kept: enough to fill any waveform.
 const LEVEL_HISTORY: usize = 256;
@@ -45,7 +45,7 @@ const RELEASE: f32 = 0.3;
 /// frame's time, `ui.input(|input| input.time)`. The meter turns every
 /// 80 ms of audio into one level between 0 and 1: loudness in decibels over
 /// a 50 dB range, gated below the noise floor, rising fast and falling
-/// slowly, as gpui-kit's meter does.
+/// slowly.
 ///
 /// ```
 /// use fastframe_ui::SpeechLevels;
@@ -363,8 +363,8 @@ fn snap(x: f32, pixels_per_point: f32) -> f32 {
     (x * pixels_per_point).round() / pixels_per_point
 }
 
-/// Four bars that dance with the voice, as gpui-kit's `SpeechIndicator`
-/// draws them inside the dictation button while it listens.
+/// Four bars that dance with the voice, drawn inside the dictation button
+/// while it listens.
 ///
 /// It repaints at 30 frames a second while capturing and holds still with
 /// reduced motion (an [`egui::Style::animation_time`] of zero).
@@ -527,10 +527,10 @@ fn button_label(status: SpeechStatus, available: bool) -> &'static str {
     }
 }
 
-/// The dictation button, as gpui-kit's `SpeechButton`: a ghost icon button
-/// showing a microphone, which while listening shows the voice's level as
-/// four dancing bars (a stop square under the pointer or keyboard focus),
-/// and a spinner while the last words are recognised.
+/// The dictation button: a ghost icon button showing a microphone, which
+/// while listening shows the voice's level as four dancing bars (a stop
+/// square under the pointer or keyboard focus), and a spinner while the
+/// last words are recognised.
 ///
 /// The app owns the session: it starts or stops capture when the button is
 /// clicked (or pressed with Space or Enter), and feeds the audio to a
@@ -643,7 +643,7 @@ impl egui::Widget for SpeechButton<'_> {
     }
 }
 
-/// How far apart a waveform's bars are, in bar widths (gpui-kit's 2.5).
+/// How far apart a waveform's bars are, in bar widths (2.5).
 const WAVE_GAP_RATIO: f32 = 2.5;
 /// A waveform's width unless given one, in points.
 const WAVE_WIDTH: f32 = 96.0;
@@ -677,8 +677,7 @@ fn wave_rects(rect: Rect, levels: &[f32], scroll: f32, bar: f32, gap: f32) -> Ve
 }
 
 /// The voice's recent levels as bars scrolling in from the trailing edge,
-/// as gpui-kit's `SpeechWaveform` draws them (its bars appearance) and as
-/// ZapFast's recording strip shows a voice note being recorded.
+/// as ZapFast's recording strip shows a voice note being recorded.
 ///
 /// The bars are the primary colour while capturing and muted otherwise.
 /// It repaints at 30 frames a second while capturing and holds still with
@@ -1171,7 +1170,7 @@ mod tests {
     }
 
     #[test]
-    fn status_toggles_like_gpui_kit() {
+    fn status_toggles_through_connecting_and_stopping() {
         use SpeechStatus as S;
         assert_eq!(S::Idle.toggled(), S::Connecting);
         assert_eq!(S::Connecting.toggled(), S::Stopping);

@@ -79,7 +79,7 @@ apps replaced.
 | [`fastframe-emoji`](crates/fastframe-emoji) | Platform colour emoji, drawn off the UI thread, with a bundled fallback and spelled-out flags. |
 | [`fastframe-icons`](crates/fastframe-icons) | Embedded SVG icon sets, persistent image loading, and shared Lucide icons. |
 | [`fastframe-theme`](crates/fastframe-theme) | Editable JSON palettes, system appearance, live Omarchy themes, and colour transitions. |
-| [`fastframe-ui`](crates/fastframe-ui) | Themed components modelled on gpui-kit, with its variants, sizes and theme files, running in the browser in the docs. |
+| [`fastframe-ui`](crates/fastframe-ui) | Themed components with variants, sizes, four looks and 21 bundled theme files, running in the browser in the docs. |
 | [`fastframe-ui-dock`](crates/fastframe-ui-dock) | Dockable tabbed panels for fastframe-ui: drag tabs to move, split or float them, on egui_dock. |
 | [`fastframe-ui-diff`](crates/fastframe-ui-diff) | A diff view for fastframe-ui: unified or side by side, word highlights, folded unchanged lines, fast for long files. |
 | [`fastframe-ui-editor`](crates/fastframe-ui-editor) | A code editor for fastframe-ui: line numbers, syntax colours for common languages, the current line, find. |
@@ -117,8 +117,8 @@ Apps on fastframe 0.17 and earlier keep their `apps-0.36.2` pins.
 Code comes from working apps. A piece moves here after it has proved useful
 and is general enough to share. Small crates, good defaults, and few knobs
 keep the API manageable. Branding, layout, and product behavior stay in the app.
-`fastframe-ui` is the one deliberate exception: it ports gpui-kit's
-components, then takes in the widgets the apps already share.
+`fastframe-ui` is the one deliberate exception: it started from a complete
+set of standard components, then takes in the widgets the apps already share.
 Bugs in egui, winit, and other dependencies are fixed upstream.
 
 The project is young and APIs can change. Read the

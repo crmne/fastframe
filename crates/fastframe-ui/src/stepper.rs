@@ -1,5 +1,5 @@
 //! Steppers: numbered steps joined by lines, with every step up to the
-//! current one filled, as gpui-kit's `Stepper`.
+//! current one filled.
 
 use std::sync::Arc;
 
@@ -11,8 +11,7 @@ use egui::{
 use crate::alert::icons;
 use crate::{Size, Tokens, paint, tokens};
 
-/// The space under each step of a vertical stepper, in points, as
-/// gpui-kit's story pads them.
+/// The space under each step of a vertical stepper, in points.
 const VERTICAL_STEP_GAP: f32 = 32.0;
 
 /// The gap between an indicator and the line joining it to the next.
@@ -204,7 +203,7 @@ fn line_width(size: Size) -> f32 {
 }
 
 /// The text size of the labels and numbers: one size down from the
-/// stepper's, as gpui-kit's `input_text_size(size.smaller())`.
+/// stepper's input text size.
 fn text_size(size: Size) -> f32 {
     match size {
         Size::XSmall | Size::Small => 12.0,
@@ -508,8 +507,8 @@ impl egui::Widget for Stepper<'_> {
 }
 
 /// The widths of a horizontal stepper's steps: every step but the last
-/// shares the room the last leaves, as gpui-kit's `flex_1`; with centred
-/// text they all share the width evenly.
+/// shares the room the last leaves equally (`flex_1`); with centred text
+/// they all share the width evenly.
 pub(crate) fn horizontal_widths(width: f32, content: &[f32], center: bool) -> Vec<f32> {
     let count = content.len();
     if count == 0 {

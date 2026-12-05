@@ -737,7 +737,7 @@ impl<'a> TableScrollbar<'a> {
     }
 }
 
-/// The tables gpui-kit draws.
+/// The built-in table styles.
 pub mod table_styles {
     use egui::{CornerRadius, Rect, Vec2, pos2};
 
@@ -746,7 +746,7 @@ pub mod table_styles {
     use crate::list::glyphs;
     use crate::table::ColumnSort;
 
-    /// gpui-kit's `DataTable`, and the default: selected rows in the
+    /// The standard data table, and the default: selected rows in the
     /// table's active colour, the hovered row in its hover colour, striped
     /// rows in its even colour, the current row in a wash of the primary
     /// colour, the app's [tint](super::RowState::tint) over the row (a

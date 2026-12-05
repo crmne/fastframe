@@ -1,5 +1,4 @@
-//! A highlight sweeping across text or a block while something loads, as
-//! gpui-kit's `ShimmerText` draws it.
+//! A highlight sweeping across text or a block while something loads.
 
 use std::time::Duration;
 
@@ -12,9 +11,9 @@ use crate::color::with_opacity;
 use crate::spinner::{reduced_motion, smooth_time};
 use crate::tokens;
 
-/// How many soft-edged bands stack into the highlight (gpui-kit's 12).
+/// How many soft-edged bands stack into the highlight.
 const LAYERS: usize = 12;
-/// The default half-width, as a share of the width (gpui-kit's 0.3).
+/// The default half-width, as a share of the width.
 const DEFAULT_SPREAD: f32 = 0.3;
 /// A highlight closer than this in lightness to the text would not show,
 /// so it sweeps toward the other end instead.
@@ -43,8 +42,8 @@ enum Content {
 }
 
 /// Text, or a block standing in for content, with a soft highlight
-/// sweeping across it every two seconds: gpui-kit's `ShimmerText`, for a
-/// "Thinking..." label or a loading row.
+/// sweeping across it every two seconds, for a "Thinking..." label or a
+/// loading row.
 ///
 /// The highlight follows the text colour, lightening it in a dark theme and
 /// darkening it in a light one. The sweep repaints at 30 frames a second
@@ -176,8 +175,7 @@ fn clamp_spread(old: ShimmerSpread, new: ShimmerSpread) -> ShimmerSpread {
 
 /// The band of highlight layer `layer` at `phase` (0 to 1 through a
 /// sweep) over `rect`, or `None` when it is off the edge. Layer 0 is the
-/// widest and each next one narrower, so stacked they fade at the edges
-/// (gpui-kit's `shimmer_band_bounds`).
+/// widest and each next one narrower, so stacked they fade at the edges.
 pub(crate) fn band(rect: Rect, phase: f32, spread: ShimmerSpread, layer: usize) -> Option<Rect> {
     let width = rect.width();
     if width <= 0.0 || rect.height() <= 0.0 || layer >= LAYERS {

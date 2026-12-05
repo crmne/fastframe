@@ -1,6 +1,6 @@
 //! Images placed the way CSS's `object-fit` places them, with rounded
 //! corners, a pulsing placeholder while they load and an icon if they
-//! fail, wrapping [`egui::Image`] as gpui-kit's `img` element.
+//! fail, wrapping [`egui::Image`].
 
 use std::borrow::Cow;
 

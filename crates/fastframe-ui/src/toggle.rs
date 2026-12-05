@@ -3,7 +3,7 @@
 //! A [`Toggle`] says what it is: the `bool` it turns on and off, its label,
 //! whether it is mixed, its [`Tint`] and its [`Size`]. A [`ToggleStyle`]
 //! decides how it looks. The built-in styles in [`toggle_styles`] draw
-//! gpui-kit's switch, checkbox and toggle button; an app can write its own
+//! the default switch, checkbox and toggle button; an app can write its own
 //! and set it for one toggle with [`Toggle::style`] or for every toggle in a
 //! part of the window with [`UiExt::toggle_style`](crate::UiExt::toggle_style).
 
@@ -185,7 +185,7 @@ impl ToggleConfiguration<'_> {
     }
 }
 
-/// The styles that draw gpui-kit's toggles.
+/// The built-in toggle styles.
 pub mod toggle_styles {
     use egui::{CornerRadius, Rect, Role, Stroke, StrokeKind, Vec2, pos2};
 
@@ -194,20 +194,20 @@ pub mod toggle_styles {
     use crate::color::with_opacity;
     use crate::{Size, tokens};
 
-    /// gpui-kit's switch, and the default: a pill track whose thumb slides
+    /// A switch, and the default: a pill track whose thumb slides
     /// across when it turns on, in the primary colour or the toggle's
     /// tint. A 24 by 14 (`Small`), 32 by 18 (`Medium`) or 44
     /// by 24 (`Large`) point track, shadcn's; `XSmall` draws as `Small`.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Switch;
 
-    /// gpui-kit's checkbox: a small square that fills with the primary
+    /// A checkbox: a small square that fills with the primary
     /// colour (or the toggle's tint) and shows a check mark, or a dash
     /// when mixed. A 12, 14, 16 or 18 point box.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Checkbox;
 
-    /// gpui-kit's toggle button: no fill or border until hovered, and
+    /// A toggle button: no fill or border until hovered, and
     /// washed with the accent colour while on. 20, 24, 32 or 36 points
     /// tall.
     #[derive(Clone, Copy, Debug, Default)]
@@ -383,7 +383,7 @@ pub(crate) struct SwitchLook {
     pub(crate) label: Color32,
 }
 
-/// The colours of a switch, following gpui-kit's `Switch`: `tint` in place
+/// The colours of a switch: `tint` in place
 /// of the primary colour while on. Disabled, only the track fades: the
 /// thumb keeps its colour.
 pub(crate) fn switch_look(
@@ -442,7 +442,7 @@ pub(crate) fn thumb_offset(size: Size, t: f32) -> f32 {
     SWITCH_INSET + (track.x - thumb - 2.0 * SWITCH_INSET) * t.clamp(0.0, 1.0)
 }
 
-/// A toggle button's layout from gpui-kit: narrower padding than a
+/// A toggle button's layout: narrower padding than a
 /// button's, as tall as one.
 pub(crate) fn button_layout(size: Size) -> ToggleLayout {
     let padding = match size {
@@ -462,7 +462,7 @@ pub(crate) struct ButtonLook {
     pub(crate) foreground: Color32,
 }
 
-/// The colours of a toggle button, following gpui-kit's `Toggle`: the
+/// The colours of a toggle button: the
 /// accent wash when hovered, held down (darker in light, lighter in dark)
 /// when on, or the tint's colours when on, if it has one, and the background with a border when outlined. Disabled, the
 /// content fades by half (shadcn/ui's `opacity-50`) and the hover goes

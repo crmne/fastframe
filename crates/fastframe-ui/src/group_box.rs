@@ -1,5 +1,5 @@
 //! Group boxes: related controls under a muted title, on a surface a
-//! [`GroupBoxStyle`] draws, as SwiftUI's `GroupBox` and gpui-kit's.
+//! [`GroupBoxStyle`] draws, as SwiftUI's `GroupBox`.
 
 use egui::layers::ShapeIdx;
 use egui::{
@@ -110,7 +110,7 @@ impl GroupBoxConfiguration<'_> {
     }
 }
 
-/// gpui-kit's group box surfaces.
+/// The built-in group box surfaces.
 pub mod group_box_styles {
     use super::{GroupBoxConfiguration, GroupBoxStyle};
     use crate::tokens;

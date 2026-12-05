@@ -1,5 +1,5 @@
 //! A command palette: a search field over a filtered list of commands, in
-//! place or as a dialog opened with a shortcut, as gpui-kit's `Command`.
+//! place or as a dialog opened with a shortcut.
 
 use std::ops::Range;
 
@@ -124,7 +124,7 @@ enum CommandEntry<'a> {
     Separator,
 }
 
-/// Where a command sits in the palette, as gpui-kit's index path: its
+/// Where a command sits in the palette, as an index path: its
 /// group (the commands outside a group count as group 0 when there are
 /// any) and its place in that group, as passed in, whatever the filter.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -761,7 +761,7 @@ struct DialogMemory {
 }
 
 /// A [`Command`] palette in a dialog over the window, 448 points wide and
-/// a tenth of the way down, as gpui-kit opens it. A shortcut opens and
+/// a tenth of the way down. A shortcut opens and
 /// closes it; Escape with nothing typed, a click outside or running a
 /// command closes it, and focus goes back to where it was.
 ///

@@ -57,8 +57,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 ui.label("Hello fastframe");
                 ui.label(
-                    egui::RichText::new("Themed egui components modelled on gpui-kit.")
-                        .color(muted),
+                    egui::RichText::new("Themed egui components for native apps.").color(muted),
                 );
             });
             ui.add(Separator::horizontal());

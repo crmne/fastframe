@@ -1,5 +1,4 @@
-//! Chat bubbles, as gpui-kit's `Bubble` draws them, with ZapFast's tails
-//! and grouped runs.
+//! Chat bubbles, with ZapFast's tails and grouped runs.
 
 pub(crate) mod shape;
 
@@ -17,7 +16,7 @@ use crate::color::{blend, with_opacity};
 use crate::message::{MessageAlignment, MessageStatus};
 use crate::{Tokens, tokens};
 
-/// A bubble's colour scheme, as gpui-kit's `BubbleVariant`.
+/// A bubble's colour scheme.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum BubbleVariant {
     /// The primary colour, for your own messages. The default.
@@ -40,7 +39,7 @@ pub enum BubbleVariant {
 /// The tail a bubble points at its sender with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum BubbleTail {
-    /// No tail: gpui-kit's rounded surface. A run's bubbles tighten their
+    /// No tail: the default rounded surface. A run's bubbles tighten their
     /// corners on the sender's side instead. The default.
     #[default]
     None,
@@ -591,8 +590,7 @@ fn whole_pixels(size: Vec2, pixels_per_point: f32) -> Vec2 {
     vec2(up(size.x), up(size.y))
 }
 
-/// How far a reaction pill reaches past the bubble's edge (gpui-kit's
-/// `1.25rem`).
+/// How far a reaction pill reaches past the bubble's edge (`1.25rem`).
 const REACTION_OVERHANG: f32 = 20.0;
 /// Between the last line and an inline timestamp.
 const FOOTER_GAP: f32 = 8.0;
@@ -604,7 +602,7 @@ const STATUS_SIZE: f32 = 14.0;
 const STATUS_GAP: f32 = 3.0;
 /// The tightened corner on the sender's side inside a run.
 const GROUPED_RADIUS: f32 = 4.0;
-/// gpui-kit's `text_sm`, which the balloon's shape is scaled for; a
+/// 14 points (`text_sm`), which the balloon's shape is scaled for; a
 /// bubble's text is in the body size, with a 1.625 line height.
 const TEXT_SIZE: f32 = 14.0;
 /// The timestamp's text size.
@@ -641,7 +639,7 @@ impl Metrics {
                 tail_room: 0.0,
             };
         }
-        // gpui-kit's `px_3 py_2` inside a one-point (transparent) border.
+        // 12 by 8 points inside a one-point (transparent) border.
         Self {
             padding: vec2(13.0, 9.0),
             radius: theme.shape.radius * 2.5,
@@ -668,7 +666,7 @@ pub(crate) struct Look {
     pub(crate) meta: Color32,
 }
 
-/// The colours of `variant`, following gpui-kit's `BubbleContent`.
+/// The colours of `variant`, as the default bubble content draws them.
 pub(crate) fn look(theme: &Tokens, variant: BubbleVariant) -> Look {
     use BubbleVariant as V;
     let (background, border, foreground) = match variant {
@@ -677,7 +675,7 @@ pub(crate) fn look(theme: &Tokens, variant: BubbleVariant) -> Look {
             Color32::TRANSPARENT,
             theme.primary.foreground,
         ),
-        // gpui-kit uses the near-background muted tier, as shadcn does.
+        // The near-background muted tier, as shadcn uses.
         V::Secondary => (
             theme.muted,
             Color32::TRANSPARENT,
@@ -841,7 +839,7 @@ struct Pill {
     clicked: Option<usize>,
 }
 
-/// gpui-kit's `BubbleReactions`: a muted pill with a three-point ring of the
+/// The reactions: a muted pill with a three-point ring of the
 /// background colour, hanging off `side` of `body`, 12 points in from the
 /// chosen end.
 fn paint_reactions(
@@ -941,7 +939,7 @@ mod tests {
     }
 
     #[test]
-    fn variants_use_gpui_kits_colours() {
+    fn variants_use_the_default_colours() {
         let light = Tokens::light();
         let filled = look(&light, BubbleVariant::Filled);
         assert_eq!(filled.background, light.primary.background);

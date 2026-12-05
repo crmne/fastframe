@@ -18,7 +18,7 @@
 //! stand for the built-in styles it replaces, as in
 //! [`fastframe_styles`](crate::fastframe_styles). As there, it leaves
 //! [`progress_styles::Circular`] alone, so an app that names it gets
-//! gpui-kit's spinner (with a value, this look's ring); this look's dial
+//! the default spinner (with a value, this look's ring); this look's dial
 //! is what an indicator draws by default.
 
 mod alert;
@@ -487,7 +487,7 @@ mod tests {
     use crate::environment::Styled;
     use crate::set_look;
 
-    /// An app that names gpui-kit's `Circular` gets its spinner in this
+    /// An app that names `Circular` gets the default spinner in this
     /// look too, not the look's dial, and with a value the look's ring;
     /// an indicator that names nothing gets the dial.
     #[test]

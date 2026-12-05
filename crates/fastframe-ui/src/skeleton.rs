@@ -1,5 +1,4 @@
-//! A pulsing placeholder for content that is loading, as gpui-kit's
-//! `Skeleton` draws it.
+//! A pulsing placeholder for content that is loading.
 
 use egui::{CornerRadius, Response, Role, Sense, Ui, Vec2, WidgetInfo};
 
@@ -100,7 +99,8 @@ impl Skeleton {
 }
 
 /// The opacity of a pulse `time` seconds in: from 1 down to 0.5 and back
-/// every two seconds, eased at both ends (gpui-kit's `bounce(ease_in_out)`).
+/// every two seconds, eased at both ends (the quadratic `ease_in_out`,
+/// played out and back).
 pub(crate) fn pulse_opacity(time: f64) -> f32 {
     let t = phase(time, PULSE_SECONDS) * 2.0;
     let out_and_back = if t > 1.0 { 2.0 - t } else { t };

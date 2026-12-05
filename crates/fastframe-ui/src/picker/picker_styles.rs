@@ -1,5 +1,5 @@
-//! The built-in picker styles: gpui-kit's select, radio group and
-//! segmented toggle group, and the picture tiles and cards from Carmine's
+//! The built-in picker styles: a select, a radio group and a segmented
+//! toggle group, and the picture tiles and cards from Carmine's
 //! apps.
 //!
 //! The styles that mark the choice in a colour read the picker's
@@ -18,13 +18,13 @@ use crate::checkbox::{Mark, indicator_size, input_background, mark_size, paint_m
 use crate::color::with_opacity;
 use crate::{Size, Tokens, paint, tokens};
 
-/// gpui-kit's select, and the default: a trigger showing the chosen option,
+/// A select, and the default: a trigger showing the chosen option,
 /// which drops down a list of them all with search, groups and keyboard
 /// control.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Menu;
 
-/// gpui-kit's radio group: a small circle before each label that fills
+/// A radio group: a small circle before each label that fills
 /// with the accent and shows a check mark, with the option's description
 /// under its label. Options stack twelve points apart, or sit in a row
 /// with [`Picker::horizontal`](super::Picker::horizontal).
@@ -34,9 +34,9 @@ pub struct Radio;
 /// shadcn's tabs list as a segmented control: the options on one muted
 /// track, the chosen one a raised surface in the page's colour (with a
 /// faint shadow in light themes, the input's outline in dark ones) and
-/// its text in the foreground, the others muted. (gpui-kit's outlined
-/// toggle group washed only the chosen option, which read as cramped and
-/// barely marked.)
+/// its text in the foreground, the others muted. (An outlined toggle
+/// group, washing only the chosen option, read as cramped and barely
+/// marked.)
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Segmented;
 
@@ -145,7 +145,7 @@ pub(crate) fn radio_row(ui: &Ui, option: &PickerConfiguration<'_>) -> RadioRow {
             tokens(ui.ctx()).shape.controls.text_sizes[option.size],
         )
     });
-    // gpui-kit's stories set descriptions in `text_xs`.
+    // Descriptions are set in 12 points (`text_xs`).
     let description = option.description.map(|text| galley(text, 12.0));
     let has_text = label.is_some() || description.is_some();
     let label_size = label.as_ref().map_or(Vec2::ZERO, |galley| galley.size());
@@ -197,8 +197,8 @@ pub(crate) struct RadioLook {
     pub(crate) label: Color32,
 }
 
-/// The colours of a radio option, following gpui-kit's `Radio`: filled
-/// with the accent when chosen, faded by half when disabled.
+/// The colours of a radio option: filled with the accent when chosen,
+/// faded by half when disabled.
 pub(crate) fn radio_look(
     theme: &Tokens,
     accent: (Color32, Color32),
@@ -265,8 +265,7 @@ impl PickerStyle for Radio {
             .indicator
             .translate(rect.min.to_vec2())
             .round_to_pixels(ui.pixels_per_point());
-        // Round unless the theme squares every corner, as gpui-kit's
-        // `rounded_full_style`.
+        // Round unless the theme squares every corner.
         let radius = if theme.shape.radius > 0.0 {
             side / 2.0
         } else {

@@ -112,7 +112,7 @@ module FastframeDocs
       path = File.join(root, 'gallery/src/stories/mod.rs')
       doc = Jekyll::Document.new(path, site: site, collection: collection)
       doc.content = html(site, <<~MARKDOWN)
-        [`fastframe-ui`](/fastframe-ui/) draws gpui-kit's components with egui: the same variants, sizes and theme colours, and every gpui-kit theme file. Everything on these pages is the real thing, compiled to WebAssembly from the gallery's own Rust and running in your browser. Each component's page shows it running, then the code for each example.
+        [`fastframe-ui`](/fastframe-ui/) draws a full set of components with egui, with variants, sizes and JSON theme files. Everything on these pages is the real thing, compiled to WebAssembly from the gallery's own Rust and running in your browser. Each component's page shows it running, then the code for each example.
 
         The whole gallery. Pick a look and a theme at the top; light or dark follows this page:
 
@@ -124,12 +124,12 @@ module FastframeDocs
 
         | Look | What it is |
         | :--- | :--- |
-        | shadcn | shadcn/ui's look as gpui-kit ports it, and the default. Neutral greys. |
+        | shadcn | shadcn/ui's look, and the default. Neutral greys. |
         | fastframe | The desktop look the apps share: pill buttons, raised surfaces, laid out as macOS is. Stone greys. |
         | Signal | Spaced as fastframe is, with its own spinner and dial. Warm greys. |
         | Studio | The denser, darker one: smaller controls, flat groups split by hairlines, cyan on what is on. Cool greys. |
 
-        The 21 theme files gpui-kit bundles (Catppuccin, Gruvbox, Tokyo Night, Solarized and the rest) come with the crate, each in light and dark.
+        21 theme files (Catppuccin, Gruvbox, Tokyo Night, Solarized and the rest) come with the crate, each in light and dark.
 
         ## Test apps
 

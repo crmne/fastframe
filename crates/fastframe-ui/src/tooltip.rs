@@ -1,5 +1,5 @@
 //! Tooltips: a short description of a control shown while the pointer
-//! rests on it, as gpui-kit's `Tooltip`.
+//! rests on it.
 
 use std::borrow::Cow;
 use std::time::Duration;
@@ -13,11 +13,11 @@ use egui::{
 use crate::{Tokens, tokens};
 
 /// How long the pointer rests on a control before its tooltip shows,
-/// unless another tooltip showed moments ago (500 ms, as gpui-kit).
+/// unless another tooltip showed moments ago (500 ms).
 pub(crate) const SHOW_DELAY: f32 = 0.5;
 
 /// How soon after one tooltip hides another shows straight away, so
-/// moving along a toolbar does not wait again (300 ms, as gpui-kit).
+/// moving along a toolbar does not wait again (300 ms).
 pub(crate) const GRACE_PERIOD: f32 = 0.3;
 
 /// How far a tooltip slides as it appears, in points.
@@ -50,7 +50,7 @@ impl TooltipPlacement {
     }
 }
 
-/// A tooltip in gpui-kit's popover frame, with an optional keyboard
+/// A tooltip in the default popover frame, with an optional keyboard
 /// shortcut beside its text. It shows after the pointer has rested on the
 /// control for half a second, at once when another tooltip showed in the
 /// last 300 ms, and hides on a press until the pointer moves again.
@@ -177,7 +177,7 @@ impl<'a> Tooltip<'a> {
 
         // Slide in when it first appears, not when it takes over from a
         // tooltip that showed a moment ago.
-        // Quick, gpui-kit's 150 ms.
+        // Quick, 150 ms by default.
         let animation_time = crate::Speed::Quick.seconds_in(&ctx);
         let switching = !open_last_frame && since_last_tooltip < GRACE_PERIOD;
         let progress = if show && !switching {
@@ -266,7 +266,7 @@ fn slide_in(ctx: &egui::Context, widget: egui::Id, progress: f32) {
 
 /// The popover frame: popover fill, a hairline border, the theme's
 /// [`tooltip`](crate::Metrics::tooltip) corners and padding (the radius,
-/// 8 by 2 points, in gpui-kit's) and a medium shadow.
+/// 8 by 2 points, by default) and a medium shadow.
 fn frame(theme: &Tokens) -> Frame {
     let metrics = theme.shape.metrics.tooltip;
     Frame::new()

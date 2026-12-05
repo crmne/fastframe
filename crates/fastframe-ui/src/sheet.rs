@@ -1,5 +1,4 @@
-//! Sheets: a modal panel that slides in from an edge of the window, as
-//! gpui-kit's `Sheet`.
+//! Sheets: a modal panel that slides in from an edge of the window.
 
 use egui::{
     Align, Context, CornerRadius, Id, Layout, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder,
@@ -10,7 +9,7 @@ use crate::alert::icons;
 use crate::dialog::{ModalOptions, ModalPass, move_focus_in, show_modal, surface_shadow};
 use crate::{Button, Tokens, tokens};
 
-/// How far a sheet travels as it slides in, in points (gpui-kit's 100).
+/// How far a sheet travels as it slides in, in points.
 const SLIDE: f32 = 100.0;
 
 /// The edge a sheet slides in from.
@@ -34,7 +33,7 @@ impl SheetPlacement {
     }
 }
 
-/// A modal panel along one edge of the window, as gpui-kit's `Sheet`: a
+/// A modal panel along one edge of the window: a
 /// title row with a close button, a scrolling body and an optional
 /// footer, over the theme's overlay scrim.
 ///
@@ -158,7 +157,7 @@ impl<'a> Sheet<'a> {
     }
 
     /// Room left above a side or top sheet, in points, for an app's own
-    /// title bar (none by default; gpui-kit leaves its title bar's 34).
+    /// title bar (none by default; 34 clears a 34-point title bar).
     pub fn margin_top(mut self, margin_top: f32) -> Self {
         self.margin_top = margin_top;
         self
@@ -167,7 +166,7 @@ impl<'a> Sheet<'a> {
     /// Shows the sheet while `open`, with `add_body` drawing its body,
     /// which scrolls. Show it every frame with a flag the app keeps, or
     /// only while the app holds what it shows: it slides in either way,
-    /// and leaves at once, as gpui-kit's does.
+    /// and leaves at once.
     pub fn show<R>(
         self,
         ctx: &Context,
@@ -179,9 +178,9 @@ impl<'a> Sheet<'a> {
             keyboard: self.keyboard,
             backdrop_closes: self.overlay && self.overlay_closable,
             scrim: self.overlay,
-            // Quick, gpui-kit's 150 ms.
+            // Quick, 150 ms by default.
             enter_time: theme.shape.motion.seconds(crate::Speed::Quick),
-            // gpui-kit closes a sheet at once.
+            // A sheet closes at once.
             exit_time: 0.0,
             easing: egui::emath::easing::linear,
         };

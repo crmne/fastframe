@@ -99,7 +99,7 @@ impl<'a> Rating<'a> {
     }
 }
 
-/// A star's side, in points, from gpui-kit's icon sizes.
+/// A star's side, in points, from the default icon sizes.
 pub(crate) fn star_size(size: Size) -> f32 {
     match size {
         Size::XSmall => 12.0,
@@ -136,7 +136,7 @@ pub(crate) fn key_value(value: usize, max: usize, key: KeyMove) -> usize {
 }
 
 /// How star `star` (counting from 1) draws: filled or outlined, and its
-/// colour, following gpui-kit's `Rating`.
+/// colour.
 pub(crate) fn star_look(
     theme: &Tokens,
     color: Option<Color32>,

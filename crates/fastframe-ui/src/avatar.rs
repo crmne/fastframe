@@ -1,5 +1,5 @@
-//! User pictures, with initials or an icon in their place, as gpui-kit's
-//! `Avatar` and `AvatarGroup` draw them.
+//! User pictures, with initials or an icon in their place, alone
+//! ([`Avatar`]) or overlapping in a group ([`AvatarGroup`]).
 
 use std::borrow::Cow;
 
@@ -310,7 +310,7 @@ fn shown_initials(initials: &str, size: Size, diameter: Option<f32>) -> String {
 }
 
 /// A large avatar's initials, `side` points across: three eighths of it,
-/// as gpui-kit sets 30 points on its 80-point large avatar, and never
+/// as the default sets 30 points on an 80-point large avatar, and never
 /// smaller than a medium avatar's, in the weight the look gives its
 /// titles (semibold in the built-in looks).
 fn large_initials_style(ctx: &egui::Context, side: f32) -> crate::TypeStyle {
@@ -363,7 +363,7 @@ fn paint_person(painter: &Painter, rect: Rect, color: Color32) {
 }
 
 /// The first letters of the first two words of `name`, or its first two
-/// letters when it is one word, in capitals (gpui-kit's rule).
+/// letters when it is one word, in capitals.
 #[must_use]
 pub(crate) fn initials(name: &str) -> String {
     // Upper-cased as they are collected, into the one string: an app names
@@ -400,7 +400,7 @@ pub(crate) fn hue_for(name: &str) -> f32 {
     (hash % HUES) as f32 * (360.0 / HUES as f32)
 }
 
-/// The colours for `name`'s initials: gpui-kit's OkLCH ring, which holds
+/// The colours for `name`'s initials: an OkLCH ring, which holds
 /// WCAG AA contrast between the initials and their background on every hue.
 pub(crate) fn identity_colors(name: &str, dark: bool) -> Identity {
     identity_for_hue(hue_for(name), dark)
@@ -1221,7 +1221,7 @@ mod tests {
     }
 
     #[test]
-    fn avatars_follow_gpui_kit_sizes() {
+    fn avatar_sizes_match_the_default_look() {
         let mut sides = Vec::new();
         crate::test_ui(|ui| {
             for size in [Size::XSmall, Size::Small, Size::Medium, Size::Large] {

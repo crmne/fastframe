@@ -21,7 +21,7 @@ pub enum Progress {
     /// [`Progress::Ring`]. The look draws it for [`Progress::Automatic`]
     /// without a value, and leaves
     /// [`progress_styles::Circular`](crate::progress_styles::Circular),
-    /// gpui-kit's spinner, to an app that names it; name this one to draw
+    /// the default spinner, to an app that names it; name this one to draw
     /// the arc in any look.
     Circular,
     /// A gauge: three quarters of a turn from seven to five o'clock, as a

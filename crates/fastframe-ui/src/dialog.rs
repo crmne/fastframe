@@ -1,5 +1,5 @@
 //! Dialogs and alert dialogs: a modal surface over the theme's overlay
-//! scrim, as gpui-kit's `Dialog` and `AlertDialog`.
+//! scrim.
 //!
 //! The modal mechanics (the layer that blocks what is beneath and keeps
 //! Tab inside, the scrim, Escape and click-outside closing, and focus
@@ -21,8 +21,8 @@ use crate::keys::consume_plain_key;
 use crate::progress::cubic_bezier;
 use crate::{Button, ButtonRole, Tokens, tokens};
 
-/// How far a dialog keeps from the window's edges, in points (gpui-kit's
-/// `spacing.lg`).
+/// How far a dialog keeps from the window's edges, in points (the large
+/// spacing step, `spacing.lg`).
 const MARGIN: f32 = 16.0;
 
 /// How far each dialog opened over another sits below it, in points.
@@ -31,14 +31,14 @@ const STACK_OFFSET: f32 = 16.0;
 /// A dialog's default width, in points (shadcn's `sm:max-w-lg`).
 const DEFAULT_WIDTH: f32 = 512.0;
 
-/// A dialog's smallest height, in points (gpui-kit's `min_h_24`).
+/// A dialog's smallest height, in points.
 const MIN_HEIGHT: f32 = 96.0;
 
 /// How a dialog appears and leaves.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum DialogEntrance {
     /// Slides down from the top of the window to its place while fading
-    /// in, over 250 ms. The default, as gpui-kit.
+    /// in, over 250 ms. The default.
     #[default]
     SlideDown,
     /// Fades in place, over 180 ms.
@@ -67,19 +67,19 @@ impl DialogEntrance {
     }
 }
 
-/// gpui-kit's slide-down curve, `cubic-bezier(1/3, 0.72, 2/3, 1)`.
+/// The slide-down curve, `cubic-bezier(1/3, 0.72, 2/3, 1)`.
 fn ease_slide_down(x: f32) -> f32 {
     cubic_bezier((1.0 / 3.0, 0.72), (2.0 / 3.0, 1.0), x)
 }
 
-/// gpui-kit's `easing_enter` motion token, `cubic-bezier(0.16, 1, 0.3, 1)`.
+/// The entering motion curve, `cubic-bezier(0.16, 1, 0.3, 1)`.
 pub(crate) fn ease_enter(x: f32) -> f32 {
     cubic_bezier((0.16, 1.0), (0.3, 1.0), x)
 }
 
-/// A modal dialog over a dimmed window, as gpui-kit's `Dialog`: a title,
-/// a description, a scrolling body and a footer of buttons, with a close
-/// button in the corner.
+/// A modal dialog over a dimmed window: a title, a description, a
+/// scrolling body and a footer of buttons, with a close button in the
+/// corner.
 ///
 /// It shows while `open` is `true` and sets it to `false` when it closes
 /// itself: on Escape, on a click outside, on its close button, or when a
@@ -267,7 +267,7 @@ impl<'a> Dialog<'a> {
     }
 
     /// The padding around the content, in points, instead of the theme's
-    /// [`dialog`](crate::Metrics::dialog) padding (16 in gpui-kit's).
+    /// [`dialog`](crate::Metrics::dialog) padding (16 in the default look).
     pub fn padding(mut self, padding: f32) -> Self {
         self.padding = Some(padding);
         self
@@ -661,8 +661,8 @@ fn header(
 
 /// The dialog's surface: the popover colour (a raised surface, lighter
 /// than the page in a dark theme), a hairline border, the theme's
-/// [`dialog`](crate::Metrics::dialog) corners (the large radius in
-/// gpui-kit's) and gpui-kit's extra-large shadow.
+/// [`dialog`](crate::Metrics::dialog) corners (the large radius in the
+/// default look) and an extra-large shadow.
 fn frame(theme: &Tokens, padding: f32) -> Frame {
     let padding = padding.round().clamp(0.0, 127.0) as i8;
     Frame::new()
@@ -676,13 +676,13 @@ fn frame(theme: &Tokens, padding: f32) -> Frame {
 }
 
 /// Tailwind's `shadow-xl` as one egui shadow: the 20-point drop with its
-/// blur, at gpui-kit's ten per cent ink.
+/// blur, at ten per cent ink.
 pub(crate) fn surface_shadow(theme: &Tokens) -> Shadow {
     theme.shadows().dialog
 }
 
 /// Where a dialog goes: its top-left corner, width and the tallest it may
-/// grow, in a window of `screen`, as gpui-kit places it.
+/// grow, in a window of `screen`.
 pub(crate) fn place(
     screen: Rect,
     width: f32,
@@ -775,12 +775,11 @@ pub struct AlertDialogResponse {
     pub response: Option<Response>,
 }
 
-/// A dialog that asks for a decision, as gpui-kit's `AlertDialog`: a
-/// title, a description, and OK (or the action it names) with an optional
-/// Cancel. A click outside never closes it; Escape answers Cancel and
-/// Enter answers OK. Opened from the keyboard, focus starts on Cancel
-/// when there is one, so a stray Enter does not confirm a destructive
-/// action.
+/// A dialog that asks for a decision: a title, a description, and OK (or
+/// the action it names) with an optional Cancel. A click outside never
+/// closes it; Escape answers Cancel and Enter answers OK. Opened from the
+/// keyboard, focus starts on Cancel when there is one, so a stray Enter
+/// does not confirm a destructive action.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, open: &mut bool) {
@@ -1452,7 +1451,7 @@ mod tests {
     }
 
     #[test]
-    fn the_entrances_take_gpui_kits_times() {
+    fn the_entrances_take_their_default_times() {
         assert_eq!(DialogEntrance::SlideDown.duration(), 0.25);
         assert_eq!(DialogEntrance::Fade.duration(), 0.18);
         assert_eq!(DialogEntrance::None.duration(), 0.0);

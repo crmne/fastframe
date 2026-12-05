@@ -40,7 +40,7 @@ impl Default for State {
     }
 }
 
-/// gpui-kit's dashboard story: six tiles and a locked note.
+/// The dashboard story: six tiles and a locked note.
 fn dashboard() -> Vec<GridArea> {
     vec![
         GridArea::new("Revenue")
@@ -70,7 +70,7 @@ fn dashboard() -> Vec<GridArea> {
     ]
 }
 
-/// A tile's card: gpui-kit's story card, bordered on the background with
+/// A tile's card: the default story card, bordered on the background with
 /// the large radius, a big value and a muted note.
 fn card(ui: &mut egui::Ui, area: &GridArea) {
     let theme = tokens(ui.ctx());

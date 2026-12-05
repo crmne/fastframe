@@ -1,4 +1,4 @@
-//! Keyboard shortcuts drawn as keycaps, as gpui-kit's `Kbd` shows them.
+//! Keyboard shortcuts drawn as keycaps.
 
 use std::borrow::Cow;
 
@@ -156,7 +156,7 @@ impl<'a> Kbd<'a> {
         self
     }
 
-    /// `shortcut` written as gpui-kit writes it: `⌃⌥⇧⌘K` on macOS,
+    /// `shortcut` written out for its keycap: `⌃⌥⇧⌘K` on macOS,
     /// `Ctrl+Alt+Shift+K` elsewhere.
     #[must_use]
     pub fn format(shortcut: &KeyboardShortcut, mac: bool) -> String {
@@ -189,7 +189,8 @@ impl<'a> Kbd<'a> {
     }
 }
 
-/// A key as gpui-kit writes it.
+/// A key written out for a keycap: a symbol on macOS where it has one,
+/// a name elsewhere.
 fn key_name(key: Key, mac: bool) -> String {
     let symbol = |mac_symbol: &str, name: &str| {
         if mac {
@@ -223,7 +224,7 @@ fn key_name(key: Key, mac: bool) -> String {
 }
 
 /// The size of a keycap in `style` around text of `text` size in
-/// `font_size` points: caption text (12 points in gpui-kit's) with a line
+/// `font_size` points: caption text (12 points by default) with a line
 /// height of 1, the style's padding (2 and 4 points by default), and at
 /// least 20 points wide, plus its border on every side.
 pub(crate) fn keycap_size(text: Vec2, font_size: f32, style: KeycapStyle) -> Vec2 {

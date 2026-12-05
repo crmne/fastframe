@@ -1,6 +1,6 @@
-//! A questionnaire, one question at a time, as gpui-kit's `Questionnaire`
-//! (the ReUI `base-nova` skin): single and multiple choice cards, a
-//! free-text answer, skip, progress, an optional review step and submit.
+//! A questionnaire, one question at a time, in the ReUI `base-nova` skin:
+//! single and multiple choice cards, a free-text answer, skip, progress, an
+//! optional review step and submit.
 
 mod keyboard;
 mod state;
@@ -98,7 +98,7 @@ impl QuestionnaireLabels {
 /// or Submit) buttons; or, once reviewing, every answer with an Edit button.
 ///
 /// Choosing a new single answer moves on by itself after a moment. The
-/// keyboard follows gpui-kit: Tab reaches each answer, Up and Down move
+/// keyboard: Tab reaches each answer, Up and Down move
 /// between answers (radio buttons select as they go), Left and Right move
 /// between questions, Space chooses, Enter confirms a chosen answer, the
 /// command key with Enter confirms from anywhere, and with
@@ -299,9 +299,8 @@ impl Ids {
     }
 }
 
-/// The questionnaire's geometry at a size, from gpui-kit's
-/// `QuestionnaireMetrics` (its spacing tokens are 2, 4, 8, 12, 16, 24 and
-/// 32 points; its radii come from the theme).
+/// The questionnaire's geometry at a size (its spacing tokens are 2, 4,
+/// 8, 12, 16, 24 and 32 points; its radii come from the theme).
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Metrics {
     root_gap: f32,
@@ -422,8 +421,7 @@ fn metrics(size: Size, theme: &Tokens) -> Metrics {
     }
 }
 
-/// The colours of a choice card, following gpui-kit's `style_choice_card`
-/// and default indicator.
+/// The colours of a choice card and its default indicator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct ChoiceLook {
     background: Color32,
@@ -493,7 +491,7 @@ fn medium_font(ui: &Ui, size: f32) -> FontId {
     crate::alert::weighted_font(ui.ctx(), size, "inter-medium")
 }
 
-/// `text` laid out in `font` with gpui-kit's line height, wrapping at
+/// `text` laid out in `font` with the default line height, wrapping at
 /// `width`.
 fn text_galley(ui: &Ui, text: &str, font: FontId, line_height: f32, width: f32) -> Arc<Galley> {
     let mut job = LayoutJob::simple(text.to_owned(), font, Color32::PLACEHOLDER, width);
@@ -547,7 +545,7 @@ fn handle_keys(ui: &mut Ui, state: &mut QuestionnaireState, ids: Ids) -> bool {
             focused
         }
         // With nothing focused, keys reach the questionnaire under the
-        // pointer, as they reach gpui-kit's focused root: after a click on
+        // pointer, as if it were the focused root: after a click on
         // an answer, a shortcut or an arrow works without a Tab first.
         None => {
             let last = ui.data(|data| data.get_temp::<Rect>(ids.0));
@@ -712,7 +710,7 @@ fn show_item(
 
         if let Some(error) = state.error_at(ix) {
             let text = labels.error_text(error);
-            // gpui-kit's 8-point margin on top of the item gap.
+            // An 8-point margin on top of the item gap.
             let space = crate::theme::spacing(ui.ctx());
             ui.add_space(space.small);
             let galley = text_galley(

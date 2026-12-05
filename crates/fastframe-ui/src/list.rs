@@ -173,10 +173,9 @@ pub struct ListRow {
 
 type RowFn<'a, T> = Box<dyn Fn(ListIndex) -> T + 'a>;
 
-/// A list of selectable rows, as gpui-kit's `List`: optional sections with
-/// headers and footers, a search field, a loading placeholder, an empty
-/// state and a load-more hook for paging. Only the rows in view are laid
-/// out.
+/// A list of selectable rows: optional sections with headers and footers,
+/// a search field, a loading placeholder, an empty state and a load-more
+/// hook for paging. Only the rows in view are laid out.
 ///
 /// The list owns the selection and the search text (in a [`ListState`]);
 /// you own the rows. When the search text changes, filter your rows and
@@ -303,7 +302,7 @@ impl<'a> List<'a> {
         self
     }
 
-    /// Whether Escape clears the selection (`true`, as gpui-kit's).
+    /// Whether Escape clears the selection (`true` by default).
     pub fn reset_on_cancel(mut self, reset: bool) -> Self {
         self.reset_on_cancel = reset;
         self
@@ -878,7 +877,7 @@ pub(crate) enum Step {
 }
 
 /// Where `step` takes the selection at `current` in a list of `len`
-/// rows: Up and Down wrap at the ends, as gpui-kit's, and from no
+/// rows: Up and Down wrap at the ends, and from no
 /// selection Down starts at the first row and Up at the last.
 pub(crate) fn step_ordinal(current: Option<usize>, len: usize, step: Step) -> Option<usize> {
     if len == 0 {
@@ -1062,9 +1061,9 @@ pub(crate) fn row_background(theme: &crate::Colors, look: ListItemLook, hovered:
     }
 }
 
-/// gpui-kit's `ListItem`: a clickable row laid out by the theme's
+/// A list item: a clickable row laid out by the theme's
 /// [`list_row`](crate::Metrics::list_row) (12 points of padding at the
-/// sides and 4 above and below in gpui-kit), its content laid out by `add`
+/// sides and 4 above and below by default), its content laid out by `add`
 /// (told whether the row is hovered). The row's background goes behind it.
 pub(crate) fn list_item(
     ui: &mut Ui,
@@ -1313,7 +1312,7 @@ fn search_field(
     *query != before
 }
 
-/// Three pulsing placeholder rows, as gpui-kit's list shows while loading.
+/// Three pulsing placeholder rows, shown while the list loads.
 fn loading_rows(ui: &mut Ui) {
     egui::Frame::new()
         .inner_margin(egui::Margin::symmetric(12, 10))
@@ -1333,7 +1332,7 @@ fn loading_rows(ui: &mut Ui) {
         });
 }
 
-/// An empty list: gpui-kit's faint inbox, centred.
+/// An empty list: a faint inbox, centred.
 fn empty_state(ui: &mut Ui, theme: &Tokens) {
     let width = ui.available_width();
     let (rect, response) = ui.allocate_exact_size(vec2(width, 120.0), Sense::hover());

@@ -1,6 +1,6 @@
-//! File attachments, as gpui-kit's `Attachment` draws them: chips and cards
-//! with an icon by file type or a preview, the name and size, upload
-//! progress, and remove and retry controls.
+//! File attachments: chips and cards with an icon by file type or a
+//! preview, the name and size, upload progress, and remove and retry
+//! controls.
 
 use std::sync::Arc;
 
@@ -216,7 +216,7 @@ const BAR: f32 = 2.0;
 /// A vertical card's width (`7.5rem`).
 const CARD_WIDTH: f32 = 120.0;
 
-/// gpui-kit's card geometry at a size.
+/// The default card geometry at a size.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Metrics {
     pub(crate) height: f32,
@@ -1345,7 +1345,7 @@ mod tests {
     }
 
     #[test]
-    fn metrics_follow_gpui_kit() {
+    fn card_metrics_match_the_default_look() {
         let m = metrics(Size::Medium);
         assert_eq!((m.height, m.chip_width, m.media), (56.0, 232.0, 38.0));
         assert_eq!(metrics(Size::XSmall).height, 40.0);

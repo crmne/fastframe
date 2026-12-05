@@ -1,5 +1,5 @@
-//! Specimens: components our apps already draw that gpui-kit has no
-//! counterpart for, copied from each app onto synthetic data and
+//! Specimens: components our apps already draw that fastframe-ui has no
+//! counterpart for yet, copied from each app onto synthetic data and
 //! fastframe-ui's theme, to decide which become fastframe-ui components.
 //! They are not part of fastframe-ui's API and stay off the docs site.
 

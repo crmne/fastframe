@@ -26,22 +26,22 @@ impl Default for State {
     }
 }
 
-/// The details of a crate, as gpui-kit's story lists them.
+/// The details of a crate, as a package page lists them.
 fn details() -> DescriptionList {
     DescriptionList::new()
         .columns(3)
-        .item("Name", "gpui-kit", 1)
+        .item("Name", "fastframe-ui", 1)
         .item(
             "Description",
-            "UI components for building fantastic desktop applications with GPUI: \
+            "UI components for building fantastic desktop applications with egui: \
              Button, Input, Table, List, Select, DatePicker and many more.",
             2,
         )
         .item("Version", "0.1.0", 1)
-        .item("License", "Apache-2.0", 1)
-        .item("Author", "Longbridge", 1)
+        .item("License", "MIT", 1)
+        .item("Author", "Carmine Paolino", 1)
         .separator()
-        .item("Repository", "https://github.com/longbridge/gpui-kit", 2)
+        .item("Repository", "https://github.com/crmne/fastframe", 2)
         .item("Category", "UI, Desktop, Framework", 1)
         .item(
             "This is a long label for Platform",

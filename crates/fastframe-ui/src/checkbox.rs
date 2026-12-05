@@ -1,4 +1,4 @@
-//! The pieces of gpui-kit's checkbox that other controls share: its
+//! The pieces of the default checkbox that other controls share: its
 //! colours and check mark, and the row that lays an indicator (a box,
 //! circle or track) out beside a label, for
 //! [`toggle_styles`](crate::toggle_styles) and radios.
@@ -66,7 +66,7 @@ pub(crate) struct IndicatorColors {
     pub(crate) thumb: Part,
 }
 
-/// gpui-kit's `input_background`: the page in light themes, a faint wash
+/// An input's background: the page in light themes, a faint wash
 /// of the input border in dark ones.
 pub(crate) fn input_background(theme: &Tokens) -> Color32 {
     if theme.dark {
@@ -77,7 +77,7 @@ pub(crate) fn input_background(theme: &Tokens) -> Color32 {
 }
 
 /// The colours of a checkbox that is `filled` (checked or mixed) or not,
-/// following gpui-kit's `Checkbox`, filled with `fill` (the primary colour
+/// as the default checkbox draws them, filled with `fill` (the primary colour
 /// unless the toggle has a tint).
 pub(crate) fn look(theme: &Tokens, fill: crate::Fill, filled: bool, disabled: bool) -> Look {
     let primary = fill.background;
@@ -136,8 +136,8 @@ pub(crate) enum Mark {
     Dash,
 }
 
-/// Paints Lucide's check or minus icon, as gpui-kit draws them, filling
-/// `rect` (a 24-unit view box with a 2-unit stroke).
+/// Paints Lucide's check or minus icon, as the default checkbox draws them,
+/// filling `rect` (a 24-unit view box with a 2-unit stroke).
 pub(crate) fn paint_mark(painter: &Painter, rect: Rect, mark: Mark, color: Color32) {
     let unit = rect.width() / 24.0;
     let at = |x: f32, y: f32| pos2(rect.left() + x * unit, rect.top() + y * unit);
@@ -154,7 +154,7 @@ pub(crate) fn paint_mark(painter: &Painter, rect: Rect, mark: Mark, color: Color
 }
 
 /// A control's indicator (a box, circle or track) laid out beside an
-/// optional label and description, gpui-kit's checkbox, radio and switch
+/// optional label and description: the default checkbox, radio and switch
 /// row.
 pub(crate) struct Row {
     pub(crate) response: Response,
@@ -213,7 +213,7 @@ pub(crate) fn allocate_row(
         crate::bidi::reorder(text.into_galley(ui, Some(wrap), width, FontId::proportional(size)))
     };
     let label = label.map(|text| galley(text, layout.text_size));
-    // gpui-kit's stories set descriptions in `text_xs`.
+    // Descriptions are set in 12-point text (`text_xs`).
     let description = description.map(|text| galley(text, 12.0));
     let has_text = label.is_some() || description.is_some();
 

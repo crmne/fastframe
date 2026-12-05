@@ -1,5 +1,5 @@
 //! The named colours theme files may use (`neutral-200`, `blue-500`), from
-//! shadcn/ui's colour index as gpui-kit bundles it. Generated; do not edit.
+//! shadcn/ui's colour index. Generated; do not edit.
 
 /// `(family, [(scale, 0xRRGGBB)])` for every named colour family.
 pub(crate) const FAMILIES: &[(&str, &[(u16, u32)])] = &[

@@ -22,7 +22,7 @@ pub enum Progress {
     /// A dial of eight ticks, one lit and the ones behind it fading, a
     /// step at a time; with a value, a [`Progress::Ring`].
     /// The look draws it for [`Progress::Automatic`] without a value, and
-    /// leaves [`progress_styles::Circular`], gpui-kit's spinner, to an app
+    /// leaves [`progress_styles::Circular`], the default spinner, to an app
     /// that names it; name this one to draw the dial in any look.
     Circular,
     /// A ring of ticks lit with the signal up to the value.

@@ -25,7 +25,7 @@ Each is one native binary, with no browser engine. [Chat with Work Desktop](http
 
 **Text looks native.** Hinting and antialiasing follow the desktop's settings. Inter is bundled with tabular figures, and installed fonts cover every script Inter lacks. See [fastframe-text](/fastframe-text/) and [fastframe-fonts](/fastframe-fonts/).
 
-**Components come ready.** [fastframe-ui](/fastframe-ui/) draws gpui-kit's components with egui: buttons, inputs, tables, sidebars, dialogs, menus and dozens more, in four looks and 21 bundled theme files, light and dark. Each one has [a page](/components/) that runs it beside its code.
+**Components come ready.** [fastframe-ui](/fastframe-ui/) draws a full set of components with egui: buttons, inputs, tables, sidebars, dialogs, menus and dozens more, in four looks and 21 bundled theme files, light and dark. Each one has [a page](/components/) that runs it beside its code.
 
 **The app keeps running without a window.** A tray item on every platform, the window back on demand at its size and place, one running copy per user, start at login. See [fastframe-tray](/fastframe-tray/) and [fastframe-shell](/fastframe-shell/).
 
@@ -40,8 +40,8 @@ Each is one native binary, with no browser engine. [Chat with Work Desktop](http
 | Word | Meaning |
 | :--- | :--- |
 | Crate | One `fastframe-*` package with one job. Apps take only the ones they use. |
-| Look | How fastframe-ui draws its components: shadcn (gpui-kit's), fastframe, Signal or Studio. |
-| Theme | The colours a look draws with. A gpui-kit theme file loads unchanged. |
+| Look | How fastframe-ui draws its components: shadcn (the default), fastframe, Signal or Studio. |
+| Theme | The colours a look draws with, read from a JSON theme file. |
 | Gallery | Every fastframe-ui component, and test apps that combine them, in the browser and natively with `cargo run -p fastframe-gallery`. |
 | Fork | The apps' builds of egui and winit, carrying fixes sent upstream until a release includes them. See [the forks](/getting-started/#egui-and-winit-forks). |
 

@@ -2,7 +2,7 @@
 //!
 //! A [`DatePicker`] says what it is bound to (a date or a range), which
 //! dates can be picked, and its [`Size`]. A [`DatePickerStyle`] decides how
-//! it shows: the built-in styles in [`date_picker_styles`] are gpui-kit's
+//! it shows: the built-in styles in [`date_picker_styles`] are the default
 //! date picker, a field that opens a calendar in a popover, and its
 //! calendar shown in place. Set one for one picker with
 //! [`DatePicker::style`] or for a part of the window with
@@ -177,18 +177,18 @@ impl DatePickerConfiguration<'_> {
     }
 }
 
-/// The styles that show gpui-kit's date picker.
+/// The built-in styles of the date picker.
 pub mod date_picker_styles {
     use egui::{Color32, CornerRadius, Stroke, StrokeKind};
 
     use super::{DatePickerConfiguration, DatePickerStyle};
 
-    /// gpui-kit's date picker, and the default: a field showing the value
+    /// The date picker as a field, and the default: a field showing the value
     /// that opens a calendar in a popover under it.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Field;
 
-    /// gpui-kit's calendar, shown in place and always open, in a bordered
+    /// The calendar, shown in place and always open, in a bordered
     /// frame.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Graphical;
@@ -299,7 +299,7 @@ pub(crate) fn place(anchor: Rect, size: Vec2, screen: Rect) -> Pos2 {
     pos2(x.round(), y.round())
 }
 
-/// `date` as gpui-kit shows it by default: `2026/11/24`.
+/// `date` as the field shows it by default: `2026/11/24`.
 fn default_format(date: Date) -> String {
     format!("{:04}/{:02}/{:02}", date.year(), date.month(), date.day())
 }
@@ -517,8 +517,7 @@ impl<'a> DatePicker<'a> {
         self
     }
 
-    /// The weekday the calendar's rows start on. Sunday by default, as
-    /// gpui-kit.
+    /// The weekday the calendar's rows start on. Sunday by default.
     pub fn first_day_of_week(mut self, day: Weekday) -> Self {
         self.calendar.first_day = day;
         self
@@ -633,7 +632,7 @@ impl<'a> DatePicker<'a> {
     }
 }
 
-/// The popover's frame: gpui-kit's `popover_style`, popover fill, a
+/// The popover's frame: the default popover style, popover fill, a
 /// hairline ring, the look's radius and a medium shadow, 12 points in.
 fn popover_frame(theme: &Tokens) -> Frame {
     Frame::new()
@@ -779,7 +778,7 @@ impl<'a> DatePicker<'a> {
                 .memory(|m| m.area_rect(layer_id))
                 .map_or(vec2(260.0, 320.0), |r| r.size());
             let position = place(rect, last_size, screen);
-            // Quick, gpui-kit's 150 ms.
+            // Quick, 150 ms by default.
             let animation_time = crate::Speed::Quick.seconds(ui);
             let progress =
                 ui.ctx()

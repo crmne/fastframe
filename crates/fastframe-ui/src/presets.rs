@@ -1,5 +1,6 @@
-//! The themes gpui-kit bundles, as it ships them: Ayu, Catppuccin, Gruvbox,
-//! Solarized, Tokyo Night and the rest, each in its light and dark forms.
+//! The bundled themes, unchanged from their theme files: Ayu, Catppuccin,
+//! Gruvbox, Solarized, Tokyo Night and the rest, each in its light and dark
+//! forms.
 
 use std::sync::OnceLock;
 

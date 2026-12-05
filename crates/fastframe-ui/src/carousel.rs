@@ -15,11 +15,11 @@ use crate::spinner::reduced_motion;
 use crate::{Button, Icon, Rounded, Size, paint, tokens};
 
 /// The gap between the slides and the buttons beside them, and between the
-/// slides and the indicators (gpui-kit's `mr_4`, `ml_4` and `gap_4`).
+/// slides and the indicators, in points.
 const GAP: f32 = 16.0;
 /// A dot indicator's diameter.
 const DOT: f32 = 8.0;
-/// The gap between indicators (gpui-kit's `gap_2`).
+/// The gap between indicators, in points.
 const INDICATOR_GAP: f32 = 8.0;
 /// A vertical carousel's height unless set.
 const VERTICAL_HEIGHT: f32 = 240.0;
@@ -32,7 +32,7 @@ pub enum CarouselIndicators {
     /// A dot per slide, the current one filled. The default.
     #[default]
     Dots,
-    /// A small numbered button per slide, as gpui-kit's story shows.
+    /// A small numbered button per slide.
     Numbers,
 }
 
@@ -555,8 +555,8 @@ impl<'a> Carousel<'a> {
             }
         }
         if moved_by_pointer && !response.has_focus() {
-            // gpui-kit moves focus to the carousel after a click on its
-            // controls, so the keys keep working, without drawing the ring.
+            // A click on the controls moves focus to the carousel, so the
+            // keys keep working, without drawing the ring.
             response.request_focus();
             state.pointer_focus = true;
         }

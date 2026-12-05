@@ -12,17 +12,17 @@ use egui::{
 use crate::color::{darken, lighten, with_opacity};
 use crate::{Icon, Size, Slider, Tokens, Tooltip, paint, tokens};
 
-/// The popover's width, in points (gpui-kit's `w_72`).
+/// The popover's width, in points.
 const POPOVER_WIDTH: f32 = 288.0;
-/// The popover's padding (gpui-kit's `p_3` plus the panel's `p_0p5`).
+/// The popover's padding: 12 points, plus the panel's 2.
 const POPOVER_PADDING: f32 = 14.0;
 /// The gap between the trigger and the popover.
 const POPOVER_GAP: f32 = 4.0;
-/// A palette swatch's side (gpui-kit's `size_5`).
+/// A palette swatch's side, in points.
 const SWATCH: f32 = 20.0;
-/// The gap between swatches (gpui-kit's `gap_1`).
+/// The gap between swatches, in points.
 const SWATCH_GAP: f32 = 4.0;
-/// The tailwind families of the palette, one row each (gpui-kit's order).
+/// The tailwind families of the palette, one row each, in this order.
 const PALETTE_FAMILIES: [&str; 9] = [
     "stone", "red", "orange", "yellow", "green", "cyan", "blue", "purple", "pink",
 ];
@@ -105,7 +105,7 @@ pub(crate) fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (f32, f32, f32) {
 }
 
 /// Parses `#rgb`, `#rgba`, `#rrggbb` and `#rrggbbaa`, with or without the
-/// `#`, as gpui-kit's picker does.
+/// `#`.
 pub(crate) fn parse_hex(value: &str) -> Option<Color32> {
     let value = value.trim();
     let value = value.strip_prefix('#').unwrap_or(value);
@@ -142,8 +142,7 @@ pub(crate) fn format_hex(color: Color32) -> String {
     }
 }
 
-/// The palette's rows: each family from darkest to lightest, as gpui-kit
-/// lays them out.
+/// The palette's rows: each family from darkest to lightest.
 pub(crate) fn palette() -> Vec<Vec<Color32>> {
     PALETTE_FAMILIES
         .iter()
@@ -163,7 +162,7 @@ pub(crate) fn palette() -> Vec<Vec<Color32>> {
         .collect()
 }
 
-/// gpui-kit's featured colours: the theme's six hues, each in full and
+/// The featured colours: the theme's six hues, each in full and
 /// light.
 fn featured(theme: &Tokens) -> Vec<Color32> {
     let h = &theme.hues;
@@ -184,7 +183,7 @@ fn featured(theme: &Tokens) -> Vec<Color32> {
 }
 
 /// The side of `count` swatches that fit `width` with gaps, at most
-/// [`SWATCH`] (gpui-kit's swatches shrink to fit their row).
+/// [`SWATCH`] (swatches shrink to fit their row).
 pub(crate) fn swatch_side(width: f32, count: usize) -> f32 {
     if count == 0 {
         return SWATCH;
@@ -204,7 +203,7 @@ pub(crate) fn swatch_look(color: Color32, hovered: bool, pressed: bool) -> (Colo
     }
 }
 
-/// The trigger square's side for `size` (gpui-kit's `size_with`).
+/// The trigger square's side for `size`.
 pub(crate) fn trigger_side(size: Size) -> f32 {
     match size {
         Size::XSmall => 16.0,
@@ -258,7 +257,7 @@ struct PickerState {
 }
 
 /// A colour picker: a swatch, or a framed field with
-/// [`ColorPicker::field`], that opens a popover with gpui-kit's palette,
+/// [`ColorPicker::field`], that opens a popover with the default palette,
 /// a saturation and value square with hue and alpha sliders, and a hex
 /// input.
 ///
@@ -353,7 +352,7 @@ impl<'a> ColorPicker<'a> {
     }
 
     /// A full-width framed field showing the swatch and its hex value, for
-    /// forms (gpui-kit's `ColorSelect`).
+    /// forms.
     pub fn field(mut self) -> Self {
         self.field = true;
         self
@@ -781,7 +780,7 @@ pub(crate) fn popover_position(trigger: Rect, size: Vec2, screen: Rect) -> Pos2 
     pos2(x, y)
 }
 
-/// gpui-kit's segmented tab bar between the two panels.
+/// The segmented tab bar between the two panels.
 fn panel_tabs(ui: &mut Ui, theme: &Tokens, panel: &mut Panel, width: f32) {
     let (bar, _) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
     let painter = ui.painter();
@@ -1358,7 +1357,7 @@ mod tests {
     }
 
     #[test]
-    fn the_trigger_follows_gpui_kit_sizes() {
+    fn the_trigger_side_follows_its_size() {
         let mut sizes = Vec::new();
         crate::test_ui(|ui| {
             let mut color = Color32::RED;

@@ -118,7 +118,7 @@ impl BadgeConfiguration<'_> {
     }
 }
 
-/// gpui-kit's badge.
+/// The built-in badge styles.
 pub mod badge_styles {
     use egui::{CornerRadius, Stroke, StrokeKind};
 
@@ -493,9 +493,9 @@ pub(crate) fn count_width(text_width: f32, height: f32) -> f32 {
     (text_width + 8.0).max(height).round()
 }
 
-/// Where a count sits against its content's top right corner, as gpui-kit
-/// places it: `(top, right)` in points, for a count `chars` long. A
-/// positive `right` pushes the badge past the corner.
+/// Where a count sits against its content's top right corner, by default:
+/// `(top, right)` in points, for a count `chars` long. A positive
+/// `right` pushes the badge past the corner.
 fn count_offset(size: Size, chars: usize) -> (f32, f32) {
     let chars = chars as f32;
     match size {

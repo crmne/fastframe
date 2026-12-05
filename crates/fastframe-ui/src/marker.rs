@@ -1,5 +1,5 @@
-//! Status lines in a transcript, as gpui-kit's `Marker` draws them ("Today",
-//! "Thinking...", "Alice joined"), and TonePush's two-part marker chip.
+//! Status lines in a transcript ("Today", "Thinking...", "Alice joined"),
+//! and TonePush's two-part marker chip.
 
 use std::sync::Arc;
 
@@ -75,15 +75,15 @@ pub struct Marker<'a> {
 const GAP: f32 = 8.0;
 /// The icon slot (`size_4`).
 const ICON: f32 = 16.0;
-/// The line height of gpui-kit's body text (`text_sm`, 1.5), for tests:
-/// a marker's text is in the look's body size.
+/// The line height of the default body text (14 points, `text_sm`, at
+/// 1.5), for tests: a marker's text is in the look's body size.
 #[cfg(test)]
 const LINE_HEIGHT: f32 = 21.0;
-/// How long one shimmer sweep takes (gpui-kit's 2 s).
+/// How long one shimmer sweep takes (2 s).
 const SHIMMER_SECONDS: f64 = 2.0;
 /// How wide the shimmer's highlight is, as a share of the text's width.
 const SHIMMER_SPREAD: f32 = 0.3;
-/// How many bands build the highlight's soft edges (gpui-kit's 12 layers).
+/// How many bands build the highlight's soft edges (12 layers).
 const SHIMMER_LAYERS: usize = 12;
 
 impl<'a> Marker<'a> {
@@ -302,7 +302,7 @@ pub(crate) fn shimmer_centre(phase: f32) -> f32 {
 /// Paints `galley` at `pos` in `base`, with a soft band of `highlight`
 /// sweeping across it every two seconds: the band is built of
 /// [`SHIMMER_LAYERS`] nested clips, narrower and brighter towards the
-/// middle, as gpui-kit's `ShimmerText` layers its gradient. It moves on
+/// middle, layered like a gradient. It moves on
 /// the [`SMOOTH_FPS`](crate::motion::SMOOTH_FPS) grid and asks for its
 /// next frame, so paint it only while it is on screen.
 pub(crate) fn paint_shimmer(

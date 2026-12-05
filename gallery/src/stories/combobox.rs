@@ -33,7 +33,7 @@ impl Default for State {
             grouped: None,
             disabled_items: None,
             tags: vec!["rust".to_owned()],
-            known_tags: ["rust", "egui", "gpui", "wasm"].map(str::to_owned).to_vec(),
+            known_tags: ["rust", "egui", "iced", "wasm"].map(str::to_owned).to_vec(),
             limited: vec!["next"],
             playlists: vec!["focus"],
             partly: vec!["road"],

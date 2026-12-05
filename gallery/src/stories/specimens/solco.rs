@@ -1,5 +1,5 @@
-//! Specimens from Solco: its general components that gpui-kit has no
-//! counterpart for, copied from `~/Code/solco` onto a made-up library and
+//! Specimens from Solco: its general components that the built-in set has
+//! no counterpart for, copied from `~/Code/solco` onto a made-up library and
 //! fastframe-ui's theme (Solco's palette roles read from the theme fields
 //! `Colors::from_base` maps them to).
 

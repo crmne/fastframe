@@ -87,7 +87,7 @@ All in `crates/fastframe-ui/src/signal_styles/`, public as `fastframe_ui::signal
 | Picker | `Picker::{Menu, Radio, Segmented}` | A neutral key with up and down chevrons that stays down while its menu is open; a round well whose middle lights like an LED; a sunken tray whose chosen segment is a key lit with the signal, its label in dark ink. |
 | Input (and every field that draws through it) | `Input::Bordered` | A well with a hairline edge that lights with the signal (1.5 points and a glow) while it has the keyboard, and turns danger when invalid. |
 | Date picker | `DatePicker::{Field, Graphical}` | The field as the input well; the inline calendar on a plate. |
-| Progress | `Progress::{Automatic, Linear, Circular, Ring}` | A segment meter that lights to the value (the lit run glows in dark); a dial of eight ticks stepping round; a ring of ticks lit to the value. An app that names gpui-kit's `Circular` keeps its spinner. |
+| Progress | `Progress::{Automatic, Linear, Circular, Ring}` | A segment meter that lights to the value (the lit run glows in dark); a dial of eight ticks stepping round; a ring of ticks lit to the value. An app that names the original `Circular` keeps its spinner. |
 | Disclosure | `Disclosure::{Row, Accordion}` | A 28-point row with a solid pointer that turns down and lights as it opens; accordion items with a plus that folds into a minus. |
 | Alert | `Alert::{Standard, Banner, Callout}` | A plate faintly tinted (6 % light, 9 % dark) with a hairline of its tint, the icon in the tint and the words in the ink; banners square. |
 | Group box | `GroupBox::{Plate (look default), Plain, Fill, Outline}` | A flat plate a step off the page with a hairline and the large radius, under a silkscreen caption. |

@@ -1,5 +1,5 @@
 //! Description lists: labels and their values laid out in rows and
-//! columns, as gpui-kit's `DescriptionList`.
+//! columns.
 
 use std::sync::Arc;
 
@@ -25,7 +25,7 @@ use crate::{Size, Tokens, tokens};
 ///         .columns(2)
 ///         .item("Version", "0.1.0", 1)
 ///         .item("License", "Apache-2.0", 1)
-///         .item("Repository", "github.com/longbridge/gpui-kit", 2),
+///         .item("Repository", "github.com/crmne/fastframe", 2),
 /// );
 /// # }
 /// ```
@@ -165,7 +165,7 @@ pub(crate) fn group_rows(spans: &[Option<usize>], columns: usize) -> Vec<Vec<usi
 
 /// The widths of a row's items across `width`: each starts at its share
 /// of the columns and the room left over is split evenly, as flexbox does
-/// with gpui-kit's `flex_1` and `flex_basis`.
+/// with `flex: 1` and a `flex-basis`.
 pub(crate) fn item_widths(width: f32, spans: &[usize], columns: usize) -> Vec<f32> {
     if spans.is_empty() {
         return Vec::new();

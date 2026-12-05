@@ -173,7 +173,7 @@ impl<'a> Slider<'a> {
     }
 
     /// Hides the thumbs and ignores the pointer and keys, keeping the
-    /// value visible, as gpui-kit does.
+    /// value visible.
     pub fn disabled(mut self, disabled: bool) -> Self {
         self.disabled = disabled;
         self
@@ -322,9 +322,9 @@ pub(crate) struct Look {
     pub(crate) ring: Color32,
 }
 
-/// The colours of a slider, following gpui-kit's `Slider`: the bar's
-/// colour at a fifth for the track (two fifths while pressed), in full for
-/// the fill, and at half for the thumb's edge.
+/// The colours of a slider: the bar's colour at a fifth for the track
+/// (two fifths while pressed), in full for the fill, and at half for the
+/// thumb's edge.
 pub(crate) fn look(
     theme: &Tokens,
     bar: Option<Color32>,
@@ -361,8 +361,8 @@ pub(crate) fn grabs_start(fraction: f32, start: f32, end: f32) -> bool {
 impl egui::Widget for Slider<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let theme = tokens(ui.ctx());
-        // The track's thickness across the bar (gpui-kit's `h_6`), the bar's
-        // and the thumb's diameter, from the look's slider metrics.
+        // The track's thickness across the bar (24 points by default), the
+        // bar's and the thumb's diameter, from the look's slider metrics.
         let crate::metrics::SliderMetrics {
             track,
             bar: thickness,

@@ -36,7 +36,7 @@ pub(crate) fn phase(time: f64, period: f64) -> f32 {
     (time / period).fract() as f32
 }
 
-/// gpui's `ease_in_out`: quadratic in, quadratic out.
+/// The `ease_in_out` curve: quadratic in, quadratic out.
 pub(crate) fn ease_in_out(t: f32) -> f32 {
     let t = t.clamp(0.0, 1.0);
     if t < 0.5 {

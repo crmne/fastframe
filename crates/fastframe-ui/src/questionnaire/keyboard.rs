@@ -1,5 +1,4 @@
-//! What a key does in a questionnaire, as a pure function: gpui-kit's
-//! `gpui_base::questionnaire::handle_key_down`.
+//! What a key does in a questionnaire, as a pure function.
 
 use super::state::Focused;
 

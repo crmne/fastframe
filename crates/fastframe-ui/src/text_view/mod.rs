@@ -1,4 +1,4 @@
-//! Markdown and plain text, as gpui-kit's `TextView` renders them:
+//! Markdown and plain text, as the default look renders them:
 //! headings that step down gently from the body size, paragraphs with a
 //! 12-point gap, inline code on the accent colour, framed code blocks with
 //! their language, block quotes behind a bar, lists with painted bullets,
@@ -23,10 +23,10 @@ const SEMIBOLD: &str = "inter-semibold";
 const BOLD: &str = "inter-bold";
 
 /// The narrowest a table column shrinks to before the table scrolls
-/// sideways (gpui-kit's 4 rem).
+/// sideways (4 rem).
 const COLUMN_FLOOR: f32 = 64.0;
 
-/// Renders Markdown, or plain text, as gpui-kit's `TextView` does.
+/// Renders Markdown, or plain text.
 ///
 /// The text is selectable (and copyable) across all its blocks. A clicked
 /// link opens through [`egui::Context::open_url`] unless
@@ -110,7 +110,7 @@ impl<'a> TextView<'a> {
         self
     }
 
-    /// The space between blocks, in points (gpui-kit's 0.75 rem, 12).
+    /// The space between blocks, in points (0.75 rem, 12, by default).
     pub fn paragraph_gap(mut self, points: f32) -> Self {
         self.paragraph_gap = points;
         self
@@ -178,8 +178,8 @@ fn parsed(ctx: &egui::Context, source: &str) -> Arc<Vec<Block>> {
 }
 
 /// A heading's size relative to the body, its line height and the gap
-/// above it relative to its own size: gpui-kit's `heading_metrics`, where
-/// hierarchy comes from weight more than size.
+/// above it relative to its own size, where hierarchy comes from weight
+/// more than size.
 pub(crate) fn heading_metrics(level: u8) -> (f32, f32, f32) {
     match level {
         1 => (1.8, 1.25, 1.1),
@@ -203,7 +203,7 @@ pub(crate) enum Previous {
 }
 
 /// The space between a block and the one before it, which left `after`
-/// below itself: gpui-kit's collapsing margins around headings and rules.
+/// below itself: collapsing margins around headings and rules.
 pub(crate) fn space_above(
     block_heading_size: Option<(f32, f32)>,
     is_rule: bool,
@@ -223,7 +223,7 @@ pub(crate) fn space_above(
     after
 }
 
-/// An ordered item's label, as gpui-kit numbers them: numbers at the top
+/// An ordered item's label, by depth: numbers at the top
 /// level, then capital letters, then small ones.
 pub(crate) fn ordered_label(start: u32, index: usize, depth: usize) -> String {
     let ordinal = start as usize + index;
@@ -867,7 +867,7 @@ impl View<'_> {
             color: theme.foreground,
             line_height: (size * 1.5).round(),
         };
-        // gpui-kit's header row keeps the body weight on a muted fill.
+        // The header row keeps the body weight on a muted fill.
         let head_font = Font {
             families: &[],
             ..font
@@ -990,7 +990,7 @@ impl View<'_> {
     }
 }
 
-/// gpui-kit's bullets by depth (`•`, `◦`, `▪`, `‣`, `⁃`), painted so they
+/// The bullets by depth (`•`, `◦`, `▪`, `‣`, `⁃`), painted so they
 /// never depend on the font, with their right edge at `right`.
 fn paint_bullet(
     painter: &egui::Painter,

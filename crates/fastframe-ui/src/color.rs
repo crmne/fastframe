@@ -1,5 +1,6 @@
-//! Parsing theme colours and the colour arithmetic gpui-kit's theme
-//! fallbacks use, so a theme file resolves to the same colours here.
+//! Parsing theme colours and the colour arithmetic the theme files'
+//! fallbacks use, so a theme file resolves to the colours its format
+//! defines.
 
 use egui::Color32;
 
@@ -8,7 +9,7 @@ use crate::tailwind;
 /// Parses a theme colour: `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA`, a named
 /// colour (`white`, `black`, `transparent`, `neutral-200`), any of those with
 /// an opacity (`neutral-200/60`, in percent), or a `linear-gradient(...)`,
-/// which resolves to its first colour as gpui-kit's solid fallback does.
+/// which resolves to its first colour, the solid fallback.
 pub(crate) fn parse(value: &str) -> Option<Color32> {
     let value = value.trim();
     if let Some(inner) = value
@@ -75,15 +76,15 @@ pub(crate) fn from_rgb(rgb: u32) -> Color32 {
     Color32::from_rgb(r, g, b)
 }
 
-/// The colour with its alpha multiplied by `factor` (gpui's `opacity`, and
-/// its `mix_oklab` with transparent black, which comes to the same).
+/// The colour with its alpha multiplied by `factor` (the same as an OKLab
+/// mix with transparent black).
 pub(crate) fn with_opacity(color: Color32, factor: f32) -> Color32 {
     let [r, g, b, a] = color.to_srgba_unmultiplied();
     let alpha = (f32::from(a) * factor.clamp(0.0, 1.0)).round() as u8;
     Color32::from_rgba_unmultiplied(r, g, b, alpha)
 }
 
-/// `top` painted over `bottom` (gpui's `blend`).
+/// `top` painted over `bottom`.
 pub(crate) fn blend(bottom: Color32, top: Color32) -> Color32 {
     let [br, bg, bb, ba] = bottom.to_srgba_unmultiplied().map(f32::from);
     let [tr, tg, tb, ta] = top.to_srgba_unmultiplied().map(f32::from);
@@ -208,14 +209,12 @@ pub(crate) fn held(fill: Color32, dark: bool, text: Color32) -> Color32 {
     }
 }
 
-/// The colour with its HSL lightness multiplied by `1 - factor` (gpui's
-/// `darken`).
+/// The colour with its HSL lightness multiplied by `1 - factor`.
 pub(crate) fn darken(color: Color32, factor: f32) -> Color32 {
     scale_lightness(color, 1.0 - factor.clamp(0.0, 1.0))
 }
 
-/// The colour with its HSL lightness multiplied by `1 + factor` (gpui's
-/// `lighten`).
+/// The colour with its HSL lightness multiplied by `1 + factor`.
 pub(crate) fn lighten(color: Color32, factor: f32) -> Color32 {
     scale_lightness(color, 1.0 + factor.clamp(0.0, 1.0))
 }

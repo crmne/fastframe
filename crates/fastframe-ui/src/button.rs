@@ -3,7 +3,7 @@
 //! A [`Button`] says what it is: its label and icon, its [`ButtonRole`]
 //! (what pressing it does), its [`Tint`] and its [`Size`]. A
 //! [`ButtonStyle`] decides how it looks. The built-in styles in
-//! [`button_styles`] draw gpui-kit's buttons; an app can write its own and
+//! [`button_styles`] draw the default buttons; an app can write its own and
 //! set it for one button with [`Button::style`] or for every button in a
 //! part of the window with [`UiExt::button_style`](crate::UiExt::button_style).
 
@@ -480,7 +480,7 @@ impl ButtonConfiguration<'_> {
     }
 }
 
-/// The styles that draw gpui-kit's buttons.
+/// The styles that draw the default buttons.
 ///
 /// Each reads the button's [`Tint`], which its [`ButtonRole`] gives when
 /// the button names none.
@@ -493,7 +493,7 @@ pub mod button_styles {
     use crate::color::with_opacity;
     use crate::{ControlSizes, Size, Tokens, TypeStyle, Weight, paint};
 
-    /// gpui-kit's standard button, and the default: outlined, or filled
+    /// The standard button, and the default: outlined, or filled
     /// with its tint.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Standard;
@@ -727,7 +727,7 @@ pub mod button_styles {
     }
 }
 
-/// gpui-kit's colour schemes, which the built-in styles draw with.
+/// The colour schemes the built-in styles draw with.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum Scheme {
     #[default]
@@ -756,7 +756,7 @@ impl From<Tint> for Scheme {
     }
 }
 
-/// Paints `button` in gpui-kit's `scheme`, outlined when `outline`.
+/// Paints `button` in `scheme`, outlined when `outline`.
 fn paint_scheme(ui: &Ui, button: &ButtonConfiguration<'_>, scheme: Scheme, outline: bool) {
     let theme = button.tokens();
     if button.paint_colors(ui, theme, button.corner_radius) {
@@ -1391,7 +1391,7 @@ pub(crate) struct Look {
     pub(crate) underline: bool,
 }
 
-/// A button's state, as gpui-kit styles it.
+/// A button's state, as the built-in styles draw it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum State {
     Normal,
@@ -1401,7 +1401,7 @@ pub(crate) enum State {
     Disabled,
 }
 
-/// The colours of `variant` in `state`, following gpui-kit's
+/// The colours of `variant` in `state`, following the built-in
 /// `Scheme` styles.
 pub(crate) fn look(theme: &crate::Colors, variant: Scheme, outline: bool, state: State) -> Look {
     use Scheme as V;
@@ -1608,7 +1608,7 @@ fn outline_ink(theme: &crate::Colors, status: crate::Fill) -> Color32 {
 
 /// The solid fill a selected button of `variant` is held down in: the
 /// button's own fill when it is opaque, else its status colour's (a
-/// tinted button gpui-kit draws as a wash), with the page under an
+/// tinted button the built-in styles draw as a wash), with the page under an
 /// untinted one's see-through fill. `None` for the text-only schemes.
 pub(crate) fn held_fill(theme: &crate::Colors, variant: Scheme) -> Option<crate::Fill> {
     use Scheme as V;

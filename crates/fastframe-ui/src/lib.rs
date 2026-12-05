@@ -1,19 +1,18 @@
-//! Themed components for egui apps, modelled on
-//! [gpui-kit](https://gpui-kit.com/): the same colour names, sizes and
+//! Themed components for egui apps: shared colour names, sizes and
 //! variants, drawn with egui.
 //!
 //! How the components look comes from two choices, made apart:
 //!
 //! - a [`Look`] decides shape: each component's style, corners, density,
 //!   the type scale, motion and depth. [`Look::shadcn`] (the default) is
-//!   shadcn/ui's as gpui-kit draws it; [`Look::fastframe`] is
+//!   shadcn/ui's; [`Look::fastframe`] is
 //!   fastframe-ui's own, from the desktop look its apps share
 //!   ([`fastframe_styles`]); [`Look::signal`] and [`Look::studio`] are two
 //!   more.
 //! - a [`Theme`] decides colour, in a light and a dark appearance. Every
 //!   look has its own, and takes any other: the built-in ones
-//!   ([`Theme::built_in`]) or any gpui-kit theme file
-//!   ([`presets`], [`Theme::from_json`]).
+//!   ([`Theme::built_in`]) or any theme file in the JSON format
+//!   [`Theme::from_json`] reads ([`presets`]).
 //!
 //! ```
 //! use fastframe_ui::{Button, Look, Theme};
@@ -26,7 +25,7 @@
 //! }
 //!
 //! fn setup(ctx: &egui::Context) {
-//!     // fastframe's look in Catppuccin, a gpui-kit theme file.
+//!     // fastframe's look in Catppuccin, a bundled theme file.
 //!     let catppuccin = Theme::named("Catppuccin").unwrap_or_else(Theme::neutral);
 //!     fastframe_ui::set_look(ctx, Look::fastframe().with_theme(catppuccin));
 //! }

@@ -189,7 +189,7 @@ pub(crate) fn top_light(painter: &Painter, rect: Rect, radius: f32, color: Color
     ));
 }
 
-/// gpui-kit's spinner filling `rect`, as
+/// The default spinner filling `rect`, as
 /// [`progress_styles::Circular`](crate::progress_styles::Circular) draws
 /// it without a value: Lucide's `loader` glyph, its lit spoke stepping
 /// round once every 0.8 seconds, repainting itself at

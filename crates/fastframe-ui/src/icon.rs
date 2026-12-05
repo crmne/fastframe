@@ -1,5 +1,4 @@
-//! Lucide icons, drawn with egui's painter rather than an SVG renderer, as
-//! gpui-kit's `Icon` draws its `IconName`s.
+//! Lucide icons, drawn with egui's painter rather than an SVG renderer.
 //!
 //! The icons' SVG sources are embedded from `src/icon/lucide` (Lucide
 //! 1.43.0, ISC, see NOTICE) and read by a small path reader for the subset

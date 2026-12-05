@@ -22,7 +22,7 @@ pub(crate) struct State {
     controlled: usize,
 }
 
-/// A slide as gpui-kit's story draws one: a bordered card with a large
+/// A slide as the default story draws one: a bordered card with a large
 /// number in the middle.
 fn slide(ui: &mut egui::Ui, index: usize, text_size: f32) {
     let rect = ui.max_rect();

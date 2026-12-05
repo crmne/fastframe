@@ -47,7 +47,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
             menu.show(&trigger, |menu| {
                 menu.header("notes.md", Some("edited"));
                 menu.separator();
-                menu.link("About", "https://github.com/longbridge/gpui-component");
+                menu.link("About", "https://github.com/crmne/fastframe");
                 menu.separator();
                 if menu.item("Handle click").clicked() {
                     state.message = "You clicked Handle click".to_owned();
@@ -97,10 +97,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                 menu.add(MenuItem::new("Delete file").destructive());
                 menu.separator();
                 menu.submenu(Submenu::new("Links").width(220.0), |menu| {
-                    menu.link(
-                        "GPUI Component",
-                        "https://github.com/longbridge/gpui-component",
-                    );
+                    menu.link("fastframe", "https://github.com/crmne/fastframe");
                     menu.separator();
                     menu.link("Zed", "https://zed.dev");
                 });
@@ -171,7 +168,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
                         menu.separator();
                         menu.item("Search all");
                     } else {
-                        menu.link("About", "https://github.com/longbridge/gpui-component");
+                        menu.link("About", "https://github.com/crmne/fastframe");
                         menu.separator();
                         menu.item("Item 1");
                     }

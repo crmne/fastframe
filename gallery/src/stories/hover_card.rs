@@ -41,7 +41,7 @@ fn show(ui: &mut egui::Ui, _state: &mut super::State) {
                 ui.vertical(|ui| {
                     ui.strong("Jason Lee");
                     ui.colored_label(tokens(ui.ctx()).muted_foreground, "@huacnlee");
-                    ui.label("The author of GPUI Component.");
+                    ui.label("Builds Rust apps for the desktop.");
                 });
             });
         });

@@ -18,7 +18,7 @@ pub enum Weekday {
     Friday,
     /// Saturday.
     Saturday,
-    /// Sunday, the first day of gpui-kit's week. The default.
+    /// Sunday, the first day of the week. The default.
     #[default]
     Sunday,
 }

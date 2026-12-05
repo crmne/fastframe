@@ -8,7 +8,7 @@ use egui::{Response, Ui};
 use crate::Size;
 use crate::input::{Input, InputResponse, InputStyle, Multiline};
 
-/// A multi-line text field: gpui-kit's `Textarea`, on egui's `TextEdit`.
+/// A multi-line text field, on egui's `TextEdit`.
 /// It shows a fixed number of rows, or grows with its text between a
 /// minimum and a maximum, and scrolls past that. It can count characters
 /// and submit on Enter, like a chat composer.

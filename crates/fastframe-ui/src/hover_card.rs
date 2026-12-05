@@ -1,5 +1,5 @@
 //! Hover cards: a popover that opens when the pointer rests on its
-//! trigger, as gpui-kit's `HoverCard`.
+//! trigger.
 
 use std::time::Duration;
 
@@ -13,11 +13,11 @@ use crate::popover::{
 use crate::{PopoverPlacement, tokens};
 
 /// How long the pointer rests on the trigger before the card opens
-/// (600 ms, as gpui-kit).
+/// (600 ms).
 const OPEN_DELAY: Duration = Duration::from_millis(600);
 
 /// How long the card stays after the pointer leaves it and its trigger
-/// (300 ms, as gpui-kit), so the pointer can cross the gap into it.
+/// (300 ms), so the pointer can cross the gap into it.
 const CLOSE_DELAY: Duration = Duration::from_millis(300);
 
 /// A card of supporting content that opens after the pointer rests on
@@ -31,7 +31,7 @@ const CLOSE_DELAY: Duration = Duration::from_millis(300);
 /// let trigger = ui.link("@huacnlee");
 /// HoverCard::new().show(&trigger, |ui| {
 ///     ui.strong("Jason Lee");
-///     ui.label("The author of GPUI Component.");
+///     ui.label("Builds Rust apps for the desktop.");
 /// });
 /// # }
 /// ```

@@ -20,7 +20,7 @@
 //! replaces, so `studio_styles::Button::Outline` is what a button that
 //! asks for [`button_styles::Outline`] draws in this look. Use them
 //! directly too, in any look. It leaves [`progress_styles::Circular`]
-//! alone, so an app that names it gets gpui-kit's spinner (with a value,
+//! alone, so an app that names it gets the default spinner (with a value,
 //! this look's gauge); this look's arc is what an indicator draws by
 //! default.
 
@@ -458,7 +458,7 @@ mod tests {
 
     /// Studio's own theme lights state in its cyan, not in grey: the
     /// primary, the focus ring and the selection all take it.
-    /// An app that names gpui-kit's `Circular` gets its spinner in this
+    /// An app that names `Circular` gets the default spinner in this
     /// look too, not the look's arc, and with a value the look's ring;
     /// an indicator that names nothing gets the arc.
     #[test]

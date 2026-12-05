@@ -1,7 +1,7 @@
-//! Panels split by draggable handles, as gpui-kit's `h_resizable` and
-//! `v_resizable`: each panel with a size, a least and a greatest size, and
-//! a hairline between them that answers the pointer with a pill growing
-//! as it is hovered, pressed and dragged.
+//! Panels split by draggable handles, side by side or stacked: each
+//! panel with a size, a least and a greatest size, and a hairline between
+//! them that answers the pointer with a pill growing as it is hovered,
+//! pressed and dragged.
 //!
 //! A panel keeps the size the person chose. When the window is too narrow
 //! for it, it gives up room down to its least size, and the chosen size
@@ -78,7 +78,7 @@ impl ResizablePanel {
     }
 
     /// Keeps its size while others share the rest, giving room only to the
-    /// handle beside it, as gpui-kit's `fixed`.
+    /// handle beside it.
     pub fn fixed(mut self) -> Self {
         self.fixed = true;
         self
@@ -184,7 +184,7 @@ pub(crate) fn fit(
 }
 
 /// The sizes after the handle after panel `ix` moved `delta` points from
-/// `start`, as gpui-kit resizes: the panel the handle moves toward gives up
+/// `start`: the panel the handle moves toward gives up
 /// room, then the ones beyond it, each down to its least size, and a fixed
 /// panel only when it is beside the handle.
 pub(crate) fn drag_sizes(
@@ -387,7 +387,7 @@ pub(crate) enum HandleState {
     Dragging,
 }
 
-/// gpui-kit's indicator: its length along the line and its opacity, for
+/// The handle's indicator: its length along the line and its opacity, for
 /// each level of engagement. Idle draws nothing but the hairline.
 pub(crate) fn indicator(state: HandleState) -> (f32, f32) {
     match state {
@@ -398,7 +398,7 @@ pub(crate) fn indicator(state: HandleState) -> (f32, f32) {
     }
 }
 
-/// gpui-kit's fast motion, in seconds.
+/// The indicator's motion, in seconds (the fast duration).
 const INDICATOR_SECONDS: f32 = 0.12;
 /// The pill's thickness across the line.
 const INDICATOR_THICKNESS: f32 = 3.0;

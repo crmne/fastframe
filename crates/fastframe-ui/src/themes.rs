@@ -12,7 +12,7 @@ use crate::theme::Fill;
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum ThemeError {
-    /// The text is not a gpui-kit theme file.
+    /// The text is not a theme file in the bundled themes' JSON format.
     Json(serde_json::Error),
     /// The file holds no light or dark theme.
     Empty {
@@ -80,9 +80,10 @@ impl From<serde_json::Error> for ThemeError {
 /// [`blue`](Self::blue), [`green`](Self::green), [`violet`](Self::violet),
 /// [`rose`](Self::rose), [`cyan`](Self::cyan)), then the colours Signal had
 /// before its default turned neutral
-/// ([`signal_orange`](Self::signal_orange)). The gpui-kit themes in
-/// [`presets`](crate::presets) come after them in a switcher, and any
-/// gpui-kit theme file loads with [`from_json`](Self::from_json).
+/// ([`signal_orange`](Self::signal_orange)). The bundled themes in
+/// [`presets`](crate::presets) (see NOTICE) come after them in a switcher,
+/// and any theme file in their JSON format loads with
+/// [`from_json`](Self::from_json).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Theme {
     /// The theme's name, as a switcher shows it.
@@ -147,9 +148,9 @@ impl Theme {
         if dark { &self.dark } else { &self.light }
     }
 
-    /// The theme in the text of a gpui-kit theme file, named as the file
-    /// names itself: its first light and first dark theme. A file with
-    /// only one appearance uses it for both, as gpui-kit does.
+    /// The theme in the text of a theme file in the bundled themes' JSON
+    /// format, named as the file names itself: its first light and first
+    /// dark theme. A file with only one appearance uses it for both.
     ///
     /// # Errors
     ///
@@ -231,15 +232,15 @@ impl Theme {
         })
     }
 
-    /// Neutral, the shadcn look's own: shadcn/ui's neutral theme as
-    /// gpui-kit ships it, ink as the primary (near-black in light,
+    /// Neutral, the shadcn look's own: shadcn/ui's neutral theme as the
+    /// bundled theme file has it, ink as the primary (near-black in light,
     /// near-white in dark) and blue selections, with a focus ring dark
     /// enough to stand 3:1 off the page.
     #[must_use]
     pub fn neutral() -> Self {
         cached(&NEUTRAL, || {
             let file = load(crate::theme::NEUTRAL_THEMES);
-            // Its own accent again: gpui-kit's dark sidebar primary is a
+            // Its own accent again: the file's dark sidebar primary is a
             // shade off its primary, which no component draws.
             let own = file.clone();
             file.with_accent_of(&own)

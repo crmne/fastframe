@@ -1,5 +1,5 @@
 //! The [`Menu`](super::picker_styles::Menu) picker: a trigger showing the
-//! chosen value, and a popup list of the options, as gpui-kit's `Select`.
+//! chosen value, and a popup list of the options.
 //! The trigger's look and list are shared with the
 //! [`Combobox`](crate::Combobox).
 
@@ -74,10 +74,9 @@ pub(crate) struct TriggerLook {
     pub(crate) icon: Color32,
 }
 
-/// The colours of a select or combobox trigger, as gpui-kit's
-/// `input_style`: the input background with the input border, the ring's
-/// colour while open or focused, and everything at half strength when
-/// disabled.
+/// The colours of a select or combobox trigger, styled as an input: the
+/// input background with the input border, the ring's colour while open
+/// or focused, and everything at half strength when disabled.
 pub(crate) fn trigger_look(theme: &Tokens, active: bool, disabled: bool) -> TriggerLook {
     let look = TriggerLook {
         background: crate::checkbox::input_background(theme),
@@ -138,7 +137,7 @@ pub(crate) fn caret_size(size: Size) -> f32 {
 }
 
 /// The clear button's hit area and the cross drawn in it: 20 points with
-/// a 12-point cross, gpui-kit's extra-small text button.
+/// a 12-point cross, an extra-small text button.
 pub(crate) fn clear_button(
     ui: &mut Ui,
     id: Id,
@@ -169,7 +168,7 @@ fn paint_clear(ui: &Ui, response: &Response, center: egui::Pos2, color: Color32,
     );
 }
 
-/// Paints a menu's trigger as gpui-kit's select: the input box, the chosen
+/// Paints a menu's trigger as a select: the input box, the chosen
 /// option or the placeholder, and the chevron (or the icon given in its
 /// place) unless the clear button shows.
 pub(crate) fn paint_trigger(ui: &Ui, trigger: &PickerConfiguration<'_>) {
@@ -244,7 +243,7 @@ pub(crate) fn lock_keys(ui: &Ui, id: Id) {
 }
 
 /// The search field at the top of a popup: Lucide's search, then the text,
-/// over a hairline, as gpui-kit's list search.
+/// over a hairline, as the default list search draws it.
 pub(crate) fn search_field(
     ui: &mut Ui,
     id: Id,

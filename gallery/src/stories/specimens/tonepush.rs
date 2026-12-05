@@ -1,6 +1,6 @@
 //! Specimens from TonePush (`~/Code/tonepush/crates/tonepush-gui`): its
-//! components that gpui-kit has no counterpart for, copied onto synthetic
-//! data and fastframe-ui's theme.
+//! components that fastframe-ui has no counterpart for, copied onto
+//! synthetic data and fastframe-ui's theme.
 
 mod controls;
 mod kit;

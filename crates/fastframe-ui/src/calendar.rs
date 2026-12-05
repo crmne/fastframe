@@ -1,5 +1,5 @@
-//! The month calendar a [`DatePicker`](crate::DatePicker) picks on, as
-//! gpui-kit's `Calendar` draws it: a month grid with the week starting on
+//! The month calendar a [`DatePicker`](crate::DatePicker) picks on: a
+//! month grid with the week starting on
 //! Sunday or Monday, today marked, disabled dates, and month and year
 //! views for moving far. Its dates and their maths are public; the
 //! calendar itself shows through a date picker, in a popover or in place.
@@ -127,7 +127,7 @@ impl Selection {
         }
     }
 
-    /// The value after clicking `date`, as gpui-kit's `select_date`: a
+    /// The value after clicking `date`: a
     /// range starts on the first click, ends on a later second click, and
     /// starts again on an earlier one or once complete.
     pub(crate) fn select(self, date: Date) -> Self {
@@ -191,7 +191,7 @@ pub(crate) struct ViewState {
     pub(crate) cursor: Date,
 }
 
-/// A day cell's state, as gpui-kit's `CalendarItemState`.
+/// A day cell's state.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct ItemState {
     pub(crate) active: bool,
@@ -202,7 +202,7 @@ pub(crate) struct ItemState {
     pub(crate) hovered: bool,
 }
 
-/// The fill and text colours of a calendar item, in gpui-kit's order: a
+/// The fill and text colours of a calendar item, in this order: a
 /// range's accent, the secondary hover, the primary fill when active, and
 /// the accent for today.
 pub(crate) fn item_look(theme: &Tokens, state: ItemState) -> (Color32, Color32) {
@@ -279,7 +279,7 @@ pub(crate) fn reveal(first: (i32, u8), count: usize, cursor: Date) -> (i32, u8) 
     }
 }
 
-/// Years per page of the year view, as gpui-kit.
+/// Years per page of the year view.
 const YEARS_PER_PAGE: i32 = 20;
 
 /// A day of the month in ASCII digits, as the grid shows it, without
@@ -335,8 +335,8 @@ const PICKER_GAP: f32 = 4.0;
 /// The margin above and below each month or year (`my_1`).
 const PICKER_MARGIN: f32 = 4.0;
 
-/// A month grid for picking a date or a range of dates, as gpui-kit's
-/// `Calendar`, shown by [`DatePicker`](crate::DatePicker).
+/// A month grid for picking a date or a range of dates, shown by
+/// [`DatePicker`](crate::DatePicker).
 ///
 /// Clicking the month or the year in the header switches to a grid of
 /// months or a page of twenty years. The header's buttons are Tab stops,
@@ -414,8 +414,7 @@ impl<'a> Calendar<'a> {
         self
     }
 
-    /// The weekday the grid's rows start on. Sunday by default, as
-    /// gpui-kit.
+    /// The weekday the grid's rows start on. Sunday by default.
     pub(crate) fn first_day_of_week(mut self, day: Weekday) -> Self {
         self.first_day = day;
         self
@@ -1330,7 +1329,7 @@ mod tests {
     }
 
     #[test]
-    fn items_take_gpui_kits_colours() {
+    fn items_take_the_default_colours() {
         let theme = Tokens::light();
         let plain = item_look(&theme, ItemState::default());
         assert_eq!(plain, (Color32::TRANSPARENT, theme.foreground));

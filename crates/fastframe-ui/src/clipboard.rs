@@ -9,7 +9,7 @@ use crate::button::{Button, GlyphFn};
 use crate::input::glyphs;
 use crate::{Size, alert};
 
-/// How long the check shows after a copy, in seconds (gpui-kit's two).
+/// How long the check shows after a copy, in seconds.
 const CHECK_SECONDS: f64 = 2.0;
 
 /// Whether the check still shows at `now`, for a copy made at `copied_at`.
@@ -19,8 +19,7 @@ pub(crate) fn shows_check(copied_at: Option<f64>, now: f64) -> bool {
 
 /// A ghost button with a copy icon that puts a value on the clipboard,
 /// through egui's [`egui::Context::copy_text`], and shows a check for two
-/// seconds after: gpui-kit's `Clipboard`. As there, a click while the
-/// check shows copies nothing again.
+/// seconds after. A click while the check shows copies nothing again.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, command: &str) {
@@ -74,7 +73,7 @@ impl<'a> Clipboard<'a> {
         self
     }
 
-    /// The size. Extra small by default, as in gpui-kit.
+    /// The size. Extra small by default.
     pub fn size(mut self, size: Size) -> Self {
         self.size = size;
         self

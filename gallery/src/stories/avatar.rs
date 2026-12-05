@@ -107,8 +107,8 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
     });
 }
 
-/// Buttons choosing the size the story's examples draw at, as gpui-kit's
-/// story toolbar does.
+/// Buttons choosing the size the story's examples draw at, as a story
+/// toolbar.
 pub(crate) fn size_toolbar(ui: &mut egui::Ui, size: &mut Size) {
     ui.horizontal(|ui| {
         for (label, choice) in [

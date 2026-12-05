@@ -29,9 +29,9 @@ fn fraction_digits(value: &str) -> usize {
     value.split('.').nth(1).map_or(0, |fraction| fraction.len())
 }
 
-/// gpui-kit's `step_value`: `value` moved one `step` up or down and kept
-/// within `min` and `max`, with as many decimals as the value, the step or
-/// the bound it stopped at. An empty or unreadable value steps from zero.
+/// `value` moved one `step` up or down and kept within `min` and `max`,
+/// with as many decimals as the value, the step or the bound it stopped
+/// at. An empty or unreadable value steps from zero.
 /// `None` when the step would not move the value, at a bound.
 pub(crate) fn step_value(
     value: &str,
@@ -105,7 +105,7 @@ pub(crate) fn key_action(key: Key) -> Option<StepAction> {
 type GetSet<'a> = Box<dyn FnMut(Option<f64>) -> f64 + 'a>;
 
 /// A number field with a minus button before it and a plus button after
-/// it: gpui-kit's `NumberInput`. Up and Down step the value from the
+/// it. Up and Down step the value from the
 /// keyboard; typing a number sets it, kept within the range when the field
 /// loses focus. Unlike egui's `DragValue`, dragging does nothing.
 ///
@@ -505,7 +505,7 @@ mod tests {
     }
 
     #[test]
-    fn steps_like_gpui_kit() {
+    fn steps_within_the_range_keeping_the_decimals() {
         use StepAction::{Decrement, Increment};
         assert_eq!(step_value("", Increment, 1.0, None, None), some("1"));
         assert_eq!(step_value("", Decrement, 1.0, None, None), some("-1"));

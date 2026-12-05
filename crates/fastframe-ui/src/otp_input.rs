@@ -27,7 +27,7 @@ pub(crate) enum Edit<'s> {
 }
 
 /// A digit, with full-width digits (as a Japanese IME types them) read as
-/// their ASCII ones, as gpui-kit's `OtpState` reads them.
+/// their ASCII ones.
 fn digit(c: char) -> Option<char> {
     if c.is_ascii_digit() {
         return Some(c);
@@ -69,7 +69,7 @@ pub(crate) fn edit_value(value: &str, edit: &Edit<'_>, length: usize) -> Option<
     Some(chars.into_iter().collect())
 }
 
-/// gpui-kit's group count, kept between one and `length`.
+/// The requested group count, kept between one and `length`.
 pub(crate) fn resolved_groups(length: usize, requested: usize) -> usize {
     requested.max(1).min(length.max(1))
 }
@@ -96,7 +96,7 @@ pub(crate) fn cell_rects(origin: egui::Pos2, length: usize, groups: usize, side:
         .collect()
 }
 
-/// A field for a one-time code: gpui-kit's `OtpInput`, a row of boxes,
+/// A field for a one-time code: a row of boxes,
 /// one per digit. Typing fills the next box, Backspace empties the last,
 /// and pasting fills them all. The boxes can be split into groups and the
 /// digits masked.

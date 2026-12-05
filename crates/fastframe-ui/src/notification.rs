@@ -1,5 +1,5 @@
-//! Notifications: toasts stacked in a corner of the window, as gpui-kit's
-//! `Notification` and its sonner-style toast stack.
+//! Notifications: toasts stacked in a corner of the window, in a
+//! sonner-style toast stack.
 
 use std::sync::Arc;
 
@@ -13,7 +13,7 @@ use crate::button::GlyphFn;
 use crate::progress::cubic_bezier;
 use crate::{Button, Tokens, tokens};
 
-/// How long a toast takes to come in, in seconds (gpui-kit's 400 ms).
+/// How long a toast takes to come in, in seconds (400 ms).
 const ENTER_TIME: f32 = 0.4;
 
 /// How far a toast travels as it comes in or leaves, in points.
@@ -99,7 +99,7 @@ impl NotificationId {
 }
 
 /// One toast: an icon for its kind, a title, a message and an optional
-/// action, as gpui-kit's `Notification`. Push it with
+/// action. Push it with
 /// [`Notifications::push`].
 ///
 /// It hides itself after five seconds, while the pointer is not over the
@@ -255,7 +255,7 @@ pub struct NotificationSettings {
     /// bottom, in points, 16 by default. Raise it to keep toasts clear of
     /// a toolbar or a message field.
     pub margin: Vec2,
-    /// The toasts' width, in points, 382 by default (gpui-kit's), so
+    /// The toasts' width, in points, 382 by default, so
     /// messages wrap the same way however long they are.
     pub width: f32,
     /// The most notifications shown at once; older ones wait their turn.
@@ -425,7 +425,7 @@ impl Notifications {
         let now = ctx.input(|input| input.time);
         let motion = ctx.global_style().animation_time > 0.0;
         let times = if motion {
-            // Leaving is standard, gpui-kit's 200 ms.
+            // Leaving is standard, 200 ms by default.
             (
                 ENTER_TIME,
                 tokens(ctx).shape.motion.seconds(crate::Speed::Standard),
@@ -565,8 +565,7 @@ pub(crate) struct Entry {
     pub(crate) elapsed: f32,
 }
 
-/// The notifications in the order they arrived, with their timers, as
-/// gpui-kit's `ToastManager`.
+/// The notifications in the order they arrived, with their timers.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Queue {
     pub(crate) entries: Vec<Entry>,
@@ -695,8 +694,7 @@ impl Queue {
 }
 
 /// The stack's collapsed and spread-out heights, and each toast's
-/// (collapsed, spread-out) offset from the stack's top, oldest first, as
-/// gpui-kit's `stack_geometry`.
+/// (collapsed, spread-out) offset from the stack's top, oldest first.
 pub(crate) fn stack_geometry(
     heights: &[f32],
     gap: f32,
@@ -736,7 +734,7 @@ pub(crate) fn stack_geometry(
     (collapsed_height, expanded_height, offsets)
 }
 
-/// The CSS `ease` curve gpui-kit moves toasts with,
+/// The CSS `ease` curve toasts move with,
 /// `cubic-bezier(0.25, 0.1, 0.25, 1)`.
 fn ease(x: f32) -> f32 {
     cubic_bezier((0.25, 0.1), (0.25, 1.0), x)
@@ -1007,7 +1005,7 @@ struct Outcome {
     focused: bool,
 }
 
-/// Draws one toast in `rect`: gpui-kit's popover surface with the icon,
+/// Draws one toast in `rect`: the default popover surface with the icon,
 /// text, action and the close button that shows on hover.
 fn toast(
     ui: &mut Ui,

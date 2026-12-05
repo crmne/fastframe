@@ -9,7 +9,7 @@
 //! shadcn's control sizes (36 points at the default size), Inter at 14
 //! points with captions in tracked capitals, calm motion and real depth, and
 //! replaces every built-in shadcn style with one of the styles here, but
-//! one: [`progress_styles::Circular`] names gpui-kit's spinner, so an app
+//! one: [`progress_styles::Circular`] names the circular spinner, so an app
 //! that asks for it gets it (with a value, it draws this look's ring).
 //! This look's spinner is what an indicator draws by default.
 //! The design note in `docs/research/2026-11-25-fastframe-look.md` lists
@@ -470,7 +470,7 @@ mod tests {
         assert!(matches!(style, Styled::Borrowed(_)));
     }
 
-    /// An app that names gpui-kit's `Circular` gets its spinner in this
+    /// An app that names the built-in `Circular` gets its spinner in this
     /// look too, not the look's arc, and with a value the look's ring;
     /// an indicator that names nothing gets the arc.
     #[test]

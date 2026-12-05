@@ -1,5 +1,5 @@
-//! A thin rule between pieces of content, as gpui-kit's `Separator` draws
-//! it: solid or dashed, horizontal or vertical, with an optional label.
+//! A thin rule between pieces of content: solid or dashed, horizontal or
+//! vertical, with an optional label.
 
 use egui::{
     Color32, Galley, Pos2, Rect, Response, Role, Sense, Shape, Stroke, Ui, Vec2, WidgetInfo,
@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use crate::tokens;
 
-/// The dash and the gap of a dashed rule, in points (gpui-kit's 4 and 2).
+/// The dash and the gap of a dashed rule, in points (4 and 2).
 const DASH: f32 = 4.0;
 const GAP: f32 = 2.0;
 /// The space either side of a label, along and across the rule.

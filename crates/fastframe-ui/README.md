@@ -1,8 +1,8 @@
 # fastframe-ui
 
-Themed egui components modelled on [gpui-kit](https://gpui-kit.com/): the
-same variants, sizes and theme colours, drawn with egui. Every gpui-kit theme
-file loads unchanged, and the 21 themes gpui-kit bundles come with the crate.
+Themed egui components, each with variants, sizes and theme colours. The
+crate loads theme files in a JSON theme format, and 21 themes come bundled
+with it.
 
 Each component has a page on [fastframe.dev](https://fastframe.dev/components/)
 that runs it in the browser beside its code. To see them all locally, run the
@@ -36,7 +36,7 @@ fn toolbar(ui: &mut egui::Ui) {
 
 As in SwiftUI, a component says what it is and a style decides how it
 looks. A button has a role (primary, destructive, cancel), a tint and a
-size; a `ButtonStyle` draws it. The built-in styles draw gpui-kit's
+size; a `ButtonStyle` draws it. The built-in styles draw the default
 buttons; write your own by implementing `ButtonStyle`, and set it for one
 button with `.style(&MyStyle)` or for everything inside a closure with
 `ui.button_style(MyStyle, |ui| ...)`. A style reads the theme's tokens
@@ -51,7 +51,7 @@ One button can also leave the look's table: `.height(56.0)` and
 `Rounded::Full`), and `.colors(ButtonColors { .. })` draws it in its own
 background and foreground, at rest and hovered, in whichever look, so a button with
 colours of its own needs no style of its own.
-Besides gpui-kit's, `button_styles::Pill` draws a pill (filled with the
+Besides the default styles, `button_styles::Pill` draws a pill (filled with the
 primary colour for the main action, outlined otherwise) and
 `button_styles::FramelessIcon { color, hover }` a bare icon, at the
 button's `.icon_size(..)`, that lights up under the pointer and shrinks a
@@ -497,7 +497,7 @@ background, when egui's `ScrollFadeStyle` asks for fades (as egui's
 scroll areas do), up and down only under the columns that scroll, as
 egui_table's fixed columns covered its fades. A row's `TableRowConfiguration` also says how far the
 columns are scrolled and where they end, for fills that stop there. The built-in
-`table_styles::Standard` is gpui-kit's, with the current row in a wash of
+`table_styles::Standard` is the default, with the current row in a wash of
 the primary colour; set another for one table with `.style(&MyStyle)`, for
 everything inside a closure with `ui.table_style(MyStyle, |ui| ...)`, or
 for the whole app with `look.replace(table_styles::Standard, MyStyle)`.
@@ -586,7 +586,7 @@ draws every `Kbd` and every menu row's keycap filled or bordered, in the
 caption weight or its own. `Kbd::outline()` still outlines one keycap in
 a look that fills them.
 
-- `Look::shadcn()`: shadcn/ui's look as gpui-kit ports it, spaced as
+- `Look::shadcn()`: shadcn/ui's look, spaced as
   shadcn/ui's own components and example apps are (36-point controls,
   content 16 in), and the default. Its theme is Neutral.
 - `Look::fastframe()`: fastframe-ui's own, from the desktop look its apps
@@ -596,7 +596,7 @@ a look that fills them.
   fills 12 in, text 20, pages 24. Its theme is fastframe. Its styles are in `fastframe_styles`;
   the design note is `docs/research/2026-11-25-fastframe-look.md`.
   A progress indicator that names no style spins the look's arc; one
-  that names `progress_styles::Circular` keeps gpui-kit's spinner, and
+  that names `progress_styles::Circular` keeps the default spinner, and
   with a value draws the look's ring.
 - `Look::signal()` and `Look::studio()`: two more of fastframe-ui's own,
   in `signal_styles` and `studio_styles`, in the Signal and Studio themes.
@@ -606,7 +606,7 @@ a look that fills them.
   and its cyan on what is on, chosen or focused. As in the fastframe
   look, an indicator that names no style draws the look's own spinner
   (Signal's dial, Studio's arc); one that names
-  `progress_styles::Circular` keeps gpui-kit's spinner, and with a value
+  `progress_styles::Circular` keeps the default spinner, and with a value
   draws the look's ring (Studio's gauge) at that ring's size.
 - `Look::new(name, shape).with_shape(|s| ..).style::<Key>(..).replace(built_in, style)`:
   your own, giving a default style for a component, or replacing one of
@@ -628,7 +628,7 @@ lists each look's reference values and where they come from.
 ### Themes
 
 A `Theme` is an app's colours in a light and a dark appearance (`Colors`,
-every colour by gpui-kit's names). Each look's own:
+every colour by its theme-file name). Each look's own:
 
 - `Theme::fastframe()`: stone greys (Tailwind's stone) in light and dark, ink as the primary, and
   the logo's orange only on the focus ring, the caret and selected text.
@@ -643,12 +643,12 @@ look's own keeps its focus ring at 3:1 against the page.
 
 - `Theme::built_in()` and `Theme::named("Gruvbox")` (which also finds the
   presets): the themes a switcher lists.
-- `presets::themes()`: the gpui-kit themes bundled with the crate, one per
+- `presets::themes()`: the themes bundled with the crate, one per
   file, each with its light and dark forms, parsed once.
-- `Theme::from_json(json)` and `Colors::from_json(json)`: any gpui-kit
+- `Theme::from_json(json)` and `Colors::from_json(json)`: any JSON
   theme file's text, whole or one appearance at a time, or a
   `ThemeError`. Colours a theme leaves out derive from the ones it sets,
-  as gpui-kit derives them.
+  following the theme format's rules.
 - `Colors::from_base(name, dark, &BaseColors { .. })`: colours from the
   names every fastframe app's palette understands (see
   [fastframe-theme](../fastframe-theme)), so an app's own palette drives the
@@ -666,7 +666,7 @@ it. The page's own colours (`background`, `foreground`, `border`,
 each component's sit in a group: `link`, `group_box`, `list` and `table`
 (both `RowColors`, so `colors.list = colors.table` gives lists a table's
 rows), `controls`, `tab`, `sidebar`, `bars`, `scrollbar`, `chart`,
-`hues` and `shadows`. A theme file still names them as gpui-kit does
+`hues` and `shadows`. A theme file still names them by its own keys
 (`table.head.background`, `sidebar.accent.foreground`). Components read the result, `Tokens` (the theme's `Colors` and the
 look's `Shape` for one appearance), with `fastframe_ui::tokens(ctx)`.
 
@@ -712,5 +712,6 @@ not scan a label before handing it over.
 
 ## Licence
 
-The crate is MIT. The bundled theme files are gpui-kit's (Apache-2.0) and the
-bundled icons are Lucide's (ISC); see [NOTICE](NOTICE).
+The crate is MIT. The bundled theme files are Apache-2.0 and the bundled
+icons are Lucide's (ISC); see [NOTICE](NOTICE) for their source and
+attribution.

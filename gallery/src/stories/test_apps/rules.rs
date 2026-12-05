@@ -507,7 +507,7 @@ const KNOWN: &[(&str, &str, &str)] = &[
     (
         "type scale",
         "",
-        "avatar initials scale with the avatar, and tags and badge counts keep gpui-kit's 10-point text in every look",
+        "avatar initials scale with the avatar, and tags and badge counts keep their 10-point text in every look",
     ),
     (
         "whole pixels",

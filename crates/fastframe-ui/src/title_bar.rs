@@ -1,7 +1,7 @@
-//! A themed title bar, as gpui-kit's `TitleBar` looks: the look's
-//! [`title_bar`](crate::Metrics::title_bar) height, a gradient from the title bar colour mixed with the background down to the
-//! title bar colour, a bottom border, the title on the left and actions on
-//! the right.
+//! A themed title bar: the look's
+//! [`title_bar`](crate::Metrics::title_bar) height, a gradient from the
+//! title bar colour mixed with the background down to the title bar colour,
+//! a bottom border, the title on the left and actions on the right.
 //!
 //! It draws; it does not move the window. Apps pair it with
 //! `fastframe-titlebar`, which drags the window, draws the caption buttons
@@ -29,14 +29,14 @@ use egui::{
 use crate::status_bar::{Slot, SlotBar};
 use crate::tokens;
 
-/// The room gpui-kit leaves before the title on macOS, for the traffic
+/// The room left before the title on macOS, for the traffic
 /// lights. Elsewhere the title starts at the look's content inset.
 const MAC_LEADING: f32 = 80.0;
 
 type UnderContent<'a> = Box<dyn FnOnce(&mut Ui, Rect) + 'a>;
 
 /// A window's title bar: a title and items on the left, items on the
-/// right, on gpui-kit's title bar gradient.
+/// right, on the default title bar gradient.
 ///
 /// See the module docs for pairing it with `fastframe-titlebar`, which
 /// moves the window and draws its buttons.
@@ -109,7 +109,7 @@ impl TitleBarUi<'_> {
     }
 }
 
-/// gpui-kit's title bar background: the title bar colour mixed 55 to 45
+/// The default title bar background: the title bar colour mixed 55 to 45
 /// with the background at the top, the title bar colour at the bottom.
 pub(crate) fn gradient(title_bar: Color32, background: Color32) -> (Color32, Color32) {
     let mix = |a: u8, b: u8| (f32::from(a) * 0.55 + f32::from(b) * 0.45).round() as u8;

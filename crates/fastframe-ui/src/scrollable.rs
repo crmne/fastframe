@@ -1,4 +1,4 @@
-//! Scroll areas with gpui-kit's thin overlay scrollbars.
+//! Scroll areas with thin overlay scrollbars.
 
 use egui::scroll_area::{ScrollAreaOutput, ScrollBarVisibility};
 use egui::{
@@ -30,7 +30,7 @@ const FADE_SIZE: f32 = 24.0;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum ScrollbarMode {
     /// While scrolling and for two seconds after, or while the pointer is on
-    /// the bar. The default, as in gpui-kit.
+    /// the bar. The default.
     #[default]
     Scrolling,
     /// While the pointer is over the scroll area, once it has moved or
@@ -44,7 +44,7 @@ pub enum ScrollbarMode {
     Hidden,
 }
 
-/// An [`egui::ScrollArea`] drawn with gpui-kit's scrollbars: thin thumbs in
+/// An [`egui::ScrollArea`] drawn with overlay scrollbars: thin thumbs in
 /// the theme's scrollbar colours, floating over the content, that fade in
 /// while scrolling and widen under the pointer.
 ///
@@ -503,8 +503,7 @@ pub fn wheel_notches(ui: &Ui, response: &Response) -> i32 {
     turned
 }
 
-/// Where a scrollbar's thumb sits along its track, following gpui-kit's
-/// `ThumbGeometry`.
+/// Where a scrollbar's thumb sits along its track.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Thumb {
     /// Where the track starts.
@@ -633,7 +632,7 @@ pub(crate) struct BarLook {
     pub(crate) clear: bool,
 }
 
-/// Paints a scrollbar as gpui-kit does: a round thumb in the theme's thumb
+/// Paints a scrollbar: a round thumb in the theme's thumb
 /// colour, brighter under the pointer, floating over the content, and the
 /// theme's track behind it only where the area leaves the bar room of its
 /// own, so the track never covers what scrolls.

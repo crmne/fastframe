@@ -1,4 +1,4 @@
-//! Menus: dropdown and context menus in gpui-kit's `PopupMenu` style, with
+//! Menus: dropdown and context menus in the default popup style, with
 //! icons, shortcuts, check marks, labels, separators, submenus and the
 //! keyboard.
 //!
@@ -90,7 +90,7 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
 
     /// The colour of a row's text and icons. A row drawn by
     /// [`MenuUi::custom`] gives its content this colour, so the style's
-    /// highlight reaches it; the default is gpui-kit's.
+    /// highlight reaches it; the default is the built-in menu's.
     fn foreground(&self, theme: &Tokens, item: &MenuItemConfiguration<'_>) -> Color32 {
         row_look(
             theme,
@@ -103,7 +103,7 @@ pub trait MenuStyle: Send + Sync + std::any::Any {
 
     /// The frame around a menu's rows: its fill, edge, corners and shadow.
     /// Its inner margin is not used: the rows sit the look's
-    /// [`menu`](crate::Metrics::menu) padding in from the edge. gpui-kit's
+    /// [`menu`](crate::Metrics::menu) padding in from the edge. The
     /// popup surface by default.
     fn frame(&self, theme: &Tokens) -> Frame {
         surface_frame(theme)
@@ -305,13 +305,13 @@ impl MenuItemConfiguration<'_> {
     }
 }
 
-/// The menus gpui-kit draws.
+/// The built-in menu styles.
 pub mod menu_styles {
     use super::{ButtonRole, MenuItemColors, MenuItemConfiguration, MenuStyle, row_look};
     use crate::color::with_opacity;
     use crate::tokens;
 
-    /// gpui-kit's `PopupMenu`, and the default: the popup surface, rows
+    /// The popup menu, and the default: the popup surface, rows
     /// that highlight in the accent colour, and destructive rows in the
     /// danger colour.
     #[derive(Clone, Copy, Debug, Default)]

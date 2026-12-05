@@ -288,7 +288,7 @@ pub(crate) struct State {
 }
 
 /// A titled example: the title, then the content in a bordered box, as
-/// gpui-kit's stories lay out each section.
+/// the stories lay out each section.
 /// The tallest a section can be and still be one row of controls: the
 /// largest control is 44 points tall.
 const ONE_ROW: f32 = 50.0;

@@ -1,5 +1,5 @@
-//! Tabs: a bar of tabs and the content of the chosen one, as gpui-kit's
-//! `TabBar` and `Tab`, drawn by a [`TabBarStyle`].
+//! Tabs: a bar of tabs and the content of the chosen one, drawn by a
+//! [`TabBarStyle`].
 
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use crate::color::with_opacity;
 use crate::keys::consume_plain_key;
 use crate::{ControlState, Size, Tokens, environment, paint, tokens};
 
-/// gpui-kit's tab variants, which the built-in styles draw.
+/// The tab variants the built-in styles draw.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) enum TabVariant {
     /// Tabs on a tinted bar, the chosen one lifted to the page with lines
@@ -498,7 +498,7 @@ impl TabConfiguration<'_> {
     }
 }
 
-/// gpui-kit's tab bars.
+/// The built-in tab bars.
 pub mod tab_bar_styles {
     use egui::{Rect, Ui};
 
@@ -594,7 +594,7 @@ fn icon_size(size: Size) -> f32 {
     }
 }
 
-/// A tab's state, as gpui-kit styles it.
+/// A tab's state, as the built-in styles draw it.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct TabState {
     pub(crate) selected: bool,
@@ -612,9 +612,9 @@ pub(crate) struct TabLook {
     pub(crate) sides_only: bool,
 }
 
-/// The colours of a tab in `variant` and `state`, following gpui-kit's
-/// `TabVariant` styles. A sliding variant's chosen fill is the indicator's,
-/// not the tab's.
+/// The colours of a tab in `variant` and `state`, as the built-in styles
+/// draw them. A sliding variant's chosen fill is the indicator's, not the
+/// tab's.
 pub(crate) fn tab_look(theme: &crate::Colors, variant: TabVariant, state: TabState) -> TabLook {
     use TabVariant as V;
     let clear = Color32::TRANSPARENT;
@@ -800,14 +800,14 @@ struct Memory {
 }
 
 /// A bar of tabs bound to the chosen tab's index, drawn by a
-/// [`TabBarStyle`]: gpui-kit's tab, outline, pill, segmented and underline
-/// bars are in [`tab_bar_styles`].
+/// [`TabBarStyle`]: the built-in tab, outline, pill, segmented and
+/// underline bars are in [`tab_bar_styles`].
 ///
 /// Tabs that do not fit scroll sideways with the wheel, and the chosen tab
 /// scrolls into view. The bar is one stop for Tab: the arrows move focus
 /// between its tabs, wrapping, Home and End go to the ends, and Enter or
 /// Space chooses the focused tab (the ARIA tabs pattern with manual
-/// activation, as gpui-kit's `Tabs`).
+/// activation).
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, selected: &mut usize) {

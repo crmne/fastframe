@@ -3,7 +3,7 @@
 //! A [`Progress`] says what it is: how far along the work is (or that
 //! nobody knows), its [`Size`], its colour and what a screen reader calls
 //! it. A [`ProgressStyle`] decides how it looks: the built-in styles in
-//! [`progress_styles`] draw gpui-kit's bar, ring and spinner, and three
+//! [`progress_styles`] draw the default bar, ring and spinner, and three
 //! looks from fastframe's apps. Set one for one indicator with
 //! [`Progress::style`] or for a part of the window with
 //! [`UiExt::progress_style`](crate::UiExt::progress_style).
@@ -22,7 +22,7 @@ use crate::motion::{SMOOTH_FPS, STEPPED_FPS, indicator_time};
 use crate::spinner::{ease_in_out, phase, reduced_motion};
 use crate::{Size, environment, tokens};
 
-/// How long a change of value takes to show, in seconds (gpui-kit's
+/// How long a change of value takes to show, in seconds (the
 /// normal duration).
 const TRANSITION_SECONDS: f64 = 0.18;
 /// One loop of the indeterminate bar and ring, in seconds.
@@ -38,7 +38,7 @@ const SLIDING_LENGTH: f32 = 0.35;
 const CHASING_SWEEP: f32 = 0.3;
 /// Where a still indeterminate bar sits, as fractions of its length.
 pub(crate) const STILL_LOADING: (f32, f32) = (0.325, 0.675);
-/// How long one turn of the spinner takes, in seconds (gpui-kit's 0.8 s).
+/// How long one turn of the spinner takes, in seconds.
 const TURN_SECONDS: f64 = 0.8;
 
 /// Draws a [`Progress`], like SwiftUI's `ProgressViewStyle`.
@@ -190,7 +190,7 @@ impl ProgressConfiguration<'_> {
         }
     }
 
-    /// Paints gpui-kit's spinner, Lucide's `loader` glyph, where it is now:
+    /// Paints the default spinner, Lucide's `loader` glyph, where it is now:
     /// its lit spoke stepping round once every 0.8 seconds, a spoke a
     /// tenth of a second, the others fading behind it. With an icon from
     /// [`Progress::icon`] or a curve from [`Progress::ease`], the glyph
@@ -208,7 +208,7 @@ impl ProgressConfiguration<'_> {
     }
 }
 
-/// The styles that draw progress: gpui-kit's bar, ring and spinner, and
+/// The styles that draw progress: the default bar, ring and spinner, and
 /// the activity marks of fastframe's apps.
 ///
 /// With a value, each shows how far along the work is; without one, each
@@ -230,15 +230,15 @@ pub mod progress_styles {
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Automatic;
 
-    /// gpui-kit's progress bar: a pill filling to the value across the
+    /// The default progress bar: a pill filling to the value across the
     /// available width; without one, a segment stepping along it, a tenth
     /// of the way a tenth of a second.
     #[derive(Clone, Copy, Debug, Default)]
     pub struct Linear;
 
-    /// gpui-kit's progress circle: a ring filling clockwise from the top,
+    /// The default progress circle: a ring filling clockwise from the top,
     /// with any text in its middle, drawn as the look draws [`Ring`];
-    /// without a value, gpui-kit's spinner, Lucide's `loader` glyph, its
+    /// without a value, the default spinner, Lucide's `loader` glyph, its
     /// lit spoke stepping round once every 0.8 seconds
     /// ([`ProgressConfiguration::paint_spinner`]). [`Look::fastframe`],
     /// [`Look::signal`] and [`Look::studio`] leave it as it is: an app
@@ -835,7 +835,7 @@ impl egui::Widget for Progress<'_> {
     }
 }
 
-/// gpui-kit's spinner filling `rect` where it is now, its lit spoke
+/// The default spinner filling `rect` where it is now, its lit spoke
 /// stepping round, asking for the next step while visible: what
 /// [`progress_styles::Circular`] draws without a value, for components
 /// that show one inside themselves.
@@ -851,7 +851,7 @@ pub(crate) fn paint_spinner(ui: &Ui, painter: &Painter, rect: Rect, color: Color
     }
 }
 
-/// The side of a spinner of `size`, in points: gpui-kit's icon sizes.
+/// The side of a spinner of `size`, in points: the default icon sizes.
 fn spinner_side(size: Size) -> f32 {
     match size {
         Size::XSmall => 12.0,
@@ -975,7 +975,7 @@ impl Transition {
     }
 }
 
-/// gpui-kit's `easing_move` curve, `cubic-bezier(0.2, 0, 0, 1)`.
+/// The move easing curve, `cubic-bezier(0.2, 0, 0, 1)`.
 pub(crate) fn ease_move(x: f32) -> f32 {
     cubic_bezier((0.2, 0.0), (0.0, 1.0), x)
 }
@@ -1118,7 +1118,7 @@ pub(crate) fn arc(
 }
 
 /// Checks that `look` leaves a named [`progress_styles::Circular`] alone:
-/// it paints gpui-kit's spinner as shadcn's look does, and with a value
+/// it paints the default spinner as shadcn's look does, and with a value
 /// the look's ring, in the room the ring takes, while an indicator that
 /// names nothing, or [`progress_styles::Automatic`], gets `automatic`, the
 /// look's own style.
@@ -1318,7 +1318,7 @@ mod tests {
     }
 
     #[test]
-    fn bars_rings_and_spinners_follow_gpui_kit_sizes() {
+    fn bars_rings_and_spinners_match_the_default_sizes() {
         let sizes = [Size::XSmall, Size::Small, Size::Medium, Size::Large];
         let mut measured = Vec::new();
         crate::test_ui(|ui| {

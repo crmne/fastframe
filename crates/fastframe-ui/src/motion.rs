@@ -90,7 +90,7 @@ pub enum Curve {
     EaseOut,
     /// Gathering speed, then settling (cubic).
     EaseInOut,
-    /// gpui-kit's entrance, `cubic-bezier(0.16, 1, 0.3, 1)`: most of the
+    /// The default entrance, `cubic-bezier(0.16, 1, 0.3, 1)`: most of the
     /// way at once, then a long settle.
     Enter,
     /// A spring that overshoots by about six per cent and settles back,
@@ -138,7 +138,7 @@ fn spring(t: f32) -> f32 {
 /// and the curve components follow when they have no reason to pick one.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Motion {
-    /// [`Speed::Quick`], 0.15 s (gpui-kit's popover and sheet entrance).
+    /// [`Speed::Quick`], 0.15 s (the popover and sheet entrance).
     pub quick: f32,
     /// [`Speed::Standard`], 0.2 s.
     pub standard: f32,

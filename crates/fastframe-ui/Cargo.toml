@@ -1,22 +1,22 @@
 [package]
 name = "fastframe-ui"
-description = "Themed egui components modelled on gpui-kit: buttons, badges, switches, sliders and more, with gpui-kit's theme files"
+description = "Themed egui components: buttons, badges, switches, sliders and more, with variants, sizes and JSON theme files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
-# The crate is MIT; the theme files in themes/ come from gpui-kit and are
-# Apache-2.0, and the Lucide icons in src/icon/lucide/ are ISC (see NOTICE).
+# The crate is MIT; the theme files in themes/ are Apache-2.0 and the Lucide
+# icons in src/icon/lucide/ are ISC (see NOTICE for where both come from).
 license = "MIT AND Apache-2.0 AND ISC"
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "components", "widgets", "theme", "gpui-kit"]
+keywords = ["egui", "components", "widgets", "theme"]
 categories = ["gui"]
 include = ["build.rs", "src/**", "themes/**", "README.md", "NOTICE"]
 
 [dependencies]
 egui.workspace = true
-# gpui-kit's theme files. Both are already in every app.
+# The JSON theme files. Both are already in every app.
 serde.workspace = true
 serde_json.workspace = true
 log.workspace = true

@@ -15,7 +15,7 @@ use crate::{TextRole, Tokens, tokens};
 const MASK: char = '•';
 
 /// The byte ranges of `text` where `query` matches, ignoring case, without
-/// overlapping: gpui-kit's `match_ranges`. Case folding may change a
+/// overlapping. Case folding may change a
 /// character's length, so matches compare lowercased characters one by one
 /// and the ranges stay on `text`'s own boundaries.
 pub(crate) fn match_ranges(text: &str, query: &str) -> Vec<Range<usize>> {
@@ -109,7 +109,7 @@ pub(crate) fn part_color(theme: &Tokens, part: Part) -> Color32 {
 }
 
 /// Text with optional muted secondary text after it, a red required
-/// marker, and highlighted search matches: gpui-kit's `Label`. It wraps
+/// marker, and highlighted search matches. It wraps
 /// at the available width and aligns to the side its text is read from.
 ///
 /// ```

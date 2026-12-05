@@ -1,5 +1,5 @@
 //! A time of day typed into segments (hours, minutes, optionally seconds
-//! and AM/PM), as gpui-kit's `TimeField`.
+//! and AM/PM).
 
 use std::borrow::Cow;
 use std::fmt;
@@ -123,8 +123,7 @@ pub(crate) enum Segment {
     Period,
 }
 
-/// The editing rules, apart from egui so they test on their own: gpui-kit's
-/// `SegmentEditor`.
+/// The segment editing rules, apart from egui so they test on their own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Editor {
     pub(crate) time: Time,
@@ -295,8 +294,8 @@ pub(crate) struct FieldState {
     pub(crate) invalid: bool,
 }
 
-/// An input field's fill, border and text colours, as gpui-kit's
-/// `input_style`.
+/// An input field's fill, border and text colours, as the default input
+/// style draws them.
 pub(crate) fn field_look(theme: &Tokens, state: FieldState) -> (Color32, Color32, Color32) {
     let (background, foreground) = if state.disabled {
         (with_opacity(theme.input, 0.8), theme.muted_foreground)
@@ -446,7 +445,7 @@ impl egui::Widget for TimeField<'_> {
         let font = FontId::proportional(field_text_size(&theme, self.size));
         let height = field_height(&theme, self.size);
         // Each segment as wide as its widest value, so the field never
-        // shifts as digits change (gpui-kit's tabular figures).
+        // shifts as digits change (tabular figures).
         let digit_width = (0..10)
             .map(|d| widest(ui, &font, &[&format!("{d}{d}")]))
             .fold(0.0, f32::max)

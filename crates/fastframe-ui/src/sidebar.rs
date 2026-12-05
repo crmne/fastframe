@@ -1,6 +1,6 @@
-//! A navigation sidebar, as gpui-kit's `Sidebar`: a header, labelled groups
-//! of menu items with icons, badges and sub-items, a footer, and folding to
-//! an icon rail, in the theme's `sidebar_*` colours.
+//! A navigation sidebar: a header, labelled groups of menu items with
+//! icons, badges and sub-items, a footer, and folding to an icon rail, in
+//! the theme's `sidebar_*` colours.
 //!
 //! The rail shows each item's badge over its icon with a ring of the
 //! sidebar's colour, and names the item and its shortcut in a tooltip
@@ -27,7 +27,7 @@ use crate::{Button, Tokens, Tooltip, TooltipPlacement, paint, tokens};
 /// Something an item draws into its own row, such as a suffix.
 type AddContents<'a> = Box<dyn FnOnce(&mut Ui) + 'a>;
 
-/// gpui-kit's sidebar width, in points.
+/// The default sidebar width, in points.
 const DEFAULT_WIDTH: f32 = 255.0;
 /// The icon rail's width.
 const COLLAPSED_WIDTH: f32 = 48.0;
@@ -54,7 +54,8 @@ pub enum SidebarCollapsible {
     None,
 }
 
-/// A sidebar's width and placement for one state, as gpui-kit lays it out.
+/// A sidebar's width and placement for one state, as the default layout
+/// sets them.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct SidebarLayout {
     /// The width the sidebar draws at.
@@ -800,7 +801,7 @@ impl<'a> SidebarMenuItem<'a> {
         self
     }
 
-    /// The badge's colour, instead of the red of gpui-kit's badges.
+    /// The badge's colour, instead of the default red.
     pub fn badge_color(mut self, color: Color32) -> Self {
         self.badge_color = Some(color);
         self
@@ -1036,7 +1037,7 @@ pub(crate) struct ItemLook {
     pub(crate) foreground: Color32,
 }
 
-/// gpui-kit's sidebar item: the accent fill when active, 80 % of it under
+/// The default sidebar item: the accent fill when active, 80 % of it under
 /// the pointer, muted text when disabled.
 pub(crate) fn item_look(
     theme: &crate::Colors,
@@ -1134,10 +1135,9 @@ fn rail_badge(painter: &Painter, center: Pos2, text: &str, color: Color32, ring:
     );
 }
 
-/// The row at the top or bottom of a sidebar, as gpui-kit's
-/// `SidebarHeader` and `SidebarFooter`: a 32-point icon tile, a title and
-/// a subtitle, and an up-down chevron saying it opens a menu. On the rail
-/// it shows the icon alone.
+/// The row at the top or bottom of a sidebar, its header or footer: a
+/// 32-point icon tile, a title and a subtitle, and an up-down chevron
+/// saying it opens a menu. On the rail it shows the icon alone.
 ///
 /// Open a menu from its response, for instance with
 /// [`Response::context_menu`] or a popup of your own.
@@ -1178,7 +1178,7 @@ impl<'a> SidebarHeader<'a> {
     }
 
     /// Puts the icon on a 32-point tile of this colour, with the icon in
-    /// white, as gpui-kit's story shows a company logo.
+    /// white, the way a company logo shows.
     pub fn tile(mut self, color: Color32) -> Self {
         self.tile = Some(color);
         self
@@ -1350,9 +1350,8 @@ fn panel_right_close(painter: &Painter, rect: Rect, color: Color32) {
     panel_glyph(painter, rect, color, false, false);
 }
 
-/// The button that folds and opens a sidebar, as gpui-kit's
-/// `SidebarToggleButton`: a small ghost button with Lucide's panel icon
-/// for the side and the state.
+/// The button that folds and opens a sidebar: a small ghost button with
+/// Lucide's panel icon for the side and the state.
 ///
 /// ```
 /// # fn ui(ui: &mut egui::Ui, collapsed: &mut bool) {
@@ -1533,7 +1532,7 @@ mod tests {
     }
 
     #[test]
-    fn items_follow_gpui_kits_colours() {
+    fn item_colours_match_the_default_look() {
         let theme = Tokens::light();
         let active = item_look(&theme, true, true, false);
         assert_eq!(active.background, theme.sidebar.accent);

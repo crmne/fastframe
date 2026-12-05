@@ -1,11 +1,12 @@
 //! The colours, radii and sizes every component reads: a theme's
 //! [`Colors`] and a look's [`Shape`], resolved together into [`Tokens`].
 //!
-//! [`Colors`] use gpui-kit's colour names and resolve a theme file the
-//! way gpui-kit does: a colour the file sets is used as is, and a colour it
-//! leaves out is derived from the ones it sets (a hover from its base, a
-//! button tint from its status colour), so gpui-kit's theme files load
-//! unchanged and look the same.
+//! [`Colors`] use the theme file format's colour names and resolve a theme
+//! file in one fixed way: a colour the file sets is used as is, and a colour
+//! it leaves out is derived from the ones it sets (a hover from its base, a
+//! button tint from its status colour), so theme files load unchanged
+//! and a file that sets only a few colours still gives every component a
+//! full palette.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -193,8 +194,8 @@ impl BaseColors {
 }
 
 /// One appearance of a [`Theme`](crate::Theme): every colour components
-/// read, by gpui-kit's names. A theme file's light or dark theme loads
-/// into one ([`Colors::from_json`]).
+/// read, by the theme file format's names. A theme file's light or dark
+/// theme loads into one ([`Colors::from_json`]).
 ///
 /// Fields are public so an app can adjust colours after loading them.
 #[derive(Clone, Debug, PartialEq)]
@@ -261,7 +262,7 @@ pub struct Colors {
     /// Lists' rows.
     pub list: RowColors,
     /// Tables' rows, header and footer. A theme that sets no table
-    /// colours gets its list's, as gpui-kit's do.
+    /// colours gets its list's.
     pub table: RowColors,
     /// Progress bars, skeletons, sliders and switches.
     pub controls: ControlColors,
@@ -439,8 +440,8 @@ pub struct ChartColors {
 /// The colour of each surface's shadow, in one appearance. A theme file
 /// sets them as `shadow.raised`, `shadow.popover`, `shadow.dialog` and
 /// so on; a popup surface it leaves out takes `shadow.popover`, the
-/// command palette `shadow.dialog`, and one with neither takes gpui-kit's
-/// shadow for that surface.
+/// command palette `shadow.dialog`, and one with neither takes the default
+/// shadow for that surface ([`ShadowColors::DEFAULT`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ShadowColors {
     /// A control raised off its surface.
@@ -464,8 +465,8 @@ pub struct ShadowColors {
 }
 
 impl ShadowColors {
-    /// gpui-kit's: the same in light and dark.
-    pub const GPUI_KIT: Self = Self {
+    /// The default look's: the same in light and dark.
+    pub const DEFAULT: Self = Self {
         raised: Color32::from_black_alpha(26),
         popover: Color32::from_black_alpha(26),
         tooltip: Color32::from_black_alpha(26),
@@ -499,7 +500,7 @@ impl ShadowColors {
 
 impl Default for ShadowColors {
     fn default() -> Self {
-        Self::GPUI_KIT
+        Self::DEFAULT
     }
 }
 
@@ -520,7 +521,7 @@ pub struct Shape {
     /// The motion tokens: transition durations and the default curve.
     pub motion: Motion,
     /// How far each surface stands off the window: its shadow's offset,
-    /// blur and spread ([`Elevation`]). gpui-kit's by default;
+    /// blur and spread ([`Elevation`]). [`Elevation::default`] by default;
     /// [`Elevation::NONE`] draws a flat look.
     pub elevation: Elevation,
     /// How tall each control [`Size`](crate::Size) is, how wide its
@@ -675,7 +676,8 @@ impl Shape {
 }
 
 impl Default for Shape {
-    /// shadcn's shape: 6 and 8 point corners, gpui-kit's shadows,
+    /// shadcn's shape: 6 and 8 point corners, the default shadows
+    /// ([`Elevation::default`]),
     /// 14-point text and shadcn/ui's control sizes.
     fn default() -> Self {
         Self {
@@ -804,8 +806,8 @@ impl From<egui::Shadow> for ShadowShape {
 }
 
 /// How far each surface stands off the window: a look's depth in one
-/// place. The default is gpui-kit's, whose surfaces differ a little from
-/// one to the next; [`Elevation::uniform`] gives every popup one shadow.
+/// place. The default's surfaces differ a little from one to the next;
+/// [`Elevation::uniform`] gives every popup one shadow.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Elevation {
     /// A control or card raised off its surface, such as a primary button
@@ -859,7 +861,8 @@ impl Elevation {
 }
 
 impl Default for Elevation {
-    /// gpui-kit's: nothing raised, and each popup's and dialog's own.
+    /// The default look's: nothing raised, and each popup's and dialog's
+    /// own.
     fn default() -> Self {
         Self {
             raised: ShadowShape::NONE,
@@ -962,7 +965,7 @@ impl Default for ControlSizes {
 /// WCAG's floor for text, which derived text colours meet.
 const TEXT: f32 = 4.5;
 
-/// The Neutral theme, shadcn/ui's neutral theme as gpui-kit ships it: the
+/// The Neutral theme, shadcn/ui's neutral theme as a theme file: the
 /// colours a theme file's left-out colours come from.
 pub(crate) const NEUTRAL_THEMES: &str = include_str!("../themes/neutral.json");
 
@@ -988,7 +991,7 @@ enum Mode {
     Dark,
 }
 
-/// A theme file's colours by gpui-kit field name (`primary_hover`), with
+/// A theme file's colours by field name (`primary_hover`), with
 /// the values that did not parse left out.
 type RawColors = BTreeMap<String, Color32>;
 
@@ -1015,16 +1018,16 @@ impl Tokens {
 }
 
 impl Colors {
-    /// Reads every theme in a gpui-kit theme file, in the file's order.
+    /// Reads every theme in a theme file, in the file's order.
     ///
     /// A theme file holds a `themes` list, each with a `name`, a `mode`
-    /// (`light` or `dark`) and a `colors` map using gpui-kit's names, such as
+    /// (`light` or `dark`) and a `colors` map of colour names, such as
     /// `primary.background` or `button.primary.hover.background`. Colours are
     /// `#RRGGBB`, `#RRGGBBAA`, a named colour such as `neutral-200` or
     /// `blue-500/60`, or a gradient (drawn as its first colour). Colours a
     /// theme leaves out come from those it sets, then from the Neutral
-    /// theme of its mode. A colour that does not parse is treated as left out, as
-    /// gpui-kit does.
+    /// theme of its mode. A colour that does not parse is treated as left
+    /// out.
     ///
     /// # Errors
     ///
@@ -1254,14 +1257,14 @@ fn base_colors(mode: Mode) -> &'static RawColors {
     }
 }
 
-/// A theme file's colours, keyed by gpui-kit's field names.
+/// A theme file's colours, keyed by field name.
 fn parse_colors(raw: &BTreeMap<String, String>) -> RawColors {
     raw.iter()
         .filter_map(|(key, value)| Some((field_name(key), color::parse(value)?)))
         .collect()
 }
 
-/// gpui-kit's field name for a theme file key: `primary.hover.background`
+/// The field name for a theme file key: `primary.hover.background`
 /// is `primary_hover`, `link.hover.foreground` is `link_hover`, `base.red`
 /// is `red`, `input.border` is `input`.
 fn field_name(key: &str) -> String {
@@ -1280,12 +1283,11 @@ fn field_name(key: &str) -> String {
     }
 }
 
-/// Resolves every colour the way gpui-kit's `ThemeColor::apply_config`
-/// does: the file's colour, else the rule deriving it from others, else
-/// (for colours with no rule) the default theme's.
+/// Resolves every colour: the file's colour, else the rule deriving it from
+/// others, else (for colours with no rule) the default theme's.
 #[allow(
     clippy::too_many_lines,
-    reason = "one line per theme colour, in gpui-kit's order"
+    reason = "one line per theme colour, in the theme format's order"
 )]
 /// How much of the text colour a scrollbar's thumb takes when a theme
 /// sets none, at rest and under the pointer.
@@ -1337,7 +1339,7 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
         blend(muted, with_opacity(foreground, 0.7)),
     );
     // A colour left out that text is drawn in must read on what it is
-    // drawn on: the colour gpui-kit derives when it does, else the page's
+    // drawn on: the colour its rule derives when it has one, else the page's
     // text or background colour, whichever reads better.
     let page = blend(Color32::BLACK, background);
     let solid = |color: Color32| blend(page, color);
@@ -1427,7 +1429,7 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
     let warning = status("warning", yellow, primary.foreground, true);
     let danger = status("danger", red, primary.foreground, true);
 
-    // gpui-kit's tinted buttons: a wash of the status colour with the
+    // Tinted buttons: a wash of the status colour with the
     // colour as text, a shade deeper where it would not read on the
     // pressed wash or on an outlined button's.
     let tint = |key: &str, status: Fill| {
@@ -1492,7 +1494,7 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
             with_opacity(foreground, THUMB_HOVER_OPACITY)
         },
     );
-    // gpui-kit keeps selections see-through: at most 20% for the selected
+    // Selections stay see-through: at most 20% for the selected
     // row and 30% for selected text.
     let cap_alpha = |color: Color32, max: f32| {
         let alpha = f32::from(color.a()) / 255.0;
@@ -1568,8 +1570,7 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
             foreground: or("description_list_label_foreground", muted_foreground),
         },
         list: list_rows,
-        // gpui-kit's tables follow the list colours unless a theme sets
-        // its own.
+        // Tables follow the list colours unless a theme sets its own.
         table: RowColors {
             background: or("table", list),
             hover: or("table_hover", list_rows.hover),
@@ -1635,20 +1636,20 @@ fn resolve(name: String, mode: Mode, colors: &RawColors, base: &RawColors) -> Co
         },
         hues,
         shadows: {
-            let gpui = ShadowColors::GPUI_KIT;
+            let base = ShadowColors::DEFAULT;
             let popover = set("shadow_popover");
             let dialog = set("shadow_dialog");
             let popup = |key: &str, own: Color32| or(key, popover.unwrap_or(own));
             ShadowColors {
-                raised: or("shadow_raised", gpui.raised),
-                popover: popover.unwrap_or(gpui.popover),
-                tooltip: popup("shadow_tooltip", gpui.tooltip),
-                menu: popup("shadow_menu", gpui.menu),
-                notification: popup("shadow_notification", gpui.notification),
-                date_picker: popup("shadow_date_picker", gpui.date_picker),
-                color_picker: popup("shadow_color_picker", gpui.color_picker),
-                dialog: dialog.unwrap_or(gpui.dialog),
-                command: or("shadow_command", dialog.unwrap_or(gpui.command)),
+                raised: or("shadow_raised", base.raised),
+                popover: popover.unwrap_or(base.popover),
+                tooltip: popup("shadow_tooltip", base.tooltip),
+                menu: popup("shadow_menu", base.menu),
+                notification: popup("shadow_notification", base.notification),
+                date_picker: popup("shadow_date_picker", base.date_picker),
+                color_picker: popup("shadow_color_picker", base.color_picker),
+                dialog: dialog.unwrap_or(base.dialog),
+                command: or("shadow_command", dialog.unwrap_or(base.command)),
             }
         },
     }
@@ -1660,7 +1661,7 @@ mod tests {
     use crate::color::from_rgb;
 
     #[test]
-    fn the_defaults_match_gpui_kits_default_theme() {
+    fn the_defaults_match_the_neutral_theme() {
         let light = Tokens::light();
         assert_eq!(light.name, "Neutral Light");
         assert!(!light.dark);
@@ -1705,7 +1706,7 @@ mod tests {
     }
 
     #[test]
-    fn popups_take_a_theme_files_popover_shadow_and_the_rest_gpui_kits() {
+    fn popups_take_a_theme_files_popover_shadow_and_the_rest_the_defaults() {
         let themes = Colors::from_json(
             r##"{"themes":[{"name":"Deep","mode":"dark",
                 "colors":{"shadow.popover":"#00000080","shadow.tooltip":"#00000010"}}]}"##,
@@ -1715,9 +1716,9 @@ mod tests {
         let deep = Color32::from_black_alpha(128);
         assert_eq!((shadows.popover, shadows.menu), (deep, deep));
         assert_eq!(shadows.tooltip, Color32::from_black_alpha(16));
-        assert_eq!(shadows.dialog, ShadowColors::GPUI_KIT.dialog);
-        assert_eq!(shadows.command, ShadowColors::GPUI_KIT.command);
-        assert_eq!(Tokens::dark().shadows, ShadowColors::GPUI_KIT);
+        assert_eq!(shadows.dialog, ShadowColors::DEFAULT.dialog);
+        assert_eq!(shadows.command, ShadowColors::DEFAULT.command);
+        assert_eq!(Tokens::dark().shadows, ShadowColors::DEFAULT);
     }
 
     #[test]
@@ -1804,7 +1805,7 @@ mod tests {
     }
 
     #[test]
-    fn keys_map_to_gpui_kit_field_names() {
+    fn keys_map_to_field_names() {
         assert_eq!(field_name("primary.hover.background"), "primary_hover");
         assert_eq!(
             field_name("button.danger.foreground"),

@@ -1,9 +1,8 @@
 //! The arithmetic of a grid layout: where items may sit, what pushes what,
 //! and how a layout settles. Everything here is pure, in grid cells.
 //!
-//! Ported from gpui-kit's `crates/base/src/grid_layout/layout.rs`
-//! (Apache-2.0, see NOTICE), with `String` ids in place of GPUI's
-//! `SharedString`.
+//! Ported from a third-party grid layout (Apache-2.0, see NOTICE), with
+//! `String` ids in place of its shared-string type.
 
 use super::{GridArea, GridAxis};
 
@@ -107,10 +106,9 @@ fn settle(items: &mut [GridArea], rules: LayoutRules, priority: Option<usize>) {
 
 /// The layout `areas`, made for `from` columns, take over `columns`, for
 /// display only, with locks and span limits dropped. Each area's span and
-/// column scale to the narrower grid (one column stacks them, as gpui-kit's
-/// `reflow`); a grid that flows horizontally flows the areas into rows in
-/// reading order, and any other compacts them upward. `areas` stays as it
-/// is.
+/// column scale to the narrower grid (one column stacks them); a grid that
+/// flows horizontally flows the areas into rows in reading order, and any
+/// other compacts them upward. `areas` stays as it is.
 pub(crate) fn reflowed(
     areas: &[GridArea],
     columns: usize,

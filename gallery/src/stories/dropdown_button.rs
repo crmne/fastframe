@@ -104,7 +104,7 @@ fn show(ui: &mut egui::Ui, state: &mut super::State) {
         let shown = DropdownButton::split(Button::ghost("Open latest"))
             .disabled(state.disabled)
             .show(ui, |menu| {
-                for file in ["Quarterly Report.gpui", "Watchlist Layout.gpui"] {
+                for file in ["Quarterly Report.pdf", "Watchlist Layout.json"] {
                     if menu.item(file).clicked() {
                         state.last_action = format!("Opened {file}");
                     }

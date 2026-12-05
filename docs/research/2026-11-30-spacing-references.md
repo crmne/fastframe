@@ -1,7 +1,7 @@
 # Spacing: the reference values behind each look
 
 Follows `2026-11-29-spacing.md`. That note measured our looks against
-gpui-kit; this one moves each look onto the reference it is named after:
+the original kit; this one moves each look onto the reference it is named after:
 shadcn/ui for the shadcn look, pre-Tahoe macOS for fastframe and Signal,
 and Logic Pro and Final Cut Pro for Studio. The last section,
 "Scaled to shadcn", supersedes the sizes in the fastframe, Signal and
