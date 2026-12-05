@@ -21,6 +21,11 @@ use crate::Weight;
 /// The platform's monospace face at regular weight, found once per process,
 /// or `None` when it cannot be found or read.
 pub(crate) fn monospace() -> Option<&'static Interface> {
+    // A browser has no font files to read, and no clock for std's Instant,
+    // which panics there: egui's monospace stays.
+    if cfg!(target_arch = "wasm32") {
+        return None;
+    }
     static FACE: OnceLock<Option<Interface>> = OnceLock::new();
     FACE.get_or_init(|| {
         let started = std::time::Instant::now();
