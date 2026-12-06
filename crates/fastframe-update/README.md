@@ -483,11 +483,12 @@ the `--version` probe still expects `<slug> <version>`.
 - Build the name from the version the function is given, never from
   `env!("CARGO_PKG_VERSION")`. The signed `checksums.txt` lists names, so the
   version in the name ties the signature to that release. `validate` refuses
-  a function whose names leave out the version or repeat across targets, and
-  a name that does not contain the version being checked or downloaded is
-  ignored, as if `asset_stem` were `None`: otherwise every later release
-  would look for the same files, and one could offer an older signed
-  installer as its own.
+  a function whose names are not built from the version it is given or
+  repeat across targets, and a name not built from the whole version being
+  checked or downloaded is ignored, as if `asset_stem` were `None`: otherwise
+  every later release would look for the same files, and one could offer an
+  older signed installer as its own. Containing the version is not enough:
+  a name fixed at `1.2.3-rc.1` starts with `1.2.3` but is no name for it.
 - When a release has no download under the new name, the updater falls back
   to the earlier `<slug>-v<version>-<target>` (and AppImage) names, so
   releases from before the rename still verify, link and download.
@@ -545,7 +546,7 @@ installs reads the receipt. These must not change without a transition:
 | Files in it | `staged.json`, `checksums.txt`, `checksums.txt.sig`, `handoff.json`, `ready`, `started`, `result.txt`, `previous`, `helper`/`helper.exe`/`helper.app`, `helper.log`, `installer.log`, `mounted-<hex>`, `failed.app` |
 | `handoff.json` | compact JSON: `{"prepared":{"installation":{"executable":…,"kind":"Portable"\|"WindowsInstaller"\|"MacBundle"\|"AppImage"},"directory":…,"payload":…,"sha256":…,"version":…},"parent":<pid>,"arguments":[…]}`. `AppImage` is newer than the others: only a helper that knows it writes it, and only the newer app it installs reads it back. |
 | Markers | `<name>-portable.txt` containing `<name>-portable-v1`; `<name>-installer.txt` containing `<name>-installer-v1` |
-| Assets | `<slug>-v<version>-<target>.tar.gz` (Linux), `.zip` (Windows portable), `.msi` or else `-setup.exe` (Windows installer), `<slug>-v<version>-macos-universal.dmg` (or `-macos-arm64.dmg` with `MacTarget::Arm64Only`), `<slug or appimage_name>-<version>-<arch>.AppImage` (unless `appimage: false`; `x86_64`, `aarch64`); targets `x86_64`/`aarch64` `-unknown-linux-gnu` and `-pc-windows-msvc`. With `asset_stem`, its name (which must contain the version) plus the same extensions, `.AppImage` included, tried before these |
+| Assets | `<slug>-v<version>-<target>.tar.gz` (Linux), `.zip` (Windows portable), `.msi` or else `-setup.exe` (Windows installer), `<slug>-v<version>-macos-universal.dmg` (or `-macos-arm64.dmg` with `MacTarget::Arm64Only`), `<slug or appimage_name>-<version>-<arch>.AppImage` (unless `appimage: false`; `x86_64`, `aarch64`); targets `x86_64`/`aarch64` `-unknown-linux-gnu` and `-pc-windows-msvc`. With `asset_stem`, its name (which must be built from the version it is given) plus the same extensions, `.AppImage` included, tried before these |
 | Archive layout | `<slug>-v<version>-<target>/<slug>[.exe]`, or `<portable_executable>[.exe]` in place of the second `<slug>` |
 | Checksums | `checksums.txt` in `sha256sum` format; `checksums.txt.sig` is a raw 64-byte Ed25519 signature over its exact bytes |
 | Version probe | `<slug or legacy name> <version>` on standard output |
