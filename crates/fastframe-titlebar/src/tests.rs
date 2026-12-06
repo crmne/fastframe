@@ -225,6 +225,43 @@ fn the_drag_area_takes_no_keyboard_focus() {
     assert_ne!(ctx.memory(|memory| memory.focused()), id);
 }
 
+/// The system keeps the button's release once it moves the window, so the
+/// next press on the area starts a drag of its own.
+#[test]
+fn a_drag_starts_again_after_the_system_moved_the_window() {
+    let ctx = egui::Context::default();
+    let rect = egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(400.0, 40.0));
+    let press = |at: egui::Pos2| egui::Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let drag = |events: Vec<egui::Event>| {
+        let mut started = false;
+        let input = egui::RawInput {
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            if area(ui, rect).drag_started() {
+                started = true;
+                start_drag(ui.ctx());
+            }
+        });
+        output.textures_delta.clear();
+        started
+    };
+    let (from, to) = (pos2(100.0, 20.0), pos2(150.0, 20.0));
+    drag(vec![egui::Event::PointerMoved(from)]);
+    drag(vec![press(from)]);
+    assert!(drag(vec![egui::Event::PointerMoved(to)]), "the first drag");
+    // No release: the system kept it.
+    drag(vec![egui::Event::PointerMoved(from)]);
+    drag(vec![press(from)]);
+    assert!(drag(vec![egui::Event::PointerMoved(to)]), "the next one");
+}
+
 fn tab() -> egui::Event {
     egui::Event::Key {
         key: egui::Key::Tab,
