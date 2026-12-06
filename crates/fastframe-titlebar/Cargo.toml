@@ -32,6 +32,15 @@ objc2-app-kit = { workspace = true, features = ["block2", "NSButton", "NSControl
 objc2-foundation = { workspace = true, features = ["NSUserDefaults"] }
 
 [target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
+# The window's shadow on KDE Plasma, asked of KWin over winit's own Wayland
+# connection. All four are already in every app's tree under winit, which
+# turns on `client_system` too; the shadow's pictures go through a temporary
+# file, as with the icon tests.
+raw-window-handle.workspace = true
+wayland-backend = { workspace = true, features = ["client_system"] }
+wayland-client.workspace = true
+wayland-protocols-plasma = { workspace = true, features = ["client"] }
+tempfile.workspace = true
 # GNOME's button layout and icon theme, read through the portal.
 fastframe-desktop = { path = "../fastframe-desktop" }
 # The user's icon folders. Already in every app's tree.
@@ -45,9 +54,10 @@ winit.workspace = true
 # Icon theme folders in throwaway directories.
 tempfile.workspace = true
 
-# The workspace forbids unsafe code. The AppKit calls need it, so this crate
-# carries the workspace's lints with `unsafe_code` lowered to `deny`, allowed
-# only in `macos/appkit.rs`, each block with a SAFETY note.
+# The workspace forbids unsafe code. The AppKit calls, the Wayland handles
+# and OpenGL calls need it, so this crate carries the workspace's lints with
+# `unsafe_code` lowered to `deny`, allowed only in `macos/appkit.rs`,
+# `kwin_shadow.rs` and `corners.rs`, each block with a SAFETY note.
 [lints.rust]
 unsafe_code = "deny"
 missing_docs = "warn"
