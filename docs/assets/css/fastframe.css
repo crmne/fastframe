@@ -86,7 +86,7 @@
   cursor: pointer;
 }
 .ff-copy:hover { border-color: var(--ff-soft); }
-.ff-star { margin: 20px auto 0; }
+.ff-star { margin: 20px auto 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 .ff-star .VPMetricButton { min-height: 40px; padding: 0 18px; font-size: 15px; gap: 10px; }
 .ff-after { margin: 16px auto 0; font-size: 15px; color: var(--ff-soft); }
 .ff-post { margin: 10px auto 0; font-size: 15px; }

@@ -10,13 +10,13 @@
     <div class="ff-install-head"><span>Cargo.toml</span><button type="button" class="ff-copy" data-copy>Copy</button></div>
     <pre><code data-copy-text>fastframe-ui = { git = "https://github.com/crmne/fastframe", tag = "v{{ version }}" }</code></pre>
   </div>
-  <p class="ff-star">{% include github_star_button.html show_count=true %}</p>
+  <p class="ff-star">{% include github_star_button.html show_count=true %}{% include github_sponsor_button.html %}</p>
   <p class="ff-after"><a href="{{ '/getting-started/' | relative_url }}">Get started</a> · <a href="{{ '/components/' | relative_url }}">Gallery</a> · <a href="{{ '/what-is-fastframe/' | relative_url }}">What is fastframe?</a></p>
   <ul class="ff-proof" aria-label="At a glance">
     <li>Drawn on the GPU with OpenGL or wgpu</li>
     <li>No webview, no JavaScript</li>
     <li>Linux, macOS, Windows</li>
-    <li>Ships in four apps</li>
+    <li>Ships in many apps</li>
     <li>MIT</li>
   </ul>
   {%- if site.data.launch.post_url and site.data.launch.post_url != "" %}
