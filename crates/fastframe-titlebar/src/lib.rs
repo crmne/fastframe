@@ -377,8 +377,16 @@ pub fn drag(ui: &mut egui::Ui, rect: Rect) {
         ui.ctx()
             .send_viewport_cmd(egui::ViewportCommand::Maximized(!maximized));
     } else if response.drag_started() {
-        ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
+        start_drag(ui.ctx());
     }
+}
+
+/// Hands the window drag to the system. It takes the pointer until the
+/// button goes up, so egui never hears the release: left as it is, the drag
+/// would still be egui's at the next press, which then starts none.
+fn start_drag(ctx: &egui::Context) {
+    ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
+    ctx.stop_dragging();
 }
 
 /// The area [`drag`] senses: clicks and drags, but no stop for the Tab key,
