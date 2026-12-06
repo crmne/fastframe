@@ -1,7 +1,7 @@
 ---
 title: Contributing
 description: How pieces move into fastframe, the cross-platform and testing rules, and the checks to run.
-nav_order: 3
+nav_order: 4
 ---
 
 fastframe grows by extraction. The full rules for contributors and coding

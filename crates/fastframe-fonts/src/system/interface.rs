@@ -63,6 +63,11 @@ impl Interface {
 /// four `fc-match` runs, or a walk of the Windows font directories), or
 /// `None` when it cannot be found or read.
 pub(crate) fn interface() -> Option<&'static Interface> {
+    // A browser has no font files to read, and no clock for std's Instant,
+    // which panics there: Inter stays.
+    if cfg!(target_arch = "wasm32") {
+        return None;
+    }
     static FACE: OnceLock<Option<Interface>> = OnceLock::new();
     FACE.get_or_init(|| {
         let started = std::time::Instant::now();

@@ -46,6 +46,7 @@ let guard = match slot.claim(request, move |request| match request {
     Claim::Running(_reply) => return,   // the running copy took the request
     Claim::Declined => return,          // the running copy declined it
     Claim::Unanswered => return,        // running, but no answer in ANSWER_WAIT
+    _ => return,                        // a case a later release adds
 };
 // Keep `guard` for the life of the process.
 ```

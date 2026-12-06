@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["desktop", "notifications", "toast"]
+keywords = ["notification", "notifications", "desktop", "toast", "egui"]
 categories = ["gui", "os"]
 
 [dependencies]
@@ -30,7 +30,7 @@ directories.workspace = true
 # The apps already use zbus. One shared connection owns IDs and subscriptions;
 # futures-lite reads the signal stream without another runtime.
 futures-lite = "2"
-fastframe-desktop = { path = "../fastframe-desktop", version = "0.18.0" }
+fastframe-desktop = { path = "../fastframe-desktop", version = "0.19.0" }
 zbus.workspace = true
 
 # macOS bindings already used by ZapFast and Solco, with cancellation-safe

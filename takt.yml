@@ -1,0 +1,23 @@
+# Takt runs this workspace's Linux jobs in the `ci` stage of the root
+# Dockerfile, on whichever machine is free, and macOS jobs on a fresh macOS
+# VM (`--feature darwin`).
+#
+# Windows jobs (`--feature windows`) run in a Windows VM made from this
+# setup: Visual Studio's C++ build tools, which Rust's MSVC toolchain links
+# with, and rustup with the toolchain rust-toolchain.toml pins, so a job
+# does not download it each time. Keep the version here in step with that
+# file. Rustup lives in C:\rust, writable by every user, rather than the
+# setup's own home folder, so the user a job runs as finds it and Cargo can
+# keep its registry there. Give Windows jobs `--mem 8G` or more: a
+# workspace build runs within the job's memory.
+windows:
+  setup: |
+    winget install --id Microsoft.VisualStudio.2022.BuildTools -e --silent --accept-package-agreements --accept-source-agreements --override "--quiet --wait --norestart --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
+    winget install --id Rustlang.Rustup -e --silent --accept-package-agreements --accept-source-agreements
+    $bin = 'C:\rust\cargo\bin'; $path = [Environment]::GetEnvironmentVariable('PATH', 'Machine'); if (-not ($path -split ';' -contains $bin)) { [Environment]::SetEnvironmentVariable('PATH', "$path;$bin", 'Machine') }
+    rustup default 1.100.1-x86_64-pc-windows-msvc
+    rustup component add rustfmt clippy
+    icacls C:\rust /grant '*S-1-5-32-545:(OI)(CI)M' /T /Q
+  env:
+    RUSTUP_HOME: C:\rust\rustup
+    CARGO_HOME: C:\rust\cargo

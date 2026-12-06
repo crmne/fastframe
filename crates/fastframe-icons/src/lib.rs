@@ -28,6 +28,8 @@
 //!
 //! Widgets that draw icons (buttons, hover tints, sizes) stay in the app.
 
+#![warn(missing_debug_implementations)]
+
 use std::marker::PhantomData;
 use std::sync::Arc;
 

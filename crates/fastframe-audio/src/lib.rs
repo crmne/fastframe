@@ -53,6 +53,8 @@
 //! # Ok::<(), fastframe_audio::OpenError>(())
 //! ```
 
+#![warn(missing_debug_implementations)]
+
 #[cfg(test)]
 mod allocations;
 mod clock;
@@ -191,8 +193,7 @@ pub enum Device {
     /// it is not there, the default device plays instead, and a warning is
     /// logged.
     Id(DeviceId),
-    /// An output device by the name [`output_device_names`] gives, or any
-    /// device by its [`DeviceInfo::name`]. When it is not there, the default
+    /// A device by its [`DeviceInfo::name`]. When it is not there, the default
     /// device plays instead, and a warning is logged. Two devices can share a
     /// name; prefer [`Device::Id`].
     Named(String),
@@ -384,7 +385,7 @@ impl InputOptions {
     }
 }
 
-/// How the app should treat an [`OutputError`].
+/// How the app should treat a [`StreamError`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ErrorKind {
     /// What is playing or recording cannot carry on: the audio system is
@@ -399,12 +400,12 @@ pub enum ErrorKind {
 
 /// An error from the audio device, of an [`Output`] or an [`Input`].
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OutputError {
+pub struct StreamError {
     kind: ErrorKind,
     message: String,
 }
 
-impl OutputError {
+impl StreamError {
     fn from_cpal(error: &cpal::Error) -> Self {
         Self {
             kind: plan::kind_of(error.kind()),
@@ -425,27 +426,33 @@ impl OutputError {
     }
 }
 
-impl fmt::Display for OutputError {
+impl fmt::Display for StreamError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(&self.message)
     }
 }
 
-impl std::error::Error for OutputError {}
+impl std::error::Error for StreamError {}
+
+/// The old name of [`StreamError`], from before an [`Input`] reported them
+/// too.
+#[deprecated(note = "renamed to `StreamError`: an input reports them too")]
+pub type OutputError = StreamError;
 
 /// Why an output or an input could not be opened.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OpenError {
     /// There is no device that way: no output for an output, no input for an
     /// input.
     NoDevice,
     /// The device refused.
-    Device(OutputError),
+    Device(StreamError),
 }
 
 impl From<cpal::Error> for OpenError {
     fn from(error: cpal::Error) -> Self {
-        Self::Device(OutputError::from_cpal(&error))
+        Self::Device(StreamError::from_cpal(&error))
     }
 }
 
@@ -462,6 +469,7 @@ impl std::error::Error for OpenError {}
 
 /// Why the output or input opened its stream again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Reason {
     /// The stream failed or its device went away.
     Failed,
@@ -612,7 +620,8 @@ impl<R: Render> Output<R> {
     /// The errors the device reported since the last call, fatal and
     /// recoverable alike. A fatal one is still reported when the output has
     /// already reopened.
-    pub fn take_errors(&mut self) -> Vec<OutputError> {
+    #[must_use]
+    pub fn take_errors(&mut self) -> Vec<StreamError> {
         self.session.take_errors()
     }
 
@@ -738,7 +747,8 @@ impl<C: Capture> Input<C> {
 
     /// The errors the device reported since the last call, classified as an
     /// output's are.
-    pub fn take_errors(&mut self) -> Vec<OutputError> {
+    #[must_use]
+    pub fn take_errors(&mut self) -> Vec<StreamError> {
         self.session.take_errors()
     }
 
@@ -795,6 +805,9 @@ pub fn host() -> &'static str {
 /// PipeWire that includes cpal's own default devices and other apps'
 /// playback streams. Prefer [`output_devices`], whose ids also tell apart
 /// two devices with the same name.
+#[deprecated(
+    note = "use `output_devices`, whose ids also tell apart two devices with the same name"
+)]
 pub fn output_device_names() -> Result<Vec<String>, OpenError> {
     stream::output_device_names()
 }
@@ -824,4 +837,15 @@ pub fn output_devices() -> Result<Vec<DeviceInfo>, OpenError> {
 /// still be listed: cpal does not tell it apart from a source.
 pub fn input_devices() -> Result<Vec<DeviceInfo>, OpenError> {
     stream::devices(plan::Direction::Input)
+}
+
+#[cfg(test)]
+mod tests {
+    /// Apps that still name `OutputError` keep compiling, with a warning.
+    #[test]
+    #[expect(deprecated, reason = "the old name must keep compiling")]
+    fn the_old_error_name_is_the_stream_error() {
+        let kind: fn(&super::OutputError) -> super::ErrorKind = super::StreamError::kind;
+        let _ = kind;
+    }
 }

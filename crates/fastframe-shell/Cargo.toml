@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "eframe", "tray", "background", "desktop"]
+keywords = ["egui", "tray", "background", "window-state", "desktop"]
 categories = ["gui"]
 
 [dependencies]
@@ -30,10 +30,18 @@ serde_json.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 # The screens' visible frames, which a window's title bar must stay on.
 # winit's macOS monitor positions mix scale factors, and AppKit is the only
-# one to ask before the window exists. The tray already brings these.
+# one to ask before the window exists. The headless sleep runs AppKit's
+# event loop, stops it from other threads (NSThread's perform on the main
+# thread) and hears chosen menu items (NSMenu, NSNotification) and a coming
+# logout (NSWorkspace). The tray already brings these crates; the features
+# add no dependency.
 objc2.workspace = true
-objc2-app-kit = { workspace = true, features = ["NSScreen"] }
-objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry"] }
+objc2-app-kit = { workspace = true, features = ["NSMenu", "NSScreen", "NSWorkspace"] }
+objc2-foundation = { workspace = true, features = ["NSArray", "NSEnumerator", "NSGeometry", "NSNotification", "NSThread"] }
+# Answers a quit Apple Event's sender through the apps' winit fork, when the
+# app builds with `FASTFRAME_WINIT_QUIT_REPLY=1` (see build.rs). eframe
+# already brings this version; nothing is called without the cfg.
+winit.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 # The headless sleep waits on the thread's messages as well as the waker:

@@ -93,8 +93,8 @@ one connection it keeps, made the first time and made again after it fails,
 so a restarted server is reached: a connection for each listing cost a
 thread each, and pulseaudio-rs logged "Client disconnected" as an error each
 time one closed, about 23 times a minute for an app relisting every five
-seconds. `output_device_names()`
-still returns every name cpal lists, as before.
+seconds. `output_device_names()`, deprecated in favour of
+`output_devices()`, still returns every name cpal lists, as before.
 
 ## rodio's mixer
 
@@ -235,7 +235,7 @@ it from a thread pool shared with other work.
 `OutputOptions` (all have defaults):
 
 - `device`: `Device::Default`, `Device::Id(id)` from `output_devices()`, or
-  `Device::Named(name)` from `output_device_names()`. Only that device is
+  `Device::Named(name)` with a device's name. Only that device is
   ever opened; one that is missing falls back to the default, with a
   warning in the log.
 - `channels`: `2` by default; `0` takes the device's own.
@@ -353,7 +353,7 @@ fail; a device that will not start shows up through `maintain()`.
 
 ## Errors
 
-`take_errors()` drains what the device reported, each an `OutputError` whose
+`take_errors()` drains what the device reported, each a `StreamError` whose
 `kind()` is `Fatal` (the audio system is missing, access was denied, a
 resource ran out, the configuration or operation is not supported) or
 `Recoverable` (a glitch, a busy or vanished device, a rerouted stream,

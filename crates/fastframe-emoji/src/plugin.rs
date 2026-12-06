@@ -32,6 +32,14 @@ pub struct EmojiPlugin {
     seen: HashMap<Key, Seen>,
 }
 
+impl std::fmt::Debug for EmojiPlugin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("EmojiPlugin")
+            .field("galleys", &self.seen.len())
+            .finish_non_exhaustive()
+    }
+}
+
 /// A galley's address and the colour a text shape forced on it.
 type Key = (usize, Option<Color32>);
 
@@ -72,7 +80,8 @@ impl egui::Plugin for EmojiPlugin {
             return;
         }
         let mut lookup = |cluster: &str| {
-            texture(ctx, cluster).map(|ready| ready.map(|handle| (handle.id(), handle.size_vec2())))
+            texture(ctx, cluster)
+                .map(|ready| ready.map(|handle| (handle.id(), handle.resolution_vec2())))
         };
         let mut spelled = false;
         let mut layout = |job: LayoutJob| {
@@ -721,7 +730,7 @@ mod tests {
         let format = &letters.galley.job.sections[0].format;
         let label_format = &label.galley.job.sections[0].format;
         // The label's font, shrunk only when the letters are wider than the
-        // emoji's room (egui 0.37 lays the flag out one emoji wide).
+        // emoji's room (egui 0.38 lays the flag out one emoji wide).
         assert_eq!(format.font_id.family, label_format.font_id.family);
         assert!(
             format.font_id.size > 0.0 && format.font_id.size <= label_format.font_id.size,
@@ -1116,9 +1125,9 @@ mod tests {
         {
             let (galley, picture) = label_and_picture(&ctx, text);
             if (galley.size().x - single.size().x).abs() > 0.01 {
-                // Stock egui 0.37 lays a ligated sequence (the family) out
-                // as one emoji's width, but a keycap or a skin tone as the
-                // glyphs its font draws; one emoji's width for those takes
+                // Stock egui 0.38 lays a ligated sequence (the family, the
+                // skin tone) out as one emoji's width, but a keycap as the
+                // glyphs its font draws; one emoji's width for that takes
                 // the apps' egui fork (crmne/egui, "Lay out each emoji
                 // cluster as one emoji's width").
                 continue;

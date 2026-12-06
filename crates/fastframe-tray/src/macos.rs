@@ -1,22 +1,17 @@
-//! The macOS menu-bar item, the Dock reopen handler, and the headless AppKit
-//! pump.
+//! The macOS menu-bar item and the Dock reopen handler.
 //!
 //! AppKit allows status items on the main thread only, and only while its
-//! event loop runs, so the item is made with the first window, and [`pump`]
-//! runs the loop while no window exists.
+//! event loop runs, so the item is made with the first window.
 
-// The Objective-C runtime is FFI, and `define_class!` expands to unsafe code.
+// The Objective-C runtime is FFI.
 #![allow(unsafe_code)]
 
 use std::cell::RefCell;
 use std::ffi::CString;
-use std::time::Duration;
 
-use objc2::rc::Retained;
-use objc2::runtime::{AnyClass, AnyObject, Bool, MethodImplementation, NSObject, Sel};
-use objc2::{Encode, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
-use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
-use objc2_foundation::{NSObjectNSDelayedPerforming, NSPoint};
+use objc2::runtime::{AnyClass, AnyObject, Bool, MethodImplementation, Sel};
+use objc2::{Encode, MainThreadMarker, sel};
+use objc2_app_kit::NSApplication;
 
 use crate::native::Item;
 use crate::{Config, Event, Look, Router};
@@ -232,77 +227,11 @@ fn install_reopen_handler_on_class(class: &AnyClass) {
     }
 }
 
-define_class!(
-    /// Ends a headless `-[NSApplication run]` when its time slice is over.
-    #[unsafe(super(NSObject))]
-    #[thread_kind = MainThreadOnly]
-    #[name = "FastframeTrayHeadlessStop"]
-    struct HeadlessStop;
-
-    impl HeadlessStop {
-        #[unsafe(method(stopRun:))]
-        fn stop_run(&self, _sender: Option<&AnyObject>) {
-            let app = NSApplication::sharedApplication(self.mtm());
-            app.stop(None);
-            // `stop:` takes effect after the next event, and a timer is not
-            // one, so post a no-op event for `run` to return on.
-            if let Some(event) =
-                NSEvent::otherEventWithType_location_modifierFlags_timestamp_windowNumber_context_subtype_data1_data2(
-                    NSEventType::ApplicationDefined,
-                    NSPoint::new(0.0, 0.0),
-                    NSEventModifierFlags::empty(),
-                    0.0,
-                    0,
-                    None,
-                    0,
-                    0,
-                    0,
-                )
-            {
-                app.postEvent_atStart(&event, true);
-            }
-        }
-    }
-);
-
-impl HeadlessStop {
-    fn new(mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(());
-        // SAFETY: `NSObject`'s designated initializer, called once.
-        unsafe { msg_send![super(this), init] }
-    }
-}
-
-/// Runs AppKit's event loop for `duration` while no window exists.
-///
-/// `-[NSApplication run]` catches an Objective-C exception raised while an
-/// event is handled and reports it, as it does while a window is open. A
-/// hand-written `nextEventMatchingMask:`/`sendEvent:` loop let such an
-/// exception unwind into Rust, which aborts the process (ZapFast #199,
-/// 655509b).
-pub(crate) fn pump(duration: Duration) {
-    let Some(mtm) = MainThreadMarker::new() else {
-        std::thread::sleep(duration);
-        return;
-    };
-    let app = NSApplication::sharedApplication(mtm);
-    let stop = HeadlessStop::new(mtm);
-    // SAFETY: `stopRun:` is defined above and accepts a nil sender.
-    unsafe {
-        stop.performSelector_withObject_afterDelay(sel!(stopRun:), None, duration.as_secs_f64());
-    }
-    app.run();
-    // Another `stop:` may end the run early; a leftover request must not stop
-    // the next window's event loop.
-    // SAFETY: `stop` is the target the request was scheduled on.
-    unsafe { NSObject::cancelPreviousPerformRequestsWithTarget(&stop) };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use objc2::ClassType;
-    use objc2::runtime::ClassBuilder;
+    use objc2::runtime::{ClassBuilder, NSObject};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 

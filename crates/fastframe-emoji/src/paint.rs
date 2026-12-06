@@ -224,7 +224,7 @@ pub fn paint_cluster(ui: &egui::Ui, cluster: &str, rect: Rect) {
     let painter = ui.painter();
     match texture(ui.ctx(), cluster) {
         Some(Some(texture)) => {
-            let image_rect = fit(rect, texture.size_vec2());
+            let image_rect = fit(rect, texture.resolution_vec2());
             painter.image(
                 texture.id(),
                 image_rect,

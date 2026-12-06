@@ -8,7 +8,7 @@ license = "MIT AND ISC"
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "icons", "svg", "lucide"]
+keywords = ["egui", "icons", "lucide", "svg", "image"]
 categories = ["gui"]
 include = ["src", "icons", "tests", "README.md", "Cargo.toml"]
 

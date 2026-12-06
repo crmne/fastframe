@@ -8,25 +8,25 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "emoji", "fonts", "colour", "text"]
+keywords = ["egui", "emoji", "color-emoji", "fonts", "unicode"]
 categories = ["gui"]
 
 [dependencies]
 egui.workspace = true
-# Reads the emoji fonts' bitmap strikes and metrics. The parser epaint 0.37
-# uses, at a newer version than its 0.44, so the apps build both until egui
+# Reads the emoji fonts' bitmap strikes and metrics. The parser epaint 0.38
+# uses, at a newer version than its 0.49, so the apps build both until egui
 # moves.
 skrifa = "0.50"
 # Joins emoji sequences: GSUB ligatures (Noto) and AAT `morx` (Apple). The
-# shaper epaint 0.37 uses, at a newer version than its 0.12, so the apps
+# shaper epaint 0.38 uses, at a newer version than its 0.15, so the apps
 # build both until egui moves.
 harfrust = "0.16"
 # Decodes the PNGs inside CBDT and sbix strikes. Already in the apps' trees
 # (egui_extras, resvg) at this version.
 png = "0.18"
 # Draws COLR v0 and v1 glyphs (Noto-COLRv1, Segoe UI Emoji, Fluent Emoji),
-# sweep gradients included. epaint 0.37 always depends on vello_cpu, at 0.2,
-# so the apps build both until egui moves; `text` adds glifo, the glyph
+# sweep gradients included. epaint 0.38 always depends on vello_cpu 0.4, so
+# the apps already build it; `text` adds glifo, the glyph
 # drawing epaint's own `color_fonts` feature uses. Chosen over tiny-skia, which
 # would be a second rasteriser in the tree and lacks sweep gradients before
 # 0.12 (resvg holds the apps at 0.11).

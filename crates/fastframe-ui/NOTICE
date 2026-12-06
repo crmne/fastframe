@@ -1,0 +1,24 @@
+fastframe-ui ports components from gpui-kit to egui.
+
+gpui-kit
+Copyright 2024 - 2026 Longbridge <https://longbridge.com>
+https://github.com/longbridge/gpui-kit
+Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0
+
+The theme files in themes/ are gpui-kit's, unchanged, as of commit
+20d42c2b6de177f74609d18f9225e940aa45d8b4. src/tailwind.rs holds the named
+colours gpui-kit bundles from shadcn/ui (MIT, https://ui.shadcn.com). The
+component styles (sizes, radii, and which theme colour each variant and
+state uses) follow gpui-kit's source; the egui code is new.
+
+Lucide
+Copyright (c) 2026 Lucide Icons and Contributors
+https://lucide.dev
+Licensed under the ISC License, with the icons derived from Feather
+(Copyright (c) 2013-present Cole Bemis) under the MIT License. The full
+text is in src/icon/lucide/LICENSE.txt.
+
+The SVG files in src/icon/lucide/ are Lucide 1.43.0's, unchanged, as
+gpui-kit bundles them in crates/assets/assets/icons (trash-2.svg as
+fastframe-icons bundles it). src/icon.rs draws them with egui's painter.

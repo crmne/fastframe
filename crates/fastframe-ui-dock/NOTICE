@@ -1,0 +1,10 @@
+fastframe-ui-dock draws egui_dock's docking in fastframe-ui's theme.
+
+egui_dock
+Copyright (c) 2022 Adam Gąsior, lain-dono and contributors
+https://github.com/anhosh/egui_dock
+Licensed under the MIT License. The full text is in egui_dock's LICENSE
+file, which Cargo downloads with the crate.
+
+Its dependencies thiserror, duplicate and paste are licensed under the
+MIT License or the Apache License, Version 2.0, at your option.

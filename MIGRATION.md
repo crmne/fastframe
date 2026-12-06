@@ -293,9 +293,9 @@ Every app does the same:
    its shape, so existing `settings.json` files read as before; point
    `deserialize_with` at `"fastframe_theme::read_cached_theme"`.
 3. `theme::custom::label` becomes `fastframe_theme::display_name`.
-4. `Catalog::start(directory, selected, &waker)` takes a
-   `fastframe_theme::Waker`: build one once with
-   `fastframe_theme::Waker::new({ let waker = self.waker.clone(); move || waker.wake() })`.
+4. `Catalog::start(directory, selected, wake)` takes the wake-up as a
+   closure, as `Power::spawn` and `Tray::spawn` do:
+   `{ let waker = self.waker.clone(); move || waker.wake() }`.
 5. The status line: `catalog.status(selected)` returns `Status::Loading`,
    `Status::SelectedUnavailable` or `Status::Problem(..)`; the app maps each
    to its (translated) sentence. The sentences both apps use today:
@@ -500,7 +500,7 @@ tray events to its own actions.
 | `src/app.rs`: `TrayService::spawn(move \|\| waker.wake())` | 1 | `fastframe_tray::Tray::spawn(Config { id: "zapfast", title: "ZapFast".into(), icon: util::app_icon_rgba, template_icon: Some(util::tray_template_rgba), menu: vec![MenuItem::action("show", "Show or hide ZapFast"), MenuItem::Separator, MenuItem::action("quit", "Quit")] }, move \|\| waker.wake())` |
 | `src/app.rs` `handle_tray`: the `TrayCommand` match | 10 | `for event in tray.events()`: `Event::Show` to `ShowWindow`; `Event::Toggle` and `Event::Menu("show")` to show or hide; `Event::Menu("quit")` to `Quit` |
 | `src/app.rs`: `tray.hidden()` in `window_gone` | 3 | nothing (it did nothing) |
-| `src/main.rs`: `zapfast::tray::idle(..)` | 1 | `.idle(fastframe_tray::idle)` on the shell (see fastframe-shell) |
+| `src/main.rs`: `zapfast::tray::idle(..)` | 1 | nothing: fastframe-shell's headless sleep serves AppKit and Windows messages (`Shell::idle` and `fastframe_tray::idle` were removed in 0.19.0) |
 | `src/macos.rs` `attach`: the menu handler | 0 | call `if fastframe_tray::claim_menu_event(&event.id.0) { return; }` first in the `MenuEvent` handler |
 | `src/macos.rs` `action`: the `"show"` arm shared with the tray | 7 | nothing: the tray's ids are its own (`fastframe-tray:show`) and reach `tray.events()`. Keep `"quit"` for the app menu's Quit. |
 | `Cargo.toml` `ksni`, `tray-icon` | 2 | come with the crate. `tray-icon` stays if `macos.rs` keeps building the menu bar with muda (it does). |
@@ -531,7 +531,7 @@ Differences, all taken from Spotifast on purpose:
 | `src/app.rs`: the `TrayCommand` match | 12 | match `Event::Toggle`/`Menu("show")`, `Show`, `Menu("play-pause")`, `Menu("next")`, `Menu("previous")`, `Menu("quit")` |
 | `src/app.rs`: `tray.set_playing(playing)` | 1 | `tray.set_label("play-pause", if playing { "Pause" } else { "Play" })` (the crate does not skip repeats; keep the app's `playing` comparison, or call only on change) |
 | `src/app.rs`: `tray.hidden()` | 3 | nothing |
-| `src/entrypoint.rs`: `spotifast::tray::idle(..)` | 1 | `.idle(fastframe_tray::idle)` |
+| `src/entrypoint.rs`: `spotifast::tray::idle(..)` | 1 | nothing (as ZapFast) |
 | `Cargo.toml` `ksni`, `tray-icon` | 2 | come with the crate |
 
 About 800 lines, of which 140 are the Flatpak private-bus test in
@@ -567,7 +567,7 @@ each app (see the crate README for why).
 | Delete | Lines | Instead |
 | --- | --- | --- |
 | `src/backend.rs`: `struct Waker` and its impl | 26 | `pub use fastframe_shell::Waker;` (same methods, including `wake_after`) |
-| `src/main.rs`: `slot`, the `start_hidden` computation's `hides_to_tray` part, the outer `loop`, the headless inner `loop`, the final `shutdown` | 100 | `impl fastframe_shell::Resident for App` (below), then `Shell::new(app, &waker).start_hidden(cli.start_hidden && !demo && update_receipt.is_none()).idle(fastframe_tray::idle).run(\|lease\| eframe::run_native("ZapFast", native_options(..), Box::new(move \|cc\| { let mut app = lease.take(&cc.egui_ctx); app.attach(&cc.egui_ctx); ... Ok(Box::new(Shell { app, .. })) })))` |
+| `src/main.rs`: `slot`, the `start_hidden` computation's `hides_to_tray` part, the outer `loop`, the headless inner `loop`, the final `shutdown` | 100 | `impl fastframe_shell::Resident for App` (below), then `Shell::new(app, &waker).start_hidden(cli.start_hidden && !demo && update_receipt.is_none()).run(\|lease\| eframe::run_native("ZapFast", native_options(..), Box::new(move \|cc\| { let mut app = lease.take(&cc.egui_ctx); app.attach(&cc.egui_ctx); ... Ok(Box::new(Shell { app, .. })) })))` |
 | `src/main.rs`: `creator_waker.attach(..)`, the `creator_slot` take, `waker.detach()` | 10 | `lease.take(&cc.egui_ctx)` and the shell |
 | `src/main.rs` `Shell`: `app: Option<App>`, `slot`, `impl Drop for Shell` | 8 | `app: fastframe_shell::Held<App>`; `self.app.as_mut()` becomes `&mut self.app` |
 | `src/main.rs`: `recovered_window_position`, `recover_offscreen_window` | 80 | `fastframe_shell::window::recover_offscreen(ctx, frame)` behind the existing `window_recovery_checked` flag (drop the `cfg`: the crate does nothing on macOS) |
@@ -609,7 +609,7 @@ keeps the rule "without a tray there is no way back, so show the window".
 | Delete | Lines | Instead |
 | --- | --- | --- |
 | `src/backend.rs`: `struct Waker` and its impl | 24 | `pub use fastframe_shell::Waker;` |
-| `src/entrypoint.rs`: `slot`, the outer `loop`'s bookkeeping (`creator_slot`, `waker.detach()`, the `switch`/`hide` reads, the headless inner `loop`, the final `shutdown`) | 70 | `impl Resident for App` with `closed()` returning `Closed::Reopen` for `switch_intent`, then `Shell::new(app, &waker).idle(fastframe_tray::idle).run(\|lease\| { let mini = ...; let options = ...; eframe::run_native("Spotifast", options, Box::new(move \|cc\| { ...; let mut app = lease.take(&cc.egui_ctx); ... })) })` |
+| `src/entrypoint.rs`: `slot`, the outer `loop`'s bookkeeping (`creator_slot`, `waker.detach()`, the `switch`/`hide` reads, the headless inner `loop`, the final `shutdown`) | 70 | `impl Resident for App` with `closed()` returning `Closed::Reopen` for `switch_intent`, then `Shell::new(app, &waker).run(\|lease\| { let mini = ...; let options = ...; eframe::run_native("Spotifast", options, Box::new(move \|cc\| { ...; let mut app = lease.take(&cc.egui_ctx); ... })) })` |
 | `src/entrypoint.rs` `Shell`: `app: Option<App>`, `slot`, the slot line in `Drop` | 4 | `app: Held<App>`; `Drop` keeps only `thumbbar.detach()` (the app returns after it, when the field drops) |
 
 About 95 lines out, 25 in. The per-window option building (`MiniWindow`,
@@ -1114,7 +1114,7 @@ have settled:
 | Menu item, separator, frame | ZapFast (`menu_item`, `menu_item_enabled`, `menu_separator`, `menu_frame`, `submenu`), Spotifast (the same, plus `menu_submenu`) |
 | Search field | ZapFast, Spotifast (`search_field`) |
 | Empty state, loading and error rows | ZapFast (`empty_state`), Spotifast (`empty_state`, `loading_row`, `error_row`) |
-| Spinner | ZapFast (`spinner`, `paint_spinner`), Spotifast (`spinner`, `circle_spinner`), Solco (`spinner`, paced for an event-driven loop), TonePush (`spinner`) |
+| Spinner (fastframe-ui's `Progress`) | ZapFast (`spinner`, `paint_spinner`), Spotifast (`spinner`, `circle_spinner`), Solco (`spinner`, paced for an event-driven loop), TonePush (`spinner`) |
 | Status dot, badge | Solco (`status_dot`), TonePush (`status_dot`), ZapFast (`badge`, `unread_dot`) |
 | Focus ring | ZapFast (`focus_outline`, `reveal_focus`), Spotifast (`focus_ring`) |
 | Credits line, logo | ZapFast, Spotifast (`credit`, `logo`) |
@@ -1137,8 +1137,8 @@ matter; dropping one leaves desktop history intact, while `close` withdraws it.
 Permission checks and permission prompts are separate. Query from a daemon and
 request after the user enables notifications. A macOS daemon needs a signed
 bundled broker and a main run loop; `run_main` pumps it without creating a window.
-The older `fastframe_desktop::macos_notifications_allowed` guard remains for
-compatibility but is unnecessary with the new client.
+`Client::permission` replaces the older
+`fastframe_desktop::macos_notifications_allowed` guard, which is gone.
 
 Solco retains its task generations and progress throttling. ZapFast retains
 account/chat scoping, rate limits, private-content rules and audio previews.

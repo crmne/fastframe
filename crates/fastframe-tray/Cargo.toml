@@ -1,6 +1,6 @@
 [package]
 name = "fastframe-tray"
-description = "A tray item with the app's own menu: StatusNotifier on Linux, the notification area on Windows, the menu bar on macOS"
+description = "A system tray icon with the app's own menu: StatusNotifier on Linux, the notification area on Windows, the menu bar on macOS"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["tray", "statusnotifier", "menu-bar", "egui", "desktop"]
-categories = ["gui"]
+keywords = ["tray", "system-tray", "tray-icon", "systray", "egui"]
+categories = ["gui", "os"]
 
 [dependencies]
 # Why no tray host was found, and what AppKit refused.
@@ -29,10 +29,9 @@ tray-icon.workspace = true
 windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-# The Dock reopen handler and the headless AppKit pump.
+# The Dock reopen handler.
 objc2.workspace = true
 objc2-app-kit.workspace = true
-objc2-foundation.workspace = true
 
 # The workspace forbids unsafe code. This crate needs it for the Win32
 # message loop and the Objective-C runtime, so it carries the workspace's

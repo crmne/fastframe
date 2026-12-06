@@ -1,11 +1,14 @@
 title: fastframe
-description: egui on rails. The shared foundation of a family of native Rust desktop apps.
+description: >-
+  egui on rails: native Rust desktop apps with themed egui components, a
+  tray, notifications, media keys, start at login and updates that roll back.
 lang: en-US
 timezone: Europe/Berlin
 url: https://fastframe.dev
 baseurl: ""
 logo: /assets/images/logo.svg
-image: /assets/images/logo.svg
+# Link previews (Open Graph, X, Slack, Discord) need a raster picture.
+image: /assets/images/social-card.png
 
 markdown: kramdown
 kramdown:
@@ -27,6 +30,10 @@ collections:
   reference:
     output: true
     permalink: "/:name/"
+  # Built from the gallery's stories by _plugins/fastframe_components.rb.
+  components:
+    output: true
+    permalink: "/components/:name/"
 
 defaults:
   - scope:
@@ -38,6 +45,7 @@ defaults:
         - egui
         - eframe
         - desktop apps
+        - GUI
         - cross-platform
 
 jekyll_vitepress:
@@ -45,9 +53,13 @@ jekyll_vitepress:
     next: true
   seo:
     page_type: TechArticle
+    # The card every page shares when linked: 1200 by 630, as Open Graph
+    # and X's large summary card want.
     image:
-      path: /assets/images/logo.svg
-      alt: fastframe
+      path: /assets/images/social-card.png
+      alt: "fastframe: egui on rails. Native Rust desktop apps, from the GUI to the tray to updates."
+      width: 1200
+      height: 630
     publisher:
       type: Person
       name: Carmine Paolino
@@ -57,10 +69,16 @@ jekyll_vitepress:
   llms:
     title: fastframe
     description: >-
-      Documentation for fastframe, a Cargo workspace of small fastframe
-      crates shared by native egui desktop apps: font rendering, fonts,
-      icons, themes, translations, logging, tray, background running, macOS
-      window chrome and self-update.
+      Documentation for fastframe, a Cargo workspace of small crates shared
+      by native egui desktop apps on Linux, macOS and Windows. They draw the
+      interface (themed egui components, a dock, a diff viewer, a code
+      editor), run in the background (system tray, close to tray, single
+      instance, launch at login, sleep and wake), talk to the desktop
+      (notifications, media keys and MPRIS, Dock badges, audio, Flatpak
+      portals), look native (font rendering, fonts for every script, colour
+      emoji, icons, themes and dark mode, title bars, scrolling, gettext
+      translations) and ship (self-update with rollback, graphics fallback,
+      logs for bug reports, config folders, atomic file saves).
     full: true
     details: >-
       Each crate page is its README. Source is on

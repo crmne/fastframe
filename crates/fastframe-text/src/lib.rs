@@ -19,7 +19,7 @@
 //!
 //! - Linux: the desktop portal (`org.gnome.desktop.interface` `font-hinting`
 //!   and `font-antialiasing`), then fontconfig (`fc-match`), then
-//!   [`TextRendering::default`]. See [`portal`] and [`fontconfig`].
+//!   [`TextRendering::default`].
 //! - macOS: no hinting with sub-pixel positions, as CoreText renders.
 //! - Windows: slight hinting with sub-pixel positions, the closest match to
 //!   DirectWrite's natural rendering. The registry is not read yet.
@@ -34,13 +34,24 @@
 //! The desktop's text size (GNOME's `text-scaling-factor`) is read
 //! separately, by [`text_scale`], for the app to apply as its interface zoom.
 
+#![warn(missing_debug_implementations)]
+
 use egui::Visuals;
 use egui::epaint::FontColorTransferFunction;
 use egui::epaint::text::{FontDefinitions, FontTweak, HintingTarget, SmoothHinting};
 use std::sync::Arc;
 
-pub mod fontconfig;
-pub mod portal;
+// Their parsers are tested on every platform.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd")),
+    allow(dead_code, reason = "only Linux and FreeBSD ask fontconfig")
+)]
+mod fontconfig;
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd")),
+    allow(dead_code, reason = "only Linux and FreeBSD ask the desktop portal")
+)]
+mod portal;
 #[cfg(feature = "watch")]
 pub mod watch;
 

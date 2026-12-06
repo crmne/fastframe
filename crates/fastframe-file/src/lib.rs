@@ -45,6 +45,8 @@
 //! files.flush(fastframe_file::FLUSH_TIMEOUT);
 //! ```
 
+#![warn(missing_debug_implementations)]
+
 use std::cell::Cell;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write as _};

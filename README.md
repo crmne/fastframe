@@ -37,16 +37,22 @@ both themes. The light specimen uses a validated local font.
 Run it with `cargo run -p fastframe-fonts --example fonts`, or append
 `-- /path/to/font.ttf` to try a local face. Installed fallback faces vary by platform.
 
+The fastframe-ui components run in the [gallery](gallery), beside eight
+made-up test apps (mail, settings, music, tracker, code, chat, admin, notes) that combine
+them as real applications do. Open one with
+`cargo run -p fastframe-gallery -- app mail --look studio --dark`; the
+gallery's README lists the apps, the flags and the spacing checks.
+
 ## Start with fonts and text
 
-Requires **Rust 1.98+** and **egui 0.37**. fastframe is not on crates.io yet;
+Requires **Rust 1.98+** and **egui 0.38**. fastframe is not on crates.io yet;
 pin every fastframe crate to the same release tag:
 
 ```toml
 [dependencies]
-egui = "0.37.0"
-fastframe-fonts = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
-fastframe-text = { git = "https://github.com/crmne/fastframe", tag = "v0.18.0" }
+egui = "0.38.0"
+fastframe-fonts = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
+fastframe-text = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
 ```
 
 At startup, before the first frame:
@@ -73,6 +79,10 @@ apps replaced.
 | [`fastframe-emoji`](crates/fastframe-emoji) | Platform colour emoji, drawn off the UI thread, with a bundled fallback and spelled-out flags. |
 | [`fastframe-icons`](crates/fastframe-icons) | Embedded SVG icon sets, persistent image loading, and shared Lucide icons. |
 | [`fastframe-theme`](crates/fastframe-theme) | Editable JSON palettes, system appearance, live Omarchy themes, and colour transitions. |
+| [`fastframe-ui`](crates/fastframe-ui) | Themed components with variants, sizes, four looks and 21 bundled theme files, running in the browser in the docs. |
+| [`fastframe-ui-dock`](crates/fastframe-ui-dock) | Dockable tabbed panels for fastframe-ui: drag tabs to move, split or float them, on egui_dock. |
+| [`fastframe-ui-diff`](crates/fastframe-ui-diff) | A diff view for fastframe-ui: unified or side by side, word highlights, folded unchanged lines, fast for long files. |
+| [`fastframe-ui-editor`](crates/fastframe-ui-editor) | A code editor for fastframe-ui: line numbers, syntax colours for common languages, the current line, find. |
 | [`fastframe-i18n`](crates/fastframe-i18n) | Bundled gettext catalogs, plural forms, language detection, and translation tooling. |
 | [`fastframe-log`](crates/fastframe-log) | Per-run, size-capped logs for bug reports, private-target rewriting, and safe panic logging. |
 | [`fastframe-tray`](crates/fastframe-tray) | Native tray icons and menus on Linux, macOS, and Windows, and Dock clicks on macOS without one. |
@@ -88,7 +98,7 @@ apps replaced.
 | [`fastframe-power`](crates/fastframe-power) | Power and network state, sleep hooks and acknowledgements, and keep-awake guards. |
 | [`fastframe-dirs`](crates/fastframe-dirs) | Platform config, state, and cache directories, including portable Windows installs. |
 | [`fastframe-file`](crates/fastframe-file) | Atomic file replacement and background writing, with private permissions when needed. |
-| [`fastframe-desktop`](crates/fastframe-desktop) | Desktop identity, portal settings, Flatpak entries, and macOS notification permission. |
+| [`fastframe-desktop`](crates/fastframe-desktop) | Desktop identity, portal settings, and Flatpak entries. |
 | [`fastframe-notifications`](crates/fastframe-notifications) | Native notifications with click actions (and their Linux activation tokens), replacement, withdrawal, and permissions. |
 | [`fastframe-update`](crates/fastframe-update) | Signed updates from GitHub or HTTPS feeds, package detection, rollback, and prerelease channels. |
 
@@ -98,14 +108,17 @@ fastframe builds against published egui releases. Our apps also use maintained
 forks for fixes awaiting upstream releases. The
 [getting started guide](docs/_guide/getting-started.md#egui-and-winit-forks)
 has the matching revisions, the complete app-root patch block, and the status
-of each fix. The apps' egui patch stack is still based on **0.36.2**, which
-pairs with fastframe 0.17 and earlier.
+of each fix. fastframe now builds on **egui 0.38**, and the guide lists the
+apps' patch stack for it: crmne/egui `apps-0.38` with crmne/winit `apps-0.30`.
+Apps on fastframe 0.17 and earlier keep their `apps-0.36.2` pins.
 
 ## How the project grows
 
 Code comes from working apps. A piece moves here after it has proved useful
 and is general enough to share. Small crates, good defaults, and few knobs
 keep the API manageable. Branding, layout, and product behavior stay in the app.
+`fastframe-ui` is the one deliberate exception: it started from a complete
+set of standard components, then takes in the widgets the apps already share.
 Bugs in egui, winit, and other dependencies are fixed upstream.
 
 The project is young and APIs can change. Read the

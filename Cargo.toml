@@ -1,11 +1,13 @@
 [workspace]
 resolver = "3"
 # `tests/*` are unpublished app-shaped fixtures that exercise build-time
-# helpers the way an app does.
-members = ["crates/*", "tests/*"]
+# helpers the way an app does. `gallery` is the unpublished fastframe-ui
+# component gallery, native and in the browser. `examples/*` are unpublished
+# starter apps.
+members = ["crates/*", "tests/*", "gallery", "examples/*"]
 
 [workspace.package]
-version = "0.18.0"
+version = "0.19.0"
 edition = "2024"
 rust-version = "1.98"
 license = "MIT"
@@ -15,8 +17,8 @@ repository = "https://github.com/crmne/fastframe"
 [workspace.dependencies]
 # Stock egui has had per-font hinting targets and sub-pixel binning
 # (emilk/egui#8262) since 0.36.2. Apps patch egui to their fork at the app
-# root; the fork must be based on 0.37 and keep the same API.
-egui = { version = "0.37.0", default-features = false }
+# root; the fork must be based on 0.38 and keep the same API.
+egui = { version = "0.38.0", default-features = false }
 # D-Bus for the desktop portal. Already in every app that talks to the
 # session bus; the tokio backend matches theirs, so no second executor.
 zbus = { version = "5.19", default-features = false, features = ["blocking-api", "tokio"] }
@@ -30,7 +32,10 @@ jiff = "0.2"
 # window and monitor positions off-screen recovery reads. eframe does not
 # compile on macOS without a renderer, so this names glow, which every app
 # uses.
-eframe = { version = "0.37.0", default-features = false, features = ["glow", "wayland", "x11"] }
+eframe = { version = "0.38.0", default-features = false, features = ["glow", "wayland", "x11"] }
+# The shell's quit answer on macOS (fastframe-shell, behind a cfg): the
+# version eframe 0.38 itself uses.
+winit = { version = "0.30", default-features = false }
 
 # The tray (fastframe-tray): the versions ZapFast and Spotifast build with.
 ksni = { version = "0.3", features = ["blocking"] }
@@ -43,7 +48,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 # macOS window chrome (fastframe-titlebar): the version eframe itself uses.
 raw-window-handle = "0.6"
 # Win32 calls (fastframe-fonts, fastframe-tray, fastframe-update). eframe
-# and egui-winit 0.37 already bring this version; each crate names the
+# and egui-winit 0.38 already bring this version; each crate names the
 # features it calls.
 windows-sys = "0.61"
 
@@ -66,3 +71,12 @@ todo = "warn"
 unwrap_used = "warn"
 print_stdout = "warn"
 print_stderr = "warn"
+
+# The browser build of the gallery (gallery/build-web.sh): smaller over
+# faster, since the documentation site downloads it on every component page.
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

@@ -134,11 +134,13 @@ fn apply(textures: &mut HashMap<TextureId, ColorImage>, delta: &egui::TexturesDe
                 let Some(target) = textures.get_mut(id) else {
                     continue;
                 };
-                for row in 0..image.size[1] {
-                    for column in 0..image.size[0] {
-                        let at = (y + row) * target.size[0] + x + column;
-                        if let Some(pixel) = target.pixels.get_mut(at) {
-                            *pixel = image.pixels[row * image.size[0] + column];
+                let [width, height] = image.resolution();
+                let stride = target.width();
+                for row in 0..height {
+                    for column in 0..width {
+                        let at = (y + row) * stride + x + column;
+                        if let Some(pixel) = target.pixels_mut().get_mut(at) {
+                            *pixel = image.pixels()[row * width + column];
                         }
                     }
                 }
@@ -149,14 +151,14 @@ fn apply(textures: &mut HashMap<TextureId, ColorImage>, delta: &egui::TexturesDe
 
 /// Bilinear sample of a premultiplied texture, as linear-filtered GPUs do.
 fn sample(texture: &ColorImage, uv: Pos2) -> [f32; 4] {
-    let [tw, th] = texture.size;
+    let [tw, th] = texture.resolution();
     let x = (uv.x * tw as f32 - 0.5).clamp(0.0, tw as f32 - 1.0);
     let y = (uv.y * th as f32 - 0.5).clamp(0.0, th as f32 - 1.0);
     let (x0, y0) = (x.floor() as usize, y.floor() as usize);
     let (x1, y1) = ((x0 + 1).min(tw - 1), (y0 + 1).min(th - 1));
     let (fx, fy) = (x - x0 as f32, y - y0 as f32);
     let get = |x: usize, y: usize| {
-        let c = texture.pixels[y * tw + x];
+        let c = texture.pixels()[y * tw + x];
         [c.r(), c.g(), c.b(), c.a()].map(|v| f32::from(v) / 255.0)
     };
     let (a, b, c, d) = (get(x0, y0), get(x1, y0), get(x0, y1), get(x1, y1));

@@ -119,7 +119,7 @@ shell.run(|lease| {
 
 ```toml
 [target.'cfg(windows)'.dependencies]
-fastframe-graphics = { git = "https://github.com/crmne/fastframe", tag = "v0.15.2", features = ["wgpu"] }
+fastframe-graphics = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0", features = ["wgpu"] }
 ```
 
 It adds wgpu to the build: about 7 MB on a Windows release binary. On the

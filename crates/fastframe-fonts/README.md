@@ -1,29 +1,32 @@
 # fastframe-fonts
 
-The apps' interface font (Inter, or the platform's own), and installed
+The apps' interface font (the platform's own, or Inter), and installed
 fonts for every other script, for egui.
 
-- **Inter**, bundled: Inter 4.001 as a variable font with its tabular
-  figures frozen into the character map, so a timer or a counter keeps its
-  width as it changes (see [`fonts/README.md`](fonts/README.md) for how it
-  was made). The same file ZapFast, Spotifast and Solco ship.
-- **Or the system's face**: `Primary::System` draws with the face the
-  platform draws its own interface with (San Francisco, Segoe UI, or
+- **The system's face**, by default: `Primary::System` draws with the face
+  the platform draws its own interface with (San Francisco, Segoe UI, or
   fontconfig's `system-ui`), falling back to Inter when there is none.
+- **Or Inter**, bundled: `Primary::Inter` draws Inter 4.001, a variable
+  font with its tabular figures frozen into the character map, so a timer
+  or a counter keeps its width as it changes (see
+  [`fonts/README.md`](fonts/README.md) for how it was made). It is drawn at
+  its display optical size, whose spacing suits an interface better than
+  the looser text cut.
 - **Weights**: 400 is egui's proportional family; 500, 600 and 700 are
   named families (`inter-medium`, `inter-semibold`, `inter-bold`, whichever
   face draws them), each falling back like the regular one.
 - **System fallbacks**: one installed face per script Inter lacks (CJK,
   Arabic, Hebrew, Indic scripts, Thai, Yi, symbols and more), chosen the way
-  the desktop would, aligned to Inter's baseline, and Arabic enlarged to
-  read as large as Latin text.
+  the desktop would, on Inter's baseline, and Arabic enlarged to read as
+  large as Latin text.
 
 ## Usage
 
 ```rust
 use fastframe_fonts::{FontSetup, Weight};
 
-// The default: Inter at 400/500/600/700, egui's monospace, system fallbacks.
+// The default: the platform's face at 400/500/600/700, egui's monospace,
+// system fallbacks.
 let mut fonts = FontSetup::default().definitions();
 // Follow the desktop's hinting (fastframe-text), then hand them to egui:
 fastframe_text::detect().apply_to(&mut fonts);
@@ -37,7 +40,7 @@ Apps choose:
 
 ```rust
 FontSetup::default()
-    .primary(Primary::System)                      // or Primary::Inter, the default
+    .primary(Primary::Inter)                       // or Primary::System, the default
     .weights(&[Weight::SemiBold])                  // regular is always there
     .monospace(Monospace::Inter)                   // or EguiDefault, System, or Font { name, data }
     .companion("noto_emoji", Arc::new(emoji))      // right after Inter, in every family
@@ -112,15 +115,16 @@ that happens to map it.
 
 Han fallback preserves a broad face first and fills regional gaps. On macOS,
 CoreText's cascade supplies up to four complementary faces, each with its own
-font key and baseline adjustment. Short Korean hanja faces stay behind broad
+font key. Short Korean hanja faces stay behind broad
 Han faces, and Japanese and simplified Chinese gaps get later faces that draw
 them. Faces without rasterizable outlines are skipped. Linux and Windows add
 a simplified Chinese probe only when the registered Han face cannot draw it.
 
-Each chosen face gets `y_offset_factor` so its baseline sits on Inter's
-(epaint centres a fallback's line box on the primary's, which shifts faces
-with other vertical metrics), and an Arabic face drawn small beside Inter is
-scaled up by at most 25%.
+egui 0.38 puts every fallback glyph on the primary face's baseline, whatever
+the fallback's own vertical metrics, so a chosen face needs no shift (egui
+0.37 centred the two line boxes, and fastframe 0.18 and earlier undid that
+with `y_offset_factor`). An Arabic face drawn small beside Inter is scaled
+up by at most 25%.
 
 ## Why a crate of its own
 

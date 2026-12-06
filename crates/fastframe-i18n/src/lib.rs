@@ -31,6 +31,8 @@
 //! apps' `xgettext` keywords expect (`gettext:2`, `pgettext:2c,3`,
 //! `ngettext:2,3`).
 
+#![warn(missing_debug_implementations)]
+
 use std::borrow::Cow;
 use std::sync::OnceLock;
 

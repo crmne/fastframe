@@ -17,21 +17,18 @@ pub const MAX_DIRECTORY_ENTRIES: usize = 512;
 /// At most this many palettes are listed.
 pub const MAX_THEMES: usize = 128;
 
-/// Wakes the interface when a scan finishes or a watched file changes.
-///
-/// The app passes its own repaint or event-loop wake-up:
-/// `Waker::new(move || ctx.request_repaint())`. The default does nothing.
+/// Wakes the interface when a scan finishes or a watched file changes: the
+/// app's own repaint or event-loop wake-up, given to [`Catalog::start`].
+/// The default does nothing.
 #[derive(Clone)]
-pub struct Waker(Arc<dyn Fn() + Send + Sync>);
+pub(crate) struct Waker(Arc<dyn Fn() + Send + Sync>);
 
 impl Waker {
-    /// A waker that calls `wake`, from a background thread.
-    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
+    pub(crate) fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
         Self(Arc::new(wake))
     }
 
-    /// Wakes the interface.
-    pub fn wake(&self) {
+    pub(crate) fn wake(&self) {
         (self.0)();
     }
 }
@@ -224,6 +221,7 @@ impl<P: Palette> Catalog<P> {
     /// Whether a watched file changed since the last call, so the app
     /// should [`Self::start`] a scan. Always `false` outside Linux and
     /// FreeBSD.
+    #[must_use]
     pub fn needs_reload(&self) -> bool {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         if let Some(watch) = &self.watch {
@@ -237,11 +235,15 @@ impl<P: Palette> Catalog<P> {
     /// [`filenames`](crate::Pair::filenames) chained to it) is read first, so a
     /// large directory cannot push the saved choice out. When a scan is
     /// running, this waits for it and replaces any earlier waiting request.
+    ///
+    /// `wake` runs on a background thread when a scan finishes or a watched
+    /// file changes; it should ask for the app's next frame (a repaint, or
+    /// the event loop's wake-up), and return at once.
     pub fn start(
         &mut self,
         directory: PathBuf,
         selected: impl IntoIterator<Item = String>,
-        waker: &Waker,
+        wake: impl Fn() + Send + Sync + 'static,
     ) {
         let mut selected: Vec<String> = selected.into_iter().collect();
         selected.sort();
@@ -249,7 +251,7 @@ impl<P: Palette> Catalog<P> {
         let scan = Scan {
             directory,
             selected,
-            waker: waker.clone(),
+            waker: Waker::new(wake),
         };
         if self.loading() {
             self.pending = Some(scan);
@@ -386,6 +388,7 @@ impl<P: Palette> Catalog<P> {
     }
 
     /// Every palette, sorted by filename.
+    #[must_use]
     pub fn themes(&self) -> &[CustomTheme<P>] {
         &self.themes
     }
@@ -406,26 +409,31 @@ impl<P: Palette> Catalog<P> {
     }
 
     /// The palette called `filename`, if listed.
+    #[must_use]
     pub fn find(&self, filename: &str) -> Option<&CustomTheme<P>> {
         self.themes.iter().find(|theme| theme.filename == filename)
     }
 
     /// Whether the desktop's palette is followed (Omarchy is set up).
+    #[must_use]
     pub fn follows_omarchy(&self) -> bool {
         self.follows_omarchy
     }
 
     /// The desktop's current palette, for a "follow system" setting.
+    #[must_use]
     pub fn system_theme(&self) -> Option<&CustomTheme<P>> {
         self.system_theme.as_ref()
     }
 
     /// Whether a scan is running.
+    #[must_use]
     pub fn loading(&self) -> bool {
         self.receiver.is_some()
     }
 
     /// What to say under the theme setting, given the selected filename.
+    #[must_use]
     pub fn status(&self, selected: Option<&str>) -> Option<Status> {
         if self.loading() {
             return Some(Status::Loading);
@@ -643,11 +651,7 @@ mod tests {
             }),
             ..Catalog::default()
         };
-        catalog.start(
-            directory.path().into(),
-            Some("Nord.json".into()),
-            &Waker::default(),
-        );
+        catalog.start(directory.path().into(), Some("Nord.json".into()), || {});
         wait(&mut catalog);
         assert_eq!(catalog.themes().len(), presets::FILES.len());
         let nord = catalog.find("Nord.json").unwrap();
@@ -671,7 +675,7 @@ mod tests {
 
         // A deleted palette stays deleted.
         std::fs::remove_file(directory.path().join("Tokyo Night.json")).unwrap();
-        catalog.start(directory.path().into(), None, &Waker::default());
+        catalog.start(directory.path().into(), None, || {});
         wait(&mut catalog);
         assert!(catalog.find("Tokyo Night.json").is_none());
         assert_eq!(catalog.themes().len(), presets::FILES.len() - 1);
@@ -753,13 +757,9 @@ mod tests {
             vec![theme("stale.json", Base::Light)]
         });
         for _ in 0..100 {
-            catalog.start(directory.path().join("superseded"), None, &Waker::default());
+            catalog.start(directory.path().join("superseded"), None, || {});
         }
-        catalog.start(
-            directory.path().into(),
-            Some("latest.json".into()),
-            &Waker::default(),
-        );
+        catalog.start(directory.path().into(), Some("latest.json".into()), || {});
         assert!(!catalog.poll(), "requests do not replace the running scan");
         assert_eq!(catalog.status(None), Some(Status::Loading));
         finish.send(()).unwrap();
@@ -789,11 +789,10 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let (sender, woken) = mpsc::channel();
         let sender = std::sync::Mutex::new(sender);
-        let waker = Waker::new(move || {
+        let mut catalog = Catalog::<Colors>::default();
+        catalog.start(directory.path().into(), None, move || {
             let _ = sender.lock().unwrap().send(());
         });
-        let mut catalog = Catalog::<Colors>::default();
-        catalog.start(directory.path().into(), None, &waker);
         woken.recv_timeout(Duration::from_secs(3)).unwrap();
         assert!(catalog.poll());
         assert!(catalog.themes().is_empty());

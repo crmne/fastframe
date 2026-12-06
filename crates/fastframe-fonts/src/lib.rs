@@ -2,8 +2,8 @@
 //!
 //! [`INTER`] is Inter 4.001 as a variable font, with its tabular figures
 //! frozen into the character map so numbers that change keep their width.
-//! [`FontSetup`] registers the interface face (Inter, or the platform's own
-//! with [`Primary::System`]) at the weights an app uses, adds the system
+//! [`FontSetup`] registers the interface face (the platform's own by
+//! default, or Inter with [`Primary::Inter`]) at the weights an app uses, adds the system
 //! fonts that draw scripts it lacks ([`system`]), and returns egui's
 //! [`FontDefinitions`]:
 //!
@@ -18,7 +18,8 @@
 //! # let _ = title;
 //! ```
 //!
-//! The default is Inter at 400 (egui's proportional family) and 500, 600
+//! The default is the platform's interface face, or Inter where there is
+//! none, at 400 (egui's proportional family) and 500, 600
 //! and 700 (named families), with system fallbacks. Apps choose the
 //! interface face, the weights, the monospace face, and any face of their
 //! own that should come right after it (Spotifast's monochrome emoji, for
@@ -28,7 +29,9 @@
 //! the system's face can turn it off and leave the 880 KB out; without
 //! either, egui's own fonts draw the interface.
 
-use std::sync::Arc;
+#![warn(missing_debug_implementations)]
+
+use std::sync::{Arc, LazyLock};
 
 use egui::epaint::text::VariationCoords;
 use egui::{FontData, FontDefinitions, FontFamily, FontId};
@@ -58,9 +61,9 @@ pub const SYSTEM_MONOSPACE: &str = "fastframe-monospace";
 /// Which face draws the interface.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Primary {
-    /// The bundled Inter, the same on every machine (feature `inter`).
+    /// The bundled Inter, the same on every machine (feature `inter`),
+    /// drawn at its display optical size.
     #[cfg(feature = "inter")]
-    #[cfg_attr(feature = "inter", default)]
     Inter,
     /// The face the platform draws its own interface with: San Francisco on
     /// macOS, Segoe UI (Variable, on Windows 11) on Windows, and on Linux
@@ -71,7 +74,9 @@ pub enum Primary {
     ///
     /// Unlike Inter, these faces draw proportional figures, so a counting
     /// timer changes width as it counts.
-    #[cfg_attr(not(feature = "inter"), default)]
+    ///
+    /// The default.
+    #[default]
     System,
 }
 
@@ -116,12 +121,24 @@ impl Weight {
 
     /// The egui family that draws this weight. Only registered weights
     /// exist: asking egui for a family [`FontSetup`] did not add panics.
+    ///
+    /// The families are made once, so asking every frame costs a reference
+    /// count rather than an allocation.
     #[must_use]
     pub fn family(self) -> FontFamily {
-        match self {
-            Self::Regular => FontFamily::Proportional,
-            other => FontFamily::Name(other.name().into()),
-        }
+        static FAMILIES: LazyLock<[FontFamily; 4]> = LazyLock::new(|| {
+            Weight::ALL.map(|weight| match weight {
+                Weight::Regular => FontFamily::Proportional,
+                other => FontFamily::Name(other.name().into()),
+            })
+        });
+        let index = match self {
+            Self::Regular => 0,
+            Self::Medium => 1,
+            Self::SemiBold => 2,
+            Self::Bold => 3,
+        };
+        FAMILIES[index].clone()
     }
 
     /// A font at `size` points in this weight.
@@ -168,7 +185,8 @@ pub struct FontSetup {
 }
 
 impl Default for FontSetup {
-    /// Inter at every [`Weight`], egui's monospace, and system fallbacks.
+    /// The platform's face at every [`Weight`], egui's monospace, and
+    /// system fallbacks.
     fn default() -> Self {
         Self {
             primary: Primary::default(),
@@ -182,8 +200,7 @@ impl Default for FontSetup {
 }
 
 impl FontSetup {
-    /// Chooses the interface face: Inter by default, or the system's
-    /// without the `inter` feature.
+    /// Chooses the interface face: the platform's by default, or Inter.
     #[must_use]
     pub fn primary(mut self, primary: Primary) -> Self {
         self.primary = primary;
@@ -333,20 +350,12 @@ impl FontSetup {
             fonts.families.insert(weight.family(), family);
         }
 
-        // The fallbacks are aligned to Inter's baseline; another interface
-        // face moves them onto its own.
-        let realign = interface.map_or(0.0, |interface| {
-            let regular = interface.face(Weight::Regular);
-            system::baseline_center(regular.bytes, regular.index)
-                .map_or(0.0, |center| center - system::INTER_BASELINE_CENTER)
-        });
         // Installed fonts come last, so they never replace the interface
         // face's Latin or the companions' glyphs.
         for fallback in fallbacks {
             let mut data = FontData::from_static(fallback.bytes);
             data.index = fallback.index;
             data.tweak.scale = fallback.scale;
-            data.tweak.y_offset_factor = fallback.y_offset_factor + realign;
             // A variable CJK face can default to Thin (100). Installed
             // fallbacks are selected as regular faces, so draw them at 400.
             if let Ok(font) = skrifa::FontRef::from_index(fallback.bytes, fallback.index)
@@ -369,26 +378,11 @@ impl FontSetup {
                 family.push(fallback.name.clone());
             }
         }
+        // epaint puts every fallback glyph on the leading face's baseline,
+        // so the fallbacks follow a local face as they follow the interface
+        // face, without a shift of their own.
         if let Some(font) = &self.local_font {
             font.lead(&mut fonts);
-            // Only interface families move to the local baseline. Monospace
-            // keeps the same fallback data and metrics it had before.
-            for fallback in fallbacks {
-                let key = format!("fastframe-local-{}", fallback.name);
-                let mut data = (*fonts.font_data[&fallback.name]).clone();
-                data.tweak.y_offset_factor +=
-                    font.baseline - system::INTER_BASELINE_CENTER - realign;
-                fonts.font_data.insert(key.clone(), Arc::new(data));
-                for weight in Weight::ALL {
-                    if let Some(family) = fonts.families.get_mut(&weight.family()) {
-                        for name in family {
-                            if *name == fallback.name {
-                                *name = key.clone();
-                            }
-                        }
-                    }
-                }
-            }
         }
         fonts
     }
@@ -417,6 +411,12 @@ fn system_face(found: &system::Interface, weight: Weight) -> FontData {
     data
 }
 
+/// The optical size Inter is drawn at: its display cut, the top of its
+/// `opsz` axis, whose tighter spacing and narrower letters read better in
+/// an interface than the looser text cut at 14.
+#[cfg(feature = "inter")]
+const INTER_OPSZ: f32 = 32.0;
+
 #[cfg(feature = "inter")]
 #[allow(
     clippy::unnecessary_wraps,
@@ -424,7 +424,7 @@ fn system_face(found: &system::Interface, weight: Weight) -> FontData {
 )]
 fn inter_face(weight: Weight) -> Option<FontData> {
     let mut data = FontData::from_static(INTER);
-    data.tweak.coords = VariationCoords::new([(b"wght", weight.value())]);
+    data.tweak.coords = VariationCoords::new([(b"wght", weight.value()), (b"opsz", INTER_OPSZ)]);
     Some(data)
 }
 
@@ -433,9 +433,32 @@ fn inter_face(_weight: Weight) -> Option<FontData> {
     None
 }
 
+/// The face tests that run with and without the `inter` feature draw
+/// with: Inter when it is bundled, so they do not depend on the machine.
+#[cfg(all(test, feature = "inter"))]
+const TESTED_PRIMARY: Primary = Primary::Inter;
+#[cfg(all(test, not(feature = "inter")))]
+const TESTED_PRIMARY: Primary = Primary::System;
+
 #[cfg(test)]
 mod system_primary_tests {
     use super::*;
+
+    /// Each weight names its family, and asking again shares the name
+    /// rather than allocating it: styles ask every frame.
+    #[test]
+    fn each_weight_has_one_family() {
+        assert_eq!(Weight::Regular.family(), FontFamily::Proportional);
+        for weight in [Weight::Medium, Weight::SemiBold, Weight::Bold] {
+            let (FontFamily::Name(first), FontFamily::Name(again)) =
+                (weight.family(), weight.family())
+            else {
+                panic!("{weight:?} draws with a named family");
+            };
+            assert_eq!(&*first, weight.name());
+            assert!(Arc::ptr_eq(&first, &again), "{weight:?}");
+        }
+    }
 
     /// Inter's file, read as a system face would be, standing in for San
     /// Francisco or Segoe UI.
@@ -452,6 +475,7 @@ mod system_primary_tests {
     fn the_system_monospace_face_leads_the_monospace_family() {
         let emoji = stand_in().face(Weight::Regular).bytes;
         let fonts = FontSetup::default()
+            .primary(TESTED_PRIMARY)
             .monospace(Monospace::System)
             .companion("emoji", Arc::new(FontData::from_static(emoji)))
             .definitions_with(&[], None, Some(stand_in()));
@@ -471,9 +495,11 @@ mod system_primary_tests {
     #[test]
     fn without_a_system_monospace_face_eguis_stays() {
         let egui = FontSetup::default()
+            .primary(TESTED_PRIMARY)
             .system_fallbacks(false)
             .definitions_with(&[], None, None);
         let fonts = FontSetup::default()
+            .primary(TESTED_PRIMARY)
             .monospace(Monospace::System)
             .definitions_with(&[], None, None);
         assert_eq!(
@@ -503,15 +529,16 @@ mod system_primary_tests {
         }
     }
 
+    /// epaint puts fallback glyphs on the leading face's baseline itself, so
+    /// a system interface face leaves the fallbacks' data as it was.
     #[test]
-    fn fallbacks_move_onto_the_system_faces_baseline() {
+    fn fallbacks_follow_the_system_face_without_a_shift() {
         let fallbacks = system::tests_support::tall_yi_fallback();
-        let interface = stand_in();
-        let fonts = FontSetup::default().definitions_with(fallbacks, Some(interface), None);
-        let shift = fonts.font_data[&fallbacks[0].name].tweak.y_offset_factor
-            - fallbacks[0].y_offset_factor;
-        // The stand-in is Inter, so its baseline is Inter's.
-        assert!(shift.abs() < 1e-4, "{shift}");
+        let before = FontSetup::default().definitions_with(fallbacks, None, None);
+        let after = FontSetup::default().definitions_with(fallbacks, Some(stand_in()), None);
+        let name = &fallbacks[0].name;
+        assert_eq!(after.font_data[name].tweak, before.font_data[name].tweak);
+        assert!(after.font_data[name].tweak.y_offset_factor.abs() < f32::EPSILON);
     }
 
     /// How epaint lays out `text` with `fallbacks`: each glyph's character,
@@ -574,6 +601,7 @@ mod system_primary_tests {
             return;
         }
         let fonts = FontSetup::default()
+            .primary(TESTED_PRIMARY)
             .monospace(Monospace::Inter)
             .definitions_with(&[], None, None);
         assert!(!fonts.font_data.contains_key(INTER_REGULAR));
@@ -598,8 +626,16 @@ mod tests {
     }
 
     #[test]
+    fn the_platform_face_is_the_default() {
+        assert_eq!(Primary::default(), Primary::System);
+    }
+
+    #[test]
     fn inter_leads_every_family_at_its_weight() {
-        let fonts = FontSetup::default().system_fallbacks(false).definitions();
+        let fonts = FontSetup::default()
+            .primary(Primary::Inter)
+            .system_fallbacks(false)
+            .definitions();
         assert_eq!(family(&fonts, &FontFamily::Proportional)[0], "inter");
         for weight in [Weight::Medium, Weight::SemiBold, Weight::Bold] {
             let names = family(&fonts, &weight.family());
@@ -610,7 +646,10 @@ mod tests {
                 "{weight:?} falls back like regular"
             );
             let coords = &fonts.font_data[weight.name()].tweak.coords;
-            assert_eq!(coords, &VariationCoords::new([(b"wght", weight.value())]));
+            assert_eq!(
+                coords,
+                &VariationCoords::new([(b"wght", weight.value()), (b"opsz", INTER_OPSZ)])
+            );
         }
         assert_ne!(
             family(&fonts, &FontFamily::Monospace)
@@ -624,6 +663,7 @@ mod tests {
     #[test]
     fn only_chosen_weights_are_registered() {
         let fonts = FontSetup::default()
+            .primary(Primary::Inter)
             .weights(&[Weight::SemiBold])
             .system_fallbacks(false)
             .definitions();
@@ -637,6 +677,7 @@ mod tests {
     fn companions_follow_inter_everywhere() {
         let emoji = Arc::new(FontData::from_static(INTER));
         let fonts = FontSetup::default()
+            .primary(Primary::Inter)
             .companion("emoji", emoji)
             .system_fallbacks(false)
             .definitions();
@@ -655,12 +696,14 @@ mod tests {
     #[test]
     fn the_monospace_face_is_the_apps_choice() {
         let fonts = FontSetup::default()
+            .primary(Primary::Inter)
             .monospace(Monospace::Inter)
             .system_fallbacks(false)
             .definitions();
         assert_eq!(family(&fonts, &FontFamily::Monospace)[0], "inter");
         let plex = Arc::new(FontData::from_static(INTER));
         let fonts = FontSetup::default()
+            .primary(Primary::Inter)
             .monospace(Monospace::Font {
                 name: "plex-mono".into(),
                 data: plex,
@@ -690,7 +733,6 @@ mod tests {
             bytes,
             index: 0,
             scale: 1.0,
-            y_offset_factor: 0.05,
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -709,7 +751,6 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/cjk/CjkMediumToBlackTest.otf"),
             index: 0,
             scale: 1.0,
-            y_offset_factor: 0.05,
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -730,7 +771,6 @@ mod tests {
                 bytes,
                 index,
                 scale: 1.0,
-                y_offset_factor: 0.05,
             }]));
             let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
             let data = &fonts.font_data["fallback-han"];
@@ -746,7 +786,6 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/yi/YiTest.ttf"),
             index: 0,
             scale: 1.0,
-            y_offset_factor: 0.05,
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -762,7 +801,6 @@ mod tests {
             bytes: INTER,
             index: 0,
             scale: 1.1,
-            y_offset_factor: 0.05,
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         for names in fonts.families.values() {
@@ -770,13 +808,19 @@ mod tests {
         }
         let tweak = &fonts.font_data["fallback-arabic"].tweak;
         assert!((tweak.scale - 1.1).abs() < f32::EPSILON);
-        assert!((tweak.y_offset_factor - 0.05).abs() < f32::EPSILON);
+        assert!(
+            tweak.y_offset_factor.abs() < f32::EPSILON,
+            "no shift of its own"
+        );
     }
 
     #[test]
     fn figures_are_tabular() {
         let ctx = egui::Context::default();
-        FontSetup::default().system_fallbacks(false).install(&ctx);
+        FontSetup::default()
+            .primary(Primary::Inter)
+            .system_fallbacks(false)
+            .install(&ctx);
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             let width = |text: &str| {
                 ui.painter()
@@ -800,8 +844,9 @@ mod tests {
     /// `FontTweak`, which moves the glyph's texture.
     #[test]
     fn fallback_glyphs_are_painted_on_the_latin_baseline() {
+        // A 0.5 em line gap, as Hiragino Sans declares: egui 0.37 centred
+        // such a face's line box on Inter's and drew it a quarter em low.
         let yi = system::tests_support::tall_yi_fallback();
-        assert!(yi[0].y_offset_factor.abs() > 0.1, "a real shift is tested");
         let character = '\u{a248}';
         for pixels_per_point in [1.0, 1.5, 2.0] {
             let ctx = egui::Context::default();

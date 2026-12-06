@@ -297,7 +297,7 @@ pub(crate) enum Choice {
 /// a sink and a source often share a name ("Built-in Audio Analog Stereo"),
 /// so matching among everything that captures would record what the
 /// speakers play. An output is matched among everything cpal lists that
-/// plays, as [`output_device_names`](crate::output_device_names) names them.
+/// plays, by the name cpal gives it.
 pub(crate) fn choose(
     host: &str,
     listed: &[Listed],

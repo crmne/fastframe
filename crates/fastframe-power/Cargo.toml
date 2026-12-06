@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["power", "battery", "sleep", "metered", "desktop"]
-categories = ["gui", "os"]
+keywords = ["power", "sleep", "wake", "keep-awake", "network"]
+categories = ["os"]
 
 [dependencies]
 # Every change and event is logged, and why a reader could not start.

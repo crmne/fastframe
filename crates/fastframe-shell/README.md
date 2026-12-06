@@ -43,7 +43,6 @@ let waker = fastframe_shell::Waker::default();
 let app = App::new(&waker, ...);   // threads and the tray hold `waker`
 fastframe_shell::Shell::new(app, &waker)
     .start_hidden(cli.start_hidden)
-    .idle(fastframe_tray::idle)
     .run(|lease| {
         eframe::run_native("ZapFast", native_options(), Box::new(move |cc| {
             let mut app = lease.take(&cc.egui_ctx); // attaches the waker
@@ -66,22 +65,73 @@ window's options, such as which kind of window it is.
   can refuse (no tray, so no way back). Anything that waits for a first frame
   must be released there: ZapFast's backend waited for one, so a hidden start
   at login connected nothing until the window was shown (ZapFast 5da9d38).
-- Headless ticks run every 150 ms (`HEADLESS_TICK`) for `Headless::Wait`, or
-  after the app's own `Headless::WaitFor(duration)` when nothing is due
-  sooner, and at once when the `Waker` wakes. Without `.idle` the shell
-  sleeps on the waker in between. On Windows that sleep also answers the
+- After a tick that answers `Headless::Wait`, the shell sleeps until the
+  soonest repaint the tick asked egui for (`ctx.request_repaint_after`), as
+  a window would, but never less than 150 ms (`HEADLESS_TICK`), so a tick
+  that asks for a repaint at once every time ticks as often as before. With
+  nothing asked for it sleeps 30 s at most (`HEADLESS_SLEEP`), which bounds
+  work an app still notices only by reading the clock in a tick.
+  `Headless::WaitFor(duration)` replaces that bound with the app's own,
+  shorter or longer (`Duration::MAX` for none). The `Waker` ends the sleep
+  at once, and `Waker::wake_after` ends it when due. A hidden app with
+  nothing to do wakes twice a minute instead of 400 times.
+- The sleep serves the main thread's own events on every platform, so no
+  `idle` function is passed any more (`Shell::idle` and
+  `fastframe_tray::idle` were removed in 0.19.0). On macOS it runs AppKit's
+  loop, so the menu-bar item, the Dock and the app menus answer; a wake from any thread stops the loop, and so
+  does a menu item chosen anywhere in the app, so an app menu whose clicks
+  are queued for the next frame is read at once (with a window open, a
+  chosen menu item repaints the window instead, so its next frame reads the
+  click, where it waited for the next repaint before: 2 s in a check on
+  macOS 27). So does every request to quit: Command-Q, the app menu's,
+  the Dock's or Activity Monitor's Quit, and a logout, restart or shut
+  down. AppKit asks the application delegate
+  about each (`applicationShouldTerminate:`), and the shell wraps that
+  answer: when winit's delegate (with `macos-quit-as-close`) keeps the
+  request for `winit::platform::macos::take_quit_request` and cancels, the
+  sleep ends and the next tick takes the request, about 65 ms after the
+  Dock's Quit instead of up to 30 s later. See [Answering a
+  quit](#answering-a-quit-macos) for the sender of a quit Apple Event. On
+  Windows it answers the
   main thread's window messages: winit keeps a visible event-target window
   there between windows, and Windows calls a thread that leaves it
   unanswered for five seconds hung ("not responding", `Process.Responding`
-  false) for as long as the app sits in the tray. On macOS pass `fastframe_tray::idle`,
-  which runs AppKit's loop so the menu-bar item keeps answering; it runs in
-  ticks, so there a wake is seen at the next one.
+  false) for as long as the app sits in the tray. On Linux the tray and
+  every other source have threads of their own, and the shell sleeps on the
+  waker.
 - Each headless tick is one egui pass on the headless context, so what a
   tick asks of it (repaints, viewport commands, textures) is let go when the
   tick ends. Without passes, egui kept every repaint request for as long as
   the app sat in the tray (Spotifast #954).
 - If `run_native` fails, `run` returns the error and the app is dropped
   without `shutdown`, as the apps' `?` did.
+
+## Answering a quit (macOS)
+
+The Dock's Quit, Activity Monitor's, `osascript -e 'tell application "X" to
+quit'` and a logout, restart or shut down send a quit Apple Event, whose
+sender waits for the app's answer. With `macos-quit-as-close`, winit's
+delegate cancels every request so the app can review it, and AppKit
+answered the sender "User canceled" (-128) at once, even when the app then
+quit, so a logout would stop and report that the app cancelled it. The
+winit fork now keeps the sender waiting: exiting answers success, and
+`winit::platform::macos::reply_to_quit_request(false)` declines.
+
+The shell gives that answer for the requests the app took with
+`take_quit_request`: it declines each time the app goes on running (its
+window hid to the tray or another opened, a headless tick waited or showed
+a window) and accepts once `shutdown` has run. Only the fork has the call,
+so an app built against it says so in its `.cargo/config.toml`, as it
+enables `macos-quit-as-close`:
+
+```toml
+[env]
+FASTFRAME_WINIT_QUIT_REPLY = "1"
+```
+
+Without it the shell answers nothing: a quit still answers success by
+exiting, but a quit the app declines (Quit closing to the tray) leaves the
+sender waiting until its own time limit.
 
 ## Hiding to the tray: decide in `logic`
 
@@ -279,7 +329,7 @@ exits, including the window behind a macOS status item. The icon can remain
 visible but stop accepting clicks. Apps need the fix in
 [rust-windowing/winit#4754](https://github.com/rust-windowing/winit/pull/4754)
 (backported in [crmne/winit#2](https://github.com/crmne/winit/pull/2)).
-Fastframe cannot fix that ownership error by keeping the tray object alive;
+fastframe cannot fix that ownership error by keeping the tray object alive;
 its native window must survive the event loop too. Keep the application's
 winit patch when running this example to verify the same dependency versions.
 

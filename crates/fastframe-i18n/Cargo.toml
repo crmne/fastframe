@@ -8,7 +8,7 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["gettext", "i18n", "translation", "po", "egui"]
+keywords = ["i18n", "gettext", "l10n", "translation", "egui"]
 categories = ["internationalization", "localization"]
 
 [features]

@@ -1,7 +1,7 @@
 //! Drawing COLR glyphs (v0 layers and v1 paint graphs) into a picture.
 //!
 //! vello_cpu walks the glyph's paint graph with skrifa's `ColorPainter` and
-//! fills it, gradients included (sweep gradients too), the way epaint 0.37
+//! fills it, gradients included (sweep gradients too), the way epaint 0.38
 //! draws COLR glyphs for its own text.
 
 use vello_cpu::color::{OpaqueColor, Srgb};

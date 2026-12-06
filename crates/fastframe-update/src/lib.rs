@@ -85,6 +85,8 @@
 //! JSON shape are therefore a contract between versions; see the crate
 //! README and `tests/fixtures`.
 
+#![warn(missing_debug_implementations)]
+
 use std::time::Duration;
 
 mod detect;
@@ -379,6 +381,7 @@ pub struct MacConfig {
 /// Where an update stands, for the app's interface. The updater itself does
 /// not use it; both apps kept this same state, so it lives here.
 #[derive(Debug, Default)]
+#[non_exhaustive]
 pub enum DownloadState {
     /// Nothing downloaded.
     #[default]

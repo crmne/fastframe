@@ -29,10 +29,13 @@
 //!             ack.done();
 //!         }
 //!         Event::Resumed => { /* reconnect what the sleep broke */ }
+//!         _ => {}
 //!     }
 //! }
 //! # let _ = animate;
 //! ```
+
+#![warn(missing_debug_implementations)]
 
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 #[cfg(any(
@@ -105,6 +108,7 @@ impl Default for Conditions {
 
 /// Something the system is about to do, or has just done.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Event {
     /// The system is about to sleep. Save, flush the saves (a
     /// `fastframe_file::Writer` within the time below), then [`Ack::done`].
@@ -300,6 +304,20 @@ pub struct Power {
     eco_qos: windows::EcoQos,
 }
 
+impl std::fmt::Debug for Power {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let conditions = *self
+            .shared
+            .conditions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        f.debug_struct("Power")
+            .field("conditions", &conditions)
+            .field("fixed", &self.fixed)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Power {
     /// Starts the platform's readers. `wake` runs on a reader's thread
     /// whenever the conditions change or an event is queued; it should ask
@@ -358,6 +376,7 @@ impl Power {
     /// rather than followed through a notification, so call this from the
     /// logic pass and a change shows up on the next one. A change found here
     /// wakes the app like any other.
+    #[must_use]
     pub fn conditions(&self) -> Conditions {
         #[cfg(target_os = "macos")]
         if self._reader.is_some() {
@@ -373,6 +392,7 @@ impl Power {
     /// The events since the last call, oldest first. Call it in every logic
     /// pass, window or not: a reader holds the system back until the app
     /// answers an [`Ack`], or for a short while at most.
+    #[must_use]
     pub fn events(&self) -> Vec<Event> {
         std::mem::take(
             &mut *self

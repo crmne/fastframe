@@ -29,6 +29,20 @@ fn a_fixed_monitor_keeps_its_conditions() {
     assert!(power.events().is_empty());
 }
 
+/// An app that derives `Debug` on its state can hold a `Power`, and sees
+/// the conditions in the output.
+#[test]
+fn debug_shows_the_conditions() {
+    let power = Power::fixed(Conditions {
+        metered: true,
+        ..Conditions::default()
+    });
+    let debug = format!("{power:?}");
+    assert!(debug.starts_with("Power {"), "{debug}");
+    assert!(debug.contains("metered: true"), "{debug}");
+    assert!(debug.contains("fixed: true"), "{debug}");
+}
+
 #[test]
 fn a_change_wakes_the_app_once_and_a_repeat_does_not() {
     let woken = Arc::new(AtomicU32::new(0));

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use crate::plan::{self, Direction};
 use crate::stream::{self, DefaultWatch, Engine, Live, Opener, Settings, Shared};
-use crate::{Clock, Device, DeviceId, Maintained, OpenError, OutputError, Reason};
+use crate::{Clock, Device, DeviceId, Maintained, OpenError, Reason, StreamError};
 
 pub(crate) struct Session<E: Engine> {
     settings: Settings,
@@ -221,7 +221,7 @@ impl<E: Engine> Session<E> {
         }
     }
 
-    pub(crate) fn take_errors(&mut self) -> Vec<OutputError> {
+    pub(crate) fn take_errors(&mut self) -> Vec<StreamError> {
         std::mem::take(
             &mut *self
                 .shared

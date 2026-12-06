@@ -1,0 +1,8 @@
+fastframe-ui-diff compares texts with similar and draws the result itself.
+
+similar
+Copyright Armin Ronacher, Pierre-Étienne Meunier, Brandon Williams and
+contributors
+https://github.com/mitsuhiko/similar
+Licensed under the Apache License, Version 2.0:
+https://www.apache.org/licenses/LICENSE-2.0

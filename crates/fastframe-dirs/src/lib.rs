@@ -36,6 +36,7 @@
 //!     Mode::Installed => {}
 //!     Mode::Portable { folder, copied_from } => { /* folder, and what it copied */ }
 //!     Mode::Fallback { folder, error } => { /* why `folder` is not used */ }
+//!     _ => {}
 //! }
 //! ```
 //!
@@ -43,6 +44,8 @@
 //! carries the portable marker too, but only so the updater may replace the
 //! executable: people unpack it into their home and expect the XDG folders,
 //! which `XDG_CONFIG_HOME` and its siblings already relocate.
+
+#![warn(missing_debug_implementations)]
 
 use std::fs;
 use std::io;
@@ -224,6 +227,7 @@ pub struct Discovery {
 
 /// Which folders a copy uses.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Mode {
     /// The per-user folders.
     Installed,

@@ -1,0 +1,23 @@
+[package]
+name = "fastframe-ui-editor"
+description = "A code editor for fastframe-ui: line numbers, syntax colours, the current line, find"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["egui", "code-editor", "editor", "syntax-highlighting", "gui"]
+categories = ["gui", "text-editors"]
+include = ["src/**", "README.md"]
+
+# No dependencies beyond egui and fastframe-ui: the highlighter is the
+# crate's own (see the README for what syntect and egui_code_editor would
+# have added).
+[dependencies]
+egui.workspace = true
+fastframe-ui = { path = "../fastframe-ui" }
+
+[lints]
+workspace = true

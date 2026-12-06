@@ -93,12 +93,19 @@ impl Promoter {
     /// thread hardly waited, takes back any raised priority. A few system
     /// calls and a send on a channel with room, so it never blocks.
     pub(crate) fn on_callback(&mut self) {
+        self.on_callback_at(Instant::now(), thread_cpu_time());
+    }
+
+    /// [`on_callback`](Self::on_callback) with the time `now` and the
+    /// thread's CPU time `cpu` read already, so a test can say how busy
+    /// the thread was whatever else the machine is running.
+    fn on_callback_at(&mut self, now: Instant, cpu: Duration) {
         if let Some(sender) = self.sender.take() {
             // SAFETY: `gettid` takes nothing and returns the calling thread's id.
             let thread = unsafe { libc::gettid() };
             let _ = sender.try_send(thread);
         }
-        if self.window.observe(Instant::now(), thread_cpu_time()) {
+        if self.window.observe(now, cpu) {
             self.spinning.store(true, Ordering::Release);
             if raised() {
                 lower();
@@ -363,7 +370,10 @@ mod tests {
     /// 0.10.0 regression: a callback on ALSA's `null` PCM never waits. Its
     /// thread is not handed to RTKit (no helper, no D-Bus), the guard sees it
     /// spin, and it stays at ordinary priority, so nothing can use up
-    /// `RLIMIT_RTTIME` and kill the test process.
+    /// `RLIMIT_RTTIME` and kill the test process. The thread is told it
+    /// ran for all of each millisecond: read from its own CPU clock, a
+    /// thread that other work on a loaded machine kept waiting ran for
+    /// less than the guard's share, which it never noticed.
     #[test]
     fn a_callback_that_never_waits_is_not_made_real_time() {
         std::thread::spawn(|| {
@@ -373,8 +383,11 @@ mod tests {
                 "no helper for a device that may spin"
             );
             let started = Instant::now();
-            while started.elapsed() < plan::SPIN_WINDOW * 3 {
-                promoter.on_callback();
+            let step = Duration::from_millis(1);
+            let mut ran = Duration::ZERO;
+            while ran < plan::SPIN_WINDOW * 3 {
+                promoter.on_callback_at(started + ran, ran);
+                ran += step;
             }
             assert!(
                 promoter.spinning.load(Ordering::Acquire),

@@ -2,3 +2,5 @@ _site/
 .jekyll-cache/
 .bundle/
 vendor/
+# The browser gallery, built by gallery/build-web.sh.
+/gallery/

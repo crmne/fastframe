@@ -53,6 +53,14 @@ pub struct Taskbar {
     hook_tried: bool,
 }
 
+impl std::fmt::Debug for Taskbar {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Taskbar")
+            .field("hook_tried", &self.hook_tried)
+            .finish_non_exhaustive()
+    }
+}
+
 impl Taskbar {
     /// Shows `count` on `window`'s taskbar button, watching for Explorer to
     /// recreate the button so the overlay can be put back. Returns when to try

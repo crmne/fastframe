@@ -1,0 +1,58 @@
+[package]
+name = "fastframe-gallery"
+description = "The fastframe-ui component gallery, native and in the browser"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+fastframe-ui = { path = "../crates/fastframe-ui" }
+# The optional component crates, so their stories show beside the rest.
+fastframe-ui-diff = { path = "../crates/fastframe-ui-diff" }
+fastframe-ui-dock = { path = "../crates/fastframe-ui-dock" }
+fastframe-ui-editor = { path = "../crates/fastframe-ui-editor" }
+# Inter and egui's own fonts, as the apps draw with. Builds for the web too.
+fastframe-fonts = { path = "../crates/fastframe-fonts" }
+egui = { workspace = true, features = ["default_fonts"] }
+eframe.workspace = true
+log.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+env_logger.workspace = true
+
+# The browser build: eframe's web runner needs the canvas element and an
+# executor for its start future. Both are already in eframe's own web tree.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen-futures = "0.4"
+web-sys = { version = "0.3", features = ["Document", "HtmlCanvasElement", "Location", "Window"] }
+
+[dev-dependencies]
+# Writes the test apps' contact sheets. Already in the gallery's tree
+# through eframe's image loading, at this version.
+png = "0.18"
+# The frame bench draws a playlist through bare egui_table, to weigh
+# fastframe-ui's table against it. Already in the tree through
+# fastframe-ui, at this version.
+egui_table = "0.12"
+
+# The workspace forbids unsafe code. The frame bench counts allocations
+# with a global allocator, which is an `unsafe impl`, so the gallery carries
+# the workspace's lints with `unsafe_code` lowered to `deny`, allowed only
+# in the test-only `frame_bench.rs`.
+[lints.rust]
+unsafe_code = "deny"
+missing_docs = "warn"
+unreachable_pub = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+todo = "warn"
+unwrap_used = "warn"
+print_stdout = "warn"
+print_stderr = "warn"

@@ -27,10 +27,13 @@
 //!     Claim::Running(_reply) => return, // the running copy took it
 //!     Claim::Declined => return,        // the running copy declined it
 //!     Claim::Unanswered => return,      // running, but it did not answer
+//!     _ => return,                      // a case a later release adds
 //! };
 //! // Keep `guard` until the process exits.
 //! # drop(guard);
 //! ```
+
+#![warn(missing_debug_implementations)]
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -71,6 +74,7 @@ pub struct Slot {
 
 /// What [`Slot::claim`] found.
 #[derive(Debug)]
+#[non_exhaustive]
 pub enum Claim {
     /// This process is the running copy. Keep the guard until it exits.
     First(Guard),

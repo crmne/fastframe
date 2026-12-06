@@ -35,6 +35,8 @@
 //! # }
 //! ```
 
+#![warn(missing_debug_implementations)]
+
 use egui::{Context, Event, MouseWheelUnit, TouchPhase, Vec2};
 
 pub mod autoscroll;
@@ -190,6 +192,7 @@ impl Scrolling {
     }
 
     /// The factor Linux touchpad gestures are scaled by.
+    #[must_use]
     pub fn touchpad_scale(&self) -> f32 {
         self.touchpad_scale
     }

@@ -90,7 +90,7 @@ impl eframe::App for Specimen {
                 let mut file = std::fs::File::create(path).expect("create screenshot");
                 write!(file, "P6\n{} {}\n255\n", image.width(), image.height())
                     .expect("write screenshot header");
-                for pixel in &image.pixels {
+                for pixel in image.pixels() {
                     file.write_all(&pixel.to_array()[..3])
                         .expect("write screenshot pixels");
                 }

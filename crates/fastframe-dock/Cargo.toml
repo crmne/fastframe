@@ -1,6 +1,6 @@
 [package]
 name = "fastframe-dock"
-description = "Application Dock icons, their visibility, and desktop unread badges"
+description = "The macOS Dock icon and its visibility, and unread badges on the Dock, the Linux launcher and the Windows taskbar"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,6 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
+keywords = ["macos", "dock", "badge", "unread", "egui"]
+categories = ["gui", "os"]
 
 [dependencies]
 log.workspace = true

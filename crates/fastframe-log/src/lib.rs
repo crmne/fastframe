@@ -43,6 +43,8 @@
 //! There is no `tracing` subscriber here: only one app uses `tracing`, and it
 //! writes no log file.
 
+#![warn(missing_debug_implementations)]
+
 #[cfg(feature = "logger")]
 mod logger;
 mod panic;

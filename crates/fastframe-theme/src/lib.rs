@@ -50,6 +50,8 @@
 //! changes. [`Transition`] reveals a change of colours from the middle of
 //! the window outwards.
 
+#![warn(missing_debug_implementations)]
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use egui::Color32;
@@ -64,7 +66,6 @@ mod watch;
 
 pub use catalog::{
     Catalog, DesktopThemes, MAX_DIRECTORY_ENTRIES, MAX_FILE_BYTES, MAX_THEMES, Problem, Status,
-    Waker,
 };
 pub use pair::{Pair, Slot};
 pub use transition::{Reveal, Transition};

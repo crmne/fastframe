@@ -78,8 +78,10 @@ app.custom_themes.enable_desktop_themes(fastframe_theme::DesktopThemes {
 });
 
 // At start, on "reload-themes", and when needs_reload() says so:
-let waker = fastframe_theme::Waker::new(move || app_waker.wake());
-app.custom_themes.start(config_dir.join("themes"), settings.custom_theme.clone(), &waker);
+let waker = app_waker.clone();
+app.custom_themes.start(config_dir.join("themes"), settings.custom_theme.clone(), move || {
+    waker.wake();
+});
 
 // Each frame (or on wake-up):
 if app.custom_themes.needs_reload() { app.load_custom_themes(); }
@@ -153,7 +155,7 @@ Then, with the pair in the app's settings:
 theme_pair: fastframe_theme::Pair<Palette>,
 
 // Read the chosen files first, with any single selection:
-catalog.start(dir, settings.custom_theme.clone().into_iter().chain(settings.theme_pair.filenames()), &waker);
+catalog.start(dir, settings.custom_theme.clone().into_iter().chain(settings.theme_pair.filenames()), wake);
 
 // When a scan finishes, take edited colours (and save when it says so):
 if catalog.poll() && settings.theme_pair.refresh(&catalog) { save(); }

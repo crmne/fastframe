@@ -8,8 +8,8 @@ license.workspace = true
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "eframe", "opengl", "wgpu", "desktop"]
-categories = ["gui"]
+keywords = ["egui", "wgpu", "opengl", "metal", "renderer"]
+categories = ["gui", "rendering"]
 
 [features]
 ## Enable eframe's wgpu renderer: Metal first on macOS, with OpenGL as the

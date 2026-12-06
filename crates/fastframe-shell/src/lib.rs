@@ -47,8 +47,10 @@
 //! The pieces:
 //!
 //! - [`Shell`] runs the loop around the app's own `run_native` call, starts
-//!   hidden when asked, and idles between headless ticks through a function
-//!   the app supplies (the tray crate's `idle`, which serves AppKit on macOS).
+//!   hidden when asked, and between headless ticks sleeps until the soonest
+//!   repaint the last tick asked egui for, or until the [`Waker`] wakes it.
+//!   Meanwhile it answers the main thread's AppKit events on macOS (the
+//!   menu-bar item, the Dock, the app menus) and window messages on Windows.
 //! - [`Waker`] lets threads repaint whichever window exists, and does nothing
 //!   while none does.
 //! - [`window::Geometry`] remembers the window's size, position and
@@ -92,11 +94,15 @@
 //! Single-instance handling is not here: the apps use three different designs
 //! (see the README).
 
+#![warn(missing_debug_implementations)]
+
 use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+#[cfg(target_os = "macos")]
+mod macos;
 mod stall;
 pub mod window;
 #[cfg(windows)]
@@ -104,9 +110,24 @@ mod windows;
 
 pub use stall::StallWatch;
 
-/// How often the headless loop calls [`Resident::headless_frame`] while the
-/// app waits in the background.
+/// The shortest wait between two headless ticks: a tick that asks egui for a
+/// repaint at once (or sooner than this) gets the next tick this much later,
+/// as every tick did before the shell slept until something was due.
 pub const HEADLESS_TICK: Duration = Duration::from_millis(150);
+
+/// The longest [`Headless::Wait`] sleeps when its tick asked for no repaint
+/// sooner and nothing wakes the app.
+///
+/// Everything that happens to a hidden app from outside (its backend, the
+/// tray, the Dock, a notification, another launch) wakes it through the
+/// [`Waker`], and its own deadlines ask egui for a repaint, so this bounds
+/// only work an app still notices by reading the clock in a tick without
+/// asking for one: a debounced save, a daily update check, a setting polled
+/// from the OS (ZapFast's Windows taskbar colour). That work runs this late
+/// at worst, and a process with nothing to do wakes twice a minute. An app
+/// whose ticks ask for every repaint they need can answer
+/// [`Headless::WaitFor`] with a longer wait, `Duration::MAX` for none.
+pub const HEADLESS_SLEEP: Duration = Duration::from_secs(30);
 
 /// What an app that outlives its window tells the [`Shell`].
 pub trait Resident {
@@ -131,6 +152,14 @@ pub trait Resident {
     /// asks of it (a repaint, a viewport command, a texture) is let go when
     /// the tick ends rather than kept for as long as the app runs without a
     /// window.
+    ///
+    /// The repaints a tick asks for decide when the next one comes, as they
+    /// decide a window's next frame: something due in a minute calls
+    /// `ctx.request_repaint_after(minute)`, and work that is only noticed by
+    /// reading the clock each tick is not noticed until something else
+    /// wakes the app. Anything that asks for a repaint at once, a viewport
+    /// command or a texture among them, brings the next tick after
+    /// [`HEADLESS_TICK`]. What other threads deliver wakes the [`Waker`].
     fn headless_frame(&mut self, ctx: &egui::Context) -> Headless;
 
     /// Starts without a window, when the launch asked for that.
@@ -164,13 +193,15 @@ pub enum Closed {
 /// What a headless tick asks for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Headless {
-    /// Keep running in the background; the next tick comes after
-    /// [`HEADLESS_TICK`], or sooner when the [`Waker`] wakes.
+    /// Keep running in the background. The next tick comes when the soonest
+    /// repaint this tick asked egui for is due (never sooner than
+    /// [`HEADLESS_TICK`]), when the [`Waker`] wakes, or when a
+    /// [`Waker::wake_after`] runs out, and after [`HEADLESS_SLEEP`] at most.
     Wait,
-    /// Keep running in the background with nothing due for this long: the
-    /// next tick comes after it, or sooner when the [`Waker`] wakes. An app
-    /// with nothing playing or pending asks for a long wait so the process
-    /// stays asleep instead of ticking every [`HEADLESS_TICK`].
+    /// As [`Wait`](Self::Wait), but for this long at most instead of
+    /// [`HEADLESS_SLEEP`]: shorter for a deadline the app keeps outside
+    /// egui's repaint requests, longer (up to `Duration::MAX`) for an app
+    /// whose ticks ask for every repaint they need.
     WaitFor(Duration),
     /// Open a window.
     Show,
@@ -184,7 +215,17 @@ pub struct Shell<A> {
     app: A,
     waker: Waker,
     start_hidden: bool,
-    idle: Option<fn(Duration)>,
+    /// Sleeps between headless ticks: [`Waker::sleep`], or a recorder in
+    /// the tests, which check how long the shell would sleep without doing it.
+    sleep: fn(&Waker, Duration),
+}
+
+impl<A> std::fmt::Debug for Shell<A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Shell")
+            .field("start_hidden", &self.start_hidden)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<A: Resident> Shell<A> {
@@ -196,26 +237,13 @@ impl<A: Resident> Shell<A> {
             app,
             waker: waker.clone(),
             start_hidden: false,
-            idle: None,
+            sleep: Waker::sleep,
         }
     }
 
     /// Starts without a window if [`Resident::start_hidden`] agrees.
     pub fn start_hidden(mut self, hidden: bool) -> Self {
         self.start_hidden = hidden;
-        self
-    }
-
-    /// Waits between headless ticks with `idle` instead of sleeping.
-    ///
-    /// On macOS a status item only answers while AppKit's event loop runs, so
-    /// an app with a tray passes `fastframe_tray::idle` here. `idle` cannot be
-    /// cut short, so a wake is seen at the next [`HEADLESS_TICK`]. Elsewhere
-    /// nothing needs the main thread while it waits: leave this unset and the
-    /// shell sleeps until the [`Waker`] wakes it, answering the thread's
-    /// window messages meanwhile on Windows, so the app never looks hung.
-    pub fn idle(mut self, idle: fn(Duration)) -> Self {
-        self.idle = Some(idle);
         self
     }
 
@@ -240,9 +268,11 @@ impl<A: Resident> Shell<A> {
             app,
             waker,
             start_hidden,
-            idle,
+            sleep,
         } = self;
         fastframe_file::mark_ui_thread();
+        #[cfg(target_os = "macos")]
+        macos::watch(&waker);
         let slot = Rc::new(RefCell::new(Some(app)));
         let mut hidden_start = start_hidden;
         'windows: loop {
@@ -268,19 +298,32 @@ impl<A: Resident> Shell<A> {
             };
             match closed {
                 Closed::Quit => break,
-                Closed::Reopen => continue,
-                Closed::Hide => {}
+                Closed::Reopen => {
+                    answer_quit(false);
+                    continue;
+                }
+                Closed::Hide => answer_quit(false),
             }
 
             let headless = egui::Context::default();
             with_app(&slot, Resident::window_gone);
             loop {
-                match headless_pass(&headless, |ctx| {
+                let (answer, repaint) = headless_pass(&headless, |ctx| {
                     with_app(&slot, |app| app.headless_frame(ctx))
-                }) {
-                    Some(Headless::Wait) => pause(idle, &waker, HEADLESS_TICK),
-                    Some(Headless::WaitFor(wait)) => pause(idle, &waker, wait),
-                    Some(Headless::Show) => continue 'windows,
+                });
+                match answer {
+                    Some(Headless::Wait) => {
+                        answer_quit(false);
+                        sleep(&waker, headless_wait(None, repaint));
+                    }
+                    Some(Headless::WaitFor(most)) => {
+                        answer_quit(false);
+                        sleep(&waker, headless_wait(Some(most), repaint));
+                    }
+                    Some(Headless::Show) => {
+                        answer_quit(false);
+                        continue 'windows;
+                    }
                     Some(Headless::Quit) | None => break 'windows,
                 }
             }
@@ -288,8 +331,34 @@ impl<A: Resident> Shell<A> {
         if let Some(mut app) = slot.borrow_mut().take() {
             app.shutdown();
         }
+        answer_quit(true);
         Ok(())
     }
+}
+
+/// Answers a request to quit the app took, if one came with a sender waiting
+/// for the answer: `true` once the app has quit, `false` when it went on
+/// running (closed its window to the tray, opened another, or stayed
+/// headless).
+///
+/// On macOS, a quit Apple Event (the Dock's Quit, `tell application "X" to
+/// quit`, a logout) waits for this with the winit fork, which answers
+/// requests the app takes with `winit::platform::macos::take_quit_request`
+/// through `reply_to_quit_request`. Only the fork has it, so the app says it
+/// builds against the fork with `FASTFRAME_WINIT_QUIT_REPLY=1` (see
+/// `build.rs`). Without it, exiting still answers success, and only a quit
+/// the app declines leaves the sender waiting for its own time limit.
+/// Requests the app did not take are left for it, so answering after every
+/// tick costs nothing.
+fn answer_quit(quit: bool) {
+    #[cfg(test)]
+    tests::ANSWERS.with_borrow_mut(|answers| answers.push(quit));
+    #[cfg(all(target_os = "macos", winit_quit_reply))]
+    if macos::on_main_thread() {
+        winit::platform::macos::reply_to_quit_request(quit);
+    }
+    #[cfg(not(any(test, all(target_os = "macos", winit_quit_reply))))]
+    let _ = quit;
 }
 
 /// Runs one headless tick as an egui pass on `ctx`.
@@ -299,39 +368,32 @@ impl<A: Resident> Shell<A> {
 /// ends. A context that never runs one keeps every repaint request an app
 /// makes for as long as it sits in the tray, which grew without bound
 /// (Spotifast #954). Nothing paints the pass, so its textures are dropped.
-fn headless_pass<T>(ctx: &egui::Context, tick: impl FnOnce(&egui::Context) -> T) -> T {
+///
+/// Returns the tick's answer and the soonest repaint it asked for, which is
+/// `Duration::MAX` when it asked for none.
+fn headless_pass<T>(ctx: &egui::Context, tick: impl FnOnce(&egui::Context) -> T) -> (T, Duration) {
     ctx.begin_pass(egui::RawInput::default());
     let answer = tick(ctx);
     let mut output = ctx.end_pass();
     output.textures_delta.clear();
-    answer
+    let repaint = output
+        .viewport_output
+        .get(&egui::ViewportId::ROOT)
+        .map_or(Duration::MAX, |viewport| viewport.repaint_delay);
+    (answer, repaint)
 }
 
-/// Waits up to `wait` between headless ticks. With an app's `idle`, waits in
-/// slices of at most [`HEADLESS_TICK`] and looks at the waker between them;
-/// without one, sleeps until the waker wakes or `wait` runs out.
-fn pause(idle: Option<fn(Duration)>, waker: &Waker, wait: Duration) {
-    let Some(idle) = idle else {
-        waker.sleep(wait);
-        return;
-    };
-    if wait <= HEADLESS_TICK {
-        idle(wait);
-        return;
-    }
-    // Counts down from the start rather than to a deadline: an app may ask to
-    // wait for `Duration::MAX`, and no `Instant` lies that far ahead.
-    let started = Instant::now();
-    loop {
-        let left = wait.saturating_sub(started.elapsed());
-        if left.is_zero() {
-            return;
-        }
-        idle(left.min(HEADLESS_TICK));
-        if waker.take_woken() {
-            return;
-        }
-    }
+/// How long to sleep after a tick that asked for a repaint after `repaint`
+/// (`Duration::MAX` for none) and answered `Wait` (`most` is `None`) or
+/// `WaitFor(most)`.
+///
+/// The repaint is the next tick, but never sooner than [`HEADLESS_TICK`], so
+/// a tick that asks for one at once every time ticks as often as before
+/// rather than spinning. `Wait` sleeps [`HEADLESS_SLEEP`] at most, and
+/// `WaitFor` as long as the app said, however short or long.
+fn headless_wait(most: Option<Duration>, repaint: Duration) -> Duration {
+    most.unwrap_or(HEADLESS_SLEEP)
+        .min(repaint.max(HEADLESS_TICK))
 }
 
 fn with_app<A, T>(slot: &RefCell<Option<A>>, f: impl FnOnce(&mut A) -> T) -> Option<T> {
@@ -347,6 +409,15 @@ fn with_app<A, T>(slot: &RefCell<Option<A>>, f: impl FnOnce(&mut A) -> T) -> Opt
 pub struct Lease<A> {
     slot: Rc<RefCell<Option<A>>>,
     waker: Waker,
+}
+
+impl<A> std::fmt::Debug for Lease<A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let taken = self.slot.try_borrow().map(|slot| slot.is_none()).ok();
+        f.debug_struct("Lease")
+            .field("taken", &taken)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<A> Clone for Lease<A> {
@@ -403,6 +474,12 @@ pub struct Held<A> {
     slot: Rc<RefCell<Option<A>>>,
 }
 
+impl<A> std::fmt::Debug for Held<A> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Held").finish_non_exhaustive()
+    }
+}
+
 impl<A> std::ops::Deref for Held<A> {
     type Target = A;
 
@@ -441,14 +518,35 @@ pub struct Waker {
     headless: Arc<Alarm>,
 }
 
-/// Whether a wake arrived, and the headless sleep it ends.
+/// What ends the headless sleep, and the sleep itself.
 #[derive(Default)]
 struct Alarm {
-    woken: Mutex<bool>,
+    rest: Mutex<Rest>,
     ring: Condvar,
     /// What the Windows sleep waits on alongside the thread's messages.
     #[cfg(windows)]
     event: windows::Event,
+}
+
+/// What ends the next headless sleep early.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Rest {
+    /// [`Waker::wake`] was called.
+    woken: bool,
+    /// The soonest [`Waker::wake_after`] asked for while there was no window.
+    due: Option<Instant>,
+}
+
+impl Rest {
+    /// How much longer to sleep at `now`, with `left` of the sleep's own
+    /// timeout to go, or `None` when the sleep is over.
+    fn left(&self, left: Duration, now: Instant) -> Option<Duration> {
+        let left = match self.due {
+            Some(due) => left.min(due.saturating_duration_since(now)),
+            None => left,
+        };
+        (!self.woken && !left.is_zero()).then_some(left)
+    }
 }
 
 impl std::fmt::Debug for Waker {
@@ -474,70 +572,119 @@ impl Waker {
     /// Asks the window, if there is one, for a new frame, and ends the
     /// shell's sleep when there is none.
     pub fn wake(&self) {
-        if let Some(ctx) = self.context() {
+        let window = self.context();
+        if let Some(ctx) = &window {
             ctx.request_repaint();
         }
-        *lock(&self.headless.woken) = true;
-        self.headless.ring.notify_all();
-        #[cfg(windows)]
-        self.headless.event.set();
+        lock(&self.headless.rest).woken = true;
+        self.ring(window.is_none());
     }
 
-    /// Sleeps until [`wake`](Self::wake) is called or `timeout` passes, and
-    /// clears the wake.
-    ///
-    /// On Windows it answers the thread's messages meanwhile: winit keeps a
-    /// visible event-target window on this thread between windows, and a
-    /// thread that leaves its windows' messages for five seconds is hung to
-    /// Windows (`IsHungAppWindow`, `Process.Responding`, the "not
-    /// responding" ghost). winit buffers what reaches that window until the
-    /// next window's loop runs.
-    #[cfg(windows)]
-    fn sleep(&self, timeout: Duration) {
-        // Counts down from the start: `timeout` may be `Duration::MAX`.
-        let started = Instant::now();
-        loop {
-            if self.take_woken() {
-                return;
-            }
-            let left = timeout.saturating_sub(started.elapsed());
-            if left.is_zero() {
-                return;
-            }
-            self.headless.event.wait_pumping(left);
-        }
-    }
-
-    /// Sleeps until [`wake`](Self::wake) is called or `timeout` passes, and
-    /// clears the wake.
-    #[cfg(not(windows))]
-    fn sleep(&self, timeout: Duration) {
-        let woken = lock(&self.headless.woken);
-        let (mut woken, _) = self
-            .headless
-            .ring
-            .wait_timeout_while(woken, timeout, |woken| !*woken)
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        *woken = false;
-    }
-
-    /// Whether [`wake`](Self::wake) was called since the last look, clearing it.
-    fn take_woken(&self) -> bool {
-        std::mem::take(&mut *lock(&self.headless.woken))
-    }
-
-    /// Asks the window, if there is one, for a frame after `delay`.
+    /// Asks the window, if there is one, for a frame after `delay`. With
+    /// none, the shell's next headless tick comes after `delay` at the
+    /// latest.
     pub fn wake_after(&self, delay: Duration) {
         if let Some(ctx) = self.context() {
             ctx.request_repaint_after(delay);
+            return;
         }
+        // A delay too long for an `Instant` never comes due.
+        let Some(at) = Instant::now().checked_add(delay) else {
+            return;
+        };
+        {
+            let mut rest = lock(&self.headless.rest);
+            rest.due = Some(rest.due.map_or(at, |due| due.min(at)));
+        }
+        self.ring(true);
+    }
+
+    /// Tells the sleeping shell to look at its [`Rest`] again. `headless`
+    /// says whether there is no window: on macOS only then is AppKit's loop
+    /// the shell's sleep, and only then is it worth stopping.
+    fn ring(&self, headless: bool) {
+        self.headless.ring.notify_all();
+        #[cfg(windows)]
+        self.headless.event.set();
+        #[cfg(target_os = "macos")]
+        if headless {
+            macos::interrupt();
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = headless;
+    }
+
+    /// Sleeps until [`wake`](Self::wake) is called, a
+    /// [`wake_after`](Self::wake_after) comes due, or `timeout` passes, then
+    /// forgets both: the tick that follows is the one they asked for.
+    ///
+    /// On macOS it runs AppKit's event loop meanwhile, so the menu-bar item,
+    /// the Dock and the app menus answer, and a menu item chosen there or a
+    /// request to quit (Command-Q, the Dock's or Activity Monitor's Quit, a
+    /// logout, restart or shut down) ends it as a wake does. On Windows it answers the thread's messages: winit
+    /// keeps a visible event-target window on this thread between windows,
+    /// and a thread that leaves its windows' messages for five seconds is
+    /// hung to Windows (`IsHungAppWindow`, `Process.Responding`, the "not
+    /// responding" ghost). winit buffers what reaches that window until the
+    /// next window's loop runs.
+    fn sleep(&self, timeout: Duration) {
+        // Counts down from the start: `timeout` may be `Duration::MAX`, and no
+        // `Instant` lies that far ahead.
+        let started = Instant::now();
+        let mut rest = lock(&self.headless.rest);
+        while let Some(left) = rest.left(timeout.saturating_sub(started.elapsed()), Instant::now())
+        {
+            rest = self.rest(rest, left);
+        }
+        *rest = Rest::default();
+    }
+
+    /// Sleeps up to `left`, or until rung.
+    #[cfg(windows)]
+    fn rest<'a>(&'a self, rest: MutexGuard<'a, Rest>, left: Duration) -> MutexGuard<'a, Rest> {
+        drop(rest);
+        // The event is auto-reset and stays set until a wait sees it, so a
+        // ring between the unlock and the wait still ends the wait.
+        self.headless.event.wait_pumping(left);
+        lock(&self.headless.rest)
+    }
+
+    /// Sleeps up to `left`, or until rung.
+    #[cfg(target_os = "macos")]
+    fn rest<'a>(&'a self, rest: MutexGuard<'a, Rest>, left: Duration) -> MutexGuard<'a, Rest> {
+        if !macos::on_main_thread() {
+            return self.wait(rest, left);
+        }
+        drop(rest);
+        // A ring between the unlock and the run reaches the main thread as a
+        // queued stop, which ends the run as soon as it starts.
+        let chosen = macos::pump(left);
+        let mut rest = lock(&self.headless.rest);
+        rest.woken |= chosen;
+        rest
+    }
+
+    /// Sleeps up to `left`, or until rung.
+    #[cfg(not(any(windows, target_os = "macos")))]
+    fn rest<'a>(&'a self, rest: MutexGuard<'a, Rest>, left: Duration) -> MutexGuard<'a, Rest> {
+        self.wait(rest, left)
+    }
+
+    /// Waits on the condition variable up to `left`, or until rung.
+    #[cfg(not(windows))]
+    fn wait<'a>(&'a self, rest: MutexGuard<'a, Rest>, left: Duration) -> MutexGuard<'a, Rest> {
+        self.headless
+            .ring
+            .wait_timeout(rest, left)
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .0
     }
 
     fn context(&self) -> Option<egui::Context> {
         self.lock().clone()
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<egui::Context>> {
+    fn lock(&self) -> MutexGuard<'_, Option<egui::Context>> {
         lock(&self.window)
     }
 }
@@ -551,12 +698,14 @@ fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::cell::Cell;
 
     thread_local! {
-        static IDLED: Cell<u32> = const { Cell::new(0) };
+        /// How long the shell slept between headless ticks, in order.
+        static SLEPT: RefCell<Vec<Duration>> = const { RefCell::new(Vec::new()) };
         /// What the last dropped `Script` was asked, in order.
         static CALLS: RefCell<Vec<&'static str>> = const { RefCell::new(Vec::new()) };
+        /// How the shell answered quit requests the app took, in order.
+        pub(super) static ANSWERS: RefCell<Vec<bool>> = const { RefCell::new(Vec::new()) };
     }
 
     /// A scripted app that records what the shell asked of it.
@@ -612,9 +761,20 @@ mod tests {
         }
     }
 
-    fn count_idle(duration: Duration) {
-        assert_eq!(duration, HEADLESS_TICK);
-        IDLED.with(|idled| idled.set(idled.get() + 1));
+    /// Records how long the shell would sleep, without sleeping.
+    fn record_sleep(_waker: &Waker, duration: Duration) {
+        SLEPT.with(|slept| slept.borrow_mut().push(duration));
+    }
+
+    fn slept() -> Vec<Duration> {
+        SLEPT.with(|slept| slept.borrow().clone())
+    }
+
+    /// The shell, sleeping in the record rather than for real.
+    fn recording<A: Resident>(mut shell: Shell<A>) -> Shell<A> {
+        SLEPT.with(|slept| slept.borrow_mut().clear());
+        shell.sleep = record_sleep;
+        shell
     }
 
     fn calls() -> Vec<&'static str> {
@@ -624,10 +784,8 @@ mod tests {
     /// Opens "windows" that take the app, let `during` act on it, and hand it
     /// back. Returns how many windows opened.
     fn run(shell: Shell<Script>, mut during: impl FnMut(&mut Script)) -> u32 {
-        IDLED.with(|idled| idled.set(0));
         let mut windows = 0;
-        shell
-            .idle(count_idle)
+        recording(shell)
             .run(|lease| {
                 windows += 1;
                 let mut held = lease.take(&egui::Context::default());
@@ -691,8 +849,7 @@ mod tests {
     fn a_headless_tick_lets_go_of_what_it_asked_of_the_context() {
         let app = Repainting::default();
         let seen = Rc::clone(&app.seen);
-        Shell::new(app, &Waker::default())
-            .idle(|_| {})
+        recording(Shell::new(app, &Waker::default()))
             .run(|lease| {
                 drop(lease.take(&egui::Context::default()));
                 Ok::<(), ()>(())
@@ -700,6 +857,11 @@ mod tests {
             .unwrap();
         let seen = seen.borrow();
         assert_eq!(seen.len(), 100);
+        assert_eq!(
+            slept(),
+            [HEADLESS_TICK; 99],
+            "a tick that asks for a repaint at once ticks as often as before"
+        );
         for (tick, (pass, causes)) in seen.iter().enumerate() {
             assert_eq!(*pass, tick as u64, "one pass per tick");
             // A tick sees at most what the tick before asked for: its two
@@ -730,7 +892,7 @@ mod tests {
                 "shutdown"
             ]
         );
-        assert_eq!(IDLED.with(Cell::get), 2, "idle between waiting ticks only");
+        assert_eq!(slept().len(), 2, "sleeps between waiting ticks only");
     }
 
     #[test]
@@ -764,6 +926,40 @@ mod tests {
             .unwrap();
         assert_eq!(kinds, [Closed::Quit, Closed::Reopen]);
         assert_eq!(calls(), ["shutdown"]);
+    }
+
+    /// macOS: a quit Apple Event's sender (the Dock's Quit, a logout) waits
+    /// for the app's answer. Whatever request the app took is declined each
+    /// time the app goes on running (its window hid or another opened, a
+    /// headless tick waited or showed a window) and accepted only once the
+    /// app has shut down.
+    #[test]
+    fn a_taken_quit_is_declined_while_the_app_runs_on_and_accepted_after_shutdown() {
+        ANSWERS.take();
+        let waker = Waker::default();
+        let runs_on = script(
+            &[Closed::Hide, Closed::Reopen, Closed::Quit],
+            &[
+                Headless::Wait,
+                Headless::WaitFor(Duration::from_secs(1)),
+                Headless::Show,
+            ],
+            false,
+        );
+        assert_eq!(run(Shell::new(runs_on, &waker), |_| {}), 3);
+        assert_eq!(
+            ANSWERS.take(),
+            [false, false, false, false, false, true],
+            "hide, wait, wait, show, reopen, then quit"
+        );
+
+        let quits_headless = script(&[Closed::Hide], &[Headless::Quit], false);
+        run(Shell::new(quits_headless, &waker), |_| {});
+        assert_eq!(
+            ANSWERS.take(),
+            [false, true],
+            "hide, then quit while headless"
+        );
     }
 
     #[test]
@@ -909,11 +1105,11 @@ mod tests {
         let started = Instant::now();
         waker.sleep(Duration::from_millis(50));
         assert!(started.elapsed() >= Duration::from_millis(40), "cleared");
-        assert!(!waker.take_woken());
+        assert_eq!(*lock(&waker.headless.rest), Rest::default());
     }
 
-    /// Without an app's `idle`, a long wait asked for by the app sleeps on the
-    /// waker, and the shell carries on with the next tick after it.
+    /// A wait asked for by the app sleeps on the waker for real, and the
+    /// shell carries on with the next tick after it.
     #[test]
     fn a_long_wait_sleeps_until_the_next_tick() {
         let waker = Waker::default();
@@ -934,24 +1130,159 @@ mod tests {
         assert_eq!(calls(), ["window_gone", "tick", "tick", "shutdown"]);
     }
 
-    /// With an app's `idle`, a long wait runs it in ticks and stops as soon
-    /// as a wake is seen between them, even a wait with no end.
+    /// A tick's wait follows the soonest repaint it asked for, never
+    /// sooner than a tick and never longer than the app allows.
     #[test]
-    fn a_long_wait_with_an_idle_stops_at_a_wake() {
-        thread_local! {
-            static WAKER: RefCell<Option<Waker>> = const { RefCell::new(None) };
+    fn the_wait_is_the_soonest_repaint_within_the_apps_bounds() {
+        let second = Duration::from_secs(1);
+        // Nothing asked for: `Wait` sleeps its longest.
+        assert_eq!(headless_wait(None, Duration::MAX), HEADLESS_SLEEP);
+        // A repaint in five seconds is the next tick.
+        assert_eq!(headless_wait(None, 5 * second), 5 * second);
+        // One asked for at once, or sooner than a tick, waits a tick.
+        assert_eq!(headless_wait(None, Duration::ZERO), HEADLESS_TICK);
+        assert_eq!(headless_wait(None, HEADLESS_TICK / 2), HEADLESS_TICK);
+        // One later than the longest sleep waits the longest sleep.
+        assert_eq!(headless_wait(None, 60 * second), HEADLESS_SLEEP);
+        // `WaitFor` bounds the wait instead, however short or long.
+        assert_eq!(
+            headless_wait(Some(Duration::from_millis(20)), 5 * second),
+            Duration::from_millis(20)
+        );
+        assert_eq!(headless_wait(Some(10 * second), 2 * second), 2 * second);
+        assert_eq!(headless_wait(Some(120 * second), 60 * second), 60 * second);
+        assert_eq!(
+            headless_wait(Some(Duration::MAX), Duration::MAX),
+            Duration::MAX
+        );
+    }
+
+    /// What a scripted tick asks of the headless context.
+    #[derive(Clone, Copy, Debug)]
+    enum Ask {
+        Nothing,
+        RepaintAfter(Duration),
+        RepaintNow,
+        Title,
+    }
+
+    struct Asking(Vec<Ask>);
+
+    impl Resident for Asking {
+        fn closed(&self) -> Closed {
+            Closed::Hide
         }
-        fn ring_on_second(duration: Duration) {
-            assert!(duration <= HEADLESS_TICK);
-            IDLED.with(|idled| idled.set(idled.get() + 1));
-            if IDLED.with(Cell::get) == 2 {
-                WAKER.with(|waker| waker.borrow().as_ref().unwrap().wake());
+        fn window_gone(&mut self) {}
+        fn headless_frame(&mut self, ctx: &egui::Context) -> Headless {
+            if self.0.is_empty() {
+                return Headless::Quit;
             }
+            match self.0.remove(0) {
+                Ask::Nothing => {}
+                Ask::RepaintAfter(delay) => ctx.request_repaint_after(delay),
+                Ask::RepaintNow => ctx.request_repaint(),
+                Ask::Title => ctx.send_viewport_cmd(egui::ViewportCommand::Title("Paused".into())),
+            }
+            Headless::Wait
         }
+        fn shutdown(&mut self) {}
+    }
+
+    /// How long the shell sleeps after each of `asks`, from its first
+    /// headless tick.
+    fn sleeps_after(asks: &[Ask]) -> Vec<Duration> {
+        let shell = Shell::new(Asking(asks.to_vec()), &Waker::default());
+        recording(shell)
+            .run(|lease| {
+                drop(lease.take(&egui::Context::default()));
+                Ok::<(), ()>(())
+            })
+            .unwrap();
+        slept()
+    }
+
+    /// The shell reads the wait from the repaints each tick asked egui for,
+    /// so an app that returns `Wait` sleeps until its next deadline without
+    /// computing one (ZapFast 0c797efb did it by hand).
+    #[test]
+    fn a_hidden_app_sleeps_until_the_repaint_its_tick_asked_for() {
+        let second = Duration::from_secs(1);
+        assert_eq!(
+            sleeps_after(&[
+                // egui repaints a new context's first two passes.
+                Ask::Nothing,
+                Ask::Nothing,
+                Ask::Nothing,
+                Ask::RepaintAfter(5 * second),
+                Ask::RepaintAfter(5 * 60 * second),
+                // egui repaints twice for a repaint asked for at once.
+                Ask::RepaintNow,
+                Ask::Nothing,
+                Ask::Nothing,
+                // A viewport command asks for a repaint at once.
+                Ask::Title,
+            ]),
+            [
+                HEADLESS_TICK,
+                HEADLESS_TICK,
+                HEADLESS_SLEEP,
+                5 * second,
+                HEADLESS_SLEEP,
+                HEADLESS_TICK,
+                HEADLESS_TICK,
+                HEADLESS_SLEEP,
+                HEADLESS_TICK,
+            ]
+        );
+    }
+
+    /// When the sleep ends: a wake, a `wake_after` come due, or its own end,
+    /// whichever is first.
+    #[test]
+    fn a_rest_ends_at_a_wake_or_the_soonest_deadline() {
+        let now = Instant::now();
+        let second = Duration::from_secs(1);
+        let quiet = Rest::default();
+        assert_eq!(quiet.left(30 * second, now), Some(30 * second));
+        assert_eq!(quiet.left(Duration::ZERO, now), None, "the timeout ran out");
+        let woken = Rest {
+            woken: true,
+            due: None,
+        };
+        assert_eq!(woken.left(30 * second, now), None);
+        let due = Rest {
+            woken: false,
+            due: Some(now + 2 * second),
+        };
+        assert_eq!(due.left(30 * second, now), Some(2 * second));
+        assert_eq!(due.left(second, now), Some(second), "the timeout is sooner");
+        assert_eq!(due.left(30 * second, now + 3 * second), None, "already due");
+    }
+
+    /// A `wake_after` while there is no window ends the headless sleep once
+    /// it is due, then is forgotten. ZapFast's media hold asks for one from
+    /// a tick, which did nothing while the app sat in the tray.
+    #[test]
+    fn a_wake_after_without_a_window_ends_the_sleep_when_due() {
         let waker = Waker::default();
-        WAKER.with(|slot| *slot.borrow_mut() = Some(waker.clone()));
-        IDLED.with(|idled| idled.set(0));
-        pause(Some(ring_on_second), &waker, Duration::MAX);
-        assert_eq!(IDLED.with(Cell::get), 2);
+        waker.wake_after(Duration::from_secs(60));
+        waker.wake_after(Duration::from_millis(30));
+        let started = Instant::now();
+        waker.sleep(Duration::from_secs(30));
+        let slept = started.elapsed();
+        assert!(slept >= Duration::from_millis(25), "{slept:?}");
+        assert!(slept < Duration::from_secs(10), "{slept:?}");
+        assert_eq!(*lock(&waker.headless.rest), Rest::default(), "forgotten");
+
+        // From another thread, during a sleep.
+        let other = waker.clone();
+        let started = Instant::now();
+        let ringer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(20));
+            other.wake_after(Duration::from_millis(20));
+        });
+        waker.sleep(Duration::from_secs(30));
+        assert!(started.elapsed() < Duration::from_secs(10));
+        ringer.join().unwrap();
     }
 }

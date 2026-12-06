@@ -17,6 +17,8 @@
 //! a native dialog that names the cause and what to do, with a link to the
 //! app's help page, and returns the error.
 
+#![warn(missing_debug_implementations)]
+
 #[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod linux;
 #[cfg(target_os = "macos")]

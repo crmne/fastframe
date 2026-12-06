@@ -8,8 +8,8 @@ license = "MIT AND OFL-1.1"
 authors.workspace = true
 repository.workspace = true
 readme = "README.md"
-keywords = ["egui", "fonts", "inter", "fallback", "cjk"]
-categories = ["gui"]
+keywords = ["egui", "fonts", "font-fallback", "cjk", "inter"]
+categories = ["gui", "text-processing"]
 
 [features]
 default = ["inter"]
@@ -20,7 +20,7 @@ inter = []
 [dependencies]
 egui.workspace = true
 # Reads installed fonts' names, character maps and metrics. The parser
-# epaint 0.37 rasterizes with, at a newer version than its 0.44, so the apps
+# epaint 0.38 rasterizes with, at a newer version than its 0.49, so the apps
 # build both until egui moves.
 skrifa = "0.50"
 # Maps font files while probing, so only their headers are read.

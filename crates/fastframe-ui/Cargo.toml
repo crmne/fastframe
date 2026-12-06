@@ -1,0 +1,49 @@
+[package]
+name = "fastframe-ui"
+description = "Themed egui components: buttons, badges, switches, sliders and more, with variants, sizes and JSON theme files"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+# The crate is MIT; the theme files in themes/ are Apache-2.0 and the Lucide
+# icons in src/icon/lucide/ are ISC (see NOTICE for where both come from).
+license = "MIT AND Apache-2.0 AND ISC"
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["egui", "gui", "widgets", "components", "ui"]
+categories = ["gui"]
+include = ["build.rs", "src/**", "themes/**", "README.md", "NOTICE"]
+
+[dependencies]
+egui.workspace = true
+# The JSON theme files. Both are already in every app.
+serde.workspace = true
+serde_json.workspace = true
+log.workspace = true
+# The interface face's weights, for the text styles. Already in every app;
+# without Inter, which the app bundles or not.
+fastframe-fonts = { path = "../fastframe-fonts", default-features = false }
+# Unicode bidi levels for right-to-left labels (src/bidi.rs). ZapFast builds
+# this version, and the apps' egui fork already depends on it to shape
+# right-to-left runs.
+unicode-bidi = "0.3.18"
+# The table's layout and scrolling: sticky header and fixed columns, rows
+# laid out only in view, and the rows about to show for prefetching. Rerun's
+# table for egui, on egui 0.38. It brings vec1 and turns on egui's serde
+# feature, which the apps' eframe persistence already does.
+egui_table = "0.12"
+
+[dev-dependencies]
+# Grapheme boundaries in the bidi caret tests. Already in the tree through
+# egui.
+unicode-segmentation = "1"
+# Inter in the bidi tests, which have Hebrew and Arabic fall back behind it
+# as in the apps. Tests only; the library still leaves the choice to the app.
+fastframe-fonts = { path = "../fastframe-fonts" }
+# Tests that drive a table with clicks and keys as an app's window does,
+# through egui's accessibility tree. TonePush's tests already build it, at
+# this version; without its renderers or snapshots.
+egui_kittest = { version = "0.38", default-features = false }
+
+[lints]
+workspace = true

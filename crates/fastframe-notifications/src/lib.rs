@@ -1,10 +1,11 @@
 //! Native notifications without blocking an application's UI or async executor.
 //!
 //! [`Client`] owns a bounded background worker. Apps keep their preferences,
-//! visibility rules and routing; Fastframe owns identity, delivery and clicks.
+//! visibility rules and routing; fastframe owns identity, delivery and clicks.
 //! See the crate README for daemon and macOS bundle requirements.
 
 #![doc = include_str!("../README.md")]
+#![warn(missing_debug_implementations)]
 
 use std::{path::PathBuf, sync::Arc};
 use tokio::sync::{mpsc, oneshot, watch};
@@ -38,6 +39,7 @@ mod worker;
 
 /// An actionable delivery error. Notification text is never included.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
     /// Invalid app identity, key, action or sound name.
     InvalidInput,
@@ -105,6 +107,7 @@ pub(crate) struct Logo {
 }
 impl App {
     /// `id` is the bundle ID / Windows shortcut AUMID; `name` is the display name.
+    #[must_use]
     pub fn new(id: impl Into<String>, name: impl Into<String>) -> Self {
         let id = id.into();
         Self {
@@ -117,11 +120,13 @@ impl App {
         }
     }
     /// Linux desktop file name, without `.desktop`. Flatpak identity is resolved automatically.
+    #[must_use]
     pub fn desktop_entry(mut self, value: impl Into<String>) -> Self {
         self.desktop_entry = value.into();
         self
     }
     /// Linux theme icon name or absolute icon path.
+    #[must_use]
     pub fn icon(mut self, value: impl Into<String>) -> Self {
         self.icon = value.into();
         self
@@ -140,6 +145,7 @@ impl App {
     /// icon. [`Client::new`] writes the file the desktop reads to the per-user
     /// cache, in a folder named after the app's ID, and returns
     /// [`Error::InvalidInput`] when `png` is not such a PNG.
+    #[must_use]
     pub fn logo(mut self, png: &[u8], background: [u8; 3]) -> Self {
         self.logo = Some(Logo {
             png: png.into(),
@@ -197,6 +203,7 @@ pub struct Notification {
 }
 impl Notification {
     /// A notification with the system sound and the desktop's default lifetime.
+    #[must_use]
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
@@ -211,31 +218,37 @@ impl Notification {
         }
     }
     /// Plain text message.
+    #[must_use]
     pub fn body(mut self, body: impl Into<String>) -> Self {
         self.body = body.into();
         self
     }
     /// Stable opaque application key for replacement and withdrawal. Do not put private content here.
+    #[must_use]
     pub fn key(mut self, key: impl Into<String>) -> Self {
         self.key = Some(key.into());
         self
     }
     /// Sound requested from the OS.
+    #[must_use]
     pub fn sound(mut self, sound: Sound) -> Self {
         self.sound = sound;
         self
     }
     /// Local avatar or image. macOS uses the application icon.
+    #[must_use]
     pub fn image(mut self, path: impl Into<PathBuf>) -> Self {
         self.image = Some(path.into());
         self
     }
     /// Freedesktop category, for example `im.received` or `transfer`.
+    #[must_use]
     pub fn category(mut self, category: impl Into<String>) -> Self {
         self.category = Some(category.into());
         self
     }
     /// Percentage for a Linux or FreeBSD progress notification, clamped to 100.
+    #[must_use]
     pub fn progress(mut self, percent: u8) -> Self {
         self.progress = Some(percent.min(100));
         self
@@ -243,12 +256,14 @@ impl Notification {
     /// On Linux and FreeBSD, request a never-expiring notification that a
     /// compliant server may keep visible until dismissed. Other platforms use
     /// their normal lifetime.
+    #[must_use]
     pub fn persistent(mut self, persistent: bool) -> Self {
         self.persistent = persistent;
         self
     }
     /// Add a button. `default` labels the ordinary click on Linux and FreeBSD;
     /// it is not a separate button elsewhere.
+    #[must_use]
     pub fn action(mut self, id: impl Into<String>, label: impl Into<String>) -> Self {
         self.actions.push((id.into(), label.into()));
         self
@@ -282,6 +297,7 @@ fn valid_key(key: &str) -> bool {
 
 /// Events for one notification, delivered on the background worker.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Event {
     /// Accepted by the OS, which may suppress presentation because of Focus or preferences.
     Shown,
@@ -342,6 +358,13 @@ pub struct Capabilities {
 pub struct Client {
     sender: mpsc::Sender<worker::Command>,
     slots: Arc<tokio::sync::Semaphore>,
+}
+impl std::fmt::Debug for Client {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Client")
+            .field("closed", &self.sender.is_closed())
+            .finish_non_exhaustive()
+    }
 }
 impl Client {
     /// Start one worker. No native calls or permission prompts run on the calling thread.
@@ -457,6 +480,11 @@ impl Client {
 pub struct Handle {
     control: Arc<worker::Control>,
     _service: mpsc::Sender<worker::Command>,
+}
+impl std::fmt::Debug for Handle {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Handle").finish_non_exhaustive()
+    }
 }
 impl Handle {
     /// Replace content, coalescing pending changes. A closed handle cannot be reopened.
