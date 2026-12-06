@@ -119,8 +119,8 @@ pub fn visible(ctx: &egui::Context) -> bool {
     enabled() && !fullscreen
 }
 
-/// Reads the desktop's preferences the buttons follow: on GNOME, the button
-/// layout and the icon theme's window icons. Call it once at startup, before
+/// Reads the desktop's preferences the buttons follow: on GNOME and KDE
+/// Plasma, the button layout, and the icon theme's window icons. Call it once at startup, before
 /// the first frame; it asks the desktop portal, which can take up to half a
 /// second per setting. Elsewhere it does nothing.
 pub fn init() {
@@ -183,8 +183,7 @@ impl Layout {
     pub fn from_gnome(layout: &str) -> Option<Self> {
         let layout = layout.trim().trim_matches('\'');
         let (left, right) = layout.split_once(':')?;
-        let mut seen = Vec::new();
-        let mut buttons = |side: &str| {
+        let buttons = |side: &str| {
             side.split(',')
                 .filter_map(|name| match name.trim() {
                     "minimize" => Some(Button::Minimize),
@@ -192,6 +191,53 @@ impl Layout {
                     "close" => Some(Button::Close),
                     _ => None,
                 })
+                .collect::<Vec<_>>()
+        };
+        Some(Self::first_places(buttons(left), buttons(right)))
+    }
+
+    /// Reads KWin's button layout from the text of its `kwinrc`: the
+    /// `ButtonsOnLeft` and `ButtonsOnRight` keys of the
+    /// `[org.kde.kdecoration2]` group, one letter per button (`I` minimize,
+    /// `A` maximize, `X` close). Other letters are skipped, and a button
+    /// named twice keeps its first place. A missing key takes KWin's default
+    /// (minimize, maximize and close on the right), so an empty text reads
+    /// as [`Layout::standard`].
+    pub fn from_kwinrc(kwinrc: &str) -> Self {
+        let (mut left, mut right) = ("MS", "HIAX");
+        let mut group = "";
+        for line in kwinrc.lines().map(str::trim) {
+            if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+                group = name;
+            } else if group == "org.kde.kdecoration2"
+                && let Some((key, value)) = line.split_once('=')
+            {
+                match key.trim() {
+                    "ButtonsOnLeft" => left = value.trim(),
+                    "ButtonsOnRight" => right = value.trim(),
+                    _ => {}
+                }
+            }
+        }
+        let buttons = |side: &str| {
+            side.chars()
+                .filter_map(|letter| match letter {
+                    'I' => Some(Button::Minimize),
+                    'A' => Some(Button::Maximize),
+                    'X' => Some(Button::Close),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        Self::first_places(buttons(left), buttons(right))
+    }
+
+    /// The layout of `left` and `right`, each button in its first place only.
+    fn first_places(left: Vec<Button>, right: Vec<Button>) -> Self {
+        let mut seen = Vec::new();
+        let mut keep = |buttons: Vec<Button>| {
+            buttons
+                .into_iter()
                 .filter(|button| {
                     let first = !seen.contains(button);
                     seen.push(*button);
@@ -199,15 +245,15 @@ impl Layout {
                 })
                 .collect()
         };
-        Some(Self {
-            left: buttons(left),
-            right: buttons(right),
-        })
+        Self {
+            left: keep(left),
+            right: keep(right),
+        }
     }
 }
 
-/// The buttons this desktop shows: GNOME's layout as [`init`] read it on
-/// Linux, otherwise [`Layout::standard`].
+/// The buttons this desktop shows: GNOME's or KDE Plasma's layout as
+/// [`init`] read it on Linux, otherwise [`Layout::standard`].
 #[must_use]
 pub fn layout() -> &'static Layout {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]

@@ -19,6 +19,9 @@ if !fastframe_desktop::is_gnome() {
 let twelve_hour = fastframe_desktop::setting("org.gnome.desktop.interface", "clock-format")
     .is_some_and(|format| format == "12h");
 let buttons = fastframe_desktop::setting("org.gnome.desktop.wm.preferences", "button-layout");
+
+// KDE Plasma keeps its window decoration settings in its own files.
+let plasma = fastframe_desktop::is_kde();
 ```
 
 `setting` asks `org.freedesktop.portal.Settings` on the session bus, which
