@@ -335,16 +335,35 @@ pub(crate) fn stem(config: &UpdateConfig, version: &str, target: &str) -> String
     stems(config, version, target).remove(0)
 }
 
-/// [`UpdateConfig::asset_stem`]'s name for `version`, when it has one that
-/// carries that version. A name that doesn't (one built from the running
-/// copy's own version, say) would keep naming the same files for every
-/// later release, letting a release pass off an older signed download as
-/// its own, so it's dropped and only the earlier names are looked for.
+/// [`UpdateConfig::asset_stem`]'s name for `version`, when it is bound to
+/// that version (see [`bound_stem`]). A name that isn't (one built from the
+/// running copy's own version, say) would keep naming the same files for
+/// every later release, letting a release pass off an older signed download
+/// as its own, so it's dropped and only the earlier names are looked for.
 fn configured(config: &UpdateConfig, version: &str, target: &str) -> Option<String> {
     config
         .asset_stem
-        .map(|name| name(version, target))
-        .filter(|stem| stem.contains(version))
+        .and_then(|name| bound_stem(name, version, target))
+}
+
+/// Stands in for the version to see where a name puts it. A valid version
+/// no release uses, so a name fixed at a real version never carries it.
+const PROBE_VERSION: &str = "0.0.0-fastframe.probe";
+
+/// `name(version, target)`, when it is bound to the whole of `version`: the
+/// name given [`PROBE_VERSION`] carries it, and putting `version` in its
+/// place gives the same name. A name fixed at one version is never bound,
+/// even when that version merely starts with the one asked for
+/// (`ZapFast-0.17.0-rc.1-...` is not a name for `0.17.0`), nor is one that
+/// keeps only part of the version.
+pub(crate) fn bound_stem(
+    name: fn(&str, &str) -> String,
+    version: &str,
+    target: &str,
+) -> Option<String> {
+    let probe = name(PROBE_VERSION, target);
+    let stem = name(version, target);
+    (probe.contains(PROBE_VERSION) && probe.replace(PROBE_VERSION, version) == stem).then_some(stem)
 }
 
 /// `<slug>-v<version>-<target>`: the folder inside a portable archive,
@@ -383,7 +402,7 @@ pub(crate) fn appimage_name(config: &UpdateConfig, version: &str, target: &str) 
 }
 
 /// The AppImage names a release may use, preferred first: the
-/// [`UpdateConfig::asset_stem`] one (when it carries `version`), then the
+/// [`UpdateConfig::asset_stem`] one (when it is bound to `version`), then the
 /// earlier pattern.
 pub(crate) fn appimage_names(config: &UpdateConfig, version: &str, target: &str) -> Vec<String> {
     let arch = target.split('-').next().unwrap_or(target);
@@ -396,7 +415,8 @@ pub(crate) fn appimage_names(config: &UpdateConfig, version: &str, target: &str)
 }
 
 /// The stems a release may give its downloads, preferred first:
-/// [`UpdateConfig::asset_stem`]'s (when it carries `version`), then `<slug>-v<version>-<target>`, which
+/// [`UpdateConfig::asset_stem`]'s (when it is bound to `version`), then
+/// `<slug>-v<version>-<target>`, which
 /// releases from before an app renamed its downloads carry.
 pub(crate) fn stems(config: &UpdateConfig, version: &str, target: &str) -> Vec<String> {
     let mut stems: Vec<String> = configured(config, version, target).into_iter().collect();
@@ -1058,5 +1078,66 @@ mod tests {
             asset_name(&DESKTOP, "0.12.0", target, Kind::Portable, Platform::Linux),
             "cww-app-v0.12.0-x86_64-unknown-linux-gnu.tar.gz"
         );
+    }
+
+    const LINUX: &str = "x86_64-unknown-linux-gnu";
+
+    fn named(asset_stem: fn(&str, &str) -> String) -> UpdateConfig {
+        UpdateConfig {
+            asset_stem: Some(asset_stem),
+            ..ZAPFAST
+        }
+    }
+
+    /// The names looked for in `version`'s release, AppImages included.
+    fn looked_for(config: &UpdateConfig, version: &str) -> Vec<String> {
+        let mut names = stems(config, version, LINUX);
+        names.extend(appimage_names(config, version, LINUX));
+        names
+    }
+
+    /// Only the names from before `asset_stem`.
+    fn earlier(version: &str) -> Vec<String> {
+        looked_for(&ZAPFAST, version)
+    }
+
+    #[test]
+    fn names_built_from_the_version_are_looked_for_in_every_release() {
+        let config = named(|version, target| format!("ZapFast-{version}-{target}"));
+        for version in ["0.17.0", "0.17.0-rc.1", "1.0.0-beta.2+build.5"] {
+            let names = looked_for(&config, version);
+            assert_eq!(names[0], format!("ZapFast-{version}-{LINUX}"));
+            assert!(names.contains(&format!("ZapFast-{version}-{LINUX}.AppImage")));
+            assert_eq!(names.len(), earlier(version).len() + 2, "{names:?}");
+        }
+    }
+
+    /// A name fixed at a release candidate starts with the final version,
+    /// but is no name for the final release.
+    #[test]
+    fn a_release_candidates_name_is_not_the_final_releases() {
+        let config = named(|_, target| format!("ZapFast-0.17.0-rc.1-{target}"));
+        assert_eq!(looked_for(&config, "0.17.0"), earlier("0.17.0"));
+        assert_eq!(looked_for(&config, "0.17.0-rc.1"), earlier("0.17.0-rc.1"));
+    }
+
+    #[test]
+    fn a_final_releases_name_is_not_a_release_candidates() {
+        let config = named(|_, target| format!("ZapFast-0.17.0-{target}"));
+        assert_eq!(looked_for(&config, "0.17.0-rc.1"), earlier("0.17.0-rc.1"));
+        assert_eq!(looked_for(&config, "0.17.0"), earlier("0.17.0"));
+    }
+
+    /// A name that drops the prerelease would give a candidate and its
+    /// final release the same files.
+    #[test]
+    fn a_name_with_part_of_the_version_is_not_bound_to_it() {
+        let config = named(|version, target| {
+            let core = version.split(['-', '+']).next().unwrap_or(version);
+            format!("ZapFast-{core}-{target}")
+        });
+        for version in ["0.17.0", "0.17.0-rc.1"] {
+            assert_eq!(looked_for(&config, version), earlier(version));
+        }
     }
 }

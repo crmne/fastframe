@@ -225,8 +225,9 @@ pub struct UpdateConfig {
     /// `--version` probe still expects `<slug> <version>`. Build the name
     /// from the version argument, not the app's own version: the signed
     /// `checksums.txt` lists names, so a name with the version binds the
-    /// signature to that release, and a name that lacks the version being
-    /// downloaded is ignored, as if this were `None`. The earlier
+    /// signature to that release. A name not built from the whole version
+    /// it is given is ignored, as if this were `None`: one fixed at
+    /// `1.2.3-rc.1` is no name for `1.2.3`, though it starts with it. The earlier
     /// `<slug>-v<version>-<target>` names (and `appimage_name`'s) are still
     /// taken when a release has no file under the new one. Copies installed
     /// before look only for the names their own version computes, so a
@@ -336,19 +337,18 @@ impl UpdateConfig {
             );
         }
         if let Some(name) = self.asset_stem {
-            let mut stems: Vec<String> = release::TARGETS
-                .iter()
-                .map(|target| name(self.current_version, target))
-                .collect();
-            for stem in &stems {
+            let mut stems = Vec::new();
+            for target in release::TARGETS {
+                let stem = name(self.current_version, target);
                 ensure!(
-                    valid_name(stem) && !stem.starts_with('.'),
+                    valid_name(&stem) && !stem.starts_with('.'),
                     "Asset names must be plain file names: {stem}"
                 );
                 ensure!(
-                    stem.contains(self.current_version),
-                    "Asset names must carry the version: {stem}"
+                    release::bound_stem(name, self.current_version, target).is_some(),
+                    "Asset names must be built from the version they are given: {stem}"
                 );
+                stems.push(stem);
             }
             stems.sort();
             stems.dedup();
@@ -478,6 +478,14 @@ mod tests {
         }
         .validate()
         .unwrap();
+        UpdateConfig {
+            current_version: "0.17.0-rc.1",
+            prereleases: Prereleases::WhenRunningPrerelease,
+            asset_stem: Some(|version, target| format!("ZapFast-{version}-{target}")),
+            ..ZAPFAST
+        }
+        .validate()
+        .unwrap();
         for broken in [
             UpdateConfig {
                 repository: "zapfast",
@@ -525,6 +533,26 @@ mod tests {
             },
             UpdateConfig {
                 asset_stem: Some(|version, _| format!("ZapFast-{version}")),
+                ..ZAPFAST
+            },
+            // Fixed at the running version, so every release would share them.
+            UpdateConfig {
+                asset_stem: Some(|_, target| format!("ZapFast-0.16.3-{target}")),
+                ..ZAPFAST
+            },
+            UpdateConfig {
+                current_version: "0.17.0-rc.1",
+                prereleases: Prereleases::WhenRunningPrerelease,
+                asset_stem: Some(|_, target| format!("ZapFast-0.17.0-rc.1-{target}")),
+                ..ZAPFAST
+            },
+            // Drops the prerelease, so a candidate shares its final's names.
+            UpdateConfig {
+                current_version: "0.17.0",
+                asset_stem: Some(|version, target| {
+                    let core = version.split('-').next().unwrap_or(version);
+                    format!("ZapFast-{core}-{target}")
+                }),
                 ..ZAPFAST
             },
         ] {

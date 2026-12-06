@@ -2492,15 +2492,33 @@ mod tests {
         "ZapFast-0.16.3-macos-universal.dmg",
     ];
 
-    #[test]
-    fn names_without_the_version_asked_for_are_ignored() {
-        stale_config().validate().unwrap();
+    /// An app running a release candidate whose names are fixed at that
+    /// candidate's version: they start with the final version, but name the
+    /// candidate's downloads, not the final release's.
+    fn candidate_config() -> UpdateConfig {
+        UpdateConfig {
+            current_version: "0.17.0-rc.1",
+            prereleases: crate::Prereleases::WhenRunningPrerelease,
+            asset_stem: Some(|_, target| format!("ZapFast-0.17.0-rc.1-{target}")),
+            ..config()
+        }
+    }
+
+    const CANDIDATE: [&str; 3] = [
+        "ZapFast-0.17.0-rc.1-x86_64-pc-windows-msvc.msi",
+        "ZapFast-0.17.0-rc.1-x86_64-unknown-linux-gnu.AppImage",
+        "ZapFast-0.17.0-rc.1-macos-universal.dmg",
+    ];
+
+    /// `config`'s names, signed in release [`VERSION`] as `stale`, are not
+    /// verified, linked or downloaded; the usual names are taken instead.
+    fn assert_names_ignored(config: &UpdateConfig, stale: &[&str; 3]) {
         let release = Release {
             version: VERSION.into(),
             url: String::new(),
             published_at: None,
         };
-        let with_old: Vec<&str> = STALE.iter().chain(OLD.iter()).copied().collect();
+        let with_old: Vec<&str> = stale.iter().chain(OLD.iter()).copied().collect();
         for (platform, arch) in [
             (Platform::Windows, "x86_64"),
             (Platform::Linux, "x86_64"),
@@ -2508,8 +2526,8 @@ mod tests {
         ] {
             assert!(
                 verify(
-                    &stale_config(),
-                    &release_of(&STALE),
+                    config,
+                    &release_of(stale),
                     &Source::github(),
                     platform,
                     arch,
@@ -2524,15 +2542,12 @@ mod tests {
             (Kind::WindowsInstaller, Platform::Windows, OLD[0]),
             (Kind::AppImage, Platform::Linux, OLD[1]),
         ] {
-            assert_eq!(
-                downloaded(&stale_config(), &with_old, kind, platform).unwrap(),
-                old
-            );
+            assert_eq!(downloaded(config, &with_old, kind, platform).unwrap(), old);
         }
-        for (names, wanted) in [(&STALE[..], None), (&with_old[..], Some(OLD[2]))] {
+        for (names, wanted) in [(&stale[..], None), (&with_old[..], Some(OLD[2]))] {
             let transport = release_of(names);
             let inputs = Inputs {
-                config: &stale_config(),
+                config,
                 transport: &transport,
                 source: &Source::github(),
                 host: &FakeHost::default(),
@@ -2545,7 +2560,7 @@ mod tests {
             );
             assert_eq!(
                 appimage_listed(
-                    &stale_config(),
+                    config,
                     &transport,
                     &Source::github(),
                     Platform::Linux,
@@ -2556,6 +2571,20 @@ mod tests {
                 wanted.is_some()
             );
         }
+    }
+
+    #[test]
+    fn names_without_the_version_asked_for_are_ignored() {
+        assert!(stale_config().validate().is_err());
+        assert_names_ignored(&stale_config(), &STALE);
+    }
+
+    /// `ZapFast-0.17.0-rc.1-...` contains `0.17.0`, but is the candidate's
+    /// name, so the final 0.17.0 release must not take it as its own.
+    #[test]
+    fn a_release_candidates_names_are_not_the_final_releases() {
+        assert!(candidate_config().validate().is_err());
+        assert_names_ignored(&candidate_config(), &CANDIDATE);
     }
 
     #[test]
