@@ -338,3 +338,31 @@
   .ff-close { padding-top: 56px; }
   .ff-close .ff-lede { font-size: 17px; }
 }
+
+/* The Gallery page: the whole gallery fills the window under the header,
+   with no sidebar, and the page's text follows below it. :has() keeps this
+   right when the theme swaps pages in place with Turbo. */
+.Layout:has(.ff-gallery-full) .VPSidebar,
+.Layout:has(.ff-gallery-full) .VPLocalNav,
+.Layout:has(.ff-gallery-full) .VPDoc .aside { display: none; }
+.Layout:has(.ff-gallery-full) .VPContent.has-sidebar { padding-left: 0; }
+.Layout:has(.ff-gallery-full) .VPDoc { padding-top: 0; }
+.Layout:has(.ff-gallery-full) .VPDoc .container,
+.Layout:has(.ff-gallery-full) .VPDoc .content,
+.Layout:has(.ff-gallery-full) .VPDoc .content-container { max-width: 960px; }
+.Layout:has(.ff-gallery-full) .VPDoc .content { padding-left: 0; padding-right: 0; margin: 0 auto; }
+.Layout:has(.ff-gallery-full) .vp-doc-header { display: none; }
+.Layout:has(.ff-gallery-full) .VPNavBar.has-sidebar .divider { padding-left: 0; }
+.Layout:has(.ff-gallery-full) .VPNavBar.has-sidebar > .wrapper > .container > .title { background-color: var(--vp-nav-bg-color); }
+.ff-gallery-full {
+  position: relative;
+  left: 50%;
+  width: 100vw;
+  margin-left: -50vw;
+  height: calc(100vh - var(--vp-nav-height) - var(--vp-layout-top-height, 0px));
+  height: calc(100dvh - var(--vp-nav-height) - var(--vp-layout-top-height, 0px));
+  min-height: 480px;
+  margin-bottom: 48px;
+  border-bottom: 1px solid var(--vp-c-divider);
+}
+.ff-gallery-full iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }

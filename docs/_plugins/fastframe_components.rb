@@ -152,11 +152,11 @@ module FastframeDocs
       path = File.join(root, 'gallery/src/stories/mod.rs')
       doc = Jekyll::Document.new(path, site: site, collection: collection)
       doc.content = html(site, <<~MARKDOWN)
-        [`fastframe-ui`](/fastframe-ui/) draws a full set of components with egui, with variants, sizes and JSON theme files. Everything on these pages is the real thing, compiled to WebAssembly from the gallery's own Rust and running in your browser. Each component's page shows it running, then the code for each example.
+        #{full_frame('fastframe-ui gallery')}
 
-        The whole gallery. Pick a look and a theme at the top; light or dark follows this page:
+        # Gallery
 
-        #{frame(nil, 'fastframe-ui gallery', height: 720)}
+        The whole gallery is above: pick a component on its left, and a look and a theme at its top; light or dark follows this page. [`fastframe-ui`](/fastframe-ui/) draws a full set of components with egui, with variants, sizes and JSON theme files. Everything here is the real thing, compiled to WebAssembly from the gallery's own Rust and running in your browser. Each component's page shows it running, then the code for each example.
 
         ## Looks and themes
 
@@ -220,6 +220,17 @@ module FastframeDocs
         <div class="ff-story" markdown="0">
         <iframe class="ff-story-frame" title="#{CGI.escapeHTML(title)}" data-query="#{query}" data-fixed="#{slug ? 'false' : 'true'}" style="width:100%;height:#{height}px;border:1px solid var(--vp-c-divider);border-radius:8px;background:transparent" loading="lazy"></iframe>
         <noscript>The live story needs JavaScript and WebGL.</noscript>
+        </div>
+      HTML
+    end
+
+    # The whole gallery, filling the window under the site's header. The
+    # stylesheet hides the sidebar on the page that has one.
+    def full_frame(title)
+      <<~HTML.strip
+        <div class="ff-gallery-full" markdown="0">
+        <iframe class="ff-story-frame" title="#{CGI.escapeHTML(title)}" data-query="" data-fixed="true"></iframe>
+        <noscript>The live gallery needs JavaScript and WebGL.</noscript>
         </div>
       HTML
     end
