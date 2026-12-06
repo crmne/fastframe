@@ -12,7 +12,7 @@ This crate holds what such a header needs on all three.
 | --- | --- | --- | --- |
 | `drag` | drag from the press itself; double-click as System Settings says | drag; double-click maximizes or restores; right-click asks for the window menu | same as Windows |
 | `footprint` | the traffic lights' room | the three buttons' room | the desktop's buttons' room, at either end |
-| `controls` | nothing (native traffic lights) | square caption buttons, red under Close | GNOME's round buttons in GNOME's or KWin's button layout, with the icon theme's glyphs |
+| `controls` | nothing (native traffic lights) | square caption buttons, red under Close | GNOME's round buttons in GNOME's or KWin's button layout, with the icon theme's glyphs; KWin's own buttons on KDE Plasma |
 | `resize` | nothing (native edges) | edges and corners | edges and corners |
 | `window_menu` | nothing | the system menu | the compositor's window menu on Wayland; nothing on X11 |
 
@@ -101,6 +101,16 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   points from the edges. The glyphs are the icon theme's
   `window-*-symbolic` icons, filled white so egui can tint them, with Lucide
   outlines when the theme has none.
+- **KDE Plasma buttons** are the active KWin decoration's own, read once at
+  `init` from the SVGs kde-gtk-config draws for GTK apps into
+  `~/.config/gtk-3.0/assets` (`close-hover.svg`,
+  `maximized-backdrop-normal.svg` and so on): one picture for each button
+  when normal, hovered, pressed and in an inactive window, and the restore
+  button while maximized. They are 22 points, 4 points apart, 14 points from
+  the edges, centred in `header_height`. They come in Plasma's colours, so
+  while the app shows a light theme on a dark desktop, or the other way
+  round, the buttons are GNOME's round ones in the app's colours. So they
+  are if any of the 24 files is missing, as without the GTK integration.
 - **Resizing** starts within 5 points of an edge, or 10 points along it from
   a corner, and not while the window is maximized.
 - **Window menu.** A right-click on a `drag` area asks for the menu a native

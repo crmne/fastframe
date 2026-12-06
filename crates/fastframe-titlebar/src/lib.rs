@@ -16,7 +16,8 @@
 //!   them;
 //! - [`controls`] draws the minimize, maximize and close buttons on Windows
 //!   and Linux: Windows' square caption buttons at the top right, or GNOME's
-//!   round ones in the desktop's button layout, with the icon theme's glyphs;
+//!   round ones in the desktop's button layout, with the icon theme's glyphs,
+//!   or on KDE Plasma the KWin decoration's own buttons;
 //! - [`resize`] lets the window's edges and corners resize it on Windows and
 //!   Linux;
 //! - [`window_menu`] opens the desktop's window menu where a right-click on
@@ -85,6 +86,43 @@ const RESIZE_CORNER: f32 = 10.0;
 const LINUX_MARGIN: f32 = 14.0;
 /// GNOME's caption row: a button with its margin.
 const LINUX_HEIGHT: f32 = BUTTON + RESIZE_BORDER;
+/// KWin's buttons as kde-gtk-config draws them: the picture, whose circle
+/// (45 of its 50 units) comes to about Breeze's 20 pixels, and its slot with
+/// the gap to the next one.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+const KWIN_IMAGE: f32 = 22.0;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+const KWIN_SLOT: f32 = 26.0;
+
+/// How the caption buttons look.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Look {
+    /// Square buttons filling the header's height.
+    // Only the tests draw the other platform's buttons.
+    #[cfg_attr(any(target_os = "linux", target_os = "freebsd"), allow(dead_code))]
+    Windows,
+    /// Round buttons with the icon theme's glyphs.
+    #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
+    Gnome,
+    /// The active KWin decoration's own buttons, centred in the header.
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    Kwin,
+}
+
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd")),
+    allow(unused_variables)
+)]
+fn look(ctx: &egui::Context) -> Look {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    return if linux::has_kwin_buttons(ctx.theme() == egui::Theme::Dark) {
+        Look::Kwin
+    } else {
+        Look::Gnome
+    };
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+    Look::Windows
+}
 
 static CHOSEN: AtomicBool = AtomicBool::new(false);
 
@@ -120,10 +158,11 @@ pub fn visible(ctx: &egui::Context) -> bool {
 }
 
 /// Reads the desktop's preferences the buttons follow: on GNOME and KDE
-/// Plasma, the button layout, and the icon theme's window icons. Call it
-/// once at startup, before the first frame; it asks the desktop portal,
-/// which can take up to half a second per setting. Elsewhere it does
-/// nothing.
+/// Plasma, the button layout, and the icon theme's window icons; on KDE
+/// Plasma also the KWin decoration's own buttons, as kde-gtk-config draws
+/// them for GTK apps. Call it once at startup, before
+/// the first frame; it asks the desktop portal, which can take up to half a
+/// second per setting. Elsewhere it does nothing.
 pub fn init() {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     linux::init();
@@ -375,11 +414,13 @@ pub fn layout() -> &'static Layout {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Style {
     /// The glyphs' colour. Windows' buttons look right in the app's
-    /// secondary text colour, GNOME's in its text colour.
+    /// secondary text colour, GNOME's in its text colour. KWin's buttons
+    /// keep their own colours.
     pub icon: egui::Color32,
-    /// Linux: the round buttons' fill.
+    /// Linux: the round buttons' fill. KWin's buttons keep their own.
     pub button: egui::Color32,
-    /// Windows: the height of the header the buttons fill.
+    /// Windows: the height of the header the buttons fill. KDE Plasma:
+    /// the height KWin's buttons are centred in.
     pub header_height: f32,
 }
 
@@ -467,24 +508,21 @@ pub fn footprint(ctx: &egui::Context, header_height: f32) -> Footprint {
     if !visible(ctx) {
         return Footprint::default();
     }
-    footprint_for(
-        cfg!(any(target_os = "linux", target_os = "freebsd")),
-        layout(),
-        header_height,
-    )
+    footprint_for(look(ctx), layout(), header_height)
 }
 
-fn footprint_for(linux: bool, layout: &Layout, header_height: f32) -> Footprint {
-    let (margin, height) = if linux {
-        (LINUX_MARGIN, LINUX_HEIGHT)
-    } else {
-        (RESIZE_BORDER, header_height)
+fn footprint_for(look: Look, layout: &Layout, header_height: f32) -> Footprint {
+    let (slot, margin, height) = match look {
+        Look::Windows => (BUTTON, RESIZE_BORDER, header_height),
+        Look::Gnome => (BUTTON, LINUX_MARGIN, LINUX_HEIGHT),
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        Look::Kwin => (KWIN_SLOT, LINUX_MARGIN, header_height),
     };
     let side = |buttons: &[Button]| {
         if buttons.is_empty() {
             0.0
         } else {
-            buttons.len() as f32 * BUTTON + margin
+            buttons.len() as f32 * slot + margin
         }
     };
     Footprint {
@@ -630,12 +668,17 @@ fn caption_buttons(ui: &mut egui::Ui, style: &Style, labels: &Labels<'_>) {
     let maximized = ui
         .ctx()
         .input(|input| input.viewport().maximized.unwrap_or(false));
-    let linux = cfg!(any(target_os = "linux", target_os = "freebsd"));
+    let look = look(ui.ctx());
     let (inset, height) = windows_buttons(maximized, style.header_height);
-    let (margin, top, spacing) = if linux {
-        (LINUX_MARGIN, LINUX_MARGIN, 8.0)
-    } else {
-        (inset, inset, 0.0)
+    let (margin, top, spacing) = match look {
+        Look::Windows => (inset, inset, 0.0),
+        Look::Gnome => (LINUX_MARGIN, LINUX_MARGIN, 8.0),
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        Look::Kwin => (
+            LINUX_MARGIN,
+            (style.header_height - KWIN_IMAGE) / 2.0,
+            KWIN_SLOT - KWIN_IMAGE,
+        ),
     };
     let layout = layout();
     for (right, buttons) in [(false, &layout.left), (true, &layout.right)] {
@@ -653,12 +696,18 @@ fn caption_buttons(ui: &mut egui::Ui, style: &Style, labels: &Labels<'_>) {
             .show(ui.ctx(), |ui| {
                 ui.spacing_mut().item_spacing.x = spacing;
                 // Equal padding keeps a 28-point GNOME button round.
-                if linux {
+                if look == Look::Gnome {
                     ui.spacing_mut().button_padding = vec2(6.0, 6.0);
+                }
+                // A row as tall as the app's controls would push KWin's
+                // smaller buttons below the header's centre line.
+                #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+                if look == Look::Kwin {
+                    ui.spacing_mut().interact_size.y = KWIN_IMAGE;
                 }
                 ui.horizontal(|ui| {
                     for &button in buttons {
-                        caption_button(ui, button, maximized, height, style, labels);
+                        caption_button(ui, button, maximized, height, style, labels, look);
                     }
                 });
             });
@@ -682,6 +731,7 @@ fn caption_button(
     height: f32,
     style: &Style,
     labels: &Labels<'_>,
+    look: Look,
 ) {
     let (icon, label, command) = match button {
         Button::Minimize => (
@@ -701,28 +751,33 @@ fn caption_button(
         ),
         Button::Close => (Icon::Close, labels.close, egui::ViewportCommand::Close),
     };
-    let response = if cfg!(any(target_os = "linux", target_os = "freebsd")) {
-        let image = theme_icon(icon)
-            .unwrap_or_else(|| icon.image(style.icon, 16.0))
-            .fit_to_exact_size(egui::Vec2::splat(16.0))
-            .tint(style.icon)
-            .alt_text(label);
-        ui.add_sized(
-            egui::Vec2::splat(28.0),
-            egui::Button::image(image)
-                .fill(style.button)
-                .corner_radius(egui::CornerRadius::same(14)),
-        )
-    } else {
-        let image = icon.image(style.icon, 14.0).alt_text(label);
-        ui.scope(|ui| {
-            caption_feedback(ui, button == Button::Close);
+    let response = match look {
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+        Look::Kwin => linux::kwin_button(ui, button, maximized, label),
+        Look::Gnome => {
+            let image = theme_icon(icon)
+                .unwrap_or_else(|| icon.image(style.icon, 16.0))
+                .fit_to_exact_size(egui::Vec2::splat(16.0))
+                .tint(style.icon)
+                .alt_text(label);
             ui.add_sized(
-                vec2(BUTTON, height),
-                egui::Button::image(image).frame_when_inactive(false),
+                egui::Vec2::splat(28.0),
+                egui::Button::image(image)
+                    .fill(style.button)
+                    .corner_radius(egui::CornerRadius::same(14)),
             )
-        })
-        .inner
+        }
+        Look::Windows => {
+            let image = icon.image(style.icon, 14.0).alt_text(label);
+            ui.scope(|ui| {
+                caption_feedback(ui, button == Button::Close);
+                ui.add_sized(
+                    vec2(BUTTON, height),
+                    egui::Button::image(image).frame_when_inactive(false),
+                )
+            })
+            .inner
+        }
     };
     if response.on_hover_text(label).clicked() {
         ui.ctx().send_viewport_cmd(command);

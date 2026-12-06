@@ -224,7 +224,7 @@ fn the_plasma_themes_kwin_defaults_fill_in_under_the_users() {
 fn the_buttons_take_their_slots_and_a_margin() {
     let standard = Layout::standard();
     assert_eq!(
-        footprint_for(false, &standard, 48.0),
+        footprint_for(Look::Windows, &standard, 48.0),
         Footprint {
             left: 0.0,
             right: 3.0 * 36.0 + 5.0,
@@ -234,7 +234,7 @@ fn the_buttons_take_their_slots_and_a_margin() {
     );
     let gnome = Layout::from_gnome("close:minimize,maximize").unwrap();
     assert_eq!(
-        footprint_for(true, &gnome, 48.0),
+        footprint_for(Look::Gnome, &gnome, 48.0),
         Footprint {
             left: 36.0 + 14.0,
             right: 2.0 * 36.0 + 14.0,
@@ -243,7 +243,7 @@ fn the_buttons_take_their_slots_and_a_margin() {
     );
     let none = Layout::from_gnome("appmenu:").unwrap();
     assert_eq!(
-        footprint_for(true, &none, 48.0),
+        footprint_for(Look::Gnome, &none, 48.0),
         Footprint {
             left: 0.0,
             right: 0.0,
@@ -252,11 +252,26 @@ fn the_buttons_take_their_slots_and_a_margin() {
     );
 }
 
+/// KWin's buttons sit centred in the header, each in a 26-point slot.
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[test]
+fn kwin_buttons_take_their_slots_and_the_header_height() {
+    let kwin = Layout::from_kwinrc("[org.kde.kdecoration2]\nButtonsOnLeft=X\nButtonsOnRight=IA\n");
+    assert_eq!(
+        footprint_for(Look::Kwin, &kwin, 60.0),
+        Footprint {
+            left: 26.0 + 14.0,
+            right: 2.0 * 26.0 + 14.0,
+            height: 60.0,
+        }
+    );
+}
+
 /// A wide header shares the caption row with the buttons; a narrow one moves
 /// under it. Spotifast's top bar needs 510 points beside them.
 #[test]
 fn a_header_goes_beside_the_buttons_while_both_fit() {
-    let windows = footprint_for(false, &Layout::standard(), 48.0);
+    let windows = footprint_for(Look::Windows, &Layout::standard(), 48.0);
     assert_eq!(
         windows.reserve(800.0, 510.0),
         Reserve {
