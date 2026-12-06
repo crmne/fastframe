@@ -2,17 +2,22 @@
   Runs the fastframe-ui gallery in each component page's frames: points them
   at the browser build in the site's current appearance, reloads them when
   the appearance changes, and grows each to the height its story posts.
+
+  The theme moves between doc pages with Turbo, which swaps only the page's
+  content frame and runs no new scripts, so the frames are looked up again
+  after each of those visits rather than once at load.
 {%- endcomment -%}
 <script>
   (function () {
-    var frames = Array.prototype.slice.call(document.querySelectorAll('iframe.ff-story-frame'));
-    if (!frames.length) return;
     var base = '{{ "/gallery/" | relative_url }}';
+    function frames() {
+      return Array.prototype.slice.call(document.querySelectorAll('iframe.ff-story-frame'));
+    }
     function dark() {
       return document.documentElement.classList.contains('dark');
     }
     function load() {
-      frames.forEach(function (frame) {
+      frames().forEach(function (frame) {
         var query = frame.getAttribute('data-query');
         var src = base + '?' + (query ? query + '&' : '') + 'dark=' + (dark() ? 1 : 0);
         if (frame.getAttribute('src') !== src) frame.setAttribute('src', src);
@@ -20,9 +25,10 @@
     }
     load();
     window.addEventListener('vp:appearance-change', load);
+    document.addEventListener('turbo:frame-load', load);
     window.addEventListener('message', function (event) {
       if (typeof event.data !== 'number' || !isFinite(event.data)) return;
-      frames.forEach(function (frame) {
+      frames().forEach(function (frame) {
         if (frame.contentWindow === event.source && frame.getAttribute('data-fixed') !== 'true') {
           frame.style.height = Math.max(120, Math.ceil(event.data)) + 'px';
         }
