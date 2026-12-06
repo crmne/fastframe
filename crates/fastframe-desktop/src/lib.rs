@@ -5,6 +5,8 @@
 //!   all agree. Inside a Flatpak that is the sandbox's app id.
 //! - [`is_gnome`]: whether the session is GNOME, which handles some requests
 //!   its own way (it turns a window's request for attention into a notice).
+//! - [`is_kde`]: whether the session is KDE Plasma, whose window decoration
+//!   settings live in its own files rather than GNOME's schemas.
 //! - [`setting`]: one of the desktop's settings, such as GNOME's clock format
 //!   or window button layout, read through the desktop portal. That works
 //!   inside a Flatpak too, where running `gsettings` does not, and needs no
@@ -36,16 +38,25 @@ fn desktop_entry_for<'a>(flatpak_id: Option<&'a str>, own: &'a str) -> &'a str {
 /// Whether the session is GNOME, from `XDG_CURRENT_DESKTOP`.
 #[must_use]
 pub fn is_gnome() -> bool {
-    names_gnome(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref())
+    names(
+        std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(),
+        "GNOME",
+    )
+}
+
+/// Whether the session is KDE Plasma, from `XDG_CURRENT_DESKTOP`.
+#[must_use]
+pub fn is_kde() -> bool {
+    names(std::env::var("XDG_CURRENT_DESKTOP").ok().as_deref(), "KDE")
 }
 
 /// Whether `desktops`, an `XDG_CURRENT_DESKTOP` value (a colon-separated
-/// list such as `ubuntu:GNOME`), names GNOME.
-fn names_gnome(desktops: Option<&str>) -> bool {
+/// list such as `ubuntu:GNOME`), names `desktop`.
+fn names(desktops: Option<&str>, desktop: &str) -> bool {
     desktops.is_some_and(|desktops| {
         desktops
             .split(':')
-            .any(|name| name.trim().eq_ignore_ascii_case("GNOME"))
+            .any(|name| name.trim().eq_ignore_ascii_case(desktop))
     })
 }
 
@@ -126,12 +137,21 @@ mod tests {
 
     #[test]
     fn gnome_is_found_in_a_list_of_desktops() {
-        assert!(names_gnome(Some("GNOME")));
-        assert!(names_gnome(Some("ubuntu:GNOME")));
-        assert!(names_gnome(Some("gnome-classic:gnome")));
-        assert!(!names_gnome(Some("Hyprland")));
-        assert!(!names_gnome(Some("GNOME-Flashback-ish")));
-        assert!(!names_gnome(None));
+        assert!(names(Some("GNOME"), "GNOME"));
+        assert!(names(Some("ubuntu:GNOME"), "GNOME"));
+        assert!(names(Some("gnome-classic:gnome"), "GNOME"));
+        assert!(!names(Some("Hyprland"), "GNOME"));
+        assert!(!names(Some("GNOME-Flashback-ish"), "GNOME"));
+        assert!(!names(None, "GNOME"));
+    }
+
+    #[test]
+    fn kde_is_found_in_a_list_of_desktops() {
+        assert!(names(Some("KDE"), "KDE"));
+        assert!(names(Some("neon:KDE"), "KDE"));
+        assert!(!names(Some("GNOME"), "KDE"));
+        assert!(!names(Some("KDE-ish"), "KDE"));
+        assert!(!names(None, "KDE"));
     }
 
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]

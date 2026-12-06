@@ -45,6 +45,62 @@ fn gnome_button_layouts_read_with_or_without_quotes() {
     assert_eq!(Layout::from_gnome("close,minimize"), None);
 }
 
+/// KWin keeps its layout in `kwinrc`, one letter per button; only its
+/// decoration group counts, and a key it lacks takes KWin's default.
+#[test]
+fn kwin_button_layouts_read_from_kwinrc() {
+    use Button::*;
+    let kwinrc = |left: &str, right: &str| {
+        format!(
+            "[Desktops]\nButtonsOnRight=X\n\n[org.kde.kdecoration2]\n\
+             BorderSize=None\n{left}\n{right}\nShowToolTips=false\n\n\
+             [Windows]\nButtonsOnLeft=I\n"
+        )
+    };
+    assert_eq!(
+        Layout::from_kwinrc(&kwinrc("ButtonsOnLeft=", "ButtonsOnRight=IAX")),
+        Layout::standard()
+    );
+    assert_eq!(
+        Layout::from_kwinrc(&kwinrc("ButtonsOnLeft = XIA", "ButtonsOnRight = MS")),
+        Layout {
+            left: vec![Close, Minimize, Maximize],
+            right: vec![],
+        },
+        "spaces around the equals sign, and window-menu letters skipped"
+    );
+    assert_eq!(
+        Layout::from_kwinrc(&kwinrc("ButtonsOnLeft=XS", "ButtonsOnRight=HIAXF")),
+        Layout {
+            left: vec![Close],
+            right: vec![Minimize, Maximize],
+        },
+        "a button appears once"
+    );
+    assert_eq!(
+        Layout::from_kwinrc(&kwinrc("ButtonsOnLeft=X", "")),
+        Layout {
+            left: vec![Close],
+            right: vec![Minimize, Maximize],
+        },
+        "a missing key is KWin's default"
+    );
+    assert_eq!(
+        Layout::from_kwinrc(&kwinrc("ButtonsOnLeft=M", "ButtonsOnRight=")),
+        Layout {
+            left: vec![],
+            right: vec![],
+        },
+        "an empty key is no buttons"
+    );
+    assert_eq!(Layout::from_kwinrc(""), Layout::standard());
+    assert_eq!(
+        Layout::from_kwinrc("[Windows]\nButtonsOnRight=X\n"),
+        Layout::standard(),
+        "the keys count only in the decoration group"
+    );
+}
+
 #[test]
 fn the_buttons_take_their_slots_and_a_margin() {
     let standard = Layout::standard();

@@ -12,7 +12,7 @@ This crate holds what such a header needs on all three.
 | --- | --- | --- | --- |
 | `drag` | drag from the press itself; double-click as System Settings says | drag; double-click maximizes or restores | same as Windows |
 | `footprint` | the traffic lights' room | the three buttons' room | the desktop's buttons' room, at either end |
-| `controls` | nothing (native traffic lights) | square caption buttons, red under Close | GNOME's round buttons in its button layout, with the icon theme's glyphs |
+| `controls` | nothing (native traffic lights) | square caption buttons, red under Close | GNOME's round buttons in GNOME's or KWin's button layout, with the icon theme's glyphs |
 | `resize` | nothing (native edges) | edges and corners | edges and corners |
 
 On Windows and Linux everything waits for the user's choice (`set_enabled`)
@@ -23,7 +23,7 @@ outside full screen.
 
 ```rust
 // At startup, before the first window:
-fastframe_titlebar::init(); // GNOME's button layout and icons, through the portal
+fastframe_titlebar::init(); // GNOME's or KWin's button layout, and the icons
 fastframe_titlebar::set_enabled(settings.custom_titlebar);
 let viewport = egui::ViewportBuilder::default()
     // macOS: content under a hidden title bar, traffic lights kept.
@@ -88,7 +88,9 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   They have Windows' square caption feedback: a light wash over Minimize and
   Maximize, red (232, 17, 35) under Close, dimmer while pressed.
 - **Linux buttons** follow GNOME's `button-layout` (`appmenu:close` by
-  default on GNOME; minimize, maximize and close elsewhere), 28 points round,
+  default on GNOME), or on KDE Plasma KWin's `ButtonsOnLeft` and
+  `ButtonsOnRight` in `kwinrc` (KWin's defaults when it has none); minimize,
+  maximize and close elsewhere. They are 28 points round,
   14 points from the edges. The glyphs are the icon theme's
   `window-*-symbolic` icons, filled white so egui can tint them, with Lucide
   outlines when the theme has none.

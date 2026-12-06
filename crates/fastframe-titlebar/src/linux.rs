@@ -1,4 +1,4 @@
-//! GNOME's button layout and the icon theme's window icons.
+//! GNOME's or KWin's button layout and the icon theme's window icons.
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
@@ -42,14 +42,21 @@ pub(crate) fn icon(index: usize) -> Option<egui::Image<'static>> {
     Some(egui::Image::from_bytes(URIS[index], bytes))
 }
 
-/// GNOME's layout, or close alone when it has none (GNOME's default). Other
-/// desktops draw all three.
+/// KWin's layout on KDE Plasma (its defaults when `kwinrc` cannot be read),
+/// GNOME's on GNOME, either one close alone when it has no buttons (GNOME's
+/// default). Other desktops draw all three.
 fn read_layout() -> Layout {
-    if !fastframe_desktop::is_gnome() {
+    let layout = if fastframe_desktop::is_kde() {
+        let kwinrc = directories::BaseDirs::new()
+            .and_then(|dirs| std::fs::read_to_string(dirs.config_dir().join("kwinrc")).ok());
+        Some(Layout::from_kwinrc(&kwinrc.unwrap_or_default()))
+    } else if fastframe_desktop::is_gnome() {
+        fastframe_desktop::setting("org.gnome.desktop.wm.preferences", "button-layout")
+            .and_then(|layout| Layout::from_gnome(&layout))
+    } else {
         return Layout::standard();
-    }
-    fastframe_desktop::setting("org.gnome.desktop.wm.preferences", "button-layout")
-        .and_then(|layout| Layout::from_gnome(&layout))
+    };
+    layout
         .filter(|layout| !layout.left.is_empty() || !layout.right.is_empty())
         .unwrap_or_else(|| Layout {
             left: Vec::new(),
