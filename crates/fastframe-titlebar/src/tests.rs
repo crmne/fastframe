@@ -225,6 +225,51 @@ fn the_drag_area_takes_no_keyboard_focus() {
     assert_ne!(ctx.memory(|memory| memory.focused()), id);
 }
 
+/// A right-click on the drag area asks for the window menu where it was
+/// pressed; a left click, or one beside the area, does not.
+#[test]
+fn a_right_click_on_the_drag_area_asks_for_the_window_menu() {
+    let rect = egui::Rect::from_min_size(pos2(0.0, 0.0), egui::vec2(400.0, 40.0));
+    let press = |at: egui::Pos2, button: egui::PointerButton| {
+        let ctx = egui::Context::default();
+        let mut asked = None;
+        let events = |pressed: bool| {
+            vec![
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton {
+                    pos: at,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ]
+        };
+        for events in [
+            vec![egui::Event::PointerMoved(at)],
+            events(true),
+            events(false),
+        ] {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| {
+                let response = area(ui, rect);
+                asked = asked.or(window_menu_press(ui, &response));
+            });
+            output.textures_delta.clear();
+        }
+        asked
+    };
+    let at = pos2(120.0, 20.0);
+    assert_eq!(press(at, egui::PointerButton::Secondary), Some(at));
+    assert_eq!(press(at, egui::PointerButton::Primary), None);
+    assert_eq!(
+        press(pos2(120.0, 60.0), egui::PointerButton::Secondary),
+        None
+    );
+}
+
 fn tab() -> egui::Event {
     egui::Event::Key {
         key: egui::Key::Tab,

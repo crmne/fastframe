@@ -10,10 +10,11 @@ This crate holds what such a header needs on all three.
 
 | | macOS | Windows | Linux |
 | --- | --- | --- | --- |
-| `drag` | drag from the press itself; double-click as System Settings says | drag; double-click maximizes or restores | same as Windows |
+| `drag` | drag from the press itself; double-click as System Settings says | drag; double-click maximizes or restores; right-click asks for the window menu | same as Windows |
 | `footprint` | the traffic lights' room | the three buttons' room | the desktop's buttons' room, at either end |
 | `controls` | nothing (native traffic lights) | square caption buttons, red under Close | GNOME's round buttons in its button layout, with the icon theme's glyphs |
 | `resize` | nothing (native edges) | edges and corners | edges and corners |
+| `window_menu` | nothing | the system menu | the compositor's window menu on Wayland; nothing on X11 |
 
 On Windows and Linux everything waits for the user's choice (`set_enabled`)
 and does nothing in full screen. On macOS `drag` and `footprint` always work
@@ -62,6 +63,9 @@ fastframe_titlebar::controls(
     },
 );
 fastframe_titlebar::resize(ui); // after the window's content
+
+// Each frame, after the header:
+fastframe_titlebar::window_menu(frame, ctx);
 ```
 
 `drag` registers its area before the widgets inside it, so they keep their
@@ -94,6 +98,11 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   outlines when the theme has none.
 - **Resizing** starts within 5 points of an edge, or 10 points along it from
   a corner, and not while the window is maximized.
+- **Window menu.** A right-click on a `drag` area asks for the menu a native
+  title bar opens there: move, resize, keep above, other desktops, close.
+  `drag` notes the press, as Wayland compositors check the menu against it,
+  and `window_menu` opens it through winit, so call it in the same frame,
+  after the header. winit has no window menu on X11.
 - **Traffic lights.** `align_traffic_lights(frame, ctx, header_height)`
   centres them on the header's centre line in their usual columns. AppKit
   puts them back for its own 28-point bar during layout passes, so call it
