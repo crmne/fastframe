@@ -37,6 +37,10 @@ fastframe-desktop = { path = "../fastframe-desktop" }
 # The user's icon folders. Already in every app's tree.
 directories.workspace = true
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# The window menu's position. Already in every app's tree, under eframe.
+winit.workspace = true
+
 [dev-dependencies]
 # Icon theme folders in throwaway directories.
 tempfile.workspace = true

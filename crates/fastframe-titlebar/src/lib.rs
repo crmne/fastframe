@@ -18,7 +18,9 @@
 //!   and Linux: Windows' square caption buttons at the top right, or GNOME's
 //!   round ones in the desktop's button layout, with the icon theme's glyphs;
 //! - [`resize`] lets the window's edges and corners resize it on Windows and
-//!   Linux.
+//!   Linux;
+//! - [`window_menu`] opens the desktop's window menu where a right-click on
+//!   the header asked for it, on Windows and on Linux under Wayland.
 //!
 //! On Windows and Linux the choice is the user's: [`set_enabled`] records it
 //! before the window is made, and the drawn title bar does nothing while it
@@ -52,6 +54,11 @@
 //! };
 //! fastframe_titlebar::controls(ui, &style, &fastframe_titlebar::Labels::default());
 //! fastframe_titlebar::resize(ui);
+//! # }
+//!
+//! // Each frame, after the header:
+//! # fn after(frame: &eframe::Frame, ctx: &egui::Context) {
+//! fastframe_titlebar::window_menu(frame, ctx);
 //! # }
 //! ```
 
@@ -341,9 +348,10 @@ fn footprint_for(linux: bool, layout: &Layout, header_height: f32) -> Footprint 
 /// On macOS the drag starts on the press itself, as AppKit requires, and a
 /// double click does what System Settings says (zoom, fill, minimize or
 /// nothing). On Windows and Linux a double click maximizes or restores the
-/// window, and the drag works only while the drawn title bar is [`visible`].
-/// Nothing happens in full screen. Only the pointer can use the area: it is
-/// no stop for the Tab key.
+/// window, a right-click asks [`window_menu`] for the desktop's window menu,
+/// and both work only while the drawn title bar is [`visible`], as the drag
+/// does. Nothing happens in full screen. Only the pointer can use the area:
+/// it is no stop for the Tab key.
 pub fn drag(ui: &mut egui::Ui, rect: Rect) {
     let fullscreen = ui
         .ctx()
@@ -370,6 +378,9 @@ pub fn drag(ui: &mut egui::Ui, rect: Rect) {
         {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
         }
+    } else if let Some(at) = window_menu_press(ui, &response) {
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(window_menu_id(), at));
     } else if response.double_clicked() {
         let maximized = ui
             .ctx()
@@ -387,6 +398,39 @@ pub fn drag(ui: &mut egui::Ui, rect: Rect) {
 fn start_drag(ctx: &egui::Context) {
     ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
     ctx.stop_dragging();
+}
+
+/// Where a right-click on the [`drag`] area was pressed. The press itself,
+/// not the release, as a compositor checks a window menu against the press.
+fn window_menu_press(ui: &egui::Ui, response: &egui::Response) -> Option<egui::Pos2> {
+    let pressed = ui.input(|input| input.pointer.secondary_pressed());
+    if !(pressed && response.hovered()) {
+        return None;
+    }
+    ui.input(|input| input.pointer.interact_pos())
+}
+
+fn window_menu_id() -> egui::Id {
+    egui::Id::unique("fastframe-titlebar-window-menu")
+}
+
+/// Opens the desktop's window menu (move, resize, keep above, close and so
+/// on) where a right-click on a [`drag`] area asked for it, as a native
+/// title bar does: the compositor's own on Wayland, the system menu on
+/// Windows. Call it every frame, after the header. It does nothing
+/// otherwise, on macOS, whose title bar has no such menu, and on X11, where
+/// winit offers none.
+pub fn window_menu(frame: &eframe::Frame, ctx: &egui::Context) {
+    let Some(at) = ctx.data_mut(|data| data.remove_temp::<egui::Pos2>(window_menu_id())) else {
+        return;
+    };
+    #[cfg(not(target_os = "macos"))]
+    if let Some(window) = frame.winit_window() {
+        let at = at * ctx.zoom_factor();
+        window.show_window_menu(winit::dpi::LogicalPosition::new(at.x, at.y));
+    }
+    #[cfg(target_os = "macos")]
+    let _ = (frame, at);
 }
 
 /// The area [`drag`] senses: clicks and drags, but no stop for the Tab key,
