@@ -90,44 +90,104 @@ impl Gallery {
     }
 
     fn top_bar(&mut self, ui: &mut egui::Ui) {
-        let ctx = ui.ctx().clone();
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new("fastframe-ui")
                     .font(fastframe_fonts::Weight::SemiBold.font_id(16.0)),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let label = if self.dark { "Light" } else { "Dark" };
-                if ui.add(fastframe_ui::Button::new(label).small()).clicked() {
-                    self.dark = !self.dark;
-                    self.apply(&ctx);
-                }
-                let mut theme = self.theme;
-                let own = format!("Look's own ({})", fastframe_ui::look(&ctx).theme().name);
-                ui.add(
-                    fastframe_ui::Picker::new("theme", &mut theme)
-                        .small()
-                        .item(None, own)
-                        .items(
-                            self.themes
-                                .iter()
-                                .enumerate()
-                                .map(|(index, entry)| (Some(index), entry.name.as_str())),
-                        ),
-                );
-                let mut look = self.look;
-                ui.add(
-                    fastframe_ui::Picker::new("look", &mut look)
-                        .small()
-                        .items(LOOKS.iter().copied().enumerate()),
-                );
-                if (look, theme) != (self.look, self.theme) {
-                    self.look = look;
-                    self.theme = theme;
-                    self.set_look(&ctx);
-                }
+                self.appearance_button(ui);
+                self.look_pickers(ui, None);
             });
         });
+    }
+
+    /// The top bar on a phone: the story picker and the appearance on one
+    /// row, the look and the theme on the next, each row the screen's width.
+    fn narrow_top_bar(&mut self, ui: &mut egui::Ui) {
+        ui.horizontal(|ui| {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.appearance_button(ui);
+                let width = ui.available_width();
+                self.story_picker(ui, width);
+            });
+        });
+        ui.add_space(6.0);
+        ui.horizontal(|ui| {
+            let half = (ui.available_width() - ui.spacing().item_spacing.x) / 2.0;
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.look_pickers(ui, Some(half));
+            });
+        });
+    }
+
+    /// Light or Dark, for the other appearance.
+    fn appearance_button(&mut self, ui: &mut egui::Ui) {
+        let label = if self.dark { "Light" } else { "Dark" };
+        if ui.add(fastframe_ui::Button::new(label).small()).clicked() {
+            self.dark = !self.dark;
+            self.apply(ui.ctx());
+        }
+    }
+
+    /// The theme picker, then the look picker, laid right to left; each
+    /// `width` wide when given.
+    fn look_pickers(&mut self, ui: &mut egui::Ui, width: Option<f32>) {
+        let ctx = ui.ctx().clone();
+
+        let mut theme = self.theme;
+        let own = format!("Look's own ({})", fastframe_ui::look(&ctx).theme().name);
+        ui.add(sized(
+            width,
+            fastframe_ui::Picker::new("theme", &mut theme)
+                .small()
+                .item(None, own)
+                .items(
+                    self.themes
+                        .iter()
+                        .enumerate()
+                        .map(|(index, entry)| (Some(index), entry.name.as_str())),
+                ),
+        ));
+        let mut look = self.look;
+        ui.add(sized(
+            width,
+            fastframe_ui::Picker::new("look", &mut look)
+                .small()
+                .items(LOOKS.iter().copied().enumerate()),
+        ));
+        if (look, theme) != (self.look, self.theme) {
+            self.look = look;
+            self.theme = theme;
+            self.set_look(&ctx);
+        }
+    }
+
+    /// Every story in one picker, grouped as the sidebar lists them.
+    fn story_picker(&mut self, ui: &mut egui::Ui, width: f32) {
+        let mut index = 0;
+        let mut entries = |stories: &[Story]| {
+            stories
+                .iter()
+                .map(|story| {
+                    let option = fastframe_ui::PickerOption::new(index, story.name);
+                    index += 1;
+                    option
+                })
+                .collect::<Vec<_>>()
+        };
+        let mut picker = fastframe_ui::Picker::new("story", &mut self.selected)
+            .small()
+            .width(width)
+            .menu_max_height(ui.ctx().content_rect().height() * 0.7)
+            .group("Components", entries(stories::ALL))
+            .group("Test apps", entries(stories::test_apps::STORIES));
+        for (app, specimens) in stories::specimens::APPS {
+            if !specimens.is_empty() {
+                picker = picker.group(format!("From {app}"), entries(specimens));
+            }
+        }
+        ui.add(picker);
     }
 
     fn sidebar(&mut self, ui: &mut egui::Ui) {
@@ -167,6 +227,20 @@ impl Gallery {
         });
     }
 }
+
+/// `picker` at `width`, or at its own width when `None`.
+fn sized<T: PartialEq + Clone>(
+    width: Option<f32>,
+    picker: fastframe_ui::Picker<'_, T>,
+) -> fastframe_ui::Picker<'_, T> {
+    match width {
+        Some(width) => picker.width(width),
+        None => picker,
+    }
+}
+
+/// Below this width, in points, the gallery lays out for a phone.
+const NARROW: f32 = 640.0;
 
 /// The looks the gallery offers, as `?look=` names them, with the styles
 /// of the crates beside fastframe-ui: fastframe's, the default, first.
@@ -287,6 +361,19 @@ impl eframe::App for Gallery {
             post_height(&mut self.posted_height, height + 16.0);
             #[cfg(not(target_arch = "wasm32"))]
             let _ = height;
+            return;
+        }
+        if ui.ctx().content_rect().width() < NARROW {
+            // A phone: the stories are a picker over the page rather than
+            // a list beside it, so the story keeps the whole width.
+            egui::Panel::top("top").show(ui, |ui| {
+                ui.add_space(6.0);
+                self.narrow_top_bar(ui);
+                ui.add_space(6.0);
+            });
+            let story = stories::everything()[self.selected];
+            egui::CentralPanel::default()
+                .show(ui, |ui| show_story(ui, story, &mut self.state, false));
             return;
         }
         egui::Panel::top("top").show(ui, |ui| {
