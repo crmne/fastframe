@@ -340,25 +340,42 @@
 }
 
 /* The Gallery page: the whole gallery fills the window under the header,
-   with no sidebar, and the page's text follows below it. :has() keeps this
-   right when the theme swaps pages in place with Turbo. */
+   with no sidebar, and the page's text follows below it. Every box between
+   the window and the gallery loses its padding and width cap at every
+   width (the theme pads wide windows unevenly), so the gallery is simply
+   100% wide. :has() keeps this right when the theme swaps pages in place
+   with Turbo. */
 .Layout:has(.ff-gallery-full) .VPSidebar,
 .Layout:has(.ff-gallery-full) .VPLocalNav,
-.Layout:has(.ff-gallery-full) .VPDoc .aside { display: none; }
-.Layout:has(.ff-gallery-full) .VPContent.has-sidebar { padding-left: 0; }
-.Layout:has(.ff-gallery-full) .VPDoc { padding-top: 0; }
+.Layout:has(.ff-gallery-full) .VPDoc .aside,
+.Layout:has(.ff-gallery-full) .vp-doc-header { display: none; }
+.Layout:has(.ff-gallery-full) .VPContent.has-sidebar,
+.Layout:has(.ff-gallery-full) .VPDoc,
 .Layout:has(.ff-gallery-full) .VPDoc .container,
 .Layout:has(.ff-gallery-full) .VPDoc .content,
-.Layout:has(.ff-gallery-full) .VPDoc .content-container { max-width: 960px; }
-.Layout:has(.ff-gallery-full) .VPDoc .content { padding-left: 0; padding-right: 0; margin: 0 auto; }
-.Layout:has(.ff-gallery-full) .vp-doc-header { display: none; }
+.Layout:has(.ff-gallery-full) .VPDoc .content-container,
+.Layout:has(.ff-gallery-full) .VPDoc .main {
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  width: 100%;
+}
+/* From 960px the header is fixed over the page, so the content keeps its
+   room under it; below that the header is in the flow. */
+@media (min-width: 960px) {
+  .Layout:has(.ff-gallery-full) .VPContent.has-sidebar { padding-top: var(--vp-nav-height); }
+}
+.Layout:has(.ff-gallery-full) .vp-doc > :not(.ff-gallery-full),
+.Layout:has(.ff-gallery-full) .VPDocFooter {
+  max-width: 1008px;
+  margin-inline: auto;
+  padding-inline: 24px;
+}
+.Layout:has(.ff-gallery-full) .VPDocFooter { padding-bottom: 64px; }
 .Layout:has(.ff-gallery-full) .VPNavBar.has-sidebar .divider { padding-left: 0; }
 .Layout:has(.ff-gallery-full) .VPNavBar.has-sidebar > .wrapper > .container > .title { background-color: var(--vp-nav-bg-color); }
 .ff-gallery-full {
-  position: relative;
-  left: 50%;
-  width: 100vw;
-  margin-left: -50vw;
+  width: 100%;
   height: calc(100vh - var(--vp-nav-height) - var(--vp-layout-top-height, 0px));
   height: calc(100dvh - var(--vp-nav-height) - var(--vp-layout-top-height, 0px));
   min-height: 480px;
