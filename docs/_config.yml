@@ -64,7 +64,7 @@ jekyll_vitepress:
     before_build:
       - >-
         if [ "$VITEPRESS_VERSION_KIND" = stable ]; then
-        [ -f gallery/index.html ] || ../gallery/build-web.sh gallery;
+        [ -f gallery/index.html ] || ../gallery/build-web.sh "$PWD/gallery";
         rm -rf "$VITEPRESS_VERSION_SOURCE/gallery";
         cp -R gallery "$VITEPRESS_VERSION_SOURCE/gallery";
         fi
