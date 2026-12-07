@@ -379,8 +379,7 @@ pub fn drag(ui: &mut egui::Ui, rect: Rect) {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
         }
     } else if let Some(at) = window_menu_press(ui, &response) {
-        ui.ctx()
-            .data_mut(|data| data.insert_temp(window_menu_id(), at));
+        note_window_menu(ui.ctx(), at);
     } else if response.double_clicked() {
         let maximized = ui
             .ctx()
@@ -414,14 +413,37 @@ fn window_menu_id() -> egui::Id {
     egui::Id::unique("fastframe-titlebar-window-menu")
 }
 
+/// Keeps a right-click's position for [`window_menu`], in the root viewport
+/// only: eframe gives [`window_menu`] the root's window alone, so a child
+/// viewport's click would open the root window's menu.
+fn note_window_menu(ctx: &egui::Context, at: egui::Pos2) {
+    if ctx.viewport_id() == egui::ViewportId::ROOT {
+        ctx.data_mut(|data| data.insert_temp(window_menu_id(), at));
+    }
+}
+
+/// The right-click [`window_menu`] should answer, taken once. None outside
+/// the root viewport, whose window is the only one eframe's frame holds.
+fn take_window_menu(ctx: &egui::Context) -> Option<egui::Pos2> {
+    if ctx.viewport_id() != egui::ViewportId::ROOT {
+        return None;
+    }
+    ctx.data_mut(|data| data.remove_temp::<egui::Pos2>(window_menu_id()))
+}
+
 /// Opens the desktop's window menu (move, resize, keep above, close and so
 /// on) where a right-click on a [`drag`] area asked for it, as a native
 /// title bar does: the compositor's own on Wayland, the system menu on
 /// Windows. Call it every frame, after the header. It does nothing
 /// otherwise, on macOS, whose title bar has no such menu, and on X11, where
 /// winit offers none.
+///
+/// It serves the root viewport only. eframe's frame holds the root's window
+/// alone, so in a child viewport (and for a right-click on a child
+/// viewport's header) it does nothing rather than open the root window's
+/// menu.
 pub fn window_menu(frame: &eframe::Frame, ctx: &egui::Context) {
-    let Some(at) = ctx.data_mut(|data| data.remove_temp::<egui::Pos2>(window_menu_id())) else {
+    let Some(at) = take_window_menu(ctx) else {
         return;
     };
     #[cfg(not(target_os = "macos"))]

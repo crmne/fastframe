@@ -102,7 +102,9 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   title bar opens there: move, resize, keep above, other desktops, close.
   `drag` notes the press, as Wayland compositors check the menu against it,
   and `window_menu` opens it through winit, so call it in the same frame,
-  after the header. winit has no window menu on X11.
+  after the header. winit has no window menu on X11. It serves the root
+  viewport only: eframe's frame holds just the root's window, so a
+  right-click on a child viewport's header opens nothing.
 - **Traffic lights.** `align_traffic_lights(frame, ctx, header_height)`
   centres them on the header's centre line in their usual columns. AppKit
   puts them back for its own 28-point bar during layout passes, so call it

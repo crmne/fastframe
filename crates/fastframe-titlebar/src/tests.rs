@@ -307,6 +307,47 @@ fn a_right_click_on_the_drag_area_asks_for_the_window_menu() {
     );
 }
 
+/// eframe's frame holds only the root window, so a right-click in a child
+/// viewport asks for no menu, and a child viewport takes none the root's
+/// header asked for.
+#[test]
+fn only_the_root_viewport_asks_for_the_window_menu() {
+    let ctx = egui::Context::default();
+    let child = egui::ViewportId::from_hash_of("child");
+    let at = pos2(120.0, 20.0);
+    let pass = |viewport_id: egui::ViewportId, run: &mut dyn FnMut(&egui::Context)| {
+        let input = egui::RawInput {
+            viewport_id,
+            viewports: std::iter::once((viewport_id, egui::ViewportInfo::default())).collect(),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| run(ui.ctx()));
+        output.textures_delta.clear();
+    };
+    let mut taken = None;
+    pass(child, &mut |ctx| {
+        note_window_menu(ctx, at);
+        taken = take_window_menu(ctx);
+    });
+    assert_eq!(taken, None, "a child's right-click");
+    pass(egui::ViewportId::ROOT, &mut |ctx| {
+        taken = take_window_menu(ctx)
+    });
+    assert_eq!(taken, None, "a child's right-click, seen from the root");
+
+    pass(egui::ViewportId::ROOT, &mut |ctx| note_window_menu(ctx, at));
+    pass(child, &mut |ctx| taken = take_window_menu(ctx));
+    assert_eq!(taken, None, "the root's right-click, seen from a child");
+    pass(egui::ViewportId::ROOT, &mut |ctx| {
+        taken = take_window_menu(ctx)
+    });
+    assert_eq!(taken, Some(at), "the root's right-click");
+    pass(egui::ViewportId::ROOT, &mut |ctx| {
+        taken = take_window_menu(ctx)
+    });
+    assert_eq!(taken, None, "taken once");
+}
+
 fn tab() -> egui::Event {
     egui::Event::Key {
         key: egui::Key::Tab,
