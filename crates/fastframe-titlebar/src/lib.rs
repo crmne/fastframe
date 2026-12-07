@@ -120,9 +120,10 @@ pub fn visible(ctx: &egui::Context) -> bool {
 }
 
 /// Reads the desktop's preferences the buttons follow: on GNOME and KDE
-/// Plasma, the button layout, and the icon theme's window icons. Call it once at startup, before
-/// the first frame; it asks the desktop portal, which can take up to half a
-/// second per setting. Elsewhere it does nothing.
+/// Plasma, the button layout, and the icon theme's window icons. Call it
+/// once at startup, before the first frame; it asks the desktop portal,
+/// which can take up to half a second per setting. Elsewhere it does
+/// nothing.
 pub fn init() {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     linux::init();
@@ -202,23 +203,15 @@ impl Layout {
     /// `A` maximize, `X` close). Other letters are skipped, and a button
     /// named twice keeps its first place. A missing key takes KWin's default
     /// (minimize, maximize and close on the right), so an empty text reads
-    /// as [`Layout::standard`].
+    /// as [`Layout::standard`]. KConfig's markers, such as the `[$i]` of an
+    /// immutable `ButtonsOnLeft[$i]=X`, are read past.
     pub fn from_kwinrc(kwinrc: &str) -> Self {
-        let (mut left, mut right) = ("MS", "HIAX");
-        let mut group = "";
-        for line in kwinrc.lines().map(str::trim) {
-            if let Some(name) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
-                group = name;
-            } else if group == "org.kde.kdecoration2"
-                && let Some((key, value)) = line.split_once('=')
-            {
-                match key.trim() {
-                    "ButtonsOnLeft" => left = value.trim(),
-                    "ButtonsOnRight" => right = value.trim(),
-                    _ => {}
-                }
-            }
-        }
+        let (left, right) = kwin_buttons(kwinrc);
+        Self::from_kwin_letters(left.unwrap_or(KWIN_LEFT), right.unwrap_or(KWIN_RIGHT))
+    }
+
+    /// The layout of KWin's letters for each end.
+    fn from_kwin_letters(left: &str, right: &str) -> Self {
         let buttons = |side: &str| {
             side.chars()
                 .filter_map(|letter| match letter {
@@ -249,6 +242,119 @@ impl Layout {
             left: keep(left),
             right: keep(right),
         }
+    }
+}
+
+/// KWin's own button letters for the left and right ends: the window menu
+/// and on-all-desktops at the left, help, minimize, maximize and close at
+/// the right.
+const KWIN_LEFT: &str = "MS";
+const KWIN_RIGHT: &str = "HIAX";
+
+/// The `ButtonsOnLeft` and `ButtonsOnRight` values of a `kwinrc` text's
+/// `[org.kde.kdecoration2]` group, `None` for a key it lacks. A key set
+/// twice keeps its last value, as in KConfig.
+fn kwin_buttons(kwinrc: &str) -> (Option<&str>, Option<&str>) {
+    let (mut left, mut right) = (None, None);
+    let mut group = "";
+    for line in kwinrc.lines().map(str::trim) {
+        if line.starts_with('[') {
+            group = kconfig_name(line)
+                .strip_prefix('[')
+                .and_then(|name| name.strip_suffix(']'))
+                .unwrap_or_default();
+        } else if group == "org.kde.kdecoration2"
+            && let Some((key, value)) = line.split_once('=')
+        {
+            match kconfig_name(key.trim()) {
+                "ButtonsOnLeft" => left = Some(value.trim()),
+                "ButtonsOnRight" => right = Some(value.trim()),
+                _ => {}
+            }
+        }
+    }
+    (left, right)
+}
+
+/// A KConfig key or group header without its trailing option markers, such
+/// as the `[$i]` that makes `ButtonsOnLeft[$i]` immutable, or the `[$i]` of
+/// a whole group's `[org.kde.kdecoration2][$i]`.
+fn kconfig_name(name: &str) -> &str {
+    let mut name = name;
+    while let Some(marker) = name.rfind("[$")
+        && name.ends_with(']')
+    {
+        name = name[..marker].trim_end();
+    }
+    name
+}
+
+/// The user's KWin settings, in the config folder.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd", test)),
+    expect(dead_code, reason = "only Linux reads a desktop's layout")
+)]
+const KWINRC: &str = "kwinrc";
+/// The Plasma global theme's KWin defaults, in the config folder, which the
+/// user's own settings override.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd", test)),
+    expect(dead_code, reason = "only Linux reads a desktop's layout")
+)]
+const KDEDEFAULTS_KWINRC: &str = "kdedefaults/kwinrc";
+
+/// The desktop whose button layout the title bar follows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd", test)),
+    expect(dead_code, reason = "only Linux reads a desktop's layout")
+)]
+enum Desktop {
+    /// GNOME, through its `button-layout` setting.
+    Gnome,
+    /// KDE Plasma, through KWin's `kwinrc`.
+    Kde,
+    /// Any other desktop, which gets [`Layout::standard`].
+    Other,
+}
+
+/// The buttons `desktop` shows. `gnome` reads GNOME's `button-layout`, and
+/// `kwinrc` the text of one of KWin's files by its path in the config
+/// folder: [`KWINRC`], the user's own, then [`KDEDEFAULTS_KWINRC`], the
+/// Plasma global theme's defaults. Each reader is asked only on its own
+/// desktop. Each KWin key comes from the first file that sets it, else from
+/// KWin's defaults, and the layout is taken as it is, even with no buttons.
+/// GNOME's falls back to close alone (GNOME's default) when it has no
+/// buttons or none is set.
+#[cfg_attr(
+    not(any(target_os = "linux", target_os = "freebsd", test)),
+    expect(dead_code, reason = "only Linux reads a desktop's layout")
+)]
+fn desktop_layout(
+    desktop: Desktop,
+    gnome: impl FnOnce() -> Option<String>,
+    kwinrc: impl Fn(&str) -> Option<String>,
+) -> Layout {
+    match desktop {
+        Desktop::Kde => {
+            let (user, theme) = (kwinrc(KWINRC), kwinrc(KDEDEFAULTS_KWINRC));
+            let (user, theme) = (
+                user.as_deref().map(kwin_buttons).unwrap_or_default(),
+                theme.as_deref().map(kwin_buttons).unwrap_or_default(),
+            );
+            Layout::from_kwin_letters(
+                user.0.or(theme.0).unwrap_or(KWIN_LEFT),
+                user.1.or(theme.1).unwrap_or(KWIN_RIGHT),
+            )
+        }
+        Desktop::Gnome => gnome()
+            .and_then(|layout| Layout::from_gnome(&layout))
+            .filter(|layout| !layout.left.is_empty() || !layout.right.is_empty())
+            .unwrap_or_else(|| Layout {
+                left: Vec::new(),
+                right: vec![Button::Close],
+            }),
+        Desktop::Other => Layout::standard(),
     }
 }
 

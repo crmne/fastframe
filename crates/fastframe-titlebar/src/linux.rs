@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use crate::Layout;
+use crate::{Desktop, Layout};
 
 pub(crate) const MINIMIZE: usize = 0;
 pub(crate) const MAXIMIZE: usize = 1;
@@ -42,26 +42,24 @@ pub(crate) fn icon(index: usize) -> Option<egui::Image<'static>> {
     Some(egui::Image::from_bytes(URIS[index], bytes))
 }
 
-/// KWin's layout on KDE Plasma (its defaults when `kwinrc` cannot be read),
-/// GNOME's on GNOME, either one close alone when it has no buttons (GNOME's
-/// default). Other desktops draw all three.
+/// The layout of the desktop the session names, read from KWin's `kwinrc`
+/// files on KDE Plasma and GNOME's setting on GNOME.
 fn read_layout() -> Layout {
-    let layout = if fastframe_desktop::is_kde() {
-        let kwinrc = directories::BaseDirs::new()
-            .and_then(|dirs| std::fs::read_to_string(dirs.config_dir().join("kwinrc")).ok());
-        Some(Layout::from_kwinrc(&kwinrc.unwrap_or_default()))
+    let desktop = if fastframe_desktop::is_kde() {
+        Desktop::Kde
     } else if fastframe_desktop::is_gnome() {
-        fastframe_desktop::setting("org.gnome.desktop.wm.preferences", "button-layout")
-            .and_then(|layout| Layout::from_gnome(&layout))
+        Desktop::Gnome
     } else {
-        return Layout::standard();
+        Desktop::Other
     };
-    layout
-        .filter(|layout| !layout.left.is_empty() || !layout.right.is_empty())
-        .unwrap_or_else(|| Layout {
-            left: Vec::new(),
-            right: vec![crate::Button::Close],
-        })
+    crate::desktop_layout(
+        desktop,
+        || fastframe_desktop::setting("org.gnome.desktop.wm.preferences", "button-layout"),
+        |path| {
+            directories::BaseDirs::new()
+                .and_then(|dirs| std::fs::read_to_string(dirs.config_dir().join(path)).ok())
+        },
+    )
 }
 
 fn read_icons() -> [Option<Vec<u8>>; 4] {

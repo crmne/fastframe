@@ -93,9 +93,12 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   Maximize, red (232, 17, 35) under Close, dimmer while pressed.
 - **Linux buttons** follow GNOME's `button-layout` (`appmenu:close` by
   default on GNOME), or on KDE Plasma KWin's `ButtonsOnLeft` and
-  `ButtonsOnRight` in `kwinrc` (KWin's defaults when it has none); minimize,
-  maximize and close elsewhere. They are 28 points round,
-  14 points from the edges. The glyphs are the icon theme's
+  `ButtonsOnRight`; minimize, maximize and close elsewhere. KWin's come from
+  the user's `~/.config/kwinrc`, then the Plasma global theme's
+  `~/.config/kdedefaults/kwinrc`, then KWin's own defaults, and an empty
+  layout stays empty. Inside a Flatpak the host's `kwinrc` is out of sight,
+  so the buttons take KWin's defaults there. They are 28 points round, 14
+  points from the edges. The glyphs are the icon theme's
   `window-*-symbolic` icons, filled white so egui can tint them, with Lucide
   outlines when the theme has none.
 - **Resizing** starts within 5 points of an edge, or 10 points along it from

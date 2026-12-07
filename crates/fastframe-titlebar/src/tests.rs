@@ -93,11 +93,130 @@ fn kwin_button_layouts_read_from_kwinrc() {
         },
         "an empty key is no buttons"
     );
+    assert_eq!(
+        Layout::from_kwinrc(&kwinrc("ButtonsOnLeft[$i]=X", "ButtonsOnRight[$i]=IA")),
+        Layout {
+            left: vec![Close],
+            right: vec![Minimize, Maximize],
+        },
+        "an immutable key reads as a plain one"
+    );
+    assert_eq!(
+        Layout::from_kwinrc("[org.kde.kdecoration2][$i]\nButtonsOnLeft=X\nButtonsOnRight=\n"),
+        Layout {
+            left: vec![Close],
+            right: vec![],
+        },
+        "an immutable group reads as a plain one"
+    );
+    assert_eq!(
+        Layout::from_kwinrc(&kwinrc("ButtonsOnLeft[de]=X", "")),
+        Layout::standard(),
+        "a localized key is another key"
+    );
     assert_eq!(Layout::from_kwinrc(""), Layout::standard());
     assert_eq!(
         Layout::from_kwinrc("[Windows]\nButtonsOnRight=X\n"),
         Layout::standard(),
         "the keys count only in the decoration group"
+    );
+}
+
+/// Each desktop's layout comes from its own reader alone. KWin's is taken
+/// as it is, even with no buttons, while GNOME's falls back to close alone.
+#[test]
+fn each_desktop_reads_its_own_button_layout() {
+    use Button::*;
+    let close_alone = Layout {
+        left: vec![],
+        right: vec![Close],
+    };
+    let unasked = || -> Option<String> { panic!("read on another desktop") };
+    let unread = |_: &str| -> Option<String> { panic!("read on another desktop") };
+    let kde = |kwinrc: Option<&str>| {
+        desktop_layout(Desktop::Kde, unasked, |path| {
+            (path == KWINRC).then_some(kwinrc?.to_owned())
+        })
+    };
+    let gnome =
+        |layout: Option<&str>| desktop_layout(Desktop::Gnome, || layout.map(str::to_owned), unread);
+    assert_eq!(
+        kde(Some(
+            "[org.kde.kdecoration2]\nButtonsOnLeft=XA\nButtonsOnRight=I\n"
+        )),
+        Layout {
+            left: vec![Close, Maximize],
+            right: vec![Minimize],
+        }
+    );
+    assert_eq!(
+        kde(Some(
+            "[org.kde.kdecoration2]\nButtonsOnLeft=\nButtonsOnRight=\n"
+        )),
+        Layout {
+            left: vec![],
+            right: vec![],
+        },
+        "an empty KWin layout stays empty"
+    );
+    assert_eq!(kde(None), Layout::standard(), "no kwinrc is KWin's default");
+    assert_eq!(
+        gnome(Some("'close,minimize:'")),
+        Layout {
+            left: vec![Close, Minimize],
+            right: vec![],
+        }
+    );
+    assert_eq!(gnome(Some("appmenu:")), close_alone, "no GNOME buttons");
+    assert_eq!(gnome(None), close_alone, "no GNOME setting");
+    assert_eq!(
+        desktop_layout(Desktop::Other, unasked, unread),
+        Layout::standard()
+    );
+}
+
+/// The Plasma global theme's `kdedefaults/kwinrc` fills in the keys the
+/// user's own `kwinrc` leaves out, and the user's own win.
+#[test]
+fn the_plasma_themes_kwin_defaults_fill_in_under_the_users() {
+    use Button::*;
+    let theme = "[org.kde.kdecoration2]\nButtonsOnLeft=X\nButtonsOnRight=IA\n";
+    let kde = |user: Option<&str>| {
+        desktop_layout(
+            Desktop::Kde,
+            || panic!("GNOME read on KDE"),
+            |path| match path {
+                KWINRC => user.map(str::to_owned),
+                KDEDEFAULTS_KWINRC => Some(theme.to_owned()),
+                other => panic!("read {other}"),
+            },
+        )
+    };
+    assert_eq!(
+        kde(None),
+        Layout {
+            left: vec![Close],
+            right: vec![Minimize, Maximize],
+        },
+        "the theme's layout without a kwinrc"
+    );
+    assert_eq!(
+        kde(Some("[org.kde.kdecoration2]\nButtonsOnRight=AI\n")),
+        Layout {
+            left: vec![Close],
+            right: vec![Maximize, Minimize],
+        },
+        "each key from the user's file first"
+    );
+    assert_eq!(
+        kde(Some(
+            "[org.kde.kdecoration2]\nButtonsOnLeft=\nButtonsOnRight=\n"
+        )),
+        Layout {
+            left: vec![],
+            right: vec![],
+        },
+        "the user's empty layout over the theme's"
     );
 }
 
