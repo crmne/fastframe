@@ -11,7 +11,7 @@ code skip its code.
 
 ```toml
 [dependencies]
-fastframe-ui-editor = { git = "https://github.com/crmne/fastframe", tag = "v0.19.0" }
+fastframe-ui-editor = { git = "https://github.com/crmne/fastframe", tag = "v0.20.0" }
 ```
 
 ## Use

@@ -1445,7 +1445,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-audio"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "cpal",
  "libc",
@@ -1457,7 +1457,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-autostart"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "fastframe-file",
  "log",
@@ -1471,14 +1471,14 @@ dependencies = [
 
 [[package]]
 name = "fastframe-desktop"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "zbus 5.19.0",
 ]
 
 [[package]]
 name = "fastframe-dirs"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "directories",
  "tempfile",
@@ -1486,7 +1486,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-dock"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "log",
  "objc2 0.6.5",
@@ -1499,7 +1499,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-emoji"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "egui",
  "fastframe-fonts",
@@ -1518,7 +1518,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-file"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "log",
  "tempfile",
@@ -1527,7 +1527,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-fonts"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "directories",
  "eframe",
@@ -1541,7 +1541,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-gallery"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "eframe",
  "egui",
@@ -1560,7 +1560,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-graphics"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "eframe",
  "env_logger",
@@ -1573,7 +1573,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-hello"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "eframe",
  "egui",
@@ -1584,7 +1584,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-i18n"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "include-po",
  "polib",
@@ -1595,21 +1595,21 @@ dependencies = [
 
 [[package]]
 name = "fastframe-i18n-app"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "fastframe-i18n",
 ]
 
 [[package]]
 name = "fastframe-icons"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "egui",
 ]
 
 [[package]]
 name = "fastframe-instance"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "directories",
  "getrandom 0.4.3",
@@ -1619,7 +1619,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-log"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "env_logger",
  "jiff 0.2.46",
@@ -1628,7 +1628,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-notifications"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "block2 0.6.2",
  "directories",
@@ -1651,7 +1651,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-now-playing"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "fastframe-desktop",
  "log",
@@ -1663,7 +1663,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-power"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "log",
  "objc2 0.6.5",
@@ -1674,7 +1674,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-scroll"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "egui",
  "windows-sys 0.61.2",
@@ -1682,7 +1682,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-shell"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "eframe",
  "egui",
@@ -1699,7 +1699,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-text"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "egui",
  "zbus 5.19.0",
@@ -1707,7 +1707,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-theme"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "directories",
  "egui",
@@ -1720,7 +1720,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-titlebar"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "block2 0.6.2",
  "directories",
@@ -1738,7 +1738,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-tray"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "ksni",
  "log",
@@ -1750,7 +1750,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-ui"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "egui",
  "egui_kittest",
@@ -1765,7 +1765,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-ui-diff"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "egui",
  "fastframe-ui",
@@ -1774,7 +1774,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-ui-dock"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "egui",
  "egui_dock",
@@ -1783,7 +1783,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-ui-editor"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "egui",
  "fastframe-ui",
@@ -1791,7 +1791,7 @@ dependencies = [
 
 [[package]]
 name = "fastframe-update"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "anyhow",
  "fastframe-dirs",
