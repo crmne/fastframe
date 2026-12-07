@@ -104,25 +104,23 @@ impl Gallery {
                 }
                 let mut theme = self.theme;
                 let own = format!("Look's own ({})", fastframe_ui::look(&ctx).theme().name);
-                let current = theme
-                    .and_then(|index| self.themes.get(index))
-                    .map_or(own.as_str(), |theme| theme.name.as_str());
-                egui::ComboBox::from_id_salt("theme")
-                    .selected_text(current)
-                    .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut theme, None, "Look's own");
-                        for (index, entry) in self.themes.iter().enumerate() {
-                            ui.selectable_value(&mut theme, Some(index), &entry.name);
-                        }
-                    });
+                ui.add(
+                    fastframe_ui::Picker::new("theme", &mut theme)
+                        .small()
+                        .item(None, own)
+                        .items(
+                            self.themes
+                                .iter()
+                                .enumerate()
+                                .map(|(index, entry)| (Some(index), entry.name.as_str())),
+                        ),
+                );
                 let mut look = self.look;
-                egui::ComboBox::from_id_salt("look")
-                    .selected_text(LOOKS[self.look])
-                    .show_ui(ui, |ui| {
-                        for (index, name) in LOOKS.iter().enumerate() {
-                            ui.selectable_value(&mut look, index, *name);
-                        }
-                    });
+                ui.add(
+                    fastframe_ui::Picker::new("look", &mut look)
+                        .small()
+                        .items(LOOKS.iter().copied().enumerate()),
+                );
                 if (look, theme) != (self.look, self.theme) {
                     self.look = look;
                     self.theme = theme;
