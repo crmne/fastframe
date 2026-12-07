@@ -14,8 +14,15 @@
 //! one test app alone in a window of its own.
 
 mod app;
+// Only the browser build draws in fastframe.dev's greys; native builds
+// keep it for its test.
 #[cfg(test)]
 mod frame_bench;
+#[cfg_attr(
+    all(not(target_arch = "wasm32"), not(test)),
+    expect(dead_code, reason = "only the browser build on fastframe.dev uses it")
+)]
+mod site_theme;
 mod stories;
 
 /// The command line: an optional story or `app <name>`, and the look,

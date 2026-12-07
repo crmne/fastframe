@@ -188,8 +188,21 @@ pub(crate) fn look_named(name: &str, theme: Option<Theme>) -> Look {
         "signal" => crate::stories::signal_look(),
         "shadcn" => Look::shadcn(),
         "studio" => crate::stories::studio_look(),
-        _ => crate::stories::fastframe_look(),
+        _ => {
+            // On fastframe.dev the fastframe look's own theme is the site's
+            // greys, so the frames sit in the page. The other looks keep
+            // their own colours, which is what they show.
+            #[cfg(target_arch = "wasm32")]
+            let theme = theme.or_else(|| Some(crate::site_theme::theme()));
+            return with_theme(crate::stories::fastframe_look(), theme);
+        }
     };
+    with_theme(look, theme)
+}
+
+/// `look` drawn in `theme`, or in its own when `None`, with egui's own
+/// widgets in the same colours.
+fn with_theme(look: Look, theme: Option<Theme>) -> Look {
     // The gallery gives egui's own widgets the theme's colours too.
     let look = look.egui_visuals(true);
     match theme {
