@@ -51,6 +51,23 @@ defaults:
 jekyll_vitepress:
   versions:
     next: true
+    # The home page and the site's styles and images are the website, not
+    # the release: the site at / takes them from main, so they go live
+    # without a release. The pages about each crate stay the release's.
+    overlay:
+      - _includes/fastframe
+      - assets
+  # The browser gallery is the website's too: the site at / runs main's,
+  # built once and copied in, rather than the release tag's. Component
+  # pages still show the release's code.
+  build:
+    before_build:
+      - >-
+        if [ "$VITEPRESS_VERSION_KIND" = stable ]; then
+        [ -f gallery/index.html ] || ../gallery/build-web.sh gallery;
+        rm -rf "$VITEPRESS_VERSION_SOURCE/gallery";
+        cp -R gallery "$VITEPRESS_VERSION_SOURCE/gallery";
+        fi
   seo:
     page_type: TechArticle
     # The card every page shares when linked: 1200 by 630, as Open Graph
