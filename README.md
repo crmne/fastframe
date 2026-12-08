@@ -87,7 +87,7 @@ apps replaced.
 | [`fastframe-log`](crates/fastframe-log) | Per-run, size-capped logs for bug reports, private-target rewriting, and safe panic logging. |
 | [`fastframe-tray`](crates/fastframe-tray) | Native tray icons and menus on Linux, macOS, and Windows, middle clicks on Windows, and Dock clicks on macOS without one. |
 | [`fastframe-dock`](crates/fastframe-dock) | macOS Dock icons and visibility, plus desktop unread badges. |
-| [`fastframe-titlebar`](crates/fastframe-titlebar) | Draggable headers, native button layouts (GNOME's and KDE Plasma's), double-click actions, window menus, and resize edges. |
+| [`fastframe-titlebar`](crates/fastframe-titlebar) | Draggable headers, native button layouts (GNOME's and KDE Plasma's), KWin's own buttons on KDE Plasma, double-click actions, window menus, and resize edges. |
 | [`fastframe-shell`](crates/fastframe-shell) | Keep running without a window, reopen it, and restore its size, position, and zoom. |
 | [`fastframe-graphics`](crates/fastframe-graphics) | Choose Metal first on macOS with `wgpu`, fall back to available graphics, or explain why no window opens. |
 | [`fastframe-audio`](crates/fastframe-audio) | Maintained audio input and output, preallocated output conversion, guarded Linux real-time promotion, device changes, app and stream names in volume mixers, and rodio mixing. |

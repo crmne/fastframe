@@ -105,8 +105,8 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   `init` from the SVGs kde-gtk-config draws for GTK apps into
   `~/.config/gtk-3.0/assets` (`close-hover.svg`,
   `maximized-backdrop-normal.svg` and so on): one picture for each button
-  when normal, hovered, pressed and in an inactive window, and the restore
-  button while maximized. They are 22 points, 4 points apart, 14 points from
+  when normal, hovered (or focused from the keyboard), pressed and in an
+  inactive window, and the restore button while maximized. They are 22 points, 4 points apart, 14 points from
   the edges, centred in `header_height`. They come in Plasma's colours, so
   while the app shows a light theme on a dark desktop, or the other way
   round, the buttons are GNOME's round ones in the app's colours. So they

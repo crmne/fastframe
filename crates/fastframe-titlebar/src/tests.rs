@@ -252,8 +252,59 @@ fn the_buttons_take_their_slots_and_a_margin() {
     );
 }
 
+#[test]
+fn each_kwin_button_state_has_its_own_file() {
+    let files: Vec<String> = kwin_files().collect();
+    assert_eq!(files.len(), 24);
+    let file = |button, maximized, focused, hovered, pressed| {
+        files[kwin_index(button, maximized, focused, hovered, pressed)].as_str()
+    };
+    assert_eq!(
+        file(Button::Minimize, false, true, false, false),
+        "minimize-normal.svg"
+    );
+    assert_eq!(
+        file(Button::Close, false, true, true, false),
+        "close-hover.svg"
+    );
+    assert_eq!(
+        file(Button::Close, false, true, true, true),
+        "close-active.svg"
+    );
+    assert_eq!(
+        file(Button::Maximize, false, true, false, false),
+        "maximize-normal.svg"
+    );
+    assert_eq!(
+        file(Button::Maximize, true, true, false, false),
+        "maximized-normal.svg",
+        "a maximized window's button restores it"
+    );
+    assert_eq!(
+        file(Button::Maximize, true, false, true, true),
+        "maximized-backdrop-active.svg"
+    );
+    assert_eq!(
+        file(Button::Minimize, false, false, false, false),
+        "minimize-backdrop-normal.svg",
+        "an inactive window's buttons"
+    );
+}
+
+#[test]
+fn kwin_buttons_tell_a_dark_title_bar_from_their_glyph() {
+    let glyph = |colour: &str| {
+        format!(
+            "<svg><g stroke=\"#000000\"></g><g stroke=\"{colour}\"><polyline points=\"4,7 9,12 14,7\"/></g></svg>"
+        )
+    };
+    assert_eq!(drawn_dark(&glyph("#cdcdcd")), Some(true), "Breeze Dark");
+    assert_eq!(drawn_dark(&glyph("#232629")), Some(false), "Breeze Light");
+    assert_eq!(drawn_dark("<svg><g stroke=\"#000000\"></g></svg>"), None);
+    assert_eq!(drawn_dark("<svg/>"), None);
+}
+
 /// KWin's buttons sit centred in the header, each in a 26-point slot.
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 #[test]
 fn kwin_buttons_take_their_slots_and_the_header_height() {
     let kwin = Layout::from_kwinrc("[org.kde.kdecoration2]\nButtonsOnLeft=X\nButtonsOnRight=IA\n");

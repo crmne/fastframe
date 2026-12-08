@@ -26,20 +26,9 @@ const URIS: [&str; 4] = [
     "bytes://fastframe-titlebar-theme-close.svg",
 ];
 
-/// kde-gtk-config's names for KWin's buttons, and for their states.
-const KWIN_BUTTONS: [&str; 4] = ["minimize", "maximize", "maximized", "close"];
-const KWIN_STATES: [&str; 6] = [
-    "normal",
-    "hover",
-    "active",
-    "backdrop-normal",
-    "backdrop-hover",
-    "backdrop-active",
-];
-
 static LAYOUT: OnceLock<Layout> = OnceLock::new();
 static ICONS: OnceLock<[Option<Vec<u8>>; 4]> = OnceLock::new();
-/// Each of KWin's buttons as its file name and SVG, in [`kwin_files`]' order.
+/// Each of KWin's buttons as its file name and SVG, in [`crate::kwin_files`]' order.
 type KwinButtons = Vec<(String, Vec<u8>)>;
 
 static KWIN: OnceLock<Option<KwinButtons>> = OnceLock::new();
@@ -52,7 +41,7 @@ pub(crate) fn init() {
     let buttons = KWIN.get_or_init(read_kwin_buttons);
     KWIN_DARK.get_or_init(|| {
         let (_, minimize) = buttons.as_ref()?.first()?;
-        drawn_dark(std::str::from_utf8(minimize).ok()?)
+        crate::drawn_dark(std::str::from_utf8(minimize).ok()?)
     });
 }
 
@@ -68,18 +57,6 @@ pub(crate) fn has_kwin_buttons(dark: bool) -> bool {
             .is_none_or(|drawn| drawn == dark)
 }
 
-/// Whether a KWin button's glyph is light, so drawn for a dark title bar:
-/// `None` when the SVG names no colour but Qt's black for empty groups.
-fn drawn_dark(svg: &str) -> Option<bool> {
-    let hex = svg
-        .split("stroke=\"#")
-        .skip(1)
-        .filter_map(|rest| rest.get(..6))
-        .find(|hex| *hex != "000000")?;
-    let [_, red, green, blue] = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
-    Some(299 * u32::from(red) + 587 * u32::from(green) + 114 * u32::from(blue) > 127_500)
-}
-
 /// One of KWin's buttons, in the picture kde-gtk-config drew for its state:
 /// hovered, pressed, or in a window that is not active.
 pub(crate) fn kwin_button(
@@ -91,10 +68,13 @@ pub(crate) fn kwin_button(
     let (rect, response) =
         ui.allocate_exact_size(egui::Vec2::splat(crate::KWIN_IMAGE), egui::Sense::click());
     let focused = ui.input(|input| input.viewport().focused.unwrap_or(true));
-    let hovered = response.hovered();
-    let pressed = hovered && response.is_pointer_button_down_on();
+    let pressed = response.hovered() && response.is_pointer_button_down_on();
+    // Keyboard focus shows the hovered picture, as egui draws a focused
+    // button like a hovered one.
+    let hovered = response.hovered() || response.has_focus();
     if let Some(Some(pictures)) = KWIN.get() {
-        let (name, svg) = &pictures[kwin_index(button, maximized, focused, hovered, pressed)];
+        let (name, svg) =
+            &pictures[crate::kwin_index(button, maximized, focused, hovered, pressed)];
         egui::Image::from_bytes(
             format!("bytes://fastframe-titlebar-kwin-{name}"),
             svg.as_slice(),
@@ -103,41 +83,6 @@ pub(crate) fn kwin_button(
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     response
-}
-
-/// The files kde-gtk-config writes for KWin's buttons: each button in each
-/// state, such as `close-backdrop-hover.svg`.
-fn kwin_files() -> impl Iterator<Item = String> {
-    KWIN_BUTTONS.into_iter().flat_map(|button| {
-        KWIN_STATES
-            .into_iter()
-            .map(move |state| format!("{button}-{state}.svg"))
-    })
-}
-
-/// Where a button's picture for this state is in [`kwin_files`]' order.
-fn kwin_index(
-    button: Button,
-    maximized: bool,
-    focused: bool,
-    hovered: bool,
-    pressed: bool,
-) -> usize {
-    let button = match button {
-        Button::Minimize => 0,
-        Button::Maximize if maximized => 2,
-        Button::Maximize => 1,
-        Button::Close => 3,
-    };
-    let state = if pressed {
-        2
-    } else if hovered {
-        1
-    } else {
-        0
-    };
-    let backdrop = if focused { 0 } else { 3 };
-    button * KWIN_STATES.len() + state + backdrop
 }
 
 /// KWin's buttons on KDE Plasma, which kde-gtk-config draws into GTK 3's
@@ -153,7 +98,7 @@ fn read_kwin_buttons() -> Option<KwinButtons> {
 /// Every one of KWin's buttons from `folder`, or none when any is missing or
 /// is not an SVG, so the buttons never mix two looks.
 fn kwin_buttons_in(folder: &Path) -> Option<KwinButtons> {
-    kwin_files()
+    crate::kwin_files()
         .map(|name| {
             let svg = std::fs::read(folder.join(&name)).ok()?;
             let text = std::str::from_utf8(&svg).ok()?;
@@ -249,62 +194,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn each_kwin_button_state_has_its_own_file() {
-        let files: Vec<String> = kwin_files().collect();
-        assert_eq!(files.len(), 24);
-        let file = |button, maximized, focused, hovered, pressed| {
-            files[kwin_index(button, maximized, focused, hovered, pressed)].as_str()
-        };
-        assert_eq!(
-            file(Button::Minimize, false, true, false, false),
-            "minimize-normal.svg"
-        );
-        assert_eq!(
-            file(Button::Close, false, true, true, false),
-            "close-hover.svg"
-        );
-        assert_eq!(
-            file(Button::Close, false, true, true, true),
-            "close-active.svg"
-        );
-        assert_eq!(
-            file(Button::Maximize, false, true, false, false),
-            "maximize-normal.svg"
-        );
-        assert_eq!(
-            file(Button::Maximize, true, true, false, false),
-            "maximized-normal.svg",
-            "a maximized window's button restores it"
-        );
-        assert_eq!(
-            file(Button::Maximize, true, false, true, true),
-            "maximized-backdrop-active.svg"
-        );
-        assert_eq!(
-            file(Button::Minimize, false, false, false, false),
-            "minimize-backdrop-normal.svg",
-            "an inactive window's buttons"
-        );
-    }
-
-    #[test]
-    fn kwin_buttons_tell_a_dark_title_bar_from_their_glyph() {
-        let glyph = |colour: &str| {
-            format!(
-                "<svg><g stroke=\"#000000\"></g><g stroke=\"{colour}\"><polyline points=\"4,7 9,12 14,7\"/></g></svg>"
-            )
-        };
-        assert_eq!(drawn_dark(&glyph("#cdcdcd")), Some(true), "Breeze Dark");
-        assert_eq!(drawn_dark(&glyph("#232629")), Some(false), "Breeze Light");
-        assert_eq!(drawn_dark("<svg><g stroke=\"#000000\"></g></svg>"), None);
-        assert_eq!(drawn_dark("<svg/>"), None);
-    }
-
-    #[test]
     fn kwin_buttons_are_read_all_or_none() {
         let folder = tempfile::tempdir().unwrap();
         let svg = "<svg viewBox=\"0 0 50 50\"><circle cx=\"25\" cy=\"25\" r=\"22\"/></svg>";
-        for name in kwin_files() {
+        for name in crate::kwin_files() {
             std::fs::write(folder.path().join(name), svg).unwrap();
         }
         let buttons = kwin_buttons_in(folder.path()).unwrap();

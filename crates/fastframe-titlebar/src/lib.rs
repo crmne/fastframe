@@ -89,9 +89,9 @@ const LINUX_HEIGHT: f32 = BUTTON + RESIZE_BORDER;
 /// KWin's buttons as kde-gtk-config draws them: the picture, whose circle
 /// (45 of its 50 units) comes to about Breeze's 20 pixels, and its slot with
 /// the gap to the next one.
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
 const KWIN_IMAGE: f32 = 22.0;
-#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
 const KWIN_SLOT: f32 = 26.0;
 
 /// How the caption buttons look.
@@ -105,7 +105,7 @@ enum Look {
     #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
     Gnome,
     /// The active KWin decoration's own buttons, centred in the header.
-    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    #[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
     Kwin,
 }
 
@@ -115,13 +115,77 @@ enum Look {
 )]
 fn look(ctx: &egui::Context) -> Look {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
-    return if linux::has_kwin_buttons(ctx.theme() == egui::Theme::Dark) {
+    return if linux::has_kwin_buttons(ctx.global_style().visuals.dark_mode) {
         Look::Kwin
     } else {
         Look::Gnome
     };
     #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
     Look::Windows
+}
+
+/// kde-gtk-config's names for KWin's buttons, and for their states. These
+/// and the helpers below are pure, so their tests run on every platform.
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
+const KWIN_BUTTONS: [&str; 4] = ["minimize", "maximize", "maximized", "close"];
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
+const KWIN_STATES: [&str; 6] = [
+    "normal",
+    "hover",
+    "active",
+    "backdrop-normal",
+    "backdrop-hover",
+    "backdrop-active",
+];
+
+/// Whether a KWin button's glyph is light, so drawn for a dark title bar:
+/// `None` when the SVG names no colour but Qt's black for empty groups.
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
+fn drawn_dark(svg: &str) -> Option<bool> {
+    let hex = svg
+        .split("stroke=\"#")
+        .skip(1)
+        .filter_map(|rest| rest.get(..6))
+        .find(|hex| *hex != "000000")?;
+    let [_, red, green, blue] = u32::from_str_radix(hex, 16).ok()?.to_be_bytes();
+    Some(299 * u32::from(red) + 587 * u32::from(green) + 114 * u32::from(blue) > 127_500)
+}
+
+/// The files kde-gtk-config writes for KWin's buttons: each button in each
+/// state, such as `close-backdrop-hover.svg`.
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
+fn kwin_files() -> impl Iterator<Item = String> {
+    KWIN_BUTTONS.into_iter().flat_map(|button| {
+        KWIN_STATES
+            .into_iter()
+            .map(move |state| format!("{button}-{state}.svg"))
+    })
+}
+
+/// Where a button's picture for this state is in [`kwin_files`]' order.
+#[cfg_attr(not(any(target_os = "linux", target_os = "freebsd")), allow(dead_code))]
+fn kwin_index(
+    button: Button,
+    maximized: bool,
+    focused: bool,
+    hovered: bool,
+    pressed: bool,
+) -> usize {
+    let button = match button {
+        Button::Minimize => 0,
+        Button::Maximize if maximized => 2,
+        Button::Maximize => 1,
+        Button::Close => 3,
+    };
+    let state = if pressed {
+        2
+    } else if hovered {
+        1
+    } else {
+        0
+    };
+    let backdrop = if focused { 0 } else { 3 };
+    button * KWIN_STATES.len() + state + backdrop
 }
 
 static CHOSEN: AtomicBool = AtomicBool::new(false);
@@ -515,7 +579,6 @@ fn footprint_for(look: Look, layout: &Layout, header_height: f32) -> Footprint {
     let (slot, margin, height) = match look {
         Look::Windows => (BUTTON, RESIZE_BORDER, header_height),
         Look::Gnome => (BUTTON, LINUX_MARGIN, LINUX_HEIGHT),
-        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         Look::Kwin => (KWIN_SLOT, LINUX_MARGIN, header_height),
     };
     let side = |buttons: &[Button]| {
@@ -673,7 +736,6 @@ fn caption_buttons(ui: &mut egui::Ui, style: &Style, labels: &Labels<'_>) {
     let (margin, top, spacing) = match look {
         Look::Windows => (inset, inset, 0.0),
         Look::Gnome => (LINUX_MARGIN, LINUX_MARGIN, 8.0),
-        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         Look::Kwin => (
             LINUX_MARGIN,
             (style.header_height - KWIN_IMAGE) / 2.0,
@@ -754,6 +816,9 @@ fn caption_button(
     let response = match look {
         #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         Look::Kwin => linux::kwin_button(ui, button, maximized, label),
+        // `look` gives KWin's buttons on Linux alone.
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+        Look::Kwin => unreachable!("KWin's buttons outside Linux"),
         Look::Gnome => {
             let image = theme_icon(icon)
                 .unwrap_or_else(|| icon.image(style.icon, 16.0))
