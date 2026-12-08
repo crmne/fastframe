@@ -14,6 +14,9 @@ use eframe::glow::{self, HasContext as _};
 /// Clears the window's corners, `radius` points round, at the end of this
 /// frame.
 pub(crate) fn round(ctx: &egui::Context, radius: f32) {
+    // The shadow's tiles follow the window's scale, not the app's zoom, so
+    // the arcs do too.
+    let radius = radius / ctx.zoom_factor();
     let callback = egui_glow::CallbackFn::new(move |info, painter| {
         let [width, height] = info.screen_size_px;
         let radius = radius * info.pixels_per_point;
@@ -33,9 +36,6 @@ pub(crate) fn round(ctx: &egui::Context, radius: f32) {
 
 /// The pass's GL objects, made on the first frame of each GL context.
 struct Mask {
-    // The context they belong to: a new window brings a new one, and the
-    // old objects went with the old context.
-    gl: Weak<glow::Context>,
     program: glow::Program,
     buffer: glow::Buffer,
     vertex_array: Option<glow::VertexArray>,
@@ -43,7 +43,10 @@ struct Mask {
     radius: Option<glow::UniformLocation>,
 }
 
-static MASK: Mutex<Option<Mask>> = Mutex::new(None);
+/// The GL context the mask was made for, and the mask, `None` when making
+/// it failed: a new window brings a new context, and the old objects went
+/// with the old one. A failure is not retried in the same context.
+static MASK: Mutex<(Weak<glow::Context>, Option<Mask>)> = Mutex::new((Weak::new(), None));
 
 const VERTEX: &str = "
 #if NEW_SHADER_INTERFACE
@@ -76,13 +79,12 @@ void main() {
 ";
 
 unsafe fn draw(gl: &Arc<glow::Context>, width: f32, height: f32, radius: f32) {
-    let Ok(mut mask) = MASK.lock() else {
+    let Ok(mut slot) = MASK.lock() else {
         return;
     };
-    if !mask
-        .as_ref()
-        .is_some_and(|mask| mask.gl.ptr_eq(&Arc::downgrade(gl)))
-    {
+    let (context, mask) = &mut *slot;
+    if !context.ptr_eq(&Arc::downgrade(gl)) {
+        *context = Arc::downgrade(gl);
         *mask = unsafe { Mask::new(gl) };
     }
     let Some(mask) = mask.as_ref() else {
@@ -126,26 +128,34 @@ impl Mask {
         unsafe {
             let program = gl.create_program().ok()?;
             let mut shaders = Vec::new();
+            let mut compiled = true;
             for (kind, source) in [
                 (glow::VERTEX_SHADER, VERTEX),
                 (glow::FRAGMENT_SHADER, FRAGMENT),
             ] {
-                let shader = gl.create_shader(kind).ok()?;
+                let Ok(shader) = gl.create_shader(kind) else {
+                    compiled = false;
+                    break;
+                };
                 gl.shader_source(shader, &format!("{header}{source}"));
                 gl.compile_shader(shader);
-                if !gl.get_shader_compile_status(shader) {
-                    return None;
-                }
                 gl.attach_shader(program, shader);
                 shaders.push(shader);
+                if !gl.get_shader_compile_status(shader) {
+                    compiled = false;
+                    break;
+                }
             }
-            gl.bind_attrib_location(program, 0, "a_pos");
-            gl.link_program(program);
+            if compiled {
+                gl.bind_attrib_location(program, 0, "a_pos");
+                gl.link_program(program);
+            }
             for shader in shaders {
                 gl.detach_shader(program, shader);
                 gl.delete_shader(shader);
             }
-            if !gl.get_program_link_status(program) {
+            if !compiled || !gl.get_program_link_status(program) {
+                gl.delete_program(program);
                 return None;
             }
             // One triangle over the whole window.
@@ -154,12 +164,14 @@ impl Mask {
                 .iter()
                 .flat_map(|value| value.to_ne_bytes())
                 .collect();
-            let buffer = gl.create_buffer().ok()?;
+            let Ok(buffer) = gl.create_buffer() else {
+                gl.delete_program(program);
+                return None;
+            };
             gl.bind_buffer(glow::ARRAY_BUFFER, Some(buffer));
             gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, &bytes, glow::STATIC_DRAW);
             gl.bind_buffer(glow::ARRAY_BUFFER, None);
             Some(Self {
-                gl: Arc::downgrade(gl),
                 program,
                 buffer,
                 vertex_array: gl.create_vertex_array().ok(),
