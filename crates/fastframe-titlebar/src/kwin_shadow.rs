@@ -94,7 +94,9 @@ pub(crate) fn show(frame: &eframe::Frame, look: Look) -> Option<f32> {
     // change the decorations), with a GL context and a surface of its own.
     // The old surface is gone, so start over. The Weak keeps the old
     // context's address from being reused.
-    let gl = frame.gl().map(Arc::downgrade).unwrap_or_default();
+    // Without Glow (under wgpu) there is no GL context to tell windows apart,
+    // nor a way to round the corners, so no shadow.
+    let gl = Arc::downgrade(frame.gl()?);
     if !window.ptr_eq(&gl) {
         *window = gl;
         *slot = Slot::Untried;

@@ -859,10 +859,17 @@ fn resize_direction(
 /// radius for the user's title font. Calling it on a
 /// window that isn't transparent would turn the corners black, so the two go
 /// together.
+///
+/// It needs eframe's Glow renderer, which draws the corners; under wgpu it
+/// does nothing. It serves the root viewport only, as eframe's frame holds
+/// the root's window alone.
 pub fn window_shadow(frame: &eframe::Frame, ctx: &egui::Context) {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
     {
         use kwin_shadow::Look;
+        if ctx.viewport_id() != egui::ViewportId::ROOT {
+            return;
+        }
         let (maximized, focused) = ctx.input(|input| {
             let viewport = input.viewport();
             (

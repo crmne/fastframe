@@ -128,7 +128,8 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   title font shows on the open window. Only Breeze is imitated: while KWin
   decorates windows with another decoration (`kwinrc`), such as an Aurorae
   theme, there is no shadow and the corners stay square. On other
-  compositors, and on X11, nothing happens.
+  compositors, on X11, under eframe's wgpu renderer (the corners need
+  Glow), and in a child viewport, nothing happens.
 - **Rounded corners.** Breeze rounds every window's corners, to a radius
   that grows with the title font (5 points with a 10-point font). No
   compositor protocol does that for a client, so the window has to be

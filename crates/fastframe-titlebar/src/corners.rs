@@ -14,6 +14,19 @@ use eframe::glow::{self, HasContext as _};
 /// Clears the window's corners, `radius` points round, at the end of this
 /// frame.
 pub(crate) fn round(ctx: &egui::Context, radius: f32) {
+    // While the window is minimized eframe runs `App::logic` with no pass,
+    // and egui keeps what it paints for the next one: one mask per pass, or
+    // the corners would be cleared again for each logic-only call.
+    let pass = ctx.cumulative_pass_nr();
+    let id = egui::Id::unique("fastframe-titlebar-corners-pass");
+    let last = ctx.data_mut(|data| {
+        let last = data.get_temp::<u64>(id);
+        data.insert_temp(id, pass);
+        last
+    });
+    if last == Some(pass) {
+        return;
+    }
     // The shadow's tiles follow the window's scale, not the app's zoom, so
     // the arcs do too.
     let radius = radius / ctx.zoom_factor();
