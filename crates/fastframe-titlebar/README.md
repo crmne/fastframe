@@ -110,7 +110,8 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   the edges, centred in `header_height`. They come in Plasma's colours, so
   while the app shows a light theme on a dark desktop, or the other way
   round, the buttons are GNOME's round ones in the app's colours. So they
-  are if any of the 24 files is missing, as without the GTK integration.
+  are if any of the 24 files is missing, as without the GTK integration, or
+  if the minimize glyph's colour can't be told.
 - **Resizing** starts within 5 points of an edge, or 10 points along it from
   a corner, and not while the window is maximized.
 - **Window menu.** A right-click on a `drag` area asks for the menu a native

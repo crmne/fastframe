@@ -47,14 +47,10 @@ pub(crate) fn init() {
 
 /// Whether [`init`] found KWin's buttons, on KDE Plasma, drawn for a `dark`
 /// title bar or a light one. They come in the desktop's colours, so an app
-/// themed apart from the desktop gets the round ones, drawn in its own.
+/// themed apart from the desktop gets the round ones, drawn in its own, and
+/// so does any app when the glyph's colour can't be told.
 pub(crate) fn has_kwin_buttons(dark: bool) -> bool {
-    matches!(KWIN.get(), Some(Some(_)))
-        && KWIN_DARK
-            .get()
-            .copied()
-            .flatten()
-            .is_none_or(|drawn| drawn == dark)
+    matches!(KWIN.get(), Some(Some(_))) && KWIN_DARK.get().copied().flatten() == Some(dark)
 }
 
 /// One of KWin's buttons, in the picture kde-gtk-config drew for its state:
