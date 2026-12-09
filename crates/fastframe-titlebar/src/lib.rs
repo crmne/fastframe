@@ -17,6 +17,9 @@
 //! - [`controls`] draws the minimize, maximize and close buttons on Windows
 //!   and Linux: Windows' square caption buttons at the top right, or GNOME's
 //!   round ones in the desktop's button layout, with the icon theme's glyphs;
+//! - [`window_shadow`] gives the window back a shadow on KDE Plasma, which
+//!   KWin draws, and Breeze's rounded corners when [`transparent_window`]
+//!   made the window transparent;
 //! - [`resize`] lets the window's edges and corners resize it on Windows and
 //!   Linux;
 //! - [`window_menu`] opens the desktop's window menu where a right-click on
@@ -36,12 +39,18 @@
 //! fastframe_titlebar::init();
 //! fastframe_titlebar::set_enabled(settings.custom_titlebar);
 //! let viewport = egui::ViewportBuilder::default()
-//!     .with_decorations(!fastframe_titlebar::enabled());
+//!     .with_decorations(!fastframe_titlebar::enabled())
+//!     .with_transparent(fastframe_titlebar::transparent_window());
 //! # let _ = viewport;
 //!
 //! // Once per context, with the app's other icons:
 //! # let ctx = egui::Context::default();
 //! fastframe_titlebar::install(&ctx);
+//!
+//! // Each frame:
+//! # fn logic(frame: &eframe::Frame, ctx: &egui::Context) {
+//! fastframe_titlebar::window_shadow(frame, ctx);
+//! # }
 //!
 //! // Each frame, in the header:
 //! # fn header(ui: &mut egui::Ui, header: egui::Rect) {
@@ -833,6 +842,76 @@ fn resize_direction(
         _ => None,
     }
 }
+
+/// Keeps a shadow around the window while the drawn title bar shows, as the
+/// system's frame had. Call it each frame.
+///
+/// On KDE Plasma's Wayland session KWin draws it outside the window, as
+/// the user set Breeze up: its shadow size, strength and colour, and its
+/// outline in the colour scheme's colours. It is lighter while the window
+/// is inactive, and none while it is maximized or in full screen. It
+/// follows changes to those settings while the window is open, and gives
+/// none while KWin uses a decoration other than Breeze. Other desktops and
+/// platforms get none.
+///
+/// If the window was made transparent, as [`transparent_window`] asks, it
+/// also rounds the window's corners alongside that shadow, to Breeze's
+/// radius for the user's title font. Calling it on a
+/// window that isn't transparent would turn the corners black, so the two go
+/// together.
+///
+/// It needs eframe's Glow renderer, which draws the corners; under wgpu it
+/// does nothing. It serves the root viewport only, as eframe's frame holds
+/// the root's window alone.
+pub fn window_shadow(frame: &eframe::Frame, ctx: &egui::Context) {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    {
+        use kwin_shadow::Look;
+        if ctx.viewport_id() != egui::ViewportId::ROOT {
+            return;
+        }
+        let (maximized, focused) = ctx.input(|input| {
+            let viewport = input.viewport();
+            (
+                viewport.maximized.unwrap_or(false),
+                viewport.focused.unwrap_or(true),
+            )
+        });
+        let look = if !visible(ctx) || maximized {
+            Look::None
+        } else if focused {
+            Look::Active
+        } else {
+            Look::Inactive
+        };
+        // Rounded only beside KWin's shadow, which leaves the corners out.
+        if let Some(radius) = kwin_shadow::show(frame, look)
+            && transparent_window()
+        {
+            corners::round(ctx, radius);
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+    let _ = (frame, ctx);
+}
+
+/// Whether to make the window transparent when it is created, so that
+/// [`window_shadow`] can round its corners as Breeze rounds every other
+/// window's: the drawn title bar on KDE Plasma.
+#[must_use]
+pub fn transparent_window() -> bool {
+    #[cfg(any(target_os = "linux", target_os = "freebsd"))]
+    return enabled() && fastframe_desktop::is_kde();
+    #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
+    false
+}
+
+mod breeze;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+mod corners;
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
+mod kwin_shadow;
+mod shadow;
 
 #[cfg(test)]
 mod tests;
