@@ -206,13 +206,17 @@ pub(crate) fn run(config: &UpdateConfig, host: &dyn Host, job: &Path) -> Result<
             // keeps its backup until it counts as abandoned.
             fs::write(original.file(RESULT), &failure)?;
         }
-        restart_with_error(
+        // A restart that fails too is added to the failure, which would
+        // otherwise be lost with it.
+        if let Err(restarting) = restart_with_error(
             host,
             &original.installation.executable,
             arguments,
             RESTORED,
             &failure,
-        )?;
+        ) {
+            bail!("{failure}; {restarting:#}");
+        }
         match restored {
             Ok(()) => Err(error),
             Err(_) => Err(anyhow::anyhow!(failure)),
@@ -1064,6 +1068,28 @@ mod tests {
                 "--update-failure".into(),
                 error.into()
             ]
+        );
+    }
+
+    /// A previous app that cannot be restarted either does not hide why the
+    /// update failed: the helper returns both failures.
+    #[test]
+    fn a_failed_restart_keeps_the_update_failure() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = msi_update(root.path());
+        let job = write_job(&staged);
+        let host = FakeHost::default()
+            .then_msiexec(Some(1603), None)
+            .failing_spawn();
+        let error = run(&ZAPFAST, &host, &job).unwrap_err().to_string();
+        assert!(error.contains(INSTALLER_FAILED), "{error}");
+        assert!(
+            error.contains("Could not restart the previous app"),
+            "{error}"
+        );
+        assert_eq!(
+            fs::read(&staged.installation.executable).unwrap(),
+            b"old executable"
         );
     }
 

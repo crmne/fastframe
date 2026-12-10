@@ -174,6 +174,7 @@ pub(crate) struct FakeHost {
     images: HashMap<PathBuf, Volume>,
     detach_fails: bool,
     after_msiexec: Option<AfterMsiexec>,
+    spawn_fails: bool,
 }
 
 /// What a test does to the files right after a scripted `msiexec` run.
@@ -210,6 +211,7 @@ impl Default for FakeHost {
             images: HashMap::new(),
             detach_fails: false,
             after_msiexec: None,
+            spawn_fails: false,
         }
     }
 }
@@ -281,6 +283,12 @@ impl FakeHost {
 
     pub(crate) fn waited_for(&self) -> Vec<u32> {
         lock(&self.waited).clone()
+    }
+
+    /// Every spawn is recorded, then fails as a missing executable would.
+    pub(crate) fn failing_spawn(mut self) -> Self {
+        self.spawn_fails = true;
+        self
     }
 
     pub(crate) fn failing_installer(mut self) -> Self {
@@ -484,6 +492,9 @@ impl Host for FakeHost {
             directory: directory.to_owned(),
             logged: log.is_some(),
         });
+        if self.spawn_fails {
+            bail!("no such executable");
+        }
         match self.behaviour {
             Behaviour::WriteReady => marker_beside(arguments, None, "ready", b"ready"),
             Behaviour::Acknowledge => {
