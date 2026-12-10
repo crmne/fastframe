@@ -173,7 +173,11 @@ pub(crate) struct FakeHost {
     unverifiable: Vec<PathBuf>,
     images: HashMap<PathBuf, Volume>,
     detach_fails: bool,
+    after_msiexec: Option<AfterMsiexec>,
 }
+
+/// What a test does to the files right after a scripted `msiexec` run.
+type AfterMsiexec = Box<dyn Fn() + Send + Sync>;
 
 impl Default for FakeHost {
     fn default() -> Self {
@@ -205,6 +209,7 @@ impl Default for FakeHost {
             unverifiable: Vec::new(),
             images: HashMap::new(),
             detach_fails: false,
+            after_msiexec: None,
         }
     }
 }
@@ -308,6 +313,13 @@ impl FakeHost {
                 code,
                 installs.map(|(file, contents)| (file.to_owned(), contents.to_vec())),
             ));
+        self
+    }
+
+    /// Runs `change` after each `msiexec` run, as another process touching
+    /// the installed files would.
+    pub(crate) fn after_msiexec(mut self, change: impl Fn() + Send + Sync + 'static) -> Self {
+        self.after_msiexec = Some(Box::new(change));
         self
     }
 
@@ -500,6 +512,9 @@ impl Host for FakeHost {
         };
         if let Some((file, contents)) = installs {
             fs::write(file, contents)?;
+        }
+        if let Some(change) = &self.after_msiexec {
+            change();
         }
         Ok(code)
     }
