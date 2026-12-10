@@ -187,15 +187,19 @@ pub(crate) fn run(config: &UpdateConfig, host: &dyn Host, job: &Path) -> Result<
                 arguments: &[String],
                 installed: Option<&Path>|
      -> Result<()> {
-        // The previous app is restarted even when putting it back failed: a
-        // Windows Installer package rolls its own files back, and a copy
-        // Windows refused left the file as it was, so stopping here would
-        // only leave the person without the app and without a message
-        // (zapfast #1388). The failure names both steps.
         let restored = restore(config, &original, installed, host.timing().parent_exit);
         let mut failure = format!("{message}: {error:#}");
         if let Err(restoring) = &restored {
             failure.push_str(&format!("; {restoring:#}"));
+            // A failed restore still restarts the app when the executable in
+            // place is the previous one anyway: a Windows Installer package
+            // rolls its own files back, and the copy over it may only have
+            // been refused because something held the file (zapfast #1388).
+            // Anything else would be restarted as "nothing changed" when the
+            // update is still installed, so it stops here as before.
+            if !is_previous(&original) {
+                bail!(failure);
+            }
         } else {
             // Only a finished rollback is marked done: the next download
             // sweeps marked folders at once, and one whose restore failed
@@ -467,6 +471,14 @@ fn restore(
             .context("Could not restore the previous app")?;
     }
     Ok(())
+}
+
+/// Whether the installed executable is the backed-up previous one, byte for
+/// byte. A missing or unreadable file is not.
+fn is_previous(staged: &Staged) -> bool {
+    let hash = |path: &Path| stage::hash(path).ok();
+    let previous = hash(&staged.file(PREVIOUS));
+    previous.is_some() && previous == hash(&staged.installation.executable)
 }
 
 /// Copies `from` over `to`, waiting up to `patience` while another process
@@ -976,11 +988,11 @@ mod tests {
     }
 
     /// zapfast #1388: when putting the previous executable back fails after
-    /// a failed install, the helper still restarts the previous app with the
-    /// rollback message and both failures. Before, it stopped there and left
-    /// the app closed. The folder stays unmarked, keeping its backup.
+    /// a failed install and the update is still in place, the helper stops
+    /// as before rather than restart it as "nothing changed". Its error names
+    /// both failures, and the folder stays unmarked, keeping its backup.
     #[test]
-    fn a_failed_restore_still_restarts_the_previous_app() {
+    fn a_failed_restore_over_the_update_does_not_restart_it() {
         let root = tempfile::tempdir().unwrap();
         let staged = msi_update(root.path());
         let job = write_job(&staged);
@@ -1000,6 +1012,45 @@ mod tests {
             "{error}"
         );
         // Unmarked, so the next download's sweep keeps the backup.
+        assert!(!staged.file(RESULT).exists());
+        assert!(staged.file(PREVIOUS).is_file());
+        assert!(host.spawned().is_empty(), "nothing restarted");
+    }
+
+    /// zapfast #1388: a failed restore over an executable that is the previous
+    /// one anyway (Windows Installer rolled itself back, and something still
+    /// holds the file for writing) restarts the previous app with the
+    /// rollback message and both failures, instead of leaving it closed.
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_restore_over_the_previous_app_still_restarts_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::sync::{Arc, Mutex};
+        let root = tempfile::tempdir().unwrap();
+        let staged = msi_update(root.path());
+        let job = write_job(&staged);
+        let executable = staged.installation.executable.clone();
+        let held = Arc::new(Mutex::new(None));
+        let holder = Arc::clone(&held);
+        let host = FakeHost::default()
+            .on_spawn(Behaviour::Acknowledge)
+            .then_msiexec(Some(1603), None)
+            .after_msiexec(move || {
+                // Readable, never writable, for longer than the helper waits.
+                const FILE_SHARE_READ: u32 = 1;
+                let file = OpenOptions::new()
+                    .read(true)
+                    .share_mode(FILE_SHARE_READ)
+                    .open(&executable)
+                    .unwrap();
+                *holder.lock().unwrap() = Some(file);
+            });
+        let error = run(&ZAPFAST, &host, &job).unwrap_err().to_string();
+        held.lock().unwrap().take();
+        assert!(
+            error.contains("Could not restore the previous app"),
+            "{error}"
+        );
         assert!(!staged.file(RESULT).exists());
         assert!(staged.file(PREVIOUS).is_file());
         let spawned = host.spawned();
