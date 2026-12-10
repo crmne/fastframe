@@ -192,11 +192,16 @@ pub(crate) fn run(config: &UpdateConfig, host: &dyn Host, job: &Path) -> Result<
         // Windows refused left the file as it was, so stopping here would
         // only leave the person without the app and without a message
         // (zapfast #1388). The failure names both steps.
+        let restored = restore(config, &original, installed, host.timing().parent_exit);
         let mut failure = format!("{message}: {error:#}");
-        if let Err(restoring) = restore(config, &original, installed, host.timing().parent_exit) {
+        if let Err(restoring) = &restored {
             failure.push_str(&format!("; {restoring:#}"));
+        } else {
+            // Only a finished rollback is marked done: the next download
+            // sweeps marked folders at once, and one whose restore failed
+            // keeps its backup until it counts as abandoned.
+            fs::write(original.file(RESULT), &failure)?;
         }
-        fs::write(original.file(RESULT), &failure)?;
         restart_with_error(
             host,
             &original.installation.executable,
@@ -204,7 +209,10 @@ pub(crate) fn run(config: &UpdateConfig, host: &dyn Host, job: &Path) -> Result<
             RESTORED,
             &failure,
         )?;
-        Err(error)
+        match restored {
+            Ok(()) => Err(error),
+            Err(_) => Err(anyhow::anyhow!(failure)),
+        }
     };
     let executable = match replace(config, host, &original) {
         Ok(Replaced::Now(executable)) => executable,
@@ -969,8 +977,8 @@ mod tests {
 
     /// zapfast #1388: when putting the previous executable back fails after
     /// a failed install, the helper still restarts the previous app with the
-    /// rollback message, and its log names both failures. Before, it
-    /// stopped there and left the app closed.
+    /// rollback message and both failures. Before, it stopped there and left
+    /// the app closed. The folder stays unmarked, keeping its backup.
     #[test]
     fn a_failed_restore_still_restarts_the_previous_app() {
         let root = tempfile::tempdir().unwrap();
@@ -985,19 +993,26 @@ mod tests {
                 fs::remove_file(&executable).unwrap();
                 fs::create_dir(&executable).unwrap();
             });
-        assert!(run(&ZAPFAST, &host, &job).is_err());
-        let result = fs::read_to_string(staged.file(RESULT)).unwrap();
-        assert!(result.starts_with("Update failed: "), "{result}");
+        let error = run(&ZAPFAST, &host, &job).unwrap_err().to_string();
+        assert!(error.starts_with("Update failed: "), "{error}");
         assert!(
-            result.contains("Could not restore the previous app"),
-            "{result}"
+            error.contains("Could not restore the previous app"),
+            "{error}"
         );
+        // Unmarked, so the next download's sweep keeps the backup.
+        assert!(!staged.file(RESULT).exists());
+        assert!(staged.file(PREVIOUS).is_file());
         let spawned = host.spawned();
         assert_eq!(spawned.len(), 1, "only the restart");
         assert_eq!(spawned[0].executable, staged.installation.executable);
         assert_eq!(
-            spawned[0].arguments[1..3],
-            [OsString::from("--update-error"), RESTORED.into()]
+            spawned[0].arguments[1..],
+            [
+                OsString::from("--update-error"),
+                RESTORED.into(),
+                "--update-failure".into(),
+                error.into()
+            ]
         );
     }
 
