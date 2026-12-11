@@ -156,6 +156,7 @@ fn draw(factories: &Factories, cluster: &str, height: u32) -> Result<Option<Pict
     let zwj = cluster.contains('\u{200D}');
     let cell = probe.cell.get();
     if probe.monochrome.get()
+        || probe.missing.get()
         || cell <= 0.0
         || !joined(
             probe.glyphs.get(),
@@ -258,13 +259,19 @@ fn draw(factories: &Factories, cluster: &str, height: u32) -> Result<Option<Pict
 
 /// Counts the glyphs a layout draws that advance and how far they advance,
 /// notes a font without colour glyphs (which DirectWrite substitutes for a
-/// character Segoe UI Emoji lacks), and reads the font's cell in ems.
+/// character Segoe UI Emoji lacks) or a missing glyph, and reads the font's
+/// cell in ems.
 #[implement(IDWriteTextRenderer)]
 #[derive(Default)]
 struct Counter {
     glyphs: Cell<u32>,
     advance: Cell<f32>,
     monochrome: Cell<bool>,
+    /// Whether a glyph is the font's .notdef box: what DirectWrite draws for
+    /// an emoji newer than Segoe UI Emoji when no other font has it, as on
+    /// Windows 10, whose Segoe UI Emoji lacks Emoji 13 and later. The face
+    /// is still a colour font, so only the glyph index tells the box apart.
+    missing: Cell<bool>,
     /// Ascent plus descent, in ems.
     cell: Cell<f32>,
     /// Ascent, in ems.
@@ -297,6 +304,14 @@ impl IDWriteTextRenderer_Impl for Counter_Impl {
                 advances.iter().sum(),
             )
         };
+        if !run.glyphIndices.is_null() {
+            // SAFETY: DirectWrite passes one index for each glyph of the run.
+            let indices =
+                unsafe { std::slice::from_raw_parts(run.glyphIndices, run.glyphCount as usize) };
+            if indices.contains(&0) {
+                self.missing.set(true);
+            }
+        }
         self.glyphs.set(self.glyphs.get() + advancing);
         self.advance.set(self.advance.get() + advance);
         let face = (*run.fontFace).as_ref();
@@ -419,6 +434,9 @@ mod tests {
             );
         }
         assert!(renderer.render("😀\u{200D}😀", 72).is_none());
+        // No font has an unassigned character, so DirectWrite draws Segoe UI
+        // Emoji's .notdef box; it is left to the bundled font.
+        assert!(renderer.render("\u{0378}", 72).is_none());
         let scotland = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}";
         assert!(renderer.render(scotland, 72).is_none());
     }
