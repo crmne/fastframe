@@ -109,7 +109,9 @@ pub(crate) trait Host: Send + Sync {
     /// Mounts a disk image read-only at `mountpoint`. The caller must have
     /// verified the image's SHA-256 before mounting it.
     fn attach(&self, image: &Path, mountpoint: &Path) -> Result<()>;
-    /// Unmounts; whether that worked.
+    /// Unmounts the volume at `mountpoint`, retrying and then forcing while
+    /// macOS still holds it; whether nothing is mounted there now. A folder
+    /// with no volume on it counts as detached.
     fn detach(&self, mountpoint: &Path) -> bool;
     /// Copies a bundle with its signature, quarantine, other extended
     /// attributes and links, removing unsigned Finder/resource-fork metadata
@@ -550,11 +552,21 @@ mod os {
         }
 
         fn detach(&self, mountpoint: &Path) -> bool {
-            Command::new("/usr/bin/hdiutil")
-                .arg("detach")
-                .arg(mountpoint)
-                .output()
-                .is_ok_and(|output| output.status.success())
+            super::detach_volume(
+                super::is_mount_point(mountpoint),
+                |force| {
+                    let mut command = Command::new("/usr/bin/hdiutil");
+                    command.arg("detach");
+                    if force {
+                        command.arg("-force");
+                    }
+                    command
+                        .arg(mountpoint)
+                        .output()
+                        .is_ok_and(|output| output.status.success())
+                },
+                std::thread::sleep,
+            )
         }
 
         fn copy_bundle(&self, source: &Path, destination: &Path) -> Result<()> {
@@ -688,9 +700,123 @@ pub(crate) fn is_zombie(stat: &str) -> bool {
         .is_some_and(|(_, fields)| fields.trim_start().starts_with('Z'))
 }
 
+/// How often a busy disk image is asked to detach before it is forced.
+const DETACH_ATTEMPTS: u32 = 5;
+const DETACH_RETRY: Duration = Duration::from_secs(1);
+
+/// Whether another volume is mounted at `path`: it sits on a different
+/// device than its parent folder.
+fn is_mount_point(path: &Path) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let parent = path
+            .parent()
+            .and_then(|parent| std::fs::metadata(parent).ok());
+        match (std::fs::symlink_metadata(path), parent) {
+            (Ok(metadata), Some(parent)) => metadata.is_dir() && metadata.dev() != parent.dev(),
+            _ => false,
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = path;
+        false
+    }
+}
+
+/// Detaches a volume with `detach(force)`, whether nothing is mounted
+/// there afterwards. A folder with no volume on it (`mounted` false) is
+/// left to its owner: `hdiutil detach` would look for the volume holding
+/// the folder instead. Gatekeeper can keep a volume busy for a moment after
+/// the version probe and spctl are done with it, so plain detaches are
+/// retried with `wait` between them, and only then forced. The volume is
+/// the updater's own: read-only, never shown in Finder, and nothing it
+/// started still runs from it.
+fn detach_volume(
+    mounted: bool,
+    mut detach: impl FnMut(bool) -> bool,
+    mut wait: impl FnMut(Duration),
+) -> bool {
+    if !mounted {
+        return true;
+    }
+    for attempt in 1..=DETACH_ATTEMPTS {
+        if detach(false) {
+            return true;
+        }
+        if attempt < DETACH_ATTEMPTS {
+            wait(DETACH_RETRY);
+        }
+    }
+    detach(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Runs `detach_volume` against detaches that answer `results` in turn,
+    /// and returns its answer, the detaches asked for (true when forced),
+    /// and the waits between them.
+    fn detach_run(mounted: bool, results: &[bool]) -> (bool, Vec<bool>, Vec<Duration>) {
+        let mut answers = results.iter().copied();
+        let mut calls = Vec::new();
+        let mut waits = Vec::new();
+        let detached = detach_volume(
+            mounted,
+            |force| {
+                calls.push(force);
+                answers.next().expect("an unexpected detach")
+            },
+            |pause| waits.push(pause),
+        );
+        (detached, calls, waits)
+    }
+
+    #[test]
+    fn a_folder_without_a_volume_is_not_detached() {
+        assert_eq!(detach_run(false, &[]), (true, vec![], vec![]));
+    }
+
+    #[test]
+    fn a_volume_that_lets_go_is_detached_without_force() {
+        assert_eq!(detach_run(true, &[true]), (true, vec![false], vec![]));
+        assert_eq!(
+            detach_run(true, &[false, false, true]),
+            (true, vec![false; 3], vec![DETACH_RETRY; 2])
+        );
+    }
+
+    #[test]
+    fn a_volume_that_stays_busy_is_forced_after_every_retry() {
+        let mut busy = vec![false; DETACH_ATTEMPTS as usize];
+        let mut forced = busy.clone();
+        forced.push(true);
+        let waits = vec![DETACH_RETRY; DETACH_ATTEMPTS as usize - 1];
+        busy.push(true);
+        assert_eq!(
+            detach_run(true, &busy),
+            (true, forced.clone(), waits.clone())
+        );
+        *busy.last_mut().unwrap() = false;
+        assert_eq!(detach_run(true, &busy), (false, forced, waits));
+    }
+
+    #[test]
+    fn only_a_folder_with_another_volume_on_it_is_a_mount_point() {
+        let directory = tempfile::tempdir().unwrap();
+        let folder = directory.path().join("mounted-0000000000000000");
+        assert!(!is_mount_point(&folder), "missing");
+        std::fs::create_dir(&folder).unwrap();
+        assert!(!is_mount_point(&folder), "a plain folder");
+        let file = directory.path().join("mounted-file");
+        std::fs::write(&file, b"file").unwrap();
+        assert!(!is_mount_point(&file), "a file");
+        // devfs on macOS and devtmpfs on Linux are mounted at /dev.
+        #[cfg(unix)]
+        assert!(is_mount_point(Path::new("/dev")));
+    }
 
     #[test]
     fn copied_bundle_cleanup_keeps_quarantine_and_other_attributes() {

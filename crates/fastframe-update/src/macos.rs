@@ -182,19 +182,42 @@ struct Mounted<'a> {
     mountpoint: PathBuf,
 }
 
+const MOUNT_PREFIX: &str = "mounted-";
+
 /// A new mount point beside the image. A failed detach can leave an earlier
 /// attempt mounted; never traverse that volume or reuse its folder.
 fn mountpoint(image: &Path) -> Result<PathBuf> {
     let mount = image
         .parent()
         .context("Missing update directory")?
-        .join(format!("mounted-{}", crate::stage::random_suffix()?));
+        .join(format!("{MOUNT_PREFIX}{}", crate::stage::random_suffix()?));
     fs::create_dir(&mount)?;
     Ok(mount)
 }
 
+/// Detaches the volumes earlier attempts left beside the image. macOS will
+/// not attach an image that is still attached elsewhere ("Resource busy"),
+/// so one failed detach after the download's checks would otherwise fail
+/// every later attempt to install from this staging folder.
+fn detach_leftovers(host: &dyn Host, image: &Path) -> Result<()> {
+    let directory = image.parent().context("Missing update directory")?;
+    for entry in fs::read_dir(directory)? {
+        let entry = entry?;
+        let leftover = entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with(MOUNT_PREFIX))
+            && entry.file_type()?.is_dir();
+        if leftover && host.detach(&entry.path()) {
+            let _ = fs::remove_dir(entry.path());
+        }
+    }
+    Ok(())
+}
+
 impl<'a> Mounted<'a> {
     fn open(host: &'a dyn Host, image: &Path) -> Result<Self> {
+        detach_leftovers(host, image)?;
         let mountpoint = mountpoint(image)?;
         if let Err(error) = host.attach(image, &mountpoint) {
             let _ = fs::remove_dir(&mountpoint);
@@ -565,19 +588,74 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_detach_keeps_the_mount_point() {
+    fn a_failed_detach_keeps_the_mount_point_until_the_next_attempt() {
         let directory = tempfile::tempdir().unwrap();
         let image = directory.path().join("update.dmg");
-        let host = FakeHost::default().failing_detach();
+        let host = FakeHost::default().failing_detaches(1);
         let mounted = Mounted::open(&host, &image).unwrap();
-        let mountpoint = mounted.mountpoint.clone();
+        let first = mounted.mountpoint.clone();
         drop(mounted);
-        assert!(mountpoint.is_dir());
+        assert!(first.is_dir());
+        let mounted = Mounted::open(&host, &image).unwrap();
+        assert!(!first.exists(), "the earlier volume is detached first");
+        let second = mounted.mountpoint.clone();
+        drop(mounted);
+        assert!(!second.exists());
+    }
+
+    #[test]
+    fn only_mount_points_are_detached_as_leftovers() {
+        let directory = tempfile::tempdir().unwrap();
+        let image = directory.path().join("update.dmg");
+        fs::write(&image, b"image").unwrap();
+        fs::create_dir(directory.path().join("ZapFast.app")).unwrap();
+        fs::write(directory.path().join("mounted-notes"), b"a file").unwrap();
         let host = FakeHost::default();
-        let mounted = Mounted::open(&host, &image).unwrap();
-        let mountpoint = mounted.mountpoint.clone();
-        drop(mounted);
-        assert!(!mountpoint.exists());
+        drop(Mounted::open(&host, &image).unwrap());
+        assert!(directory.path().join("ZapFast.app").is_dir());
+        assert!(directory.path().join("mounted-notes").is_file());
+        assert!(image.is_file());
+    }
+
+    /// The download's checks attach the image and could not detach it while
+    /// macOS still held the volume. hdiutil then refused to attach the same
+    /// image again ("Resource busy"), so the helper failed with "macOS could
+    /// not open the downloaded disk image" and the app reported "The update
+    /// did not finish" on every restart.
+    #[test]
+    fn an_image_left_attached_by_the_download_still_installs() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = installed(root.path());
+        let app = root.path().join("ZapFast.app");
+        let host = FakeHost::default()
+            .with_image(&staged.payload, |volume| {
+                bundle(
+                    &volume.join("ZapFast.app"),
+                    "zapfast",
+                    b"new executable",
+                    b"new metadata",
+                );
+            })
+            .with_any_bundle("me.paolino.fastsapp", "zapfast", "0.17.0")
+            .with_version_output("zapfast 0.17.0")
+            .failing_detaches(1);
+        validate_download(
+            &ZAPFAST,
+            &host,
+            &staged.payload,
+            &staged.installation,
+            "0.17.0",
+        )
+        .unwrap();
+        let executable = replace(&ZAPFAST, &host, &staged).unwrap();
+        assert_eq!(executable, app.join("Contents/MacOS/zapfast"));
+        assert_eq!(fs::read(&executable).unwrap(), b"new executable");
+        let mounts = fs::read_dir(&staged.directory)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.file_name().to_string_lossy().starts_with("mounted-"))
+            .count();
+        assert_eq!(mounts, 0, "no volume is left behind");
     }
 
     fn installed(root: &Path) -> Staged {
