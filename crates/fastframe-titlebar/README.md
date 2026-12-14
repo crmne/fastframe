@@ -15,6 +15,7 @@ This crate holds what such a header needs on all three.
 | `controls` | nothing (native traffic lights) | square caption buttons, red under Close | GNOME's round buttons in GNOME's or KWin's button layout, with the icon theme's glyphs |
 | `resize` | nothing (native edges) | edges and corners | edges and corners |
 | `window_menu` | nothing | the system menu | the compositor's window menu on Wayland; nothing on X11 |
+| `window_shadow` | nothing (native shadow) | nothing | Breeze's shadow, outline and rounded corners as the user set them, on KDE Plasma (Wayland); nothing elsewhere |
 
 On Windows and Linux everything waits for the user's choice (`set_enabled`)
 and does nothing in full screen. On macOS `drag` and `footprint` always work
@@ -32,13 +33,17 @@ let viewport = egui::ViewportBuilder::default()
     .with_titlebar_shown(!cfg!(target_os = "macos"))
     .with_title_shown(!cfg!(target_os = "macos"))
     // Windows and Linux: no frame when the user chose the app's own.
-    .with_decorations(!fastframe_titlebar::enabled());
+    .with_decorations(!fastframe_titlebar::enabled())
+    // KDE Plasma: transparent, so that `window_shadow` can round the corners.
+    .with_transparent(fastframe_titlebar::transparent_window());
 
 // Once per context, after egui's SVG loaders:
 fastframe_titlebar::install(&ctx);
 
 // In logic, every frame (macOS; nothing elsewhere):
 fastframe_titlebar::align_traffic_lights(frame, ctx, HEADER_HEIGHT);
+// Also every frame (KDE Plasma; nothing elsewhere):
+fastframe_titlebar::window_shadow(frame, ctx);
 
 // In the header:
 let room = fastframe_titlebar::footprint(ui.ctx(), HEADER_HEIGHT);
@@ -110,6 +115,35 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   after the header. winit has no window menu on X11. It serves the root
   viewport only: eframe's frame holds just the root's window, so a
   right-click on a child viewport's header opens nothing.
+- **Shadow.** Without the system's frame the window also loses its shadow.
+  On KDE Plasma's Wayland session `window_shadow` hands KWin one through
+  `org_kde_kwin_shadow`, as Breeze's menus and Plasma's panels do, and KWin
+  draws it outside the window. It follows the user's Breeze settings
+  (`breezerc`): its shadow size, strength and colour, and the window
+  outline, a pixel-wide ring in the colour scheme's colours (`kdeglobals`),
+  as Breeze mixes them. Lighter while the window is inactive, and off while
+  the window is maximized or in full screen. It connects on winit's own
+  Wayland connection, and while the window repaints it looks at the
+  settings files at most once a second, so a new colour scheme, shadow or
+  title font shows on the open window. Only Breeze is imitated: while KWin
+  decorates windows with another decoration (`kwinrc`), such as an Aurorae
+  theme, there is no shadow and the corners stay square. On other
+  compositors, on X11, under eframe's wgpu renderer (the corners need
+  Glow), and in a child viewport, nothing happens.
+- **Rounded corners.** Breeze rounds every window's corners, to a radius
+  that grows with the title font (5 points with a 10-point font). No
+  compositor protocol does that for a client, so the window has to be
+  transparent and clip itself: when `transparent_window()` was true at
+  creation, `window_shadow` clears the four corners after egui has painted,
+  with an OpenGL pass, and leaves them out of the shadow's tiles. It does
+  that only while KWin draws the shadow, so the corners turn square when the
+  window is maximized. A window that isn't transparent would get black
+  corners, so make it transparent whenever `transparent_window()` says so.
+  winit doesn't tell apps when a window is tiled
+  (rust-windowing/winit#4812), so the corners stay round when a window is
+  tiled to a screen edge. The radius takes an "M" as 0.72 of the title
+  font's size rather than measuring the font, so a font with unusually tall
+  or short capitals can land a step off.
 - **Traffic lights.** `align_traffic_lights(frame, ctx, header_height)`
   centres them on the header's centre line in their usual columns. AppKit
   puts them back for its own 28-point bar during layout passes, so call it
@@ -139,7 +173,9 @@ header drag, which ZapFast and Solco each wrote a part of, and replaces
 ## Unsafe code
 
 The workspace forbids unsafe code. This crate lowers that to `deny` and
-allows it only in `src/macos/appkit.rs`, each block with a safety note.
+allows it only in `src/macos/appkit.rs`, `src/kwin_shadow.rs` (winit's
+Wayland display and surface) and `src/corners.rs` (OpenGL calls), each block
+with a safety note.
 
 ## Not here: application menus
 

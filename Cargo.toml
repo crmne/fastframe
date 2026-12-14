@@ -45,8 +45,12 @@ objc2 = "0.6"
 block2 = "0.6"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSEvent", "NSGraphicsContext", "NSResponder", "NSRunningApplication"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSDate", "NSGeometry", "NSObjCRuntime", "NSRunLoop", "NSString"] }
-# macOS window chrome (fastframe-titlebar): the version eframe itself uses.
+# Window handles (fastframe-titlebar): the version eframe itself uses.
 raw-window-handle = "0.6"
+# KWin's shadow protocol (fastframe-titlebar): the versions winit 0.30 uses.
+wayland-backend = "0.3"
+wayland-client = "0.31"
+wayland-protocols-plasma = "0.3"
 # Win32 calls (fastframe-fonts, fastframe-tray, fastframe-update). eframe
 # and egui-winit 0.38 already bring this version; each crate names the
 # features it calls.
