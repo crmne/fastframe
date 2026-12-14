@@ -121,14 +121,22 @@ flags, so they come from the bundled font.
 - Finding and mapping the fonts happens once per process, in `warm_up`,
   which the app runs on a thread of its own at startup (ZapFast already
   does). The 190 MB Apple font and the 10 MB Noto are mapped, never read.
-- A cluster's picture is made once per egui context and kept as a texture.
+- A cluster's picture is made once per egui context and size and kept as a
+  texture. It is drawn as many pixels tall as `fit` paints it
+  (`paint::picture_height`: the fitted height times the scale factor,
+  rounded up, from 12 to 256 pixels), painted at exactly that size on whole
+  pixels (`place`, `snap`), so the GPU shows it pixel for pixel. A strike
+  is shrunk to that size by averaging the pixels each covers. A fixed
+  72-pixel picture scaled on the GPU blurred large emoji and every emoji on
+  a high-density display (crmne/zapfast#1440), and shrinking it for small
+  text, without mipmaps, left jagged edges.
   `paint_cluster` never draws a new picture on the interface thread: a
   missing picture is queued to one worker thread, the placeholder stays
   transparent for that frame, and the worker asks for a repaint when the
   picture is ready. Opening the picker with a thousand unseen emoji costs the
   interface thread nothing but texture uploads.
-- `prewarm(ctx, clusters)` queues a set ahead of time (the picker's first
-  page). `EmojiSetup::synchronous(true)` draws inline, for tests and demo
+- `prewarm(ctx, clusters, font)` queues a set ahead of time (the picker's
+  first page), at the size text in `font` shows them. `EmojiSetup::synchronous(true)` draws inline, for tests and demo
   screenshots that must show every emoji in their first frame.
 - The harfrust shaper data and the fonts are shared by every thread;
   DirectWrite factories live in a thread-local on the worker, never freed.
@@ -289,4 +297,4 @@ Copying and selection work on the galley's real text, which the plugin
 never changes. An app that keeps `append` (ZapFast's transcript, whose
 selection maps placeholders back through `placements`) keeps working
 beside the plugin. Scale factor: rectangles are in points and pictures are
-72-pixel textures scaled on the GPU, as with `paint_cluster`.
+drawn at the painted size in pixels, as with `paint_cluster`.

@@ -20,13 +20,36 @@ use crate::{Picture, available, get};
 /// transparent.
 pub const PLACEHOLDER: char = '\u{2B1B}';
 
-/// How tall each emoji's texture is, in pixels. Pictures are scaled to the
-/// text on the GPU.
-const TEXTURE_HEIGHT: u32 = 72;
+/// The shortest picture drawn, in pixels: a tooltip's emoji at a scale of
+/// one is about this tall.
+const MIN_HEIGHT: u32 = 12;
+
+/// The tallest picture drawn, in pixels: Apple's cell at its largest strike
+/// (160 ppem, 1.3125 em) is 210, Noto's (136 ppem, 1.17 em) 159, so beyond
+/// this a font has no more detail to give and the GPU scales it up.
+const MAX_HEIGHT: u32 = 256;
 
 /// The painted emoji's side, relative to the row height of the text beside
 /// it.
 const EMOJI_SIDE: f32 = 1.08;
+
+/// How many pixels tall to draw the picture painted over a placeholder of
+/// `size` points at `pixels_per_point`: the height [`fit`] paints a picture
+/// `aspect` times as wide as tall, in pixels, so the GPU shows it pixel for
+/// pixel instead of scaling one size up into a blur (a large emoji, or any
+/// on a high-density display) or down into jagged edges (small text).
+#[must_use]
+pub(crate) fn picture_height(size: egui::Vec2, aspect: f32, pixels_per_point: f32) -> u32 {
+    let shown = (size.y * EMOJI_SIDE).min(size.x / aspect.max(f32::EPSILON));
+    let pixels = shown * pixels_per_point;
+    if !pixels.is_finite() || pixels <= 0.0 {
+        return MIN_HEIGHT;
+    }
+    (pixels.ceil() as u32).clamp(MIN_HEIGHT, MAX_HEIGHT)
+}
+
+/// A cluster and the height in pixels its picture is drawn at.
+type Key = (String, u32);
 
 /// Pictures uploaded to one egui context, and those on their way.
 #[derive(Clone, Default)]
@@ -34,12 +57,12 @@ struct Cache(Arc<Mutex<Textures>>);
 
 #[derive(Default)]
 struct Textures {
-    /// A texture per cluster, or `None` when no font draws it.
-    ready: HashMap<String, Option<TextureHandle>>,
-    /// Clusters queued to the worker.
-    pending: HashSet<String>,
+    /// A texture per cluster and height, or `None` when no font draws it.
+    ready: HashMap<Key, Option<TextureHandle>>,
+    /// Pictures queued to the worker.
+    pending: HashSet<Key>,
     /// Pictures the worker finished, to upload in the next frame.
-    arrived: Vec<(String, Option<Picture>)>,
+    arrived: Vec<(Key, Option<Picture>)>,
 }
 
 impl Cache {
@@ -59,7 +82,7 @@ impl Cache {
 
 /// A picture on its way from the worker.
 struct Job {
-    cluster: String,
+    key: Key,
     ctx: egui::Context,
     cache: Cache,
 }
@@ -76,8 +99,9 @@ fn worker() -> Option<&'static Mutex<mpsc::Sender<Job>>> {
                 .name("emoji-pictures".into())
                 .spawn(move || {
                     while let Ok(job) = receiver.recv() {
-                        let picture = get().render(&job.cluster, TEXTURE_HEIGHT);
-                        job.cache.lock().arrived.push((job.cluster, picture));
+                        let (cluster, height) = &job.key;
+                        let picture = get().render(cluster, *height);
+                        job.cache.lock().arrived.push((job.key, picture));
                         job.ctx.request_repaint();
                     }
                 })
@@ -88,15 +112,28 @@ fn worker() -> Option<&'static Mutex<mpsc::Sender<Job>>> {
         .as_ref()
 }
 
-fn upload(ctx: &egui::Context, cluster: &str, picture: Option<Picture>) -> Option<TextureHandle> {
+fn upload(
+    ctx: &egui::Context,
+    (cluster, height): &Key,
+    picture: Option<Picture>,
+) -> Option<TextureHandle> {
     let picture = picture?;
     let image = ColorImage::from_rgba_premultiplied(picture.size, &picture.rgba);
-    Some(ctx.load_texture(format!("emoji-{cluster}"), image, TextureOptions::LINEAR))
+    Some(ctx.load_texture(
+        format!("emoji-{cluster}-{height}"),
+        image,
+        TextureOptions::LINEAR,
+    ))
 }
 
-/// The cluster's texture: `Some(Some)` ready, `Some(None)` no font draws
-/// it, `None` on its way.
-pub(crate) fn texture(ctx: &egui::Context, cluster: &str) -> Option<Option<TextureHandle>> {
+/// The cluster's texture drawn `height` pixels tall (see
+/// [`picture_height`]): `Some(Some)` ready, `Some(None)` no font draws it,
+/// `None` on its way.
+pub(crate) fn texture(
+    ctx: &egui::Context,
+    cluster: &str,
+    height: u32,
+) -> Option<Option<TextureHandle>> {
     let cache = Cache::of(ctx);
     let mut textures = cache.lock();
     for (arrived, picture) in std::mem::take(&mut textures.arrived) {
@@ -104,29 +141,30 @@ pub(crate) fn texture(ctx: &egui::Context, cluster: &str) -> Option<Option<Textu
         let handle = upload(ctx, &arrived, picture);
         textures.ready.insert(arrived, handle);
     }
-    if let Some(known) = textures.ready.get(cluster) {
+    let key = (cluster.to_owned(), height);
+    if let Some(known) = textures.ready.get(&key) {
         return Some(known.clone());
     }
     let emoji = get();
     if emoji.synchronous {
-        let handle = upload(ctx, cluster, emoji.render(cluster, TEXTURE_HEIGHT));
-        textures.ready.insert(cluster.to_owned(), handle.clone());
+        let handle = upload(ctx, &key, emoji.render(cluster, height));
+        textures.ready.insert(key, handle.clone());
         return Some(handle);
     }
-    queue(ctx, &cache, &mut textures, cluster);
+    queue(ctx, &cache, &mut textures, key);
     None
 }
 
-fn queue(ctx: &egui::Context, cache: &Cache, textures: &mut Textures, cluster: &str) {
-    if textures.ready.contains_key(cluster) || textures.pending.contains(cluster) {
+fn queue(ctx: &egui::Context, cache: &Cache, textures: &mut Textures, key: Key) {
+    if textures.ready.contains_key(&key) || textures.pending.contains(&key) {
         return;
     }
     let Some(worker) = worker() else {
-        textures.ready.insert(cluster.to_owned(), None);
+        textures.ready.insert(key, None);
         return;
     };
     let job = Job {
-        cluster: cluster.to_owned(),
+        key: key.clone(),
         ctx: ctx.clone(),
         cache: cache.clone(),
     };
@@ -136,23 +174,36 @@ fn queue(ctx: &egui::Context, cache: &Cache, textures: &mut Textures, cluster: &
         .send(job)
         .is_ok();
     if sent {
-        textures.pending.insert(cluster.to_owned());
+        textures.pending.insert(key);
     } else {
-        textures.ready.insert(cluster.to_owned(), None);
+        textures.ready.insert(key, None);
     }
 }
 
-/// Queues pictures of these clusters to be drawn off the interface thread,
-/// ahead of the frame that shows them: the first page of an emoji picker,
-/// say. Clusters already drawn or queued are skipped.
-pub fn prewarm<'a>(ctx: &egui::Context, clusters: impl IntoIterator<Item = &'a str>) {
+/// Queues pictures of these clusters, for text in `font`, to be drawn off
+/// the interface thread ahead of the frame that shows them: the first page
+/// of an emoji picker, say. Pictures already drawn or queued are skipped.
+///
+/// Pictures are drawn at the size they are shown, in pixels, so `font` must
+/// be the one the clusters are laid out in, and the context's scale factor
+/// the one they are painted at.
+pub fn prewarm<'a>(
+    ctx: &egui::Context,
+    clusters: impl IntoIterator<Item = &'a str>,
+    font: &egui::FontId,
+) {
     if !available() || get().synchronous {
         return;
     }
+    let row = ctx.fonts_mut(|fonts| fonts.row_height(font));
+    let aspect = get().aspect();
+    // The placeholder `append` lays out: a row tall, as wide as the picture.
+    let placeholder = egui::vec2(row * EMOJI_SIDE * aspect.min(1.0), row);
+    let height = picture_height(placeholder, aspect, ctx.pixels_per_point());
     let cache = Cache::of(ctx);
     let mut textures = cache.lock();
     for cluster in clusters {
-        queue(ctx, &cache, &mut textures, cluster);
+        queue(ctx, &cache, &mut textures, (cluster.to_owned(), height));
     }
 }
 
@@ -222,9 +273,14 @@ pub fn append(
 /// is ready. A cluster no font draws is painted as text.
 pub fn paint_cluster(ui: &egui::Ui, cluster: &str, rect: Rect) {
     let painter = ui.painter();
-    match texture(ui.ctx(), cluster) {
+    let height = picture_height(rect.size(), get().aspect(), ui.ctx().pixels_per_point());
+    match texture(ui.ctx(), cluster, height) {
         Some(Some(texture)) => {
-            let image_rect = fit(rect, texture.resolution_vec2());
+            let pixels_per_point = ui.ctx().pixels_per_point();
+            let image_rect = snap(
+                place(rect, texture.resolution_vec2(), pixels_per_point),
+                pixels_per_point,
+            );
             painter.image(
                 texture.id(),
                 image_rect,
@@ -257,6 +313,27 @@ pub(crate) fn fit(rect: Rect, size: egui::Vec2) -> Rect {
         rect.center() + egui::vec2(0.0, rect.height() * 0.02),
         size * scale,
     )
+}
+
+/// Where a picture `pixels` in size is painted for the placeholder `rect`:
+/// where [`fit`] puts it, at exactly its own size when that is within a
+/// pixel of the fitted one (as [`picture_height`] makes it), so each of its
+/// pixels lands on one of the screen's.
+pub(crate) fn place(rect: Rect, pixels: egui::Vec2, pixels_per_point: f32) -> Rect {
+    let fitted = fit(rect, pixels);
+    let own = pixels / pixels_per_point;
+    if (fitted.height() - own.y).abs() * pixels_per_point <= 1.0 {
+        Rect::from_center_size(fitted.center(), own)
+    } else {
+        fitted
+    }
+}
+
+/// `rect` moved onto the screen's pixel grid, its size kept, so a picture
+/// painted at its own size is not resampled between pixels.
+pub(crate) fn snap(rect: Rect, pixels_per_point: f32) -> Rect {
+    let min = (rect.min.to_vec2() * pixels_per_point).round() / pixels_per_point;
+    Rect::from_min_size(min.to_pos2(), rect.size())
 }
 
 /// Lays text out for a text editor without changing character offsets: the
@@ -397,9 +474,128 @@ mod tests {
             .set
             .values()
             .flatten()
-            .any(|delta| delta.image.height() == TEXTURE_HEIGHT as usize);
+            .any(|delta| delta.image.height() > 0);
         assert!(uploaded, "the picture was uploaded in the first frame");
         output.textures_delta.clear();
+    }
+
+    #[test]
+    fn pictures_are_drawn_at_the_size_they_are_shown() {
+        // A square picture over a 20-point row is 21.6 points tall: 22
+        // pixels at a scale of one, 44 at two, never fewer than it covers.
+        let square = egui::vec2(21.6, 20.0);
+        assert_eq!(picture_height(square, 1.0, 1.0), 22);
+        assert_eq!(picture_height(square, 1.0, 2.0), 44);
+        assert_eq!(picture_height(square, 1.0, 1.25), 27);
+        // Noto's cell, a little wider than tall, takes the placeholder's
+        // width and is that much shorter; Apple's narrow one its height.
+        assert_eq!(picture_height(square, 77.0 / 72.0, 2.0), 41);
+        assert_eq!(
+            picture_height(egui::vec2(16.5, 20.0), 160.0 / 210.0, 2.0),
+            44
+        );
+        for (row, aspect, pixels_per_point) in [
+            (14.0, 1.0, 1.0),
+            (40.0, 1.07, 1.5),
+            (43.2, 0.76, 2.0),
+            (55.0, 1.07, 3.0),
+        ] {
+            let placeholder = egui::vec2(row * EMOJI_SIDE * f32::min(aspect, 1.0), row);
+            let height = picture_height(placeholder, aspect, pixels_per_point);
+            let shown = fit(
+                Rect::from_min_size(Pos2::ZERO, placeholder),
+                egui::vec2(aspect, 1.0),
+            )
+            .height()
+                * pixels_per_point;
+            assert!(
+                height as f32 >= shown - 0.01 && (height as f32) < shown + 1.0,
+                "{row} at {pixels_per_point}: {height} for {shown}"
+            );
+        }
+        // Tiny or broken sizes get a picture still; huge ones stop where the
+        // fonts have no more detail.
+        assert_eq!(picture_height(egui::Vec2::ZERO, 1.0, 1.0), MIN_HEIGHT);
+        assert_eq!(picture_height(egui::Vec2::NAN, 1.0, 1.0), MIN_HEIGHT);
+        assert_eq!(
+            picture_height(egui::vec2(500.0, 400.0), 1.0, 2.0),
+            MAX_HEIGHT
+        );
+    }
+
+    /// The uploaded pictures' heights in `output`, emptying it.
+    fn uploaded_heights(output: &mut egui::FullOutput) -> Vec<usize> {
+        let heights = output
+            .textures_delta
+            .set
+            .iter()
+            .filter(|(id, _)| **id != egui::TextureId::default())
+            .flat_map(|(_, deltas)| deltas.iter().map(|delta| delta.image.height()))
+            .collect();
+        output.textures_delta.clear();
+        heights
+    }
+
+    #[test]
+    fn a_picture_drawn_at_its_size_lands_on_whole_pixels() {
+        let row = Rect::from_min_size(Pos2::new(10.3, 7.7), egui::vec2(22.0, 20.0));
+        let aspect = 77.0 / 72.0;
+        let height = picture_height(row.size(), aspect, 2.0);
+        let pixels = egui::vec2((height as f32 * aspect).round(), height as f32);
+        let placed = snap(place(row, pixels, 2.0), 2.0);
+        assert_eq!(placed.size() * 2.0, pixels, "one texel per pixel");
+        for corner in [placed.min.x, placed.min.y] {
+            assert_eq!((corner * 2.0).fract(), 0.0, "{placed:?}");
+        }
+        assert!((placed.center() - fit(row, pixels).center()).length() < 0.5);
+        assert!((placed.height() - fit(row, pixels).height()).abs() < 0.5);
+        // A picture squeezed into a narrow editor glyph is shrunk to fit.
+        let narrow = row.with_max_x(row.min.x + 8.0);
+        assert_eq!(place(narrow, pixels, 2.0), fit(narrow, pixels));
+    }
+
+    #[test]
+    fn a_large_emoji_on_a_dense_display_is_drawn_pixel_for_pixel() {
+        install();
+        let ctx = egui::Context::default();
+        // A big emoji in an emoji-only message: a 48-point row, on a display
+        // with two pixels per point, is painted 104 pixels tall. A picture
+        // drawn smaller and scaled up by the GPU is blurred (issue
+        // crmne/zapfast#1440).
+        let row = Rect::from_min_size(Pos2::ZERO, egui::vec2(52.0, 48.0));
+        let input = |pixels_per_point: f32| {
+            let mut input = egui::RawInput::default();
+            input
+                .viewports
+                .entry(egui::ViewportId::ROOT)
+                .or_default()
+                .native_pixels_per_point = Some(pixels_per_point);
+            input
+        };
+        let mut shown = 0.0;
+        let mut output = ctx.run_ui(input(2.0), |ui| {
+            // The bundled subset's cell.
+            let aspect = get().aspect();
+            let painted = fit(row, egui::vec2(aspect, 1.0));
+            shown = painted.height() * ui.ctx().pixels_per_point();
+            paint_cluster(ui, "😀", row);
+        });
+        let heights = uploaded_heights(&mut output);
+        assert_eq!(heights.len(), 1, "{heights:?}");
+        assert!(
+            heights[0] as f32 >= shown && (heights[0] as f32) < shown + 1.0,
+            "drawn {} pixels tall, shown {shown}",
+            heights[0]
+        );
+        // The same emoji at a scale of one is a picture of its own, half as
+        // tall, and the first is kept.
+        let mut output = ctx.run_ui(input(1.0), |ui| paint_cluster(ui, "😀", row));
+        assert_eq!(
+            uploaded_heights(&mut output),
+            vec![picture_height(row.size(), get().aspect(), 1.0) as usize]
+        );
+        let mut output = ctx.run_ui(input(2.0), |ui| paint_cluster(ui, "😀", row));
+        assert!(uploaded_heights(&mut output).is_empty());
     }
 
     #[test]
@@ -430,7 +626,7 @@ mod tests {
         install();
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            assert!(matches!(texture(ui.ctx(), "🦖"), Some(None)));
+            assert!(matches!(texture(ui.ctx(), "🦖", 22), Some(None)));
             paint_cluster(
                 ui,
                 "🦖",

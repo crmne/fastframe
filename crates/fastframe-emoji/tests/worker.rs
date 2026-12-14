@@ -51,17 +51,35 @@ fn prewarming_queues_pictures_before_any_frame_shows_them() {
         .install();
     let ctx = egui::Context::default();
     uploads(&mut ctx.run_ui(egui::RawInput::default(), |_| {}));
-    fastframe_emoji::prewarm(&ctx, ["#️⃣", "❤️"]);
+    let font = egui::FontId::proportional(14.0);
+    fastframe_emoji::prewarm(&ctx, ["#️⃣", "❤️"], &font);
     let deadline = Instant::now() + Duration::from_secs(10);
-    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(20.0, 20.0));
-    let mut uploaded = 0;
-    while uploaded < 2 && Instant::now() < deadline {
-        std::thread::sleep(Duration::from_millis(5));
+    // Painted over the placeholder `append` lays out in a row of that font
+    // (1.08 rows tall, as wide as the picture), so at the size prewarmed.
+    let row = ctx.fonts_mut(|fonts| fonts.row_height(&font));
+    let aspect = fastframe_emoji::get().aspect();
+    let rect = egui::Rect::from_min_size(
+        egui::Pos2::ZERO,
+        egui::vec2(row * 1.08 * aspect.min(1.0), row),
+    );
+    let paint = |ctx: &egui::Context| {
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
             fastframe_emoji::paint_cluster(ui, "#️⃣", rect);
             fastframe_emoji::paint_cluster(ui, "❤️", rect);
         });
-        uploaded += uploads(&mut output);
+        uploads(&mut output)
+    };
+    let mut uploaded = 0;
+    while uploaded < 2 && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
+        uploaded += paint(&ctx);
     }
     assert_eq!(uploaded, 2);
+    // Painting asked for no picture of another size.
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(
+        paint(&ctx),
+        0,
+        "the prewarmed pictures were the ones painted"
+    );
 }

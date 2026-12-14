@@ -81,7 +81,7 @@ EmojiSetup::default()
     .bundled(noto)       // a CBDT, sbix or COLR font for what it lacks
     .synchronous(demo)   // draw inside the frame, for screenshot tests
     .install();
-fastframe_emoji::prewarm(ctx, picker_page);   // queue pictures early
+fastframe_emoji::prewarm(ctx, picker_page, &font); // queue pictures early, at that text's size
 let picture = fastframe_emoji::get().render("👍🏽", 48); // outside egui
 ```
 

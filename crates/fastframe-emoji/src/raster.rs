@@ -100,10 +100,11 @@ impl Picture {
         }
     }
 
-    /// This picture resampled to `width` by `height` with a tent filter
-    /// that widens when shrinking, so every source pixel counts. Working on
-    /// premultiplied pixels keeps transparent neighbours from darkening the
-    /// edges.
+    /// This picture resampled to `width` by `height`: each pixel shrunk to
+    /// is the average of the source pixels it covers, so every source pixel
+    /// counts and edges stay as crisp as the new size allows, and a picture
+    /// grown is interpolated with a tent filter. Working on premultiplied
+    /// pixels keeps transparent neighbours from darkening the edges.
     #[must_use]
     pub(crate) fn scaled(&self, width: usize, height: usize) -> Picture {
         if [width, height] == self.size {
@@ -172,7 +173,10 @@ impl Picture {
 /// their weights, which sum to one.
 fn weights(source: usize, target: usize) -> Vec<Vec<(usize, f32)>> {
     let scale = source as f32 / target as f32;
-    let support = scale.max(1.0);
+    if scale > 1.0 {
+        return coverage(source, target, scale);
+    }
+    let support = 1.0;
     (0..target)
         .map(|index| {
             let centre = (index as f32 + 0.5) * scale;
@@ -193,6 +197,32 @@ fn weights(source: usize, target: usize) -> Vec<Vec<(usize, f32)>> {
             } else {
                 let nearest = (centre as usize).min(source - 1);
                 taps = vec![(nearest, 1.0)];
+            }
+            taps
+        })
+        .collect()
+}
+
+/// Shrinking: each target pixel spans `scale` source pixels, weighted by how
+/// much of each falls inside it (a box filter). A tent twice as wide, as for
+/// growing, blurred a 136-pixel strike shrunk to text size by a pixel.
+fn coverage(source: usize, target: usize, scale: f32) -> Vec<Vec<(usize, f32)>> {
+    (0..target)
+        .map(|index| {
+            let start = index as f32 * scale;
+            let end = start + scale;
+            let first = start.floor() as usize;
+            let last = (end.ceil() as usize).min(source);
+            let mut taps: Vec<(usize, f32)> = (first..last)
+                .map(|from| {
+                    let overlap = (end.min(from as f32 + 1.0) - start.max(from as f32)).max(0.0);
+                    (from, overlap / scale)
+                })
+                .filter(|(_, weight)| *weight > 0.0)
+                .collect();
+            let total: f32 = taps.iter().map(|(_, weight)| weight).sum();
+            for (_, weight) in &mut taps {
+                *weight /= total;
             }
             taps
         })
@@ -289,6 +319,33 @@ mod tests {
             let red = u32::from(pixel[0]) * 255 / u32::from(pixel[3]);
             assert!(red >= 250 && pixel[1] == 0 && pixel[2] == 0, "{pixel:?}");
         }
+    }
+
+    #[test]
+    fn shrinking_keeps_a_sharp_edge_sharp() {
+        // A hard vertical edge, halved and then shrunk by a third: only the
+        // target pixels it crosses are blended, never their neighbours.
+        let mut canvas = Picture::empty(12, 1);
+        for column in 0..6 {
+            canvas.rgba[column * 4..column * 4 + 4].copy_from_slice(&[255, 255, 255, 255]);
+        }
+        let alphas = |picture: &Picture| -> Vec<u8> {
+            picture
+                .rgba
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|pixel| pixel[3])
+                .collect()
+        };
+        assert_eq!(alphas(&canvas.scaled(6, 1)), [255, 255, 255, 0, 0, 0]);
+        assert_eq!(alphas(&canvas.scaled(4, 1)), [255, 255, 0, 0]);
+        let fifths = alphas(&canvas.scaled(5, 1));
+        assert_eq!(
+            [fifths[0], fifths[1], fifths[3], fifths[4]],
+            [255, 255, 0, 0]
+        );
+        assert!((127..=128).contains(&fifths[2]), "half covered: {fifths:?}");
     }
 
     #[test]
