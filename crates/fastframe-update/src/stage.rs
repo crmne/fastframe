@@ -33,7 +33,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::detect::{Installation, Kind};
+use crate::host::Host;
 use crate::{UpdateConfig, hex};
+
+/// What every disk image mount point's name starts with.
+pub(crate) const MOUNT_PREFIX: &str = "mounted-";
 
 /// The largest package or executable accepted: 2 GiB.
 pub(crate) const LIMIT: u64 = 2 * 1024 * 1024 * 1024;
@@ -146,19 +150,23 @@ impl Prepared {
     /// Removes the staging folder, for an app that will not install it.
     pub fn discard(self) {
         if !self.sample {
-            discard(&self.staged.directory);
+            discard(&crate::host::OsHost, &self.staged.directory);
         }
     }
 }
 
 /// A new, empty staging folder beside the installation. Finished folders
 /// from earlier updates go first.
-pub(crate) fn staging(config: &UpdateConfig, installation: &Installation) -> Result<PathBuf> {
+pub(crate) fn staging(
+    config: &UpdateConfig,
+    host: &dyn Host,
+    installation: &Installation,
+) -> Result<PathBuf> {
     let parent = installation
         .root(config)?
         .parent()
         .context("Missing installation directory")?;
-    sweep(config, parent, None);
+    sweep(config, host, parent, None);
     let directory = parent.join(format!(".{}-update-{}", config.slug, random_suffix()?));
     fs::create_dir(&directory).context("Cannot write to the installation directory")?;
     #[cfg(unix)]
@@ -200,16 +208,21 @@ pub(crate) fn unused(directory: &Path) -> bool {
     })
 }
 
-/// Removes a staging folder, unless a disk image may still be mounted in
-/// it: a failed detach leaves the volume there, and removing the folder
-/// would walk into it.
-pub(crate) fn discard(directory: &Path) -> bool {
+/// Removes a staging folder. A disk image an earlier attempt could not
+/// detach is detached first, so its folder does not linger. When a volume
+/// still will not let go, the folder stays: removing it would walk into
+/// the volume. Each mount point must also be empty once detached, which
+/// keeps that true where `detach` cannot tell a volume from a folder.
+pub(crate) fn discard(host: &dyn Host, directory: &Path) -> bool {
     let Ok(entries) = fs::read_dir(directory) else {
         return false;
     };
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy().starts_with("mounted-")
-            && fs::remove_dir(entry.path()).is_err()
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(MOUNT_PREFIX)
+            && !(host.detach(&entry.path()) && fs::remove_dir(entry.path()).is_ok())
         {
             return false;
         }
@@ -227,7 +240,7 @@ const ABANDONED: std::time::Duration = std::time::Duration::from_secs(24 * 60 * 
 /// removing it. A folder is finished once its helper wrote `result.txt`, or
 /// when no helper ever took it (a download that was never installed). One
 /// whose helper is still working is left, unless its `ready` is a day old.
-pub(crate) fn sweep(config: &UpdateConfig, parent: &Path, keep: Option<&Path>) {
+pub(crate) fn sweep(config: &UpdateConfig, host: &dyn Host, parent: &Path, keep: Option<&Path>) {
     let Ok(entries) = fs::read_dir(parent) else {
         return;
     };
@@ -247,7 +260,7 @@ pub(crate) fn sweep(config: &UpdateConfig, parent: &Path, keep: Option<&Path>) {
             .and_then(|ready| ready.modified())
             .is_ok_and(|ready| ready.elapsed().map_or(true, |age| age < ABANDONED));
         if directory.join(RESULT).exists() || !working {
-            discard(&directory);
+            discard(host, &directory);
         }
     }
 }
@@ -486,6 +499,7 @@ impl Staged {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::FakeHost;
     use crate::tests::ZAPFAST;
 
     fn portable(directory: &Path) -> Installation {
@@ -499,9 +513,9 @@ mod tests {
     fn every_download_gets_a_fresh_private_folder() {
         let directory = tempfile::tempdir().unwrap();
         let installation = portable(directory.path());
-        let first = staging(&ZAPFAST, &installation).unwrap();
+        let first = staging(&ZAPFAST, &FakeHost::default(), &installation).unwrap();
         assert!(first.is_dir());
-        let second = staging(&ZAPFAST, &installation).unwrap();
+        let second = staging(&ZAPFAST, &FakeHost::default(), &installation).unwrap();
         assert_ne!(first, second);
         assert!(!first.exists(), "a download never installed is swept");
         let stage = &second;
@@ -586,7 +600,7 @@ mod tests {
         let file = parent.path().join(".zapfast-update-0000000000000008");
         fs::write(&file, b"not a folder").unwrap();
 
-        sweep(&ZAPFAST, parent.path(), Some(&kept));
+        sweep(&ZAPFAST, &FakeHost::default(), parent.path(), Some(&kept));
 
         for gone in [&updated, &restored, &never_installed, &died, &legacy] {
             assert!(!gone.exists(), "{}", gone.display());
@@ -603,14 +617,60 @@ mod tests {
         let mount = stage.join("mounted-0123456789abcdef");
         fs::create_dir_all(&mount).unwrap();
         fs::write(mount.join("ZapFast.app"), b"still mounted").unwrap();
-        assert!(!discard(&stage));
+        let host = FakeHost::default();
+        assert!(!discard(&host, &stage));
         assert_eq!(
             fs::read(mount.join("ZapFast.app")).unwrap(),
             b"still mounted"
         );
         fs::remove_file(mount.join("ZapFast.app")).unwrap();
         fs::write(stage.join("zapfast"), b"payload").unwrap();
-        assert!(discard(&stage));
+        assert!(discard(&host, &stage));
+        assert!(!stage.exists());
+    }
+
+    /// A staging folder with a disk image attached in it, as an earlier
+    /// attempt that could not detach it leaves it.
+    fn attached(host_failures: usize) -> (tempfile::TempDir, PathBuf, PathBuf, FakeHost) {
+        let parent = tempfile::tempdir().unwrap();
+        let stage = parent.path().join(".zapfast-update-0123456789abcdef");
+        let image = stage.join("update.dmg");
+        let mount = stage.join(format!("{MOUNT_PREFIX}0123456789abcdef"));
+        fs::create_dir_all(&mount).unwrap();
+        fs::write(&image, b"image").unwrap();
+        let host = FakeHost::default()
+            .with_image(&image, |volume| {
+                fs::write(volume.join("ZapFast.app"), b"on the volume").unwrap();
+            })
+            .failing_detaches(host_failures);
+        host.attach(&image, &mount).unwrap();
+        (parent, stage, mount, host)
+    }
+
+    #[test]
+    fn a_volume_left_attached_is_detached_before_its_folder_goes() {
+        let (_parent, stage, _mount, host) = attached(0);
+        assert!(discard(&host, &stage));
+        assert!(!stage.exists());
+    }
+
+    #[test]
+    fn a_volume_that_will_not_detach_keeps_its_folder() {
+        let (_parent, stage, mount, host) = attached(1);
+        assert!(!discard(&host, &stage));
+        assert_eq!(
+            fs::read(mount.join("ZapFast.app")).unwrap(),
+            b"on the volume"
+        );
+        assert!(discard(&host, &stage), "the volume lets go later");
+        assert!(!stage.exists());
+    }
+
+    #[test]
+    fn a_sweep_detaches_a_volume_a_finished_update_left() {
+        let (parent, stage, _mount, host) = attached(0);
+        fs::write(stage.join(RESULT), b"Updated to 0.17.0").unwrap();
+        sweep(&ZAPFAST, &host, parent.path(), None);
         assert!(!stage.exists());
     }
 
@@ -732,7 +792,7 @@ mod tests {
     fn the_job_must_describe_one_staging_folder_beside_the_app() {
         let directory = tempfile::tempdir().unwrap();
         let installation = portable(directory.path());
-        let stage = staging(&ZAPFAST, &installation).unwrap();
+        let stage = staging(&ZAPFAST, &FakeHost::default(), &installation).unwrap();
         let good = Staged {
             installation: installation.clone(),
             directory: stage.clone(),

@@ -418,7 +418,7 @@ pub(crate) fn download(
         "Update asset does not belong to this release"
     );
     let expected = release::checksum(text, &name)?;
-    let directory = stage::staging(config, &installation)?;
+    let directory = stage::staging(config, host, &installation)?;
     let result = (|| -> Result<Staged> {
         let archive = directory.join(&name);
         // HTTP readers may return small fragments. Batch their disk writes
@@ -532,7 +532,7 @@ pub(crate) fn download(
             sample: false,
         }),
         Err(error) => {
-            stage::discard(&directory);
+            stage::discard(host, &directory);
             Err(error)
         }
     }
@@ -594,7 +594,7 @@ pub(crate) fn kept(inputs: &Inputs<'_>, installation: &Installation) -> Result<O
             sample: false,
         })),
         Err(error) => {
-            stage::discard(&directory);
+            stage::discard(inputs.host, &directory);
             Err(error)
         }
     }
