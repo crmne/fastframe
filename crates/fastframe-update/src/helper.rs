@@ -502,7 +502,7 @@ pub(crate) fn acknowledge(config: &UpdateConfig, host: &dyn Host, job: &Path) ->
     file.write_all(config.current_version.as_bytes())?;
     // Earlier updates are over; this one's helper is still finishing.
     if let Some(parent) = staged.directory.parent() {
-        stage::sweep(config, parent, Some(&staged.directory));
+        stage::sweep(config, host, parent, Some(&staged.directory));
     }
     Ok(())
 }
@@ -527,7 +527,7 @@ mod tests {
             executable: executable.canonicalize().unwrap(),
             kind: Kind::Portable,
         };
-        let directory = stage::staging(&ZAPFAST, &installation).unwrap();
+        let directory = stage::staging(&ZAPFAST, &FakeHost::default(), &installation).unwrap();
         let payload = directory.join("zapfast");
         fs::write(&payload, b"new executable").unwrap();
         Staged {
@@ -741,7 +741,7 @@ mod tests {
                 executable: executable.canonicalize().unwrap(),
                 kind: Kind::Portable,
             };
-            let directory = stage::staging(&config, &installation).unwrap();
+            let directory = stage::staging(&config, &FakeHost::default(), &installation).unwrap();
             let payload = directory.join("zapfast-gui");
             fs::write(&payload, b"new executable").unwrap();
             let staged = Staged {
@@ -1070,7 +1070,8 @@ mod tests {
                 executable: legacy.clone(),
                 kind: Kind::WindowsInstaller,
             };
-            let directory = stage::staging(&SPOTIFAST, &installation).unwrap();
+            let directory =
+                stage::staging(&SPOTIFAST, &FakeHost::default(), &installation).unwrap();
             let payload = directory.join("spotifast-v0.10.4-x86_64-pc-windows-msvc-setup.exe");
             fs::write(&payload, b"setup").unwrap();
             let staged = Staged {
@@ -1131,7 +1132,8 @@ mod tests {
                 executable: legacy.clone(),
                 kind: Kind::Portable,
             };
-            let directory = stage::staging(&SPOTIFAST, &installation).unwrap();
+            let directory =
+                stage::staging(&SPOTIFAST, &FakeHost::default(), &installation).unwrap();
             let payload = directory.join(format!("spotifast{extension}"));
             fs::write(&payload, b"new executable").unwrap();
             let staged = Staged {
@@ -1210,7 +1212,8 @@ mod tests {
                 executable: executable.clone(),
                 kind: Kind::Portable,
             };
-            let directory = stage::staging(&SPOTIFAST, &installation).unwrap();
+            let directory =
+                stage::staging(&SPOTIFAST, &FakeHost::default(), &installation).unwrap();
             let payload = directory.join(format!("spotifast{extension}"));
             fs::write(&payload, b"new executable").unwrap();
             let staged = Staged {
@@ -1228,7 +1231,7 @@ mod tests {
                 Behaviour::Exit(false)
             });
             assert_eq!(run(&SPOTIFAST, &host, &job).is_ok(), acknowledges);
-            stage::sweep(&SPOTIFAST, &root, None);
+            stage::sweep(&SPOTIFAST, &host, &root, None);
             assert!(!staged.directory.exists(), "{name} {acknowledges}");
             assert_eq!(
                 fs::read(data.join("state").join("session.json")).unwrap(),
@@ -1294,7 +1297,8 @@ mod tests {
                 executable: app.join("Contents/MacOS/fastpotify"),
                 kind: Kind::MacBundle,
             };
-            let directory = stage::staging(&SPOTIFAST, &installation).unwrap();
+            let directory =
+                stage::staging(&SPOTIFAST, &FakeHost::default(), &installation).unwrap();
             let payload = directory.join("spotifast-v0.11.0-macos-universal.dmg");
             fs::write(&payload, b"disk image").unwrap();
             let staged = Staged {
@@ -1378,7 +1382,8 @@ mod tests {
                 executable: legacy.join("Contents/MacOS/Spotifast"),
                 kind: Kind::MacBundle,
             };
-            let directory = stage::staging(&SPOTIFAST, &installation).unwrap();
+            let directory =
+                stage::staging(&SPOTIFAST, &FakeHost::default(), &installation).unwrap();
             let payload = directory.join("spotifast-v0.10.4-macos-universal.dmg");
             fs::write(&payload, b"disk image").unwrap();
             let staged = Staged {
@@ -1474,7 +1479,7 @@ mod tests {
             executable: appimage.canonicalize().unwrap(),
             kind: Kind::AppImage,
         };
-        let directory = stage::staging(&ZAPFAST, &installation).unwrap();
+        let directory = stage::staging(&ZAPFAST, &FakeHost::default(), &installation).unwrap();
         let payload = directory.join("zapfast-0.17.0-x86_64.AppImage");
         fs::write(&payload, b"new appimage").unwrap();
         Staged {
