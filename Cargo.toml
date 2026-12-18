@@ -39,7 +39,7 @@ winit = { version = "0.30", default-features = false }
 
 # The tray (fastframe-tray): the versions ZapFast and Spotifast build with.
 ksni = { version = "0.3", features = ["blocking"] }
-tray-icon = { version = "0.27", default-features = false }
+tray-icon = { version = "0.28", default-features = false }
 objc2 = "0.6"
 # The AppKit event monitor's handler (fastframe-titlebar).
 block2 = "0.6"
@@ -50,7 +50,7 @@ raw-window-handle = "0.6"
 # Win32 calls (fastframe-fonts, fastframe-tray, fastframe-update). eframe
 # and egui-winit 0.38 already bring this version; each crate names the
 # features it calls.
-windows-sys = "0.61"
+windows-sys = "0.101"
 
 # Shared by several crates, at the versions every app already builds.
 directories = "6"
