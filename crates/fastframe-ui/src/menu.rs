@@ -1624,6 +1624,7 @@ impl MenuUi<'_> {
             state.path.truncate(self.depth);
             if submenu && enabled {
                 state.path.push(response.id);
+                state.pointer_origins[self.depth] = at.map(|at| PointerOrigin { at, since: None });
             }
             if state.path.len() != before {
                 response.ctx.request_repaint();
@@ -2155,6 +2156,14 @@ fn run<R>(
     let pointer_moved = ctx.input(|input| input.pointer.delta() != Vec2::ZERO);
     if pointer_moved {
         state.keyboard = false;
+    }
+    if !ctx.input(|input| {
+        input
+            .pointer
+            .hover_pos()
+            .is_some_and(|at| state.levels.iter().any(|level| level.rect.contains(at)))
+    }) {
+        state.pointer_origins.clear();
     }
     let screen = ctx.content_rect();
     let anchor = state.anchor.unwrap_or(Anchor::Point(screen.center()));
@@ -5141,7 +5150,14 @@ mod tests {
 
     #[test]
     fn diagonal_crossing_keeps_the_submenu_until_timeout_or_click() {
-        for (click, left) in [(false, false), (true, false), (false, true), (true, true)] {
+        for (click, left, leave) in [
+            (false, false, false),
+            (true, false, false),
+            (false, true, false),
+            (true, true, false),
+            (false, false, true),
+            (false, true, true),
+        ] {
             let ctx = egui::Context::default();
             let id = Id::NULL.with("diagonal crossing");
             let frame = |time, events, open| {
@@ -5182,6 +5198,10 @@ mod tests {
             let rows = frame(0.1, Vec::new(), false);
             let origin = rows[0].center();
             frame(0.2, vec![Event::PointerMoved(origin)], false);
+            assert!(
+                load(&ctx, id).pointer_origins[0].is_some(),
+                "opening hover must seed the origin"
+            );
             frame(0.3, Vec::new(), false);
             // Resting for seconds must not consume the crossing's grace period.
             frame(5.0, Vec::new(), false);
@@ -5197,8 +5217,33 @@ mod tests {
             if click {
                 events.push(pointer(at, true));
             }
+            if leave {
+                let outside_x = if left {
+                    rows[0].right() + 40.0
+                } else {
+                    rows[0].left() - 40.0
+                };
+                frame(
+                    5.05,
+                    vec![Event::PointerMoved(pos2(outside_x, rows[0].top() - 40.0))],
+                    false,
+                );
+                frame(
+                    5.06,
+                    vec![Event::PointerMoved(pos2(
+                        outside_x,
+                        rows[1].bottom() + 40.0,
+                    ))],
+                    false,
+                );
+                frame(
+                    5.07,
+                    vec![Event::PointerMoved(pos2(origin.x, rows[1].bottom() + 40.0))],
+                    false,
+                );
+            }
             frame(5.1, events, false);
-            assert_eq!(load(&ctx, id).path.len(), usize::from(!click));
+            assert_eq!(load(&ctx, id).path.len(), usize::from(!click && !leave));
             if !click {
                 frame(5.5, Vec::new(), false);
                 assert!(load(&ctx, id).path.is_empty());
