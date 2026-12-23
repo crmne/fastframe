@@ -143,6 +143,10 @@ that release's download for this copy, for a person to open by hand, and
    `<slug>-data` folder a portable copy keeps beside it on Windows
    (`fastframe-dirs`) stays as it was, whether the update sticks, rolls
    back or moves the copy off a legacy name.
+   On Windows, a restore waits up to a minute for an executable another
+   process still holds open, with the app closed meanwhile. When it fails
+   anyway, the app restarts only if the executable in place is the previous
+   one.
 6. A download nobody installs is kept for a later run. `kept` finds it at
    the app's next start and checks it again (below), so an app can
    download in the background and install before it opens anything.
