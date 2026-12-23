@@ -175,7 +175,12 @@ pub(crate) struct FakeHost {
     /// The image attached at each mount point.
     attached: Mutex<HashMap<PathBuf, PathBuf>>,
     detach_failures: Mutex<usize>,
+    after_msiexec: Option<AfterMsiexec>,
+    spawn_fails: bool,
 }
+
+/// What a test does to the files right after a scripted `msiexec` run.
+type AfterMsiexec = Box<dyn Fn() + Send + Sync>;
 
 impl Default for FakeHost {
     fn default() -> Self {
@@ -208,6 +213,8 @@ impl Default for FakeHost {
             images: HashMap::new(),
             attached: Mutex::default(),
             detach_failures: Mutex::default(),
+            after_msiexec: None,
+            spawn_fails: false,
         }
     }
 }
@@ -281,6 +288,12 @@ impl FakeHost {
         lock(&self.waited).clone()
     }
 
+    /// Every spawn is recorded, then fails as a missing executable would.
+    pub(crate) fn failing_spawn(mut self) -> Self {
+        self.spawn_fails = true;
+        self
+    }
+
     pub(crate) fn failing_installer(mut self) -> Self {
         self.installer_fails = true;
         self
@@ -311,6 +324,13 @@ impl FakeHost {
                 code,
                 installs.map(|(file, contents)| (file.to_owned(), contents.to_vec())),
             ));
+        self
+    }
+
+    /// Runs `change` after each `msiexec` run, as another process touching
+    /// the installed files would.
+    pub(crate) fn after_msiexec(mut self, change: impl Fn() + Send + Sync + 'static) -> Self {
+        self.after_msiexec = Some(Box::new(change));
         self
     }
 
@@ -477,6 +497,9 @@ impl Host for FakeHost {
             directory: directory.to_owned(),
             logged: log.is_some(),
         });
+        if self.spawn_fails {
+            bail!("no such executable");
+        }
         match self.behaviour {
             Behaviour::WriteReady => marker_beside(arguments, None, "ready", b"ready"),
             Behaviour::Acknowledge => {
@@ -505,6 +528,9 @@ impl Host for FakeHost {
         };
         if let Some((file, contents)) = installs {
             fs::write(file, contents)?;
+        }
+        if let Some(change) = &self.after_msiexec {
+            change();
         }
         Ok(code)
     }
