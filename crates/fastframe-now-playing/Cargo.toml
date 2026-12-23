@@ -20,7 +20,13 @@ log.workspace = true
 # notifications so they agree.
 fastframe-desktop = { path = "../fastframe-desktop" }
 # MPRIS, as Spotifast and Solco already serve it.
-mpris-server = { version = "0.11", features = ["tokio"] }
+#
+# Held at 0.10, on zbus 5. 0.11 moves to zbus 6, which no longer works around
+# the bugs in xdg-dbus-proxy before 0.1.6 (z-galaxy/zbus#1965), so a Flatpak
+# has no media controls on a system that still ships 0.1.5, such as Ubuntu
+# 24.04 and Linux Mint 22 (crmne/spotifast#1582, crmne/spotifast#1611). Move
+# once those are out of use. renovate.json holds it there too.
+mpris-server = { version = "0.10", features = ["tokio"] }
 # mpris-server speaks zbus with the tokio executor, which fastframe's other
 # Linux crates already turn on. It runs on a current-thread runtime on the
 # controls' own thread, whatever runtime the app uses.
