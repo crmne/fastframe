@@ -223,6 +223,8 @@ opens before its point, and a submenu with no room past its menu opens on
 the menu's other side. A separator at the start or end of a menu or
 submenu is not drawn and a run of them draws as one, so rows an app adds
 only sometimes need no care around their separators.
+Open submenus protect diagonal pointer travel toward their near edge for up to
+300 ms. Clicking a sibling selects it immediately.
 `.close_on_click_outside(false)` keeps an open menu
 open on clicks outside it while the app says so, for example while a picker
 it draws beside the menu is showing; Escape still closes it. As in macOS
