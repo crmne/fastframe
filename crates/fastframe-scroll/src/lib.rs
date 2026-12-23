@@ -10,7 +10,7 @@
 //!   points, and on Windows the lines a notch scrolls in the system's mouse
 //!   settings, unless the app set its own step;
 //! - on Linux, touchpad gestures glide on after the fingers lift, slowing
-//!   down, as on macOS. egui-winit already scrolls them as far as GTK does,
+//!   down, as on macOS, until the pointer moves away. egui-winit already scrolls them as far as GTK does,
 //!   so by default they are not scaled again ([`TOUCHPAD_SCALE`]); the
 //!   [`TOUCHPAD_SCALE_ENV`] variable or [`Scrolling::set_touchpad_scale`]
 //!   picks another factor, for a touchpad or a system scroll speed the
@@ -37,7 +37,7 @@
 
 #![warn(missing_debug_implementations)]
 
-use egui::{Context, Event, MouseWheelUnit, TouchPhase, Vec2};
+use egui::{Context, Event, MouseWheelUnit, Pos2, TouchPhase, Vec2};
 
 pub mod autoscroll;
 
@@ -117,6 +117,9 @@ const GLIDE_STOP: f32 = 40.0;
 /// How long fingers may rest on the pad before lifting and still glide, in
 /// seconds: the span the release speed is measured over.
 const GLIDE_REST: f64 = 0.1;
+/// How far the pointer may drift, in points, before it ends a glide: room for
+/// a hand resting on a mouse, not enough to reach another pane unnoticed.
+const GLIDE_DRIFT: f32 = 8.0;
 /// A first movement this much wider than it is tall starts a sideways
 /// gesture.
 const SIDEWAYS: f32 = 1.2;
@@ -148,6 +151,10 @@ pub struct Scrolling {
     travelled: Vec2,
     /// The speed still carrying the page after the fingers lifted.
     glide: Option<Vec2>,
+    /// Where the pointer was when the glide started. egui hands the frame's
+    /// scrolling to whatever is under the pointer, so a glide that outlived a
+    /// move would carry on in another pane.
+    glide_at: Option<Pos2>,
     /// Input time of the gesture's latest movement.
     last_movement: Option<f64>,
     /// The platform says when fingers touch and lift (Wayland does, X11 does
@@ -176,6 +183,7 @@ impl Scrolling {
             history: egui::util::History::new(2..16, 0.1),
             travelled: Vec2::ZERO,
             glide: None,
+            glide_at: None,
             last_movement: None,
             lift_announced: false,
             lock: None,
@@ -269,8 +277,12 @@ impl Scrolling {
         let quiet = first_pass
             && !self.lift_announced
             && self.last_movement.is_some_and(|at| now - at > GESTURE_GAP);
+        let pointer = ctx.input(|input| input.pointer.latest_pos());
         if wheel.lifted || quiet {
             self.release(now, wheel.lifted);
+            self.glide_at = pointer;
+        } else if self.glide.is_some() && drifted(self.glide_at, pointer) {
+            self.glide = None;
         }
         if let Some(speed) = self.glide {
             if !moved && first_pass {
@@ -338,6 +350,15 @@ impl Scrolling {
             Axis::Horizontal => input.smooth_scroll_delta.y = 0.0,
             Axis::Vertical => input.smooth_scroll_delta.x = 0.0,
         });
+    }
+}
+
+/// Whether the pointer has left the spot a glide started at. A pointer that
+/// left the window has nothing under it to scroll, so its glide ends too.
+fn drifted(from: Option<Pos2>, to: Option<Pos2>) -> bool {
+    match (from, to) {
+        (Some(from), Some(to)) => from.distance(to) > GLIDE_DRIFT,
+        (from, to) => from != to,
     }
 }
 
