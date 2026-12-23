@@ -35,6 +35,9 @@ use sha2::{Digest, Sha256};
 use crate::detect::{Installation, Kind};
 use crate::{UpdateConfig, hex};
 
+/// What every disk image mount point's name starts with.
+pub(crate) const MOUNT_PREFIX: &str = "mounted-";
+
 /// The largest package or executable accepted: 2 GiB.
 pub(crate) const LIMIT: u64 = 2 * 1024 * 1024 * 1024;
 
@@ -208,7 +211,10 @@ pub(crate) fn discard(directory: &Path) -> bool {
         return false;
     };
     for entry in entries.flatten() {
-        if entry.file_name().to_string_lossy().starts_with("mounted-")
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(MOUNT_PREFIX)
             && fs::remove_dir(entry.path()).is_err()
         {
             return false;
