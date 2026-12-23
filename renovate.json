@@ -7,6 +7,18 @@
       "matchManagers": ["cargo"],
       "matchPackageNames": ["windows-core", "windows-numerics"],
       "enabled": false
+    },
+    {
+      "description": "zbus 6, and mpris-server 0.11 on it, cannot connect through the xdg-dbus-proxy 0.1.5 that Flatpak uses on Ubuntu 24.04 and Linux Mint 22, so sandboxed apps lose their media controls. Stay on zbus 5.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["mpris-server"],
+      "allowedVersions": "<0.11"
+    },
+    {
+      "description": "See mpris-server above.",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["zbus"],
+      "allowedVersions": "<6"
     }
   ]
 }
