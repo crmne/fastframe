@@ -669,7 +669,8 @@ mod tests {
             executable: app.join("Contents/MacOS/zapfast"),
             kind: Kind::MacBundle,
         };
-        let directory = crate::stage::staging(&ZAPFAST, &installation).unwrap();
+        let directory =
+            crate::stage::staging(&ZAPFAST, &FakeHost::default(), &installation).unwrap();
         Staged {
             payload: directory.join("zapfast-v0.17.0-macos-universal.dmg"),
             directory,
