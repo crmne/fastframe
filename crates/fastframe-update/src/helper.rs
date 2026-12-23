@@ -5,7 +5,7 @@ use std::ffi::OsString;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
 
@@ -187,17 +187,40 @@ pub(crate) fn run(config: &UpdateConfig, host: &dyn Host, job: &Path) -> Result<
                 arguments: &[String],
                 installed: Option<&Path>|
      -> Result<()> {
-        restore(config, &original, installed)?;
-        let failure = format!("{message}: {error:#}");
-        fs::write(original.file(RESULT), &failure)?;
-        restart_with_error(
+        let restored = restore(config, &original, installed, host.timing().parent_exit);
+        let mut failure = format!("{message}: {error:#}");
+        if let Err(restoring) = &restored {
+            failure.push_str(&format!("; {restoring:#}"));
+            // A failed restore still restarts the app when the executable in
+            // place is the previous one anyway: a Windows Installer package
+            // rolls its own files back, and the copy over it may only have
+            // been refused because something held the file (zapfast #1388).
+            // Anything else would be restarted as "nothing changed" when the
+            // update is still installed, so it stops here as before.
+            if !is_previous(&original) {
+                bail!(failure);
+            }
+        } else {
+            // Only a finished rollback is marked done: the next download
+            // sweeps marked folders at once, and one whose restore failed
+            // keeps its backup until it counts as abandoned.
+            fs::write(original.file(RESULT), &failure)?;
+        }
+        // A restart that fails too is added to the failure, which would
+        // otherwise be lost with it.
+        if let Err(restarting) = restart_with_error(
             host,
             &original.installation.executable,
             arguments,
             RESTORED,
             &failure,
-        )?;
-        Err(error)
+        ) {
+            bail!("{failure}; {restarting:#}");
+        }
+        match restored {
+            Ok(()) => Err(error),
+            Err(_) => Err(anyhow::anyhow!(failure)),
+        }
     };
     let executable = match replace(config, host, &original) {
         Ok(Replaced::Now(executable)) => executable,
@@ -420,8 +443,14 @@ fn install_msi(
 }
 
 /// Puts the previous version back, if a backup was taken. `installed` is the
-/// executable `replace` returned, if it returned.
-fn restore(config: &UpdateConfig, staged: &Staged, installed: Option<&Path>) -> Result<()> {
+/// executable `replace` returned, if it returned. A copy over an executable
+/// another process holds open is retried for up to `patience`.
+fn restore(
+    config: &UpdateConfig,
+    staged: &Staged,
+    installed: Option<&Path>,
+    patience: Duration,
+) -> Result<()> {
     if staged.installation.kind == Kind::MacBundle {
         return crate::macos::restore(config, staged, installed);
     }
@@ -442,10 +471,39 @@ fn restore(config: &UpdateConfig, staged: &Staged, installed: Option<&Path>) -> 
             .context("Could not restore the previous app");
     }
     if backup.is_file() {
-        fs::copy(&backup, &staged.installation.executable)
+        copy_when_free(&backup, &staged.installation.executable, patience)
             .context("Could not restore the previous app")?;
     }
     Ok(())
+}
+
+/// Whether the installed executable is the backed-up previous one, byte for
+/// byte. A missing or unreadable file is not.
+fn is_previous(staged: &Staged) -> bool {
+    let hash = |path: &Path| stage::hash(path).ok();
+    let previous = hash(&staged.file(PREVIOUS));
+    previous.is_some() && previous == hash(&staged.installation.executable)
+}
+
+/// Copies `from` over `to`, waiting up to `patience` while another process
+/// holds `to` open. Right after a failed install, Windows Installer's own
+/// rollback or a virus scanner can still have the executable open for a
+/// moment (zapfast #1388: os error 32).
+fn copy_when_free(from: &Path, to: &Path, patience: Duration) -> std::io::Result<u64> {
+    let deadline = Instant::now() + patience;
+    loop {
+        match fs::copy(from, to) {
+            Err(error) if held_open(&error) && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            done => return done,
+        }
+    }
+}
+
+/// Windows' sharing and lock violations: another process has the file open.
+fn held_open(error: &std::io::Error) -> bool {
+    cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33))
 }
 
 /// Starts the previous app again with `message` for the user and `failure`
@@ -931,6 +989,150 @@ mod tests {
                 [OsString::from("--update-error"), RESTORED.into()]
             );
         }
+    }
+
+    /// zapfast #1388: when putting the previous executable back fails after
+    /// a failed install and the update is still in place, the helper stops
+    /// as before rather than restart it as "nothing changed". Its error names
+    /// both failures, and the folder stays unmarked, keeping its backup.
+    #[test]
+    fn a_failed_restore_over_the_update_does_not_restart_it() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = msi_update(root.path());
+        let job = write_job(&staged);
+        let executable = staged.installation.executable.clone();
+        // Whatever sits at the executable's path now cannot be copied over.
+        let host = FakeHost::default()
+            .on_spawn(Behaviour::Acknowledge)
+            .then_msiexec(Some(1603), None)
+            .after_msiexec(move || {
+                fs::remove_file(&executable).unwrap();
+                fs::create_dir(&executable).unwrap();
+            });
+        let error = run(&ZAPFAST, &host, &job).unwrap_err().to_string();
+        assert!(error.starts_with("Update failed: "), "{error}");
+        assert!(
+            error.contains("Could not restore the previous app"),
+            "{error}"
+        );
+        // Unmarked, so the next download's sweep keeps the backup.
+        assert!(!staged.file(RESULT).exists());
+        assert!(staged.file(PREVIOUS).is_file());
+        assert!(host.spawned().is_empty(), "nothing restarted");
+    }
+
+    /// zapfast #1388: a failed restore over an executable that is the previous
+    /// one anyway (Windows Installer rolled itself back, and something still
+    /// holds the file for writing) restarts the previous app with the
+    /// rollback message and both failures, instead of leaving it closed.
+    #[cfg(windows)]
+    #[test]
+    fn a_failed_restore_over_the_previous_app_still_restarts_it() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::sync::{Arc, Mutex};
+        let root = tempfile::tempdir().unwrap();
+        let staged = msi_update(root.path());
+        let job = write_job(&staged);
+        let executable = staged.installation.executable.clone();
+        let held = Arc::new(Mutex::new(None));
+        let holder = Arc::clone(&held);
+        let host = FakeHost::default()
+            .on_spawn(Behaviour::Acknowledge)
+            .then_msiexec(Some(1603), None)
+            .after_msiexec(move || {
+                // Readable, never writable, for longer than the helper waits.
+                const FILE_SHARE_READ: u32 = 1;
+                let file = OpenOptions::new()
+                    .read(true)
+                    .share_mode(FILE_SHARE_READ)
+                    .open(&executable)
+                    .unwrap();
+                *holder.lock().unwrap() = Some(file);
+            });
+        let error = run(&ZAPFAST, &host, &job).unwrap_err().to_string();
+        held.lock().unwrap().take();
+        assert!(
+            error.contains("Could not restore the previous app"),
+            "{error}"
+        );
+        assert!(!staged.file(RESULT).exists());
+        assert!(staged.file(PREVIOUS).is_file());
+        let spawned = host.spawned();
+        assert_eq!(spawned.len(), 1, "only the restart");
+        assert_eq!(spawned[0].executable, staged.installation.executable);
+        assert_eq!(
+            spawned[0].arguments[1..],
+            [
+                OsString::from("--update-error"),
+                RESTORED.into(),
+                "--update-failure".into(),
+                error.into()
+            ]
+        );
+    }
+
+    /// A previous app that cannot be restarted either does not hide why the
+    /// update failed: the helper returns both failures.
+    #[test]
+    fn a_failed_restart_keeps_the_update_failure() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = msi_update(root.path());
+        let job = write_job(&staged);
+        let host = FakeHost::default()
+            .then_msiexec(Some(1603), None)
+            .failing_spawn();
+        let error = run(&ZAPFAST, &host, &job).unwrap_err().to_string();
+        assert!(error.contains(INSTALLER_FAILED), "{error}");
+        assert!(
+            error.contains("Could not restart the previous app"),
+            "{error}"
+        );
+        assert_eq!(
+            fs::read(&staged.installation.executable).unwrap(),
+            b"old executable"
+        );
+    }
+
+    /// zapfast #1388: right after a failed install another process can hold
+    /// the executable open for a moment (os error 32). The restore waits for
+    /// it and puts the previous version back.
+    #[cfg(windows)]
+    #[test]
+    fn a_restore_waits_for_an_executable_held_open() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use std::sync::{Arc, Mutex};
+        let root = tempfile::tempdir().unwrap();
+        let staged = msi_update(root.path());
+        let job = write_job(&staged);
+        let executable = staged.installation.executable.clone();
+        let held = Arc::new(Mutex::new(None));
+        let holder = Arc::clone(&held);
+        let host = FakeHost::default()
+            .on_spawn(Behaviour::Acknowledge)
+            .then_msiexec(Some(1603), None)
+            .after_msiexec(move || {
+                // No sharing: as a scanner holding the file, for 50 ms of
+                // the helper's 200 ms patience.
+                let file = OpenOptions::new()
+                    .read(true)
+                    .share_mode(0)
+                    .open(&executable)
+                    .unwrap();
+                *holder.lock().unwrap() = Some(file);
+                let release = Arc::clone(&holder);
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_millis(50));
+                    release.lock().unwrap().take();
+                });
+            });
+        assert!(run(&ZAPFAST, &host, &job).is_err());
+        assert!(held.lock().unwrap().is_none(), "the hold ended");
+        assert_eq!(
+            fs::read(&staged.installation.executable).unwrap(),
+            b"old executable"
+        );
+        let result = fs::read_to_string(staged.file(RESULT)).unwrap();
+        assert!(!result.contains("Could not restore"), "{result}");
     }
 
     fn msi_update(root: &Path) -> Staged {
