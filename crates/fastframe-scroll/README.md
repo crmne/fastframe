@@ -24,7 +24,8 @@ adds momentum first. `Scrolling` makes up for both:
   `FASTFRAME_TOUCHPAD_SCALE=1.5`) or `Scrolling::set_touchpad_scale` picks
   another factor on top: Linux has no system-wide touchpad scroll speed apps
   can read. A
-  press or a wheel notch stops a glide. Fingers that rest on the pad before
+  press, a wheel notch or moving the pointer away stops a glide, so it never
+  carries on in another pane. Fingers that rest on the pad before
   lifting do not fling the page.
 - **A touchpad gesture holds the axis it started on**, so a vertical swipe
   does not drift sideways. The modifier that turns the wheel sideways

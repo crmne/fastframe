@@ -291,6 +291,97 @@ fn a_press_stops_a_glide() {
     assert!(!scrolling.gliding());
 }
 
+/// Runs one frame with two scrolling panes side by side and returns how far
+/// each is scrolled.
+fn panes(ctx: &Context, scrolling: &mut Scrolling, time: f64, events: Vec<Event>) -> [f32; 2] {
+    let mut offsets = [0.0; 2];
+    let input = RawInput {
+        screen_rect: Some(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            vec2(400.0, 200.0),
+        )),
+        time: Some(time),
+        events,
+        ..Default::default()
+    };
+    let mut output = ctx.run_ui(input, |ui| {
+        scrolling.apply(ui.ctx());
+        for (pane, offset) in offsets.iter_mut().enumerate() {
+            let rect =
+                egui::Rect::from_min_size(egui::pos2(200.0 * pane as f32, 0.0), vec2(200.0, 200.0));
+            ui.scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
+                *offset = egui::ScrollArea::vertical()
+                    .id_salt(pane)
+                    .auto_shrink(false)
+                    .show(ui, |ui| ui.allocate_space(vec2(100.0, 10_000.0)))
+                    .state
+                    .clamped_offset()
+                    .y;
+            });
+        }
+    });
+    output.textures_delta.clear();
+    offsets
+}
+
+/// Flicks the left of two panes at (100, 100) and returns their offsets one
+/// frame into the glide, at 0.12 seconds.
+fn flick_left_pane(ctx: &Context, scrolling: &mut Scrolling) -> [f32; 2] {
+    let over_left = Event::PointerMoved(egui::pos2(100.0, 100.0));
+    panes(ctx, scrolling, -0.016, vec![over_left]);
+    panes(ctx, scrolling, 0.0, vec![touch(TouchPhase::Start, -20.0)]);
+    for at in 1..6 {
+        let moved = vec![touch(TouchPhase::Move, -20.0)];
+        panes(ctx, scrolling, f64::from(at) * 0.016, moved);
+    }
+    panes(ctx, scrolling, 0.1, vec![touch(TouchPhase::End, 0.0)]);
+    assert!(scrolling.gliding());
+    panes(ctx, scrolling, 0.12, Vec::new())
+}
+
+#[test]
+fn a_glide_never_moves_to_another_pane() {
+    // crmne/spotifast#1209.
+    let ctx = Context::default();
+    let mut scrolling = linux();
+    let [left, right] = flick_left_pane(&ctx, &mut scrolling);
+    assert!(left > 0.0, "the flicked pane scrolled");
+    assert_eq!(right, 0.0);
+
+    let over_right = Event::PointerMoved(egui::pos2(300.0, 100.0));
+    let mut right = 0.0;
+    for at in 0..30 {
+        let events = if at == 0 {
+            vec![over_right.clone()]
+        } else {
+            Vec::new()
+        };
+        [_, right] = panes(&ctx, &mut scrolling, 0.14 + f64::from(at) * 0.016, events);
+    }
+    assert_eq!(right, 0.0, "the other pane stays where it was");
+    assert!(!scrolling.gliding());
+}
+
+#[test]
+fn a_nudge_of_the_pointer_leaves_the_glide_alone() {
+    let ctx = Context::default();
+    let mut scrolling = linux();
+    let [before, _] = flick_left_pane(&ctx, &mut scrolling);
+    let nudge = Event::PointerMoved(egui::pos2(103.0, 98.0));
+    let [after, _] = panes(&ctx, &mut scrolling, 0.14, vec![nudge]);
+    assert!(scrolling.gliding());
+    assert!(after > before, "{before} then {after}");
+}
+
+#[test]
+fn a_pointer_that_leaves_the_window_ends_the_glide() {
+    let ctx = Context::default();
+    let mut scrolling = linux();
+    flick_left_pane(&ctx, &mut scrolling);
+    panes(&ctx, &mut scrolling, 0.14, vec![Event::PointerGone]);
+    assert!(!scrolling.gliding());
+}
+
 #[test]
 fn elsewhere_the_system_scales_and_glides_touchpads_itself() {
     // macOS adds its own acceleration and momentum before egui sees a delta.
