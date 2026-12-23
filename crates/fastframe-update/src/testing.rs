@@ -172,7 +172,9 @@ pub(crate) struct FakeHost {
     default_team: Option<String>,
     unverifiable: Vec<PathBuf>,
     images: HashMap<PathBuf, Volume>,
-    detach_fails: bool,
+    /// The image attached at each mount point.
+    attached: Mutex<HashMap<PathBuf, PathBuf>>,
+    detach_failures: Mutex<usize>,
 }
 
 impl Default for FakeHost {
@@ -204,7 +206,8 @@ impl Default for FakeHost {
             default_team: None,
             unverifiable: Vec::new(),
             images: HashMap::new(),
-            detach_fails: false,
+            attached: Mutex::default(),
+            detach_failures: Mutex::default(),
         }
     }
 }
@@ -375,8 +378,10 @@ impl FakeHost {
         self
     }
 
-    pub(crate) fn failing_detach(mut self) -> Self {
-        self.detach_fails = true;
+    /// The next `count` detaches of an attached volume fail, as when macOS
+    /// still holds it.
+    pub(crate) fn failing_detaches(self, count: usize) -> Self {
+        *lock(&self.detach_failures) = count;
         self
     }
 }
@@ -544,6 +549,12 @@ impl Host for FakeHost {
     }
 
     fn attach(&self, image: &Path, mountpoint: &Path) -> Result<()> {
+        let mut attached = lock(&self.attached);
+        // Like hdiutil, which refuses an image still attached elsewhere.
+        if attached.values().any(|other| other == image) {
+            bail!("macOS could not open the downloaded disk image");
+        }
+        attached.insert(mountpoint.to_owned(), image.to_owned());
         // An image set up by file name alone matches in any folder, for a
         // download whose staging folder is random.
         let by_name = || {
@@ -558,9 +569,16 @@ impl Host for FakeHost {
     }
 
     fn detach(&self, mountpoint: &Path) -> bool {
-        if self.detach_fails {
+        let mut attached = lock(&self.attached);
+        if !attached.contains_key(mountpoint) {
+            return true;
+        }
+        let mut failures = lock(&self.detach_failures);
+        if *failures > 0 {
+            *failures -= 1;
             return false;
         }
+        attached.remove(mountpoint);
         let _ = fs::remove_dir_all(mountpoint);
         fs::create_dir(mountpoint).is_ok()
     }
