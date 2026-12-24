@@ -1,0 +1,20 @@
+[package]
+name = "fastframe-spellcheck"
+description = "Spell checking through the operating system's own checker, reported as UTF-8 byte offsets"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+readme = "README.md"
+keywords = ["spellcheck", "hunspell", "nsspellchecker", "ispellchecker", "text"]
+categories = ["text-processing", "os"]
+
+[dependencies]
+# Wraps the platform checker: Hunspell on Linux, NSSpellChecker on macOS,
+# ISpellChecker on Windows. No dictionary is bundled here.
+spellkit = "0.4"
+
+[lints]
+workspace = true
