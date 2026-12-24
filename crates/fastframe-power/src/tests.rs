@@ -300,5 +300,49 @@ fn macos_sleep_watch_starts_and_stops() {
     let watch = crate::macos::SleepWatch::watch(Arc::clone(&shared));
     assert!(watch.is_some());
     drop(watch);
-    assert_eq!(Arc::strong_count(&shared), 1, "the context is released");
+    assert!(
+        released(&shared, Duration::from_secs(10)),
+        "the context is released"
+    );
+}
+
+/// A hook that holds the last `Power` for a moment drops the watch on the
+/// watch's own queue. That must not wait for itself, and what the callback
+/// reads must outlive it.
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_sleep_watch_can_be_dropped_from_its_own_callback() {
+    let shared = Arc::new(Shared::new(|| {}));
+    let watch = crate::macos::SleepWatch::watch(Arc::clone(&shared)).expect("a watch");
+    let watch = Arc::new(Mutex::new(Some(watch)));
+    let (done, dropped) = std::sync::mpsc::channel();
+    let held = Arc::clone(&watch);
+    let read = Arc::downgrade(&shared);
+    let guard = watch.lock().unwrap();
+    guard.as_ref().unwrap().on_queue(move || {
+        drop(held.lock().unwrap().take());
+        done.send(read.strong_count()).unwrap();
+    });
+    drop(guard);
+    let owners = dropped
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the drop returns");
+    assert_eq!(owners, 2, "the context lives until the callback returns");
+    assert!(
+        released(&shared, Duration::from_secs(10)),
+        "the context is released afterwards"
+    );
+}
+
+/// Whether the watch lets go of `shared` in time.
+#[cfg(target_os = "macos")]
+fn released(shared: &Arc<Shared>, timeout: Duration) -> bool {
+    let end = std::time::Instant::now() + timeout;
+    while Arc::strong_count(shared) > 1 {
+        if std::time::Instant::now() > end {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    true
 }

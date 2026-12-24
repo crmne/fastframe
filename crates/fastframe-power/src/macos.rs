@@ -105,15 +105,17 @@ unsafe extern "C" {
 // libdispatch, in libSystem.
 unsafe extern "C" {
     fn dispatch_queue_create(label: *const c_char, attributes: *const c_void) -> *mut c_void;
-    fn dispatch_sync_f(queue: *mut c_void, context: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn dispatch_async_f(queue: *mut c_void, context: *mut c_void, work: extern "C" fn(*mut c_void));
     fn dispatch_release(object: *mut c_void);
 }
 
-/// What the power callback reads.
+/// What the power callback reads, and what ends the registration.
 struct SleepContext {
     shared: Arc<Shared>,
     /// The connection to the power management root, which takes the answers.
     root_port: u32,
+    port: *mut c_void,
+    notifier: u32,
 }
 
 extern "C" fn on_system_power(
@@ -122,8 +124,8 @@ extern "C" fn on_system_power(
     message: u32,
     argument: *mut c_void,
 ) {
-    // SAFETY: `context` is the box `watch` made, freed in `drop` only after
-    // the registration is gone and the queue has run out.
+    // SAFETY: `context` is the box `watch` made. `unregister` frees it on the
+    // queue this runs on, so never during this call.
     let context = unsafe { &*context.cast::<SleepContext>() };
     on_power_message(&context.shared, message, || {
         // SAFETY: `argument` is this message's notification id.
@@ -131,12 +133,21 @@ extern "C" fn on_system_power(
     });
 }
 
-extern "C" fn nothing(_context: *mut c_void) {}
+/// Ends the registration, on the watch's queue. The queue is serial, so a
+/// callback in progress has given its answer by now, and none follows.
+extern "C" fn unregister(context: *mut c_void) {
+    // SAFETY: `drop` hands over the box `watch` made, once, and nothing reads
+    // it or its handles afterwards.
+    unsafe {
+        let mut context = Box::from_raw(context.cast::<SleepContext>());
+        IODeregisterForSystemPower(&mut context.notifier);
+        IONotificationPortDestroy(context.port);
+        IOServiceClose(context.root_port);
+    }
+}
 
 /// Follows sleep and wake, and undoes it when dropped.
 pub(crate) struct SleepWatch {
-    port: *mut c_void,
-    notifier: u32,
     queue: *mut c_void,
     context: *mut SleepContext,
 }
@@ -152,43 +163,54 @@ impl SleepWatch {
         let context = Box::into_raw(Box::new(SleepContext {
             shared,
             root_port: 0,
+            port: std::ptr::null_mut(),
+            notifier: 0,
         }));
-        let mut port = std::ptr::null_mut();
-        let mut notifier = 0;
         // SAFETY: the out pointers live through the call. No callback runs
-        // before the port has a queue, so `root_port` is written first.
+        // before the port has a queue, so the context is complete first.
         unsafe {
-            let root_port =
-                IORegisterForSystemPower(context.cast(), &mut port, on_system_power, &mut notifier);
+            let root_port = IORegisterForSystemPower(
+                context.cast(),
+                &raw mut (*context).port,
+                on_system_power,
+                &raw mut (*context).notifier,
+            );
             if root_port == 0 {
                 drop(Box::from_raw(context));
                 return None;
             }
             (*context).root_port = root_port;
             let queue = dispatch_queue_create(c"fastframe-power".as_ptr(), std::ptr::null());
-            IONotificationPortSetDispatchQueue(port, queue);
-            Some(Self {
-                port,
-                notifier,
-                queue,
-                context,
-            })
+            IONotificationPortSetDispatchQueue((*context).port, queue);
+            Some(Self { queue, context })
         }
+    }
+}
+
+#[cfg(test)]
+impl SleepWatch {
+    /// Runs `work` where the power callback runs.
+    pub(crate) fn on_queue(&self, work: impl FnOnce() + Send + 'static) {
+        extern "C" fn run(work: *mut c_void) {
+            // SAFETY: `work` is the box made below, run once.
+            let work = unsafe { Box::from_raw(work.cast::<Box<dyn FnOnce() + Send>>()) };
+            work();
+        }
+        let work: Box<Box<dyn FnOnce() + Send>> = Box::new(Box::new(work));
+        // SAFETY: the queue lives as long as `self`, and libdispatch keeps it
+        // until the work has run.
+        unsafe { dispatch_async_f(self.queue, Box::into_raw(work).cast(), run) };
     }
 }
 
 impl Drop for SleepWatch {
     fn drop(&mut self) {
-        // SAFETY: the handles came from `watch` and are released once. The
-        // synchronous call returns after any callback in progress, so the
-        // context is freed with no reader left.
+        // The last `Power` may go inside a sleep hook or the wake closure,
+        // on this very queue, so this cannot wait for the queue to run out.
+        // SAFETY: the handles came from `watch` and are handed over once.
+        // libdispatch keeps the queue until `unregister` has run.
         unsafe {
-            IODeregisterForSystemPower(&mut self.notifier);
-            let root_port = (*self.context).root_port;
-            IONotificationPortDestroy(self.port);
-            IOServiceClose(root_port);
-            dispatch_sync_f(self.queue, std::ptr::null_mut(), nothing);
-            drop(Box::from_raw(self.context));
+            dispatch_async_f(self.queue, self.context.cast(), unregister);
             dispatch_release(self.queue);
         }
     }
