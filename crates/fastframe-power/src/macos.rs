@@ -1,4 +1,5 @@
-//! macOS: Low Power Mode, the network's reach, and App Nap activities.
+//! macOS: Low Power Mode, the network's reach, sleep and wake, and App Nap
+//! activities.
 //!
 //! - `NSProcessInfo.isLowPowerModeEnabled` is read when the app asks for
 //!   the conditions rather than followed through its notification: one
@@ -8,15 +9,18 @@
 //! - An activity from `beginActivityWithOptions:reason:` keeps work the
 //!   user is waiting for out of App Nap, and another with idle system sleep
 //!   disabled keeps the Mac awake.
+//! - `IORegisterForSystemPower` reports sleep and wake on a dispatch queue of
+//!   our own, so the sleep can wait there for the app's answer. NSWorkspace's
+//!   notifications come on the main thread, which the app's logic pass needs.
 //!
-//! Sleep and wake from NSWorkspace are not followed yet.
 //! <https://developer.apple.com/documentation/foundation/processinfo/islowpowermodeenabled>
 //! <https://developer.apple.com/documentation/systemconfiguration/scnetworkreachability-g7d>
+//! <https://developer.apple.com/library/archive/qa/qa1340/_index.html>
 
-// SystemConfiguration and the activity's end are FFI.
+// IOKit, SystemConfiguration and the activity's end are FFI.
 #![allow(unsafe_code)]
 
-use std::ffi::c_void;
+use std::ffi::{c_char, c_void};
 use std::sync::Arc;
 
 use objc2::rc::Retained;
@@ -24,24 +28,30 @@ use objc2::runtime::ProtocolObject;
 use objc2::sel;
 use objc2_foundation::{NSActivityOptions, NSObjectProtocol, NSProcessInfo, NSString};
 
-use crate::Shared;
 use crate::map::reachable;
+use crate::{Event, SUSPEND_ACK, Shared};
 
 /// The reachability watch, for as long as the `Power` lives. Low Power Mode
 /// needs nothing registered: [`read_low_power`] reads it.
 pub(crate) struct Reader {
     _reachability: Option<Reachability>,
+    _sleep: Option<SleepWatch>,
 }
 
 impl Reader {
     pub(crate) fn start(shared: Arc<Shared>) -> Result<Self, String> {
         read_low_power(&shared);
-        let reachability = Reachability::watch(shared);
+        let reachability = Reachability::watch(Arc::clone(&shared));
         if reachability.is_none() {
             log::warn!("the network's reach is not followed");
         }
+        let sleep = SleepWatch::watch(shared);
+        if sleep.is_none() {
+            log::warn!("sleep and wake are not followed");
+        }
         Ok(Self {
             _reachability: reachability,
+            _sleep: sleep,
         })
     }
 }
@@ -55,6 +65,133 @@ pub(crate) fn read_low_power(shared: &Shared) {
     }
     let saver = info.isLowPowerModeEnabled();
     shared.update(|conditions| conditions.saver = saver);
+}
+
+// `IOKit/IOMessage.h`.
+pub(crate) const CAN_SYSTEM_SLEEP: u32 = 0xe000_0270;
+pub(crate) const SYSTEM_WILL_SLEEP: u32 = 0xe000_0280;
+pub(crate) const SYSTEM_HAS_POWERED_ON: u32 = 0xe000_0300;
+
+/// What one message from the power management root asks of us. `allow`
+/// answers IOKit, which holds the sleep until then.
+pub(crate) fn on_power_message(shared: &Shared, message: u32, allow: impl FnOnce()) {
+    match message {
+        // Idle sleep asks first. Never veto it.
+        CAN_SYSTEM_SLEEP => allow(),
+        SYSTEM_WILL_SLEEP => {
+            shared.push_and_wait(Event::Suspending, SUSPEND_ACK);
+            allow();
+        }
+        SYSTEM_HAS_POWERED_ON => shared.push(Event::Resumed),
+        _ => {}
+    }
+}
+
+#[link(name = "IOKit", kind = "framework")]
+unsafe extern "C" {
+    fn IORegisterForSystemPower(
+        refcon: *mut c_void,
+        port: *mut *mut c_void,
+        callback: extern "C" fn(*mut c_void, u32, u32, *mut c_void),
+        notifier: *mut u32,
+    ) -> u32;
+    fn IODeregisterForSystemPower(notifier: *mut u32) -> i32;
+    fn IOAllowPowerChange(root_port: u32, notification_id: isize) -> i32;
+    fn IOServiceClose(connect: u32) -> i32;
+    fn IONotificationPortSetDispatchQueue(port: *mut c_void, queue: *mut c_void);
+    fn IONotificationPortDestroy(port: *mut c_void);
+}
+
+// libdispatch, in libSystem.
+unsafe extern "C" {
+    fn dispatch_queue_create(label: *const c_char, attributes: *const c_void) -> *mut c_void;
+    fn dispatch_sync_f(queue: *mut c_void, context: *mut c_void, work: extern "C" fn(*mut c_void));
+    fn dispatch_release(object: *mut c_void);
+}
+
+/// What the power callback reads.
+struct SleepContext {
+    shared: Arc<Shared>,
+    /// The connection to the power management root, which takes the answers.
+    root_port: u32,
+}
+
+extern "C" fn on_system_power(
+    context: *mut c_void,
+    _service: u32,
+    message: u32,
+    argument: *mut c_void,
+) {
+    // SAFETY: `context` is the box `watch` made, freed in `drop` only after
+    // the registration is gone and the queue has run out.
+    let context = unsafe { &*context.cast::<SleepContext>() };
+    on_power_message(&context.shared, message, || {
+        // SAFETY: `argument` is this message's notification id.
+        unsafe { IOAllowPowerChange(context.root_port, argument as isize) };
+    });
+}
+
+extern "C" fn nothing(_context: *mut c_void) {}
+
+/// Follows sleep and wake, and undoes it when dropped.
+pub(crate) struct SleepWatch {
+    port: *mut c_void,
+    notifier: u32,
+    queue: *mut c_void,
+    context: *mut SleepContext,
+}
+
+// SAFETY: the handles are only touched again in `drop`, and IOKit and
+// libdispatch let any thread release them.
+unsafe impl Send for SleepWatch {}
+// SAFETY: as above; a shared reference gives no access to the handles.
+unsafe impl Sync for SleepWatch {}
+
+impl SleepWatch {
+    pub(crate) fn watch(shared: Arc<Shared>) -> Option<Self> {
+        let context = Box::into_raw(Box::new(SleepContext {
+            shared,
+            root_port: 0,
+        }));
+        let mut port = std::ptr::null_mut();
+        let mut notifier = 0;
+        // SAFETY: the out pointers live through the call. No callback runs
+        // before the port has a queue, so `root_port` is written first.
+        unsafe {
+            let root_port =
+                IORegisterForSystemPower(context.cast(), &mut port, on_system_power, &mut notifier);
+            if root_port == 0 {
+                drop(Box::from_raw(context));
+                return None;
+            }
+            (*context).root_port = root_port;
+            let queue = dispatch_queue_create(c"fastframe-power".as_ptr(), std::ptr::null());
+            IONotificationPortSetDispatchQueue(port, queue);
+            Some(Self {
+                port,
+                notifier,
+                queue,
+                context,
+            })
+        }
+    }
+}
+
+impl Drop for SleepWatch {
+    fn drop(&mut self) {
+        // SAFETY: the handles came from `watch` and are released once. The
+        // synchronous call returns after any callback in progress, so the
+        // context is freed with no reader left.
+        unsafe {
+            IODeregisterForSystemPower(&mut self.notifier);
+            let root_port = (*self.context).root_port;
+            IONotificationPortDestroy(self.port);
+            IOServiceClose(root_port);
+            dispatch_sync_f(self.queue, std::ptr::null_mut(), nothing);
+            drop(Box::from_raw(self.context));
+            dispatch_release(self.queue);
+        }
+    }
 }
 
 /// An `NSProcessInfo` activity, ended when dropped.

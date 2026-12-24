@@ -240,3 +240,65 @@ fn activities_begin_and_end() {
     drop(inner);
     drop(outer);
 }
+
+/// macOS holds the sleep until `IOAllowPowerChange`, so it must come after
+/// the app has answered.
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_allows_sleep_only_after_the_app_answers() {
+    use crate::macos::{SYSTEM_WILL_SLEEP, on_power_message};
+
+    let shared = Arc::new(Shared::new(|| {}));
+    let app = Arc::clone(&shared);
+    let answered = Arc::new(Mutex::new(None));
+    let answer = Arc::clone(&answered);
+    let logic = std::thread::spawn(move || {
+        loop {
+            let event = app.events.lock().unwrap().pop();
+            if let Some(Event::Suspending(ack)) = event {
+                *answer.lock().unwrap() = Some(ack.clone());
+                ack.done();
+                return;
+            }
+            std::thread::yield_now();
+        }
+    });
+    let mut allowed_after_answer = false;
+    on_power_message(&shared, SYSTEM_WILL_SLEEP, || {
+        allowed_after_answer = answered.lock().unwrap().as_ref().is_some_and(Ack::is_done);
+    });
+    assert!(allowed_after_answer);
+    logic.join().unwrap();
+    assert!(shared.suspended_at.lock().unwrap().is_some());
+}
+
+/// Idle sleep is never vetoed, and waking is reported.
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_allows_idle_sleep_at_once_and_reports_the_wake() {
+    use crate::macos::{CAN_SYSTEM_SLEEP, SYSTEM_HAS_POWERED_ON, on_power_message};
+
+    let shared = Shared::new(|| {});
+    let mut allowed = 0;
+    on_power_message(&shared, CAN_SYSTEM_SLEEP, || allowed += 1);
+    assert_eq!(allowed, 1);
+    assert!(shared.events.lock().unwrap().is_empty());
+
+    on_power_message(&shared, SYSTEM_HAS_POWERED_ON, || allowed += 1);
+    assert_eq!(allowed, 1, "a wake asks for no answer");
+    assert!(matches!(
+        shared.events.lock().unwrap().as_slice(),
+        [Event::Resumed]
+    ));
+}
+
+/// Registering with the power management root and letting go again.
+#[cfg(target_os = "macos")]
+#[test]
+fn macos_sleep_watch_starts_and_stops() {
+    let shared = Arc::new(Shared::new(|| {}));
+    let watch = crate::macos::SleepWatch::watch(Arc::clone(&shared));
+    assert!(watch.is_some());
+    drop(watch);
+    assert_eq!(Arc::strong_count(&shared), 1, "the context is released");
+}

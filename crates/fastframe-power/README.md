@@ -71,8 +71,8 @@ leaves the decision to the app.
 | `locked` | | locked, or switched away from or disconnected | |
 | `online` | | the network connectivity hint | SCNetworkReachability |
 | `metered` | | a fixed or variable cost, roaming, or over the data limit | |
-| `Suspending` | logind, with a delay lock | the suspend callback | |
-| `Resumed` | logind | the resume callback | |
+| `Suspending` | logind, with a delay lock | the suspend callback | IOKit, which waits for the answer |
+| `Resumed` | logind | the resume callback | IOKit |
 | `EndingSession` | | `WM_ENDSESSION` | |
 
 Windows' connectivity hint can report no internet behind a proxy that the
@@ -103,8 +103,7 @@ events after it. The reader also notes the wall-clock time, and
 `take_suspended_at()` returns it once, so on waking the app can tell how
 long it slept, within the 1.5 second wait, even on Windows, where `Instant`
 counts the suspend. The wall clock can be set back meanwhile, so allow for
-`duration_since` failing. Both work where a reader reports the sleep, on
-Linux and Windows.
+`duration_since` failing.
 
 `Resumed` says the machine woke up. A connection open across the sleep can
 still look established while nothing arrives, so reconnect it then rather
@@ -113,8 +112,7 @@ from the wall clock running ahead of `Instant` between two ticks (as
 ZapFast's link watch does): that guess never fires on Windows, where
 `Instant` counts the suspend, and `Resumed` does. Keep a check for a link
 that has gone silent, since a network change can wedge a connection
-without any sleep. macOS does not report `Resumed` yet, so an app that
-needs it there keeps its clock check on macOS for now.
+without any sleep.
 
 ## Efficiency in the background
 
@@ -212,4 +210,7 @@ events as the running system reports them.
   NSProcessInfo) rather than followed, so a change shows on the next logic
   pass. Reachability is delivered on the main dispatch queue, which the
   app's event loop runs, and watches the internet as a whole rather than
-  one server.
+  one server. Sleep and wake come from `IORegisterForSystemPower` on a
+  dispatch queue of the crate's own: NSWorkspace posts its notifications on
+  the main thread, where waiting for the app's answer would stop the logic
+  pass that gives it. Idle sleep is never refused.
