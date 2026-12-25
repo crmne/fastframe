@@ -95,7 +95,7 @@ apps replaced.
 | [`fastframe-autostart`](crates/fastframe-autostart) | Start at login through each platform, including Flatpak and hidden startup. |
 | [`fastframe-instance`](crates/fastframe-instance) | One running copy per user, with a private channel for subsequent launches. |
 | [`fastframe-now-playing`](crates/fastframe-now-playing) | Desktop media controls, artwork, media keys, and playback commands. |
-| [`fastframe-power`](crates/fastframe-power) | Power and network state, sleep hooks and acknowledgements, and keep-awake guards. |
+| [`fastframe-power`](crates/fastframe-power) | Power and network state, sleep and wake on Linux, Windows and macOS, sleep hooks and acknowledgements, and keep-awake guards. |
 | [`fastframe-dirs`](crates/fastframe-dirs) | Platform config, state, and cache directories, including portable Windows installs. |
 | [`fastframe-file`](crates/fastframe-file) | Atomic file replacement and background writing, with private permissions when needed. |
 | [`fastframe-desktop`](crates/fastframe-desktop) | Desktop identity, portal settings, and Flatpak entries. |
