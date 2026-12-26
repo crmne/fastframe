@@ -26,7 +26,7 @@ objc2-foundation = { workspace = true, features = ["NSBundle", "NSData"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # The same bindings ZapFast uses for its shipped taskbar overlay.
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.101", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_UI_Controls", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 # AppKit and Win32 need unsafe calls, restricted to their native modules.
 [lints.rust]
