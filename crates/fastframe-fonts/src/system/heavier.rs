@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use skrifa::MetadataProvider as _;
 
-use super::interface::{Candidate, choose_weights};
-use super::{Heavier, draws, map, map_for_life};
+use super::interface::{Candidate, Choice, choose_weights};
+use super::{Heavier, SCRIPTS, draws, map, map_for_life};
 use crate::Weight;
 
 /// An installed upright face, with what tells it from the rest of its family.
@@ -52,15 +52,16 @@ impl Cut {
 }
 
 /// The faces that draw the weights above regular beside the face `index` of
-/// `path`, whose bytes are `bytes`. A face that varies in weight serves them
-/// all. A static one hands each to the nearest weight of its family among
-/// `cuts` that draws `probe`, and a weight nearest to the face itself is left
+/// `path`, whose bytes are `bytes`, lightest first. A face that varies in
+/// weight serves them all. A static one hands each weight, for each of the
+/// scripts it was chosen for (`probes`), to the nearest weight of its family
+/// among `cuts` that [`fits`]. A weight nearest to the face itself is left
 /// out: the face already draws it.
 pub(crate) fn heavier(
     path: &Path,
     index: u32,
     bytes: &'static [u8],
-    probe: char,
+    probes: &[char],
     cuts: &[Cut],
 ) -> Vec<Heavier> {
     let Some(own) = cuts
@@ -69,52 +70,86 @@ pub(crate) fn heavier(
     else {
         return Vec::new();
     };
-    let mut family = vec![own.face.clone()];
-    if !own.face.variable {
-        family.extend(
-            cuts.iter()
-                .filter(|cut| {
-                    !cut.face.variable
-                        && cut.face.weight > own.face.weight
-                        && (cut.stretch - own.stretch).abs() < f32::EPSILON
-                        && cut.family == own.family
-                        && covers(&cut.face, probe)
-                })
-                .map(|cut| cut.face.clone()),
-        );
-    }
-    let mut mapped: Vec<(PathBuf, &'static [u8])> = vec![(path.to_path_buf(), bytes)];
-    Weight::ALL
+    let above = Weight::ALL
         .into_iter()
-        .zip(choose_weights(&family).unwrap_or_default())
-        .filter(|(weight, choice)| {
-            *weight != Weight::Regular
-                && (own.face.variable || choice.path != path || choice.index != index)
+        .filter(|weight| *weight != Weight::Regular);
+    if own.face.variable {
+        return above
+            .map(|weight| Heavier {
+                weight,
+                bytes,
+                index,
+            })
+            .collect();
+    }
+    let Ok(regular) = skrifa::FontRef::from_index(bytes, index) else {
+        return Vec::new();
+    };
+    // For each probe, the face each of `Weight::ALL` draws it with.
+    let chosen: Vec<Vec<Choice>> = probes
+        .iter()
+        .filter_map(|probe| {
+            let mut family = vec![own.face.clone()];
+            family.extend(
+                cuts.iter()
+                    .filter(|cut| {
+                        !cut.face.variable
+                            && cut.face.weight > own.face.weight
+                            && (cut.stretch - own.stretch).abs() < f32::EPSILON
+                            && cut.family == own.family
+                            && map(&cut.face.path).is_some_and(|data| {
+                                skrifa::FontRef::from_index(&data, cut.face.index).is_ok_and(
+                                    |font| {
+                                        fits(*probe, |c| draws(&regular, c), |c| draws(&font, c))
+                                    },
+                                )
+                            })
+                    })
+                    .map(|cut| cut.face.clone()),
+            );
+            choose_weights(&family)
         })
-        .filter_map(|(weight, choice)| {
+        .collect();
+    let mut mapped: Vec<(PathBuf, &'static [u8])> = vec![(path.to_path_buf(), bytes)];
+    let mut found = Vec::new();
+    for weight in above {
+        let mut taken: Vec<&Choice> = Vec::new();
+        for choices in &chosen {
+            let choice = &choices[weight as usize];
+            if (choice.path == path && choice.index == index) || taken.contains(&choice) {
+                continue;
+            }
+            taken.push(choice);
             let known = mapped.iter().find(|(known, _)| *known == choice.path);
             let bytes = if let Some((_, bytes)) = known {
                 *bytes
             } else {
-                let bytes = map_for_life(&choice.path)?;
-                mapped.push((choice.path, bytes));
+                let Some(bytes) = map_for_life(&choice.path) else {
+                    continue;
+                };
+                mapped.push((choice.path.clone(), bytes));
                 bytes
             };
-            Some(Heavier {
+            found.push(Heavier {
                 weight,
                 bytes,
                 index: choice.index,
-            })
-        })
-        .collect()
+            });
+        }
+    }
+    found
 }
 
-/// Whether a face draws `probe`. A family can be split into files by script,
-/// so one of its weights can lack a script another draws.
-fn covers(face: &Candidate, probe: char) -> bool {
-    map(&face.path).is_some_and(|data| {
-        skrifa::FontRef::from_index(&data, face.index).is_ok_and(|font| draws(&font, probe))
-    })
+/// Whether a heavier face can stand ahead of the regular one for `probe`. It
+/// must draw the script: a family can be split into files by script. It must
+/// also draw no script the regular face lacks, since the fallbacks are ordered
+/// by what their regular faces draw, and it would take that script from the
+/// face chosen for it.
+fn fits(probe: char, regular: impl Fn(char) -> bool, heavier: impl Fn(char) -> bool) -> bool {
+    heavier(probe)
+        && SCRIPTS
+            .iter()
+            .all(|(_, other, _)| regular(*other) || !heavier(*other))
 }
 
 #[cfg(test)]
@@ -172,7 +207,7 @@ mod tests {
         let regular = write(dir.path(), "Regular.ttf", 400, 5);
         let bold = write(dir.path(), "Bold.ttf", 700, 5);
         let bytes = map_for_life(&regular).unwrap();
-        let found = heavier(&regular, 0, bytes, YI, &cuts(&[&bold, &regular]));
+        let found = heavier(&regular, 0, bytes, &[YI], &cuts(&[&bold, &regular]));
         // Medium is nearest regular, which the fallback itself draws.
         assert_eq!(
             drawn(&found),
@@ -188,16 +223,16 @@ mod tests {
         let light = write(dir.path(), "Light.ttf", 300, 5);
         let bytes = map_for_life(&regular).unwrap();
         let mut installed = cuts(&[&regular, &condensed, &light]);
-        assert!(heavier(&regular, 0, bytes, YI, &installed).is_empty());
+        assert!(heavier(&regular, 0, bytes, &[YI], &installed).is_empty());
 
         // Another family's bold, and one that lacks the script.
         let bold = write(dir.path(), "Bold.ttf", 700, 5);
         let mut other = cuts(&[&bold]);
         other[0].family = "Another family".into();
         installed.extend(other);
-        assert!(heavier(&regular, 0, bytes, YI, &installed).is_empty());
+        assert!(heavier(&regular, 0, bytes, &[YI], &installed).is_empty());
         let installed = cuts(&[&regular, &bold]);
-        assert!(heavier(&regular, 0, bytes, '\u{0627}', &installed).is_empty());
+        assert!(heavier(&regular, 0, bytes, &['\u{0627}'], &installed).is_empty());
     }
 
     /// The nearest weight can be a file of the family that lacks the script,
@@ -215,8 +250,43 @@ mod tests {
         installed[1].stretch = installed[0].stretch;
         installed[1].face.weight = 700.0;
         let bytes = map_for_life(&regular).unwrap();
-        let found = heavier(&regular, 0, bytes, YI, &installed);
+        let found = heavier(&regular, 0, bytes, &[YI], &installed);
         assert_eq!(drawn(&found), [(Weight::Bold, 900.0)]);
+    }
+
+    #[test]
+    fn a_heavier_face_never_brings_a_script_the_regular_one_lacks() {
+        let (arabic, bengali) = ('\u{0627}', '\u{0995}');
+        let regular = |character| character == arabic;
+        assert!(fits(arabic, regular, |character| character == arabic));
+        // Its Bengali would come ahead of the face chosen for Bengali.
+        assert!(!fits(arabic, regular, |character| {
+            [arabic, bengali].contains(&character)
+        }));
+        // Lacking one is fine: the regular face behind it draws it.
+        assert!(fits(
+            arabic,
+            |character| [arabic, bengali].contains(&character),
+            regular
+        ));
+    }
+
+    /// Segoe UI is chosen for Arabic and Hebrew at once. A bold that draws
+    /// only the second still serves it, once for each weight.
+    #[test]
+    fn every_script_a_face_was_chosen_for_finds_its_bold() {
+        let dir = tempfile::tempdir().unwrap();
+        let regular = write(dir.path(), "Regular.ttf", 400, 5);
+        let bold = write(dir.path(), "Bold.ttf", 700, 5);
+        let bytes = map_for_life(&regular).unwrap();
+        let installed = cuts(&[&regular, &bold]);
+        for probes in [vec!['\u{0627}', YI], vec![YI, YI]] {
+            let found = heavier(&regular, 0, bytes, &probes, &installed);
+            assert_eq!(
+                drawn(&found),
+                [(Weight::SemiBold, 700.0), (Weight::Bold, 700.0)]
+            );
+        }
     }
 
     #[test]
@@ -224,7 +294,7 @@ mod tests {
         let path =
             Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cjk/CjkCollectionTest.ttc");
         let bytes = map_for_life(&path).unwrap();
-        let found = heavier(&path, 1, bytes, '中', &cuts(&[&path]));
+        let found = heavier(&path, 1, bytes, &['中'], &cuts(&[&path]));
         let weights: Vec<_> = found.iter().map(|face| face.weight).collect();
         assert_eq!(weights, [Weight::Medium, Weight::SemiBold, Weight::Bold]);
         assert!(found.iter().all(|face| face.index == 1));

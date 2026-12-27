@@ -38,10 +38,13 @@ pub(super) fn load() -> Vec<Found> {
     let started = std::time::Instant::now();
     let mut found: Vec<Found> = Vec::new();
     let mut taken: Vec<(PathBuf, u32)> = Vec::new();
+    // What each registered face was chosen to draw, for its heavier weights.
+    let mut serves: Vec<Vec<char>> = Vec::new();
     for (script, probe, _) in SCRIPTS {
         if *script == "han" {
             for face in load_han() {
                 taken.push((face.path.clone(), face.index));
+                serves.push(vec![*probe]);
                 found.push(face);
             }
             continue;
@@ -65,7 +68,11 @@ pub(super) fn load() -> Vec<Found> {
             log::debug!("no face CoreText offers for {script} draws {probe} readably");
             continue;
         };
-        if taken.contains(&(path.clone(), index)) {
+        if let Some(face) = taken
+            .iter()
+            .position(|(known, face)| known == path && *face == index)
+        {
+            serves[face].push(*probe);
             continue;
         }
         let Some(bytes) = map_for_life(path) else {
@@ -73,13 +80,17 @@ pub(super) fn load() -> Vec<Found> {
             continue;
         };
         taken.push((path.clone(), index));
+        serves.push(vec![*probe]);
         found.push(Found {
             script,
             bytes,
             index,
             path: path.clone(),
-            heavier: heavier_in_file(path, index, bytes, *probe),
+            heavier: Vec::new(),
         });
+    }
+    for (face, probes) in found.iter_mut().zip(&serves) {
+        face.heavier = heavier_in_file(&face.path, face.index, face.bytes, probes);
     }
     log::debug!(
         "asked CoreText for {} scripts in {:.1} ms, {} faces registered",
@@ -97,13 +108,13 @@ fn heavier_in_file(
     path: &std::path::Path,
     index: u32,
     bytes: &'static [u8],
-    probe: char,
+    probes: &[char],
 ) -> Vec<Heavier> {
     let cuts: Vec<Cut> = faces(bytes)
         .iter()
         .filter_map(|(index, font)| Cut::read(path, *index, font))
         .collect();
-    heavier(path, index, bytes, probe, &cuts)
+    heavier(path, index, bytes, probes, &cuts)
 }
 
 /// Probe the cascade before mapping the selected files for process lifetime.
@@ -140,13 +151,12 @@ fn load_han() -> Vec<Found> {
         .zip(KEYS)
         .filter_map(|(position, script)| {
             let (path, index) = &candidates[position];
-            let bytes = map_for_life(path)?;
             Some(Found {
                 script,
-                bytes,
+                bytes: map_for_life(path)?,
                 index: *index,
                 path: path.clone(),
-                heavier: heavier_in_file(path, *index, bytes, '中'),
+                heavier: Vec::new(),
             })
         })
         .collect()

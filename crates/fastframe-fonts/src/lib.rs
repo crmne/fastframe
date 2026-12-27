@@ -360,7 +360,15 @@ impl FontSetup {
                 if !self.weights.contains(&heavier.weight) {
                     continue;
                 }
-                let name = format!("{}-{}", fallback.name, heavier.weight.value());
+                // Scripts of one face can have different faces at a weight,
+                // and an app can have named a face of its own like this.
+                let base = format!("{}-{}", fallback.name, heavier.weight.value());
+                let mut name = base.clone();
+                let mut copy = 2;
+                while fonts.font_data.contains_key(&name) {
+                    name = format!("{base}-{copy}");
+                    copy += 1;
+                }
                 let data =
                     fallback_face(heavier.bytes, heavier.index, fallback.scale, heavier.weight);
                 fonts.font_data.insert(name.clone(), Arc::new(data));
@@ -812,6 +820,38 @@ mod tests {
             .weights(&[Weight::SemiBold])
             .definitions_with(fallbacks, None, None);
         assert!(!fonts.font_data.contains_key("fallback-han-700"));
+    }
+
+    #[test]
+    fn heavier_faces_never_replace_a_face_of_the_same_name() {
+        let bytes = include_bytes!("../tests/fixtures/yi/YiTest.ttf");
+        let bold = |bytes| system::Heavier {
+            weight: Weight::Bold,
+            bytes,
+            index: 0,
+        };
+        let other = include_bytes!("../tests/fixtures/tai-le/TaiLeTest.ttf");
+        let fallbacks = Box::leak(Box::new([system::Fallback {
+            name: "fallback-yi".into(),
+            bytes,
+            index: 0,
+            scale: 1.0,
+            heavier: vec![bold(bytes), bold(other)],
+        }]));
+        let own = Arc::new(FontData::from_static(include_bytes!(
+            "../tests/fixtures/tai-le/LimbuTest.ttf"
+        )));
+        let fonts = FontSetup::default()
+            .companion("fallback-yi-700", own.clone())
+            .definitions_with(fallbacks, None, None);
+        assert!(Arc::ptr_eq(&fonts.font_data["fallback-yi-700"], &own));
+        let names = family(&fonts, &Weight::Bold.family());
+        assert_eq!(
+            names[names.len() - 3..],
+            ["fallback-yi-700-2", "fallback-yi-700-3", "fallback-yi"]
+        );
+        let last: &[u8] = (*fonts.font_data["fallback-yi-700-3"].font).as_ref();
+        assert_eq!(last, other);
     }
 
     #[test]

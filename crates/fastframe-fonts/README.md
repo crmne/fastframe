@@ -86,8 +86,11 @@ fonts.
 Variable fallback faces are drawn at the weight of the text (`wght`, clamped
 to the face's range), so regular text is regular even when their default
 instance is Thin. A static face draws regular text, and heavier text takes the
-nearest heavier face of the same family and width (Noto Sans Arabic Bold beside
-Noto Sans Arabic), with the regular face behind it for what it lacks. On macOS
+nearest weight of the same family and width, the regular face included: beside
+Noto Sans Arabic and its Bold, semibold and bold text draw with the Bold, and
+medium text stays regular. The regular face stays behind for what a heavier one
+lacks, and a heavier one that draws a script the regular face does not is
+passed over, so it never takes that script from the face chosen for it. On macOS
 those faces come from the same file, which holds the family's weights. A family
 with no heavier face stays regular: bold is never synthesized.
 

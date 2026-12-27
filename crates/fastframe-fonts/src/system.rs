@@ -476,8 +476,12 @@ mod scan {
                 bytes,
                 index: candidate.index,
                 path: candidate.path.clone(),
-                heavier: heavier(&candidate.path, candidate.index, bytes, *probe, &cuts),
+                heavier: Vec::new(),
             });
+        }
+        for (face, serves) in found.iter_mut().zip(&serves) {
+            let probes: Vec<char> = serves.iter().map(|script| SCRIPTS[*script].1).collect();
+            face.heavier = heavier(&face.path, face.index, face.bytes, &probes, &cuts);
         }
         in_coverage_order(found, &serves)
     }
