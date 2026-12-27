@@ -188,13 +188,6 @@ pub(crate) fn family_faces(
 }
 
 /// An installed upright face of a wanted family.
-#[cfg_attr(
-    not(windows),
-    allow(
-        dead_code,
-        reason = "Windows looks faces up by family; the tests run everywhere"
-    )
-)]
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Candidate {
     pub(crate) path: PathBuf,
@@ -263,13 +256,6 @@ fn walk(dir: &Path, depth: usize, families: &[String], found: &mut Vec<(usize, C
 /// The face each of [`Weight::ALL`] draws with: a face that varies in
 /// weight serves them all, else each takes the nearest static weight, ties
 /// going to the heavier so a medium still stands out from regular.
-#[cfg_attr(
-    not(windows),
-    allow(
-        dead_code,
-        reason = "Windows looks faces up by family; the tests run everywhere"
-    )
-)]
 pub(crate) fn choose_weights(faces: &[Candidate]) -> Option<Vec<Choice>> {
     if let Some(variable) = faces.iter().find(|face| face.variable) {
         let choice = Choice {

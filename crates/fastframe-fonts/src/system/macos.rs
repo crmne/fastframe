@@ -26,7 +26,8 @@ use std::path::PathBuf;
 
 use skrifa::MetadataProvider as _;
 
-use super::{Found, SCRIPTS, draws, faces, map, map_for_life};
+use super::heavier::{Cut, heavier};
+use super::{Found, Heavier, SCRIPTS, draws, faces, map, map_for_life};
 
 /// The face CoreText resolves for each script, mapped into memory.
 ///
@@ -77,6 +78,7 @@ pub(super) fn load() -> Vec<Found> {
             bytes,
             index,
             path: path.clone(),
+            heavier: heavier_in_file(path, index, bytes, *probe),
         });
     }
     log::debug!(
@@ -86,6 +88,22 @@ pub(super) fn load() -> Vec<Found> {
         found.len()
     );
     found
+}
+
+/// The heavier weights beside a face, from its own file: macOS keeps a
+/// family's weights in one collection (`PingFang.ttc`, `GeezaPro.ttc`) or in
+/// one variable face (`SFArabic.ttf`).
+fn heavier_in_file(
+    path: &std::path::Path,
+    index: u32,
+    bytes: &'static [u8],
+    probe: char,
+) -> Vec<Heavier> {
+    let cuts: Vec<Cut> = faces(bytes)
+        .iter()
+        .filter_map(|(index, font)| Cut::read(path, *index, font))
+        .collect();
+    heavier(path, index, bytes, probe, &cuts)
 }
 
 /// Probe the cascade before mapping the selected files for process lifetime.
@@ -122,11 +140,13 @@ fn load_han() -> Vec<Found> {
         .zip(KEYS)
         .filter_map(|(position, script)| {
             let (path, index) = &candidates[position];
+            let bytes = map_for_life(path)?;
             Some(Found {
                 script,
-                bytes: map_for_life(path)?,
+                bytes,
                 index: *index,
                 path: path.clone(),
+                heavier: heavier_in_file(path, *index, bytes, '中'),
             })
         })
         .collect()

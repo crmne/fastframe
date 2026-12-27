@@ -14,7 +14,8 @@ fonts for every other script, for egui.
   the looser text cut.
 - **Weights**: 400 is egui's proportional family; 500, 600 and 700 are
   named families (`inter-medium`, `inter-semibold`, `inter-bold`, whichever
-  face draws them), each falling back like the regular one.
+  face draws them), each falling back like the regular one, with the
+  fallbacks' own heavier faces first.
 - **System fallbacks**: one installed face per script Inter lacks (CJK,
   Arabic, Hebrew, Indic scripts, Thai, Yi, symbols and more), chosen the way
   the desktop would, on Inter's baseline, and Arabic enlarged to read as
@@ -82,9 +83,13 @@ fonts.
 
 ## System fallbacks
 
-Variable fallback faces are drawn at regular weight (`wght=400`, clamped to
-the face's range), even when their default instance is Thin. Static faces
-keep their original weight. Fallbacks remain regular in every UI family.
+Variable fallback faces are drawn at the weight of the text (`wght`, clamped
+to the face's range), so regular text is regular even when their default
+instance is Thin. A static face draws regular text, and heavier text takes the
+nearest heavier face of the same family and width (Noto Sans Arabic Bold beside
+Noto Sans Arabic), with the regular face behind it for what it lacks. On macOS
+those faces come from the same file, which holds the family's weights. A family
+with no heavier face stays regular: bold is never synthesized.
 
 `fastframe_fonts::system::fallbacks()` finds the faces once per process and
 reuses them for every window.

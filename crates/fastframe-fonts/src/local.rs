@@ -243,6 +243,7 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/yi/YiTest.ttf"),
             index: 0,
             scale: 1.0,
+            heavier: Vec::new(),
         };
         let fallbacks = Box::leak(Box::new([fallback]));
         let setup = FontSetup::default().primary(crate::TESTED_PRIMARY);
