@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use skrifa::MetadataProvider as _;
 
 use super::interface::{Candidate, choose_weights};
-use super::{Heavier, draws, map_for_life};
+use super::{Heavier, draws, map, map_for_life};
 use crate::Weight;
 
 /// An installed upright face, with what tells it from the rest of its family.
@@ -78,6 +78,7 @@ pub(crate) fn heavier(
                         && cut.face.weight > own.face.weight
                         && (cut.stretch - own.stretch).abs() < f32::EPSILON
                         && cut.family == own.family
+                        && covers(&cut.face, probe)
                 })
                 .map(|cut| cut.face.clone()),
         );
@@ -99,14 +100,21 @@ pub(crate) fn heavier(
                 mapped.push((choice.path, bytes));
                 bytes
             };
-            let font = skrifa::FontRef::from_index(bytes, choice.index).ok()?;
-            draws(&font, probe).then_some(Heavier {
+            Some(Heavier {
                 weight,
                 bytes,
                 index: choice.index,
             })
         })
         .collect()
+}
+
+/// Whether a face draws `probe`. A family can be split into files by script,
+/// so one of its weights can lack a script another draws.
+fn covers(face: &Candidate, probe: char) -> bool {
+    map(&face.path).is_some_and(|data| {
+        skrifa::FontRef::from_index(&data, face.index).is_ok_and(|font| draws(&font, probe))
+    })
 }
 
 #[cfg(test)]
@@ -190,6 +198,25 @@ mod tests {
         assert!(heavier(&regular, 0, bytes, YI, &installed).is_empty());
         let installed = cuts(&[&regular, &bold]);
         assert!(heavier(&regular, 0, bytes, '\u{0627}', &installed).is_empty());
+    }
+
+    /// The nearest weight can be a file of the family that lacks the script,
+    /// beside a farther one that draws it.
+    #[test]
+    fn a_nearer_face_without_the_script_does_not_hide_one_that_draws_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let regular = write(dir.path(), "Regular.ttf", 400, 5);
+        let black = write(dir.path(), "Black.ttf", 900, 5);
+        let lacking = dir.path().join("Bold.ttf");
+        let limbu = include_bytes!("../../tests/fixtures/tai-le/LimbuTest.ttf");
+        std::fs::write(&lacking, limbu).unwrap();
+        let mut installed = cuts(&[&regular, &lacking, &black]);
+        installed[1].family = installed[0].family.clone();
+        installed[1].stretch = installed[0].stretch;
+        installed[1].face.weight = 700.0;
+        let bytes = map_for_life(&regular).unwrap();
+        let found = heavier(&regular, 0, bytes, YI, &installed);
+        assert_eq!(drawn(&found), [(Weight::Bold, 900.0)]);
     }
 
     #[test]
