@@ -416,6 +416,82 @@ fn windows_buttons_are_drawn_from_the_edges_they_reach() {
     }
 }
 
+/// Changing the language of an open window moves the buttons in the next
+/// frame, both ways: Close answers a click at the edge it moved to, with
+/// Minimize innermost, and nothing answers where the buttons were.
+#[test]
+fn the_buttons_change_ends_in_an_open_window() {
+    let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0));
+    let style = Style {
+        icon: egui::Color32::GRAY,
+        button: egui::Color32::TRANSPARENT,
+        header_height: 48.0,
+    };
+    let ctx = egui::Context::default();
+    let frame = |events: Vec<egui::Event>| {
+        let input = egui::RawInput {
+            screen_rect: Some(screen),
+            events,
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(input, |ui| {
+            caption_buttons(ui, &style, &Labels::default());
+        });
+        output.textures_delta.clear();
+        output
+            .viewport_output
+            .remove(&egui::ViewportId::ROOT)
+            .map(|viewport| viewport.commands)
+            .unwrap_or_default()
+    };
+    let click = |x: f32| {
+        let at = pos2(x, 28.0);
+        let button = |pressed| egui::Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut commands = frame(vec![egui::Event::PointerMoved(at), button(true)]);
+        commands.extend(frame(vec![button(false)]));
+        commands.retain(|command| {
+            matches!(
+                command,
+                egui::ViewportCommand::Close
+                    | egui::ViewportCommand::Minimized(_)
+                    | egui::ViewportCommand::Maximized(_)
+            )
+        });
+        commands
+    };
+    // The middles of the outermost and innermost buttons, from their edge.
+    let (outer, inner) = if cfg!(any(target_os = "linux", target_os = "freebsd")) {
+        (LINUX_MARGIN + 14.0, LINUX_MARGIN + 2.0 * BUTTON + 14.0)
+    } else {
+        (RESIZE_BORDER + 18.0, RESIZE_BORDER + 2.0 * BUTTON + 18.0)
+    };
+    for _ in 0..3 {
+        frame(Vec::new());
+    }
+    for mirrored in [false, true, false] {
+        set_mirrored(&ctx, mirrored);
+        frame(Vec::new());
+        let from = |edge: f32, mirrored: bool| if mirrored { edge } else { 800.0 - edge };
+        let case = format!("mirrored: {mirrored}");
+        assert_eq!(click(from(outer, !mirrored)), [], "{case}: the other end");
+        assert_eq!(
+            click(from(outer, mirrored)),
+            [egui::ViewportCommand::Close],
+            "{case}: the edge"
+        );
+        assert_eq!(
+            click(from(inner, mirrored)),
+            [egui::ViewportCommand::Minimized(true)],
+            "{case}: innermost"
+        );
+    }
+}
+
 /// With the title bar off, nothing is drawn or reserved on Windows and
 /// Linux. macOS keeps the traffic lights, whose room is always reserved.
 #[test]
