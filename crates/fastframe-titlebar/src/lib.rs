@@ -17,6 +17,8 @@
 //! - [`controls`] draws the minimize, maximize and close buttons on Windows
 //!   and Linux: Windows' square caption buttons at the top right, or GNOME's
 //!   round ones in the desktop's button layout, with the icon theme's glyphs;
+//! - [`set_mirrored`] puts those buttons at the opposite ends for a
+//!   right-to-left interface, as Windows and GNOME mirror their own;
 //! - [`resize`] lets the window's edges and corners resize it on Windows and
 //!   Linux;
 //! - [`window_menu`] opens the desktop's window menu where a right-click on
@@ -64,6 +66,7 @@
 
 #![warn(missing_debug_implementations)]
 
+use std::borrow::Cow;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use egui::{Align2, Rect, vec2};
@@ -117,6 +120,29 @@ const fn enabled_for(supported: bool, chosen: bool) -> bool {
 pub fn visible(ctx: &egui::Context) -> bool {
     let fullscreen = ctx.input(|input| input.viewport().fullscreen.unwrap_or(false));
     enabled() && !fullscreen
+}
+
+/// Records whether the app's interface is mirrored for a right-to-left
+/// language. [`controls`] then draws the buttons at the opposite ends of
+/// [`layout`], in the opposite order, so Close keeps the window's edge, and
+/// [`footprint`] measures them there. Call it each frame, before either.
+/// macOS places its traffic lights itself, so nothing changes there.
+pub fn set_mirrored(ctx: &egui::Context, on: bool) {
+    ctx.data_mut(|data| data.insert_temp(mirrored_id(), on));
+}
+
+fn mirrored_id() -> egui::Id {
+    egui::Id::unique("fastframe-titlebar-mirrored")
+}
+
+/// The buttons as this window shows them: `layout`, mirrored when
+/// [`set_mirrored`] says so.
+fn shown<'a>(ctx: &egui::Context, layout: &'a Layout) -> Cow<'a, Layout> {
+    if ctx.data(|data| data.get_temp::<bool>(mirrored_id()).unwrap_or(false)) {
+        Cow::Owned(layout.mirrored())
+    } else {
+        Cow::Borrowed(layout)
+    }
 }
 
 /// Reads the desktop's preferences the buttons follow: on GNOME and KDE
@@ -174,6 +200,16 @@ impl Layout {
         Self {
             left: Vec::new(),
             right: vec![Button::Minimize, Button::Maximize, Button::Close],
+        }
+    }
+
+    /// The layout seen in a mirror: each end's buttons at the other end, in
+    /// the opposite order, so the outermost button stays outermost.
+    #[must_use]
+    pub fn mirrored(&self) -> Self {
+        Self {
+            left: self.right.iter().rev().copied().collect(),
+            right: self.left.iter().rev().copied().collect(),
         }
     }
 
@@ -359,7 +395,8 @@ fn desktop_layout(
 }
 
 /// The buttons this desktop shows: GNOME's or KDE Plasma's layout as
-/// [`init`] read it on Linux, otherwise [`Layout::standard`].
+/// [`init`] read it on Linux, otherwise [`Layout::standard`]. It is the
+/// desktop's own, whatever [`set_mirrored`] says.
 #[must_use]
 pub fn layout() -> &'static Layout {
     #[cfg(any(target_os = "linux", target_os = "freebsd"))]
@@ -469,7 +506,7 @@ pub fn footprint(ctx: &egui::Context, header_height: f32) -> Footprint {
     }
     footprint_for(
         cfg!(any(target_os = "linux", target_os = "freebsd")),
-        layout(),
+        &shown(ctx, layout()),
         header_height,
     )
 }
@@ -637,7 +674,7 @@ fn caption_buttons(ui: &mut egui::Ui, style: &Style, labels: &Labels<'_>) {
     } else {
         (inset, inset, 0.0)
     };
-    let layout = layout();
+    let layout = shown(ui.ctx(), layout());
     for (right, buttons) in [(false, &layout.left), (true, &layout.right)] {
         if buttons.is_empty() {
             continue;
@@ -665,7 +702,7 @@ fn caption_buttons(ui: &mut egui::Ui, style: &Style, labels: &Labels<'_>) {
     }
 }
 
-/// How far in from the window's top and right edges Windows' buttons start,
+/// How far in from the window's top and side edges Windows' buttons start,
 /// and how tall they are: from the edges themselves down to the header's
 /// foot while the window is maximized, so a pointer pushed along the top
 /// edge or into the corner lands on them, as on Windows' own title bar.

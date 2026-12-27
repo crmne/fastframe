@@ -220,6 +220,45 @@ fn the_plasma_themes_kwin_defaults_fill_in_under_the_users() {
     );
 }
 
+/// Mirrored, each end's buttons go to the other end with the outermost one
+/// still outermost, and mirroring twice gives the layout back.
+#[test]
+fn a_mirrored_layout_keeps_the_outermost_button_outermost() {
+    use Button::*;
+    assert_eq!(
+        Layout::standard().mirrored(),
+        Layout {
+            left: vec![Close, Maximize, Minimize],
+            right: vec![],
+        }
+    );
+    let split = Layout::from_gnome("close,minimize:maximize").unwrap();
+    assert_eq!(
+        split.mirrored(),
+        Layout {
+            left: vec![Maximize],
+            right: vec![Minimize, Close],
+        }
+    );
+    assert_eq!(split.mirrored().mirrored(), split);
+}
+
+/// The buttons' room follows them to the other end, and back once the
+/// interface reads left to right again.
+#[test]
+fn a_mirrored_interface_moves_the_buttons_room() {
+    let ctx = egui::Context::default();
+    let room = || footprint_for(false, &shown(&ctx, &Layout::standard()), 48.0);
+    let right = room();
+    assert_eq!((right.left, right.right), (0.0, 113.0));
+    set_mirrored(&ctx, true);
+    let left = room();
+    assert_eq!((left.left, left.right), (113.0, 0.0));
+    assert_eq!(left.height, right.height);
+    set_mirrored(&ctx, false);
+    assert_eq!(room(), right);
+}
+
 #[test]
 fn the_buttons_take_their_slots_and_a_margin() {
     let standard = Layout::standard();
@@ -328,7 +367,8 @@ fn windows_buttons_reach_the_edges_the_resize_border_leaves() {
 }
 
 /// The buttons Windows' controls draw fill the top right corner of a
-/// maximized window and stop at the resize border of a restored one.
+/// maximized window and stop at the resize border of a restored one. In a
+/// mirrored interface they do the same at the top left.
 #[cfg(windows)]
 #[test]
 fn windows_buttons_are_drawn_from_the_edges_they_reach() {
@@ -338,8 +378,9 @@ fn windows_buttons_are_drawn_from_the_edges_they_reach() {
         button: egui::Color32::TRANSPARENT,
         header_height: 48.0,
     };
-    for maximized in [true, false] {
+    for (maximized, mirrored) in [(true, false), (false, false), (true, true), (false, true)] {
         let ctx = egui::Context::default();
+        set_mirrored(&ctx, mirrored);
         for _ in 0..3 {
             let mut input = egui::RawInput {
                 screen_rect: Some(screen),
@@ -352,15 +393,26 @@ fn windows_buttons_are_drawn_from_the_edges_they_reach() {
             });
             output.textures_delta.clear();
         }
-        let id = egui::Id::unique("fastframe-titlebar-right");
-        let buttons = ctx.memory(|memory| memory.area_rect(id));
-        let (inset, height) = windows_buttons(maximized, 48.0);
-        let expected = Rect::from_min_max(
-            pos2(800.0 - inset - 3.0 * 36.0, inset),
-            pos2(800.0 - inset, 48.0),
+        let drawn = |id: &str| ctx.memory(|memory| memory.area_rect(egui::Id::unique(id)));
+        let (left, right) = (
+            drawn("fastframe-titlebar-left"),
+            drawn("fastframe-titlebar-right"),
         );
-        assert_eq!(buttons, Some(expected), "maximized: {maximized}");
-        assert_eq!(expected.height(), height);
+        let (buttons, other) = if mirrored {
+            (left, right)
+        } else {
+            (right, left)
+        };
+        let (inset, height) = windows_buttons(maximized, 48.0);
+        let start = if mirrored {
+            inset
+        } else {
+            800.0 - inset - 3.0 * 36.0
+        };
+        let expected = Rect::from_min_size(pos2(start, inset), vec2(3.0 * 36.0, height));
+        let case = format!("maximized: {maximized}, mirrored: {mirrored}");
+        assert_eq!(buttons, Some(expected), "{case}");
+        assert_eq!(other, None, "{case}: nothing at the other end");
     }
 }
 

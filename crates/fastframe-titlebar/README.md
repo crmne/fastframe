@@ -13,6 +13,7 @@ This crate holds what such a header needs on all three.
 | `drag` | drag from the press itself; double-click as System Settings says | drag; double-click maximizes or restores; right-click asks for the window menu | same as Windows |
 | `footprint` | the traffic lights' room | the three buttons' room | the desktop's buttons' room, at either end |
 | `controls` | nothing (native traffic lights) | square caption buttons, red under Close | GNOME's round buttons in GNOME's or KWin's button layout, with the icon theme's glyphs |
+| `set_mirrored` | nothing (AppKit places the traffic lights) | the buttons at the left, Close at the edge | the desktop's layout mirrored |
 | `resize` | nothing (native edges) | edges and corners | edges and corners |
 | `window_menu` | nothing | the system menu | the compositor's window menu on Wayland; nothing on X11 |
 
@@ -39,6 +40,9 @@ fastframe_titlebar::install(&ctx);
 
 // In logic, every frame (macOS; nothing elsewhere):
 fastframe_titlebar::align_traffic_lights(frame, ctx, HEADER_HEIGHT);
+
+// Each frame, before the header, in an app with right-to-left languages:
+fastframe_titlebar::set_mirrored(&ctx, locale_is_rtl);
 
 // In the header:
 let room = fastframe_titlebar::footprint(ui.ctx(), HEADER_HEIGHT);
@@ -101,6 +105,11 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   points from the edges. The glyphs are the icon theme's
   `window-*-symbolic` icons, filled white so egui can tint them, with Lucide
   outlines when the theme has none.
+- **Right to left.** With `set_mirrored(ctx, true)` the buttons change ends
+  and order, so a mirrored interface keeps them opposite its navigation, as
+  Windows and GNOME do in a right-to-left language: Close is at the left edge
+  on Windows, and `Footprint::left` holds the room. `layout` still returns
+  the desktop's own; `Layout::mirrored` gives the other.
 - **Resizing** starts within 5 points of an edge, or 10 points along it from
   a corner, and not while the window is maximized.
 - **Window menu.** A right-click on a `drag` area asks for the menu a native
