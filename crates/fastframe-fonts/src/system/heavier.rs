@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use skrifa::MetadataProvider as _;
 
-use super::interface::{Candidate, Choice, choose_weights};
+use super::interface::{Candidate, Choice, choose_weights, nearer};
 use super::{Heavier, SCRIPTS, draws, map, map_for_life};
 use crate::Weight;
 
@@ -55,7 +55,8 @@ impl Cut {
 /// `path`, whose bytes are `bytes`, lightest first. A face that varies in
 /// weight serves them all. A static one hands each weight, for each of the
 /// scripts it was chosen for (`probes`), to the nearest weight of its family
-/// among `cuts` that [`fits`]. A weight nearest to the face itself is left
+/// among `cuts` that [`fits`], and lists the nearest first, since the first
+/// face to draw a character wins. A weight nearest to the face itself is left
 /// out: the face already draws it.
 pub(crate) fn heavier(
     path: &Path,
@@ -111,15 +112,22 @@ pub(crate) fn heavier(
         })
         .collect();
     let mut mapped: Vec<(PathBuf, &'static [u8])> = vec![(path.to_path_buf(), bytes)];
+    let weight_of = |choice: &Choice| {
+        cuts.iter()
+            .find(|cut| cut.face.path == choice.path && cut.face.index == choice.index)
+            .map_or(own.face.weight, |cut| cut.face.weight)
+    };
     let mut found = Vec::new();
     for weight in above {
         let mut taken: Vec<&Choice> = Vec::new();
         for choices in &chosen {
             let choice = &choices[weight as usize];
-            if (choice.path == path && choice.index == index) || taken.contains(&choice) {
-                continue;
+            if (choice.path != path || choice.index != index) && !taken.contains(&choice) {
+                taken.push(choice);
             }
-            taken.push(choice);
+        }
+        taken.sort_by(|one, other| nearer(weight, weight_of(one), weight_of(other)));
+        for choice in taken {
             let known = mapped.iter().find(|(known, _)| *known == choice.path);
             let bytes = if let Some((_, bytes)) = known {
                 *bytes
@@ -162,14 +170,22 @@ mod tests {
     /// A copy of the Yi fixture that says it weighs `weight` and is `width`
     /// wide (5 is normal), as the `OS/2` table counts them.
     fn write(dir: &Path, name: &str, weight: u16, width: u16) -> PathBuf {
-        let mut bytes = include_bytes!("../../tests/fixtures/yi/YiTest.ttf").to_vec();
+        let yi = include_bytes!("../../tests/fixtures/yi/YiTest.ttf");
+        write_font(dir, name, yi.to_vec(), weight, width)
+    }
+
+    /// Where the table `tag` of a font file begins.
+    fn table(bytes: &[u8], tag: &[u8; 4]) -> usize {
         let tables = usize::from(u16::from_be_bytes([bytes[4], bytes[5]]));
         let record = (0..tables)
             .map(|table| 12 + table * 16)
-            .find(|record| bytes[*record..record + 4] == *b"OS/2")
+            .find(|record| bytes[*record..record + 4] == *tag)
             .unwrap();
-        let offset = u32::from_be_bytes(bytes[record + 8..record + 12].try_into().unwrap());
-        let offset = offset as usize;
+        u32::from_be_bytes(bytes[record + 8..record + 12].try_into().unwrap()) as usize
+    }
+
+    fn write_font(dir: &Path, name: &str, mut bytes: Vec<u8>, weight: u16, width: u16) -> PathBuf {
+        let offset = table(&bytes, b"OS/2");
         bytes[offset + 4..offset + 6].copy_from_slice(&weight.to_be_bytes());
         bytes[offset + 6..offset + 8].copy_from_slice(&width.to_be_bytes());
         let path = dir.join(name);
@@ -252,6 +268,58 @@ mod tests {
         let bytes = map_for_life(&regular).unwrap();
         let found = heavier(&regular, 0, bytes, &[YI], &installed);
         assert_eq!(drawn(&found), [(Weight::Bold, 900.0)]);
+    }
+
+    /// Points the last character of a font's `cmap` at a glyph it lacks.
+    fn without_last_character(mut bytes: Vec<u8>) -> Vec<u8> {
+        let read = |bytes: &[u8], at: usize| u16::from_be_bytes([bytes[at], bytes[at + 1]]);
+        let cmap = table(&bytes, b"cmap");
+        for record in 0..usize::from(read(&bytes, cmap + 2)) {
+            let at = cmap + 4 + record * 8 + 4;
+            let offset = u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap());
+            let subtable = cmap + offset as usize;
+            assert_eq!(read(&bytes, subtable), 4, "a format 4 subtable");
+            // Four arrays, one entry a segment, with a pad after the ends;
+            // the last segment only closes the list.
+            let size = usize::from(read(&bytes, subtable + 6));
+            let segment = size - 4;
+            let start = read(&bytes, subtable + 16 + size + segment);
+            let delta = subtable + 16 + 2 * size + segment;
+            bytes[delta..delta + 2].copy_from_slice(&0xfff0_u16.wrapping_sub(start).to_be_bytes());
+        }
+        bytes
+    }
+
+    /// The semibold serves the script the bold lacks, and draws the bold's
+    /// script too: ahead of the bold, it would take that from it.
+    #[test]
+    fn the_nearest_of_several_faces_at_a_weight_comes_first() {
+        const CIRCLE: char = '\u{25cc}';
+        const KA: char = '\u{0995}';
+        let bengali = include_bytes!("../../tests/fixtures/bengali/BengaliTest.ttf").to_vec();
+        let dir = tempfile::tempdir().unwrap();
+        let regular = write_font(dir.path(), "Regular.ttf", bengali.clone(), 400, 5);
+        let semibold = write_font(dir.path(), "SemiBold.ttf", bengali.clone(), 600, 5);
+        let lacking = without_last_character(bengali);
+        let bold = write_font(dir.path(), "Bold.ttf", lacking, 700, 5);
+        let data = std::fs::read(&bold).unwrap();
+        let font = skrifa::FontRef::new(&data).unwrap();
+        assert!(draws(&font, KA) && !draws(&font, CIRCLE));
+
+        let bytes = map_for_life(&regular).unwrap();
+        let installed = cuts(&[&regular, &semibold, &bold]);
+        for probes in [[CIRCLE, KA], [KA, CIRCLE]] {
+            let found = heavier(&regular, 0, bytes, &probes, &installed);
+            assert_eq!(
+                drawn(&found),
+                [
+                    (Weight::Medium, 600.0),
+                    (Weight::SemiBold, 600.0),
+                    (Weight::Bold, 700.0),
+                    (Weight::Bold, 600.0),
+                ]
+            );
+        }
     }
 
     #[test]

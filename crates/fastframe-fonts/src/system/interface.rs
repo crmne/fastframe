@@ -253,9 +253,17 @@ fn walk(dir: &Path, depth: usize, families: &[String], found: &mut Vec<(usize, C
     }
 }
 
+/// Orders two static weights by how near they are to `weight`, ties going to
+/// the heavier so a medium still stands out from regular.
+pub(crate) fn nearer(weight: Weight, one: f32, other: f32) -> std::cmp::Ordering {
+    let distance = |face: f32| (face - weight.value()).abs();
+    distance(one)
+        .total_cmp(&distance(other))
+        .then(other.total_cmp(&one))
+}
+
 /// The face each of [`Weight::ALL`] draws with: a face that varies in
-/// weight serves them all, else each takes the nearest static weight, ties
-/// going to the heavier so a medium still stands out from regular.
+/// weight serves them all, else each takes the [`nearer`] static weight.
 pub(crate) fn choose_weights(faces: &[Candidate]) -> Option<Vec<Choice>> {
     if let Some(variable) = faces.iter().find(|face| face.variable) {
         let choice = Choice {
@@ -269,12 +277,7 @@ pub(crate) fn choose_weights(faces: &[Candidate]) -> Option<Vec<Choice>> {
         .map(|weight| {
             faces
                 .iter()
-                .min_by(|one, other| {
-                    let distance = |face: &Candidate| (face.weight - weight.value()).abs();
-                    distance(one)
-                        .total_cmp(&distance(other))
-                        .then(other.weight.total_cmp(&one.weight))
-                })
+                .min_by(|one, other| nearer(*weight, one.weight, other.weight))
                 .map(|face| Choice {
                     path: face.path.clone(),
                     index: face.index,
