@@ -155,15 +155,22 @@ pub trait PaletteBase: Palette {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PaletteFile {
-    #[serde(default = "default_base")]
-    base: String,
+    #[serde(default)]
+    base: FileBase,
     #[serde(default)]
     colors: BTreeMap<String, String>,
 }
 
-/// The `base` of a file that names none.
-fn default_base() -> String {
-    "dark".to_owned()
+/// A file's `base`. The built-in ones read as [`Base`] does, so
+/// `{"dark": null}` still counts; any other string is a name for the app.
+#[derive(Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase", expecting = "`base` must be a name")]
+enum FileBase {
+    #[default]
+    Dark,
+    Light,
+    #[serde(untagged)]
+    Named(String),
 }
 
 /// Reads a palette file: its base, then each colour it sets.
@@ -173,10 +180,12 @@ fn default_base() -> String {
 /// palette does not have. The error names the base or the colour.
 pub fn parse_palette<P: Palette>(text: &str) -> Result<P, String> {
     let file: PaletteFile = serde_json::from_str(text).map_err(|error| error.to_string())?;
-    let mut palette = match file.base.as_str() {
-        "dark" => P::base(Base::Dark),
-        "light" => P::base(Base::Light),
-        name => P::named_base(name).ok_or_else(|| format!("unknown base: {name}"))?,
+    let mut palette = match file.base {
+        FileBase::Dark => P::base(Base::Dark),
+        FileBase::Light => P::base(Base::Light),
+        FileBase::Named(name) => {
+            P::named_base(&name).ok_or_else(|| format!("unknown base: {name}"))?
+        }
     };
     for (name, value) in &file.colors {
         let color =
@@ -385,6 +394,8 @@ mod tests {
             ("{}", Base::Dark),
             (r#"{"base":"dark"}"#, Base::Dark),
             (r#"{"base":"light"}"#, Base::Light),
+            (r#"{"base":{"dark":null}}"#, Base::Dark),
+            (r#"{"base":{"light":null}}"#, Base::Light),
         ] {
             assert_eq!(
                 parse_palette::<WithPaper>(text).unwrap(),
@@ -418,6 +429,7 @@ mod tests {
             r#"{"base":""}"#,
             r#"{"base":null}"#,
             r#"{"base":"Dark"}"#,
+            r#"{"base":{"paper":null}}"#,
             r#"{"typo":true}"#,
             "not json",
         ] {
