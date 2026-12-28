@@ -40,7 +40,8 @@
 //! colours to override, as `#RRGGBB` or `#RRGGBBAA`. The sixteen names in
 //! [`BASE_COLORS`] are the ones every app understands; an app may add its own
 //! (ZapFast's chat and bubble colours) and derive them from the base ones when
-//! a file leaves them out ([`Palette::derive`]).
+//! a file leaves them out ([`Palette::derive`]). It may also offer further
+//! bases by name ([`Palette::named_base`]).
 //!
 //! [`Catalog`] lists the palette files in a directory on a background thread,
 //! installs the [`presets`] there as files and, on Linux, adds the current
@@ -116,6 +117,18 @@ pub trait Palette: Clone + PartialEq + Send + 'static {
     /// The app's own dark or light palette.
     fn base(base: Base) -> Self;
 
+    /// Another of the app's own palettes a file may start from, by the name
+    /// it gives as its `base`. `None` for a name the app does not have, which
+    /// makes the file invalid.
+    ///
+    /// It is never asked for `dark` or `light`: those are [`Palette::base`].
+    /// The default has no further bases.
+    #[must_use]
+    fn named_base(name: &str) -> Option<Self> {
+        let _ = name;
+        None
+    }
+
     /// Sets the colour called `name`. Returns `false` for a name this
     /// palette does not have, which makes the file invalid.
     fn set(&mut self, name: &str, color: Color32) -> bool;
@@ -133,7 +146,8 @@ pub trait Palette: Clone + PartialEq + Send + 'static {
 /// A palette that says which base it was built on, so a [`Pair`] can offer
 /// light palettes for light mode and dark ones for dark mode.
 pub trait PaletteBase: Palette {
-    /// The base this palette started from: the `base` its file named.
+    /// The base this palette started from: the `base` its file named, or
+    /// for a [`Palette::named_base`] whether that one is dark or light.
     fn palette_base(&self) -> Base;
 }
 
@@ -141,20 +155,29 @@ pub trait PaletteBase: Palette {
 #[derive(serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PaletteFile {
-    #[serde(default)]
-    base: Base,
+    #[serde(default = "default_base")]
+    base: String,
     #[serde(default)]
     colors: BTreeMap<String, String>,
 }
 
+/// The `base` of a file that names none.
+fn default_base() -> String {
+    "dark".to_owned()
+}
+
 /// Reads a palette file: its base, then each colour it sets.
 ///
-/// Fails on invalid JSON, an unknown field, a colour that is not `#RRGGBB`
-/// or `#RRGGBBAA`, or a colour name the palette does not have. The error
-/// names the colour.
+/// Fails on invalid JSON, an unknown field, a base the palette does not
+/// have, a colour that is not `#RRGGBB` or `#RRGGBBAA`, or a colour name the
+/// palette does not have. The error names the base or the colour.
 pub fn parse_palette<P: Palette>(text: &str) -> Result<P, String> {
     let file: PaletteFile = serde_json::from_str(text).map_err(|error| error.to_string())?;
-    let mut palette = P::base(file.base);
+    let mut palette = match file.base.as_str() {
+        "dark" => P::base(Base::Dark),
+        "light" => P::base(Base::Light),
+        name => P::named_base(name).ok_or_else(|| format!("unknown base: {name}"))?,
+    };
     for (name, value) in &file.colors {
         let color =
             parse_color(value).ok_or_else(|| format!("{name}: expected #RRGGBB or #RRGGBBAA"))?;
@@ -312,6 +335,78 @@ mod tests {
         );
     }
 
+    /// A palette with one base of its own, `paper`, a light one.
+    #[derive(Clone, Debug, PartialEq)]
+    struct WithPaper(Colors);
+
+    const PAPER: Color32 = Color32::from_rgb(0xfb, 0xf1, 0xc7);
+
+    impl Palette for WithPaper {
+        fn base(base: Base) -> Self {
+            Self(Colors::base(base))
+        }
+
+        fn named_base(name: &str) -> Option<Self> {
+            assert!(!matches!(name, "dark" | "light"), "asked for {name}");
+            (name == "paper").then(|| {
+                let mut paper = Self::base(Base::Light);
+                assert!(paper.set("window", PAPER) && paper.set("chat", PAPER));
+                paper
+            })
+        }
+
+        fn set(&mut self, name: &str, color: Color32) -> bool {
+            self.0.set(name, color)
+        }
+
+        fn derive(&mut self, given: &BTreeSet<&str>) {
+            self.0.derive(given);
+        }
+    }
+
+    #[test]
+    fn a_file_can_start_from_a_base_the_app_names() {
+        let WithPaper(palette) =
+            parse_palette(r##"{"base":"paper","colors":{"accent":"#c22d30"}}"##).unwrap();
+        assert!(!palette.dark);
+        assert_eq!(palette.get("window"), PAPER);
+        assert_eq!(palette.get("chat"), PAPER, "inherited, not derived");
+        assert_eq!(palette.get("text"), Color32::WHITE);
+        assert_eq!(palette.get("accent"), Color32::from_rgb(0xc2, 0x2d, 0x30));
+
+        let WithPaper(derived) =
+            parse_palette(r##"{"base":"paper","colors":{"window":"#102030"}}"##).unwrap();
+        assert_eq!(derived.get("chat"), Color32::from_rgb(0x10, 0x20, 0x30));
+    }
+
+    #[test]
+    fn dark_and_light_stay_the_apps_own_beside_named_bases() {
+        for (text, base) in [
+            ("{}", Base::Dark),
+            (r#"{"base":"dark"}"#, Base::Dark),
+            (r#"{"base":"light"}"#, Base::Light),
+        ] {
+            assert_eq!(
+                parse_palette::<WithPaper>(text).unwrap(),
+                WithPaper::base(base),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_base_the_app_does_not_have_is_named_in_the_error() {
+        assert_eq!(
+            parse_palette::<WithPaper>(r#"{"base":"Paper"}"#).unwrap_err(),
+            "unknown base: Paper"
+        );
+        assert_eq!(
+            parse_palette::<Colors>(r#"{"base":"paper"}"#).unwrap_err(),
+            "unknown base: paper",
+            "an app without named bases takes only dark and light"
+        );
+    }
+
     #[test]
     fn invalid_palettes_are_rejected() {
         for text in [
@@ -320,6 +415,9 @@ mod tests {
             r##"{"colors":{"text":"ffffff"}}"##,
             r##"{"colors":{"typo":"#ffffff"}}"##,
             r#"{"base":"system"}"#,
+            r#"{"base":""}"#,
+            r#"{"base":null}"#,
+            r#"{"base":"Dark"}"#,
             r#"{"typo":true}"#,
             "not json",
         ] {

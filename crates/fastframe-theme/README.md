@@ -31,6 +31,11 @@ impl fastframe_theme::Palette for Palette {
         true
     }
 
+    // Optional: further palettes of the app a file may start from.
+    fn named_base(name: &str) -> Option<Self> {
+        (name == "midnight").then(Palette::midnight)
+    }
+
     // Optional: fill app-only colours from the base ones a file set.
     fn derive(&mut self, given: &BTreeSet<&str>) {
         if given.contains("window") && !given.contains("chat") {
@@ -40,8 +45,9 @@ impl fastframe_theme::Palette for Palette {
 }
 ```
 
-A palette file names a `base` (`dark`, the default, or `light`) and the
-colours it overrides, as `#RRGGBB` or `#RRGGBBAA`:
+A palette file names a `base` (`dark`, the default, `light`, or a name the
+app offers through `named_base`) and the colours it overrides, as `#RRGGBB`
+or `#RRGGBBAA`:
 
 ```json
 { "base": "light", "colors": { "accent": "#907aa9", "danger": "#b4637a" } }
@@ -50,8 +56,10 @@ colours it overrides, as `#RRGGBB` or `#RRGGBBAA`:
 `BASE_COLORS` lists the sixteen names every app reads (`window`, `panel`,
 `surface`, `surface_hover`, `surface_active`, `outline`, `text`,
 `secondary`, `dim`, `accent`, `accent_hover`, `on_accent`, `danger`,
-`warning`, `overlay`, `shadow`); an app may accept more. Unknown names and
-fields make a file invalid, so a typo is reported rather than ignored.
+`warning`, `overlay`, `shadow`); an app may accept more. An unknown base,
+colour or field makes a file invalid, so a typo is reported rather than
+ignored. A file with a named base is for the apps that have it: the others
+report it as invalid.
 
 A file in the themes folder may also be a link to a palette kept elsewhere,
 such as one pywal, wallust or matugen writes on every wallpaper change. The
@@ -136,7 +144,8 @@ than only between the app's own light and dark palettes. An empty slot is
 the app's own palette for that base, so `Pair::default()` is the usual
 follow system and settings without a pair keep their look.
 
-The palette type says which base it was built on:
+The palette type says which base it was built on. For one that started from a
+named base, that is whether it is dark or light:
 
 ```rust
 impl fastframe_theme::PaletteBase for Palette {
