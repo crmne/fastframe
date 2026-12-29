@@ -27,7 +27,9 @@ the app, and the app keeps no copy that could disagree.
 - **Linux** reads the entry back, and treats `Hidden=true` or
   `X-GNOME-Autostart-enabled=false` (how desktops turn an entry off without
   deleting it) as off. An AppImage registers its `$APPIMAGE` path, not the
-  temporary mount it runs from.
+  temporary mount it runs from. A package that starts the app through a
+  wrapper script (Nix, for example) sets `FASTFRAME_AUTOSTART_EXEC` to the
+  script's path in it, so the script is registered, not the executable it runs.
 - **Flatpak** cannot write the host's autostart folder, so it asks the portal,
   which may ask the person first, and is told no with
   `io::ErrorKind::PermissionDenied`. The portal cannot be asked what it
