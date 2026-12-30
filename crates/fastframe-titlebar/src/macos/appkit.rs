@@ -5,7 +5,7 @@
 #![allow(unsafe_code)]
 
 use objc2_app_kit::{NSView, NSWindowButton};
-use objc2_foundation::{NSString, NSUserDefaults};
+use objc2_foundation::{NSRect, NSString, NSUserDefaults};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 
 /// Moves the standard buttons of `frame`'s window into a bar `height`
@@ -94,9 +94,14 @@ pub(crate) fn double_click_defaults() -> (Option<String>, bool) {
 /// Each window's latest left mouse-down. A header press takes it, and the
 /// window then remembers it was taken until its next mouse-down.
 #[derive(Default)]
-struct MouseDowns(
-    std::collections::HashMap<isize, Option<objc2::rc::Retained<objc2_app_kit::NSEvent>>>,
-);
+struct MouseDowns(std::collections::HashMap<isize, Press>);
+
+struct Press {
+    event: Option<objc2::rc::Retained<objc2_app_kit::NSEvent>>,
+    // The frame before AppKit handles the second mouse-down. A quick
+    // double-click may already have resized the window when egui sees it.
+    zoom_frame: Option<(f64, NSRect)>,
+}
 
 /// What [`MouseDowns::take`] found for a window.
 #[derive(Debug)]
@@ -110,16 +115,33 @@ enum Kept {
 }
 
 impl MouseDowns {
-    fn record(&mut self, event: &objc2_app_kit::NSEvent) {
+    fn record(&mut self, event: &objc2_app_kit::NSEvent, zoom_frame: Option<NSRect>) {
         use objc2::Message;
 
-        self.0.insert(event.windowNumber(), Some(event.retain()));
+        self.0.insert(
+            event.windowNumber(),
+            Press {
+                event: Some(event.retain()),
+                zoom_frame: zoom_frame.map(|frame| (event.timestamp(), frame)),
+            },
+        );
+    }
+
+    /// AppKit can zoom during the drag begun by the first press. A second
+    /// zoom would put the window straight back where it started.
+    fn needs_zoom(&mut self, number: isize, timestamp: f64, frame: NSRect) -> bool {
+        // A later press replaces a pending zoom even if egui never saw the
+        // release (for instance, after a focus change).
+        self.0
+            .get_mut(&number)
+            .and_then(|press| press.zoom_frame.take_if(|(time, _)| *time == timestamp))
+            == Some((timestamp, frame))
     }
 
     /// `window`'s press, once.
     fn take(&mut self, window: isize) -> Kept {
         match self.0.get_mut(&window) {
-            Some(kept) => kept.take().map_or(Kept::Taken, Kept::Press),
+            Some(kept) => kept.event.take().map_or(Kept::Taken, Kept::Press),
             None => Kept::Unknown,
         }
     }
@@ -155,6 +177,13 @@ pub(crate) fn record_presses() {
     let block = RcBlock::new(|event: NonNull<NSEvent>| {
         // SAFETY: AppKit hands a local monitor a live event.
         let event_ref = unsafe { event.as_ref() };
+        let zoom_frame = if event_ref.clickCount() == 2 {
+            MainThreadMarker::new()
+                .and_then(|mtm| event_ref.window(mtm))
+                .map(|w| w.frame())
+        } else {
+            None
+        };
         MOUSE_DOWNS.with_borrow_mut(|downs| {
             // Forget presses in windows that have since closed.
             if let Some(mtm) = MainThreadMarker::new() {
@@ -163,7 +192,7 @@ pub(crate) fn record_presses() {
                     .0
                     .retain(|window, _| app.windowWithWindowNumber(*window).is_some());
             }
-            downs.record(event_ref);
+            downs.record(event_ref, zoom_frame);
         });
         event.as_ptr()
     });
@@ -177,7 +206,11 @@ pub(crate) fn record_presses() {
 }
 
 /// See [`super::title_bar_press`]. Ported from Spotifast, which shipped it.
-pub(crate) fn title_bar_press(window: Option<isize>, down: bool) -> bool {
+pub(crate) fn title_bar_press(
+    window: Option<isize>,
+    down: bool,
+    request_zoom: impl FnOnce(isize, f64),
+) -> bool {
     use objc2::{MainThreadMarker, sel};
     use objc2_app_kit::{NSApplication, NSEventType};
     use objc2_foundation::NSObjectNSDelayedPerforming;
@@ -218,28 +251,46 @@ pub(crate) fn title_bar_press(window: Option<isize>, down: bool) -> bool {
         }
         return false;
     }
-    // Performed after a delay of zero, so egui finishes this frame before
-    // AppKit starts resizing the window.
-    // SAFETY: both NSWindow selectors take one optional sender argument.
-    unsafe {
-        match super::double_click_action() {
-            super::DoubleClick::Fill | super::DoubleClick::Nothing => {}
-            super::DoubleClick::Minimize => {
-                window.performSelector_withObject_afterDelay(sel!(performMiniaturize:), None, 0.0)
-            }
-            super::DoubleClick::Zoom => {
-                window.performSelector_withObject_afterDelay(sel!(performZoom:), None, 0.0)
+    match super::double_click_action() {
+        super::DoubleClick::Fill | super::DoubleClick::Nothing => {}
+        super::DoubleClick::Minimize => {
+            // SAFETY: NSWindow's performMiniaturize: takes one optional sender.
+            unsafe {
+                window.performSelector_withObject_afterDelay(sel!(performMiniaturize:), None, 0.0);
             }
         }
+        super::DoubleClick::Zoom => request_zoom(window.windowNumber(), event.timestamp()),
     }
     false
+}
+
+/// Check after AppKit dispatches the release. A native mouse-up monitor
+/// would run before AppKit has a chance to resize the window.
+pub(crate) fn finish_zoom(number: isize, timestamp: f64) {
+    use objc2::{MainThreadMarker, sel};
+    use objc2_app_kit::NSApplication;
+    use objc2_foundation::NSObjectNSDelayedPerforming;
+
+    let Some(window) = MainThreadMarker::new()
+        .and_then(|mtm| NSApplication::sharedApplication(mtm).windowWithWindowNumber(number))
+    else {
+        return;
+    };
+    let frame = window.frame();
+    if MOUSE_DOWNS.with_borrow_mut(|downs| downs.needs_zoom(number, timestamp, frame)) {
+        // SAFETY: NSWindow's performZoom: takes one optional sender. Let
+        // egui finish drawing before AppKit starts resizing the window.
+        unsafe {
+            window.performSelector_withObject_afterDelay(sel!(performZoom:), None, 0.0);
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use objc2::rc::Retained;
     use objc2_app_kit::{NSEvent, NSEventModifierFlags, NSEventType};
-    use objc2_foundation::NSPoint;
+    use objc2_foundation::{NSPoint, NSRect, NSSize};
 
     use super::{Kept, MOUSE_DOWNS, MouseDowns, title_bar_press};
 
@@ -262,26 +313,51 @@ mod tests {
     #[test]
     fn a_window_takes_only_its_own_press_once() {
         let mut downs = MouseDowns::default();
-        downs.record(&mouse_down(7, 2, 1.));
-        downs.record(&mouse_down(8, 1, 2.));
-        downs.record(&mouse_down(7, 1, 3.));
+        downs.record(&mouse_down(7, 2, 1.), None);
+        downs.record(&mouse_down(8, 1, 2.), None);
+        downs.record(&mouse_down(7, 1, 3.), None);
         assert!(matches!(downs.take(7), Kept::Press(e) if e.clickCount() == 1));
         assert!(matches!(downs.take(7), Kept::Taken));
         assert!(matches!(downs.take(9), Kept::Unknown));
         assert!(matches!(downs.take(8), Kept::Press(e) if e.clickCount() == 1));
-        downs.record(&mouse_down(7, 2, 4.));
+        downs.record(&mouse_down(7, 2, 4.), None);
         assert!(matches!(downs.take(7), Kept::Press(e) if e.clickCount() == 2));
     }
 
     #[test]
+    fn a_native_zoom_or_restore_is_not_undone_on_release() {
+        let small = NSRect::new(NSPoint::new(50., 50.), NSSize::new(1240., 800.));
+        let large = NSRect::new(NSPoint::new(0., 0.), NSSize::new(1512., 949.));
+        for (before, after) in [(small, large), (large, small)] {
+            let mut downs = MouseDowns::default();
+            downs.record(&mouse_down(7, 2, 1.), Some(before));
+            assert!(matches!(downs.take(7), Kept::Press(_)));
+            assert!(!downs.needs_zoom(7, 1., after));
+            assert!(!downs.needs_zoom(7, 1., before));
+        }
+    }
+
+    #[test]
+    fn only_the_matching_press_can_zoom_an_unchanged_window_once() {
+        let mut downs = MouseDowns::default();
+        let frame = NSRect::new(NSPoint::new(50., 50.), NSSize::new(1240., 800.));
+        downs.record(&mouse_down(7, 2, 1.), Some(frame));
+        downs.record(&mouse_down(7, 2, 2.), Some(frame));
+        assert!(!downs.needs_zoom(7, 1., frame), "superseded press");
+        assert!(!downs.needs_zoom(8, 2., frame), "different window");
+        assert!(downs.needs_zoom(7, 2., frame), "AppKit did not resize");
+        assert!(!downs.needs_zoom(7, 2., frame), "second header strip");
+    }
+
+    #[test]
     fn a_kept_press_is_used_once() {
-        MOUSE_DOWNS.with_borrow_mut(|downs| downs.record(&mouse_down(0, 2, 1.)));
+        MOUSE_DOWNS.with_borrow_mut(|downs| downs.record(&mouse_down(0, 2, 1.), None));
         // It has no window here, so nothing is performed, and no drag either.
-        assert!(!title_bar_press(Some(0), true));
+        assert!(!title_bar_press(Some(0), true, |_, _| unreachable!()));
         // Another pass or strip on the same press does not start a drag.
-        assert!(!title_bar_press(Some(0), true));
+        assert!(!title_bar_press(Some(0), true, |_, _| unreachable!()));
         // A window with no mouse-down seen falls back to `StartDrag`.
-        assert!(title_bar_press(Some(1), true));
-        assert!(!title_bar_press(Some(1), false));
+        assert!(title_bar_press(Some(1), true, |_, _| unreachable!()));
+        assert!(!title_bar_press(Some(1), false, |_, _| unreachable!()));
     }
 }

@@ -567,6 +567,10 @@ pub fn drag(ui: &mut egui::Ui, rect: Rect) {
         {
             ui.ctx().send_viewport_cmd(egui::ViewportCommand::StartDrag);
         }
+        #[cfg(target_os = "macos")]
+        if !down && ui.input(|i| i.pointer.primary_released()) {
+            macos::finish_zoom(ui.ctx());
+        }
     } else if let Some(at) = window_menu_press(ui, &response) {
         note_window_menu(ui.ctx(), at);
     } else if response.double_clicked() {
