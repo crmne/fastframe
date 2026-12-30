@@ -64,9 +64,10 @@ impl Events {
         }
     }
 }
-struct Active {
+struct Active<D> {
     control: watch::Sender<State>,
-    done: oneshot::Receiver<()>,
+    /// What it leaves to the one that takes its place.
+    done: oneshot::Receiver<Option<Showing<D>>>,
 }
 pub(crate) enum Command {
     Show {
@@ -103,7 +104,7 @@ pub(crate) fn run(app: App, receiver: mpsc::Receiver<Command>) {
 async fn service<B: Backend>(backend: Rc<B>, app: App, mut receiver: mpsc::Receiver<Command>) {
     let app = Arc::new(app);
     let mut tasks = JoinSet::new();
-    let mut active: HashMap<String, Active> = HashMap::new();
+    let mut active: HashMap<String, Active<B::Delivery>> = HashMap::new();
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default()
@@ -127,9 +128,8 @@ async fn service<B: Backend>(backend: Rc<B>, app: App, mut receiver: mpsc::Recei
                         let app = Arc::clone(&app);
                         tasks.spawn_local(async move {
                             let _permit = permit;
-                            if let Some(previous) = previous { let _ = previous.done.await; }
-                            deliver(backend.as_ref(), &app, &key, state, events).await;
-                            let _ = done.send(());
+                            let old = match previous { Some(previous) => previous.done.await.ok().flatten(), None => None };
+                            let _ = done.send(deliver(backend.as_ref(), &app, &key, state, events, old).await);
                         });
                     }
                     Command::Permission { request, reply, permit } => {
@@ -152,92 +152,164 @@ async fn service<B: Backend>(backend: Rc<B>, app: App, mut receiver: mpsc::Recei
     // Dropping the client releases observations; OS history stays intact.
     while tasks.join_next().await.is_some() {}
 }
+/// A notification on the desktop, and who hears what becomes of it.
+struct Showing<D> {
+    notification: Notification,
+    delivery: D,
+    response: Response,
+    events: Events,
+}
+impl<D: Delivery> Showing<D> {
+    /// Stops listening and leaves the notification on the desktop, without the
+    /// reply field nobody would hear. An update has already taken that away.
+    async fn release(&mut self, updated: bool) {
+        let mut changed = updated;
+        let mut ended = arrived(&mut self.response).await;
+        if ended.is_none() && !updated {
+            // The server may make it wait, and the user may answer meanwhile.
+            changed = tokio::select! {
+                biased;
+                event = heard(&mut self.response) => {
+                    ended = Some(event);
+                    true
+                }
+                released = self.delivery.release(&self.notification) => {
+                    released.unwrap_or_else(|error| {
+                        log::debug!("notification not released: {error}");
+                        false
+                    })
+                }
+            };
+            if ended.is_none() {
+                ended = arrived(&mut self.response).await;
+            }
+        }
+        if let Some(event) = ended {
+            if matches!(event, Event::Replied { .. }) {
+                self.events.send(event);
+            }
+            // It ended while that change was on its way, which may have
+            // brought it back.
+            if changed && self.delivery.close().await.is_err() {
+                log::debug!("notification withdrawal failed");
+            }
+        }
+    }
+    /// Releases what is still up after something else failed or was withdrawn
+    /// instead. Closes it if the app withdraws it by key while that takes.
+    async fn leave(&mut self, state: &watch::Receiver<State>) {
+        self.release(false).await;
+        if state.has_changed().unwrap_or_default()
+            && state.borrow().stop == Some(Stop::Close)
+            && self.delivery.close().await.is_err()
+        {
+            log::debug!("notification withdrawal failed");
+        }
+    }
+}
+/// Shows a notification until it ends, in the place of `old` if there is one.
+/// Returns it, still listening, if another is about to take its place.
 async fn deliver<B: Backend>(
     backend: &B,
     app: &App,
     key: &str,
     mut state: watch::Receiver<State>,
     events: Events,
-) {
+    old: Option<Showing<B::Delivery>>,
+) -> Option<Showing<B::Delivery>> {
     let initial = latest(&mut state);
-    if initial.stop == Some(Stop::Close) {
-        events.send(Event::Closed);
-        return;
-    }
-    let mut shown = initial.notification;
-    let mut delivery = match backend.show(app, key, &shown).await {
+    let shown = if initial.stop == Some(Stop::Close) {
+        Err(Event::Closed)
+    } else {
+        let shown = backend.show(app, key, &initial.notification).await;
+        shown.map_err(Event::Failed)
+    };
+    let mut delivery = match shown {
         Ok(delivery) => delivery,
-        Err(error) => {
-            events.send(Event::Failed(error));
-            return;
+        Err(event) => {
+            events.send(event);
+            // The old one stays after all.
+            if let Some(mut old) = old {
+                old.leave(&state).await;
+            }
+            return None;
         }
     };
+    drop(old);
     events.send(Event::Shown);
-    let mut response = delivery.response();
+    let mut showing = Showing {
+        notification: initial.notification,
+        response: delivery.response(),
+        delivery,
+        events,
+    };
     let mut revision = initial.revision;
     loop {
         let latest = latest(&mut state);
-        match latest.stop {
-            Some(Stop::Close) => {
-                let closed = delivery.close().await;
-                // The server answered the close after everything it had sent
-                // before it, so a reply typed until then has arrived.
-                if let Some(reply @ Event::Replied { .. }) = arrived(&mut response).await {
-                    events.send(reply);
-                }
-                match closed {
-                    Ok(()) => events.send(Event::Closed),
-                    Err(error) => events.send(Event::Failed(error)),
-                }
-                return;
+        if latest.stop == Some(Stop::Close) {
+            let closed = showing.delivery.close().await;
+            // The server answered the close after everything it had sent
+            // before it, so a reply typed until then has arrived.
+            if let Some(reply @ Event::Replied { .. }) = arrived(&mut showing.response).await {
+                showing.events.send(reply);
             }
-            Some(Stop::Release | Stop::Replace) | None => {}
+            showing.events.send(match closed {
+                Ok(()) => Event::Closed,
+                Err(error) => Event::Failed(error),
+            });
+            return None;
         }
         let updated = latest.revision != revision;
         if updated {
-            if let Err(error) = delivery.update(&latest.notification).await {
-                match arrived(&mut response).await {
-                    Some(reply @ Event::Replied { .. }) => events.send(reply),
-                    _ => events.send(Event::Failed(error)),
+            if let Err(error) = showing.delivery.update(&latest.notification).await {
+                match arrived(&mut showing.response).await {
+                    Some(reply @ Event::Replied { .. }) => showing.events.send(reply),
+                    ended => {
+                        // Refused, the one before it is still up.
+                        let up = ended.is_none() && error == Error::Delivery;
+                        showing.events.send(Event::Failed(error));
+                        if up {
+                            showing.leave(&state).await;
+                        }
+                    }
                 }
-                return;
+                return None;
             }
             revision = latest.revision;
-            shown = latest.notification;
+            showing.notification = latest.notification;
         }
-        // A completion update followed immediately by dropping the handle
-        // must reach the OS before observation is released.
-        if let Some(stop) = latest.stop {
-            // What replaces it comes without the old reply field. Taking that
-            // away first could get the new one refused as a repetition.
-            let changed = updated
-                || stop == Stop::Release
-                    && delivery.release(&shown).await.unwrap_or_else(|error| {
-                        log::debug!("notification not released: {error}");
-                        false
-                    });
-            // Withdrawn while that was on its way: close it after all.
-            if state.borrow().stop == Some(Stop::Close) {
-                continue;
+        match latest.stop {
+            Some(Stop::Replace) if !updated => {
+                // Taking the reply field away first could get the new one
+                // refused as a repetition.
+                return match arrived(&mut showing.response).await {
+                    None => Some(showing),
+                    Some(event) => {
+                        if matches!(event, Event::Replied { .. }) {
+                            showing.events.send(event);
+                        }
+                        None
+                    }
+                };
             }
-            if let Some(event) = arrived(&mut response).await {
-                // It ended while that change was on its way, which may have
-                // brought it back.
-                if changed && delivery.close().await.is_err() {
-                    log::debug!("notification withdrawal failed");
+            // A completion update followed immediately by dropping the handle
+            // must reach the OS before observation is released.
+            Some(_) => {
+                showing.release(updated).await;
+                // Withdrawn while that was on its way: close it after all.
+                if state.borrow().stop == Some(Stop::Close) {
+                    continue;
                 }
-                if matches!(event, Event::Replied { .. }) {
-                    events.send(event);
-                }
+                return None;
             }
-            return;
+            None => {}
         }
         // What the user already did comes first: a reply is not lost to a
         // close, and an update does not bring back what they dismissed.
         tokio::select! {
             biased;
-            event = &mut response => { events.send(event); return; }
-            changed = state.changed() => { if changed.is_err() { return; } }
+            event = heard(&mut showing.response) => { showing.events.send(event); return None; }
+            changed = state.changed() => { if changed.is_err() { return None; } }
         }
     }
 }
@@ -250,11 +322,17 @@ fn latest(state: &mut watch::Receiver<State>) -> State {
     }
     latest
 }
+/// The user's response. It comes once.
+async fn heard(response: &mut Response) -> Event {
+    let event = response.as_mut().await;
+    *response = Box::pin(std::future::pending());
+    event
+}
 /// The user's response, if the server has already sent it.
 async fn arrived(response: &mut Response) -> Option<Event> {
     tokio::select! {
         biased;
-        event = response => Some(event),
+        event = heard(response) => Some(event),
         () = std::future::ready(()) => None,
     }
 }
@@ -268,6 +346,8 @@ mod tests {
         calls: Rc<RefCell<Vec<String>>>,
         gate: Option<Rc<tokio::sync::Notify>>,
         fail: bool,
+        /// Whether the server turns updates down, keeping what it shows.
+        refuse: bool,
         /// What the user does while the server handles the next close or update.
         meanwhile: Option<Event>,
         /// Holds a release back until notified.
@@ -283,6 +363,7 @@ mod tests {
     }
     struct FakeDelivery {
         calls: Rc<RefCell<Vec<String>>>,
+        refuse: bool,
         meanwhile: Option<Event>,
         releasing: Option<Rc<tokio::sync::Notify>>,
         response: Option<oneshot::Sender<Event>>,
@@ -312,6 +393,7 @@ mod tests {
             }
             Ok(FakeDelivery {
                 calls: Rc::clone(&self.calls),
+                refuse: self.refuse,
                 meanwhile: self.meanwhile.clone(),
                 releasing: self.releasing.clone(),
                 response: None,
@@ -337,6 +419,9 @@ mod tests {
         }
         async fn update(&mut self, notification: &Notification) -> Result<(), Error> {
             self.call(call("update", notification));
+            if self.refuse {
+                return Err(Error::Delivery);
+            }
             Ok(())
         }
         async fn release(&mut self, shown: &Notification) -> Result<bool, Error> {
@@ -385,7 +470,7 @@ mod tests {
         let (control, state) = state();
         control.stop(Stop::Close);
         let (events, seen) = events();
-        deliver(&fake, &App::new("test", "Test"), "key", state, events).await;
+        deliver(&fake, &App::new("test", "Test"), "key", state, events, None).await;
         assert!(fake.calls.borrow().is_empty());
         assert_eq!(*seen.lock().expect("events"), [Event::Closed]);
     }
@@ -395,7 +480,7 @@ mod tests {
         let (control, state) = state();
         drop(control);
         let (events, seen) = events();
-        deliver(&fake, &App::new("test", "Test"), "key", state, events).await;
+        deliver(&fake, &App::new("test", "Test"), "key", state, events, None).await;
         assert_eq!(*fake.calls.borrow(), ["show start"]);
         assert_eq!(*seen.lock().expect("events"), [Event::Shown]);
     }
@@ -409,7 +494,7 @@ mod tests {
         let (control, state) = state();
         let (events, seen) = events();
         let app = App::new("test", "Test");
-        tokio::join!(deliver(&fake, &app, "key", state, events), async {
+        tokio::join!(deliver(&fake, &app, "key", state, events, None), async {
             control.stop(Stop::Close);
             gate.notify_one();
         });
@@ -426,7 +511,7 @@ mod tests {
         let (control, state) = state();
         let (events, _) = events();
         let app = App::new("test", "Test");
-        tokio::join!(deliver(&fake, &app, "key", state, events), async {
+        tokio::join!(deliver(&fake, &app, "key", state, events, None), async {
             for title in ["halfway", "done"] {
                 control.0.send_modify(|state| {
                     state.notification = Notification::new(title);
@@ -454,7 +539,7 @@ mod tests {
         let (control, state) = state();
         let (events, seen) = events();
         let app = App::new("test", "Test");
-        tokio::join!(deliver(&fake, &app, "key", state, events), async {
+        tokio::join!(deliver(&fake, &app, "key", state, events, None), async {
             control.stop(Stop::Close);
             gate.notify_one();
         });
@@ -476,7 +561,7 @@ mod tests {
             let (control, state) = asking();
             let (events, seen) = events();
             let app = App::new("test", "Test");
-            tokio::join!(deliver(&fake, &app, "key", state, events), async {
+            tokio::join!(deliver(&fake, &app, "key", state, events, None), async {
                 tokio::task::yield_now().await;
                 drop(control);
             });
@@ -506,7 +591,7 @@ mod tests {
         let service = control.0.clone();
         let (events, seen) = events();
         let app = App::new("test", "Test");
-        tokio::join!(deliver(&fake, &app, "key", state, events), async {
+        tokio::join!(deliver(&fake, &app, "key", state, events, None), async {
             tokio::task::yield_now().await;
             drop(control);
             while fake.calls.borrow().len() < 2 {
@@ -530,10 +615,13 @@ mod tests {
         let fake = Fake::default();
         let (control, state) = asking();
         let app = App::new("test", "Test");
-        tokio::join!(deliver(&fake, &app, "key", state, events().0), async {
-            tokio::task::yield_now().await;
-            drop(control);
-        });
+        tokio::join!(
+            deliver(&fake, &app, "key", state, events().0, None),
+            async {
+                tokio::task::yield_now().await;
+                drop(control);
+            }
+        );
         assert_eq!(
             *fake.calls.borrow(),
             [
@@ -545,14 +633,17 @@ mod tests {
         // A last update takes the field away itself.
         let fake = Fake::default();
         let (control, state) = asking();
-        tokio::join!(deliver(&fake, &app, "key", state, events().0), async {
-            tokio::task::yield_now().await;
-            control.0.send_modify(|state| {
-                state.notification = Notification::new("done").reply("Reply");
-                state.revision += 1;
-            });
-            drop(control);
-        });
+        tokio::join!(
+            deliver(&fake, &app, "key", state, events().0, None),
+            async {
+                tokio::task::yield_now().await;
+                control.0.send_modify(|state| {
+                    state.notification = Notification::new("done").reply("Reply");
+                    state.revision += 1;
+                });
+                drop(control);
+            }
+        );
         assert_eq!(
             *fake.calls.borrow(),
             ["show start, asking for a reply", "update done"]
@@ -563,8 +654,146 @@ mod tests {
         let fake = Fake::default();
         let (control, state) = asking();
         drop(control);
-        deliver(&fake, &App::new("test", "Test"), "key", state, events().0).await;
+        deliver(
+            &fake,
+            &App::new("test", "Test"),
+            "key",
+            state,
+            events().0,
+            None,
+        )
+        .await;
         assert_eq!(*fake.calls.borrow(), ["show start"]);
+    }
+    /// Shows a notification that asks for a reply until another one is about to
+    /// take its place.
+    async fn replaced(fake: &Fake, events: Events) -> Option<Showing<FakeDelivery>> {
+        let (control, state) = asking();
+        let app = App::new("test", "Test");
+        let (old, ()) = tokio::join!(deliver(fake, &app, "key", state, events, None), async {
+            tokio::task::yield_now().await;
+            control
+                .0
+                .send_modify(|state| state.stop = Some(Stop::Replace));
+        });
+        old
+    }
+    const ASKED: &str = "show start, asking for a reply";
+    const RELEASED: &str = "release start, asking for a reply";
+    #[tokio::test]
+    async fn a_replacement_takes_the_old_ones_place_directly() {
+        let fake = Fake::default();
+        let old = replaced(&fake, events().0).await;
+        assert!(old.is_some(), "it listens until it is replaced");
+        assert_eq!(*fake.calls.borrow(), [ASKED]);
+        let (control, state) = state();
+        drop(control);
+        deliver(
+            &fake,
+            &App::new("test", "Test"),
+            "key",
+            state,
+            events().0,
+            old,
+        )
+        .await;
+        assert_eq!(*fake.calls.borrow(), [ASKED, "show start"]);
+    }
+    /// A replacement that is withdrawn first, or that fails, leaves the old one
+    /// up: its reply field goes, and what was typed until then is heard.
+    #[tokio::test]
+    async fn an_old_notification_stays_without_its_field_if_nothing_replaces_it() {
+        for (withdrawn, meanwhile) in [
+            (true, None),
+            (false, None),
+            (true, Some(replied())),
+            (false, Some(replied())),
+        ] {
+            let fake = Fake {
+                meanwhile: meanwhile.clone(),
+                ..Fake::default()
+            };
+            let (old_events, old_seen) = events();
+            let old = replaced(&fake, old_events).await;
+            let new = Fake {
+                fail: true,
+                calls: Rc::clone(&fake.calls),
+                ..Fake::default()
+            };
+            let (control, state) = state();
+            if withdrawn {
+                control.stop(Stop::Close);
+            }
+            let (events, seen) = events();
+            let app = App::new("test", "Test");
+            assert!(
+                deliver(&new, &app, "key", state, events, old)
+                    .await
+                    .is_none()
+            );
+            let mut calls = vec![ASKED];
+            calls.extend((!withdrawn).then_some("show start"));
+            calls.push(RELEASED);
+            calls.extend(meanwhile.is_some().then_some("close"));
+            assert_eq!(*fake.calls.borrow(), calls);
+            let mut heard = vec![Event::Shown];
+            heard.extend(meanwhile);
+            assert_eq!(*old_seen.lock().expect("events"), heard);
+            let failed = if withdrawn {
+                Event::Closed
+            } else {
+                Event::Failed(Error::Delivery)
+            };
+            assert_eq!(*seen.lock().expect("events"), [failed]);
+        }
+    }
+    /// The one before a refused update is still up, and nobody listens to it
+    /// any more.
+    #[tokio::test]
+    async fn a_refused_update_leaves_no_reply_field() {
+        let fake = Fake {
+            refuse: true,
+            ..Fake::default()
+        };
+        let (control, state) = asking();
+        let (events, seen) = events();
+        let app = App::new("test", "Test");
+        tokio::join!(deliver(&fake, &app, "key", state, events, None), async {
+            tokio::task::yield_now().await;
+            control.0.send_modify(|state| state.revision += 1);
+        });
+        assert_eq!(
+            *fake.calls.borrow(),
+            [ASKED, "update start, asking for a reply", RELEASED]
+        );
+        assert_eq!(
+            *seen.lock().expect("events"),
+            [Event::Shown, Event::Failed(Error::Delivery)]
+        );
+    }
+    #[tokio::test]
+    async fn a_withdrawal_after_a_refused_update_is_not_lost() {
+        let gate = Rc::new(tokio::sync::Notify::new());
+        let fake = Fake {
+            refuse: true,
+            releasing: Some(Rc::clone(&gate)),
+            ..Fake::default()
+        };
+        let (control, state) = asking();
+        let app = App::new("test", "Test");
+        tokio::join!(
+            deliver(&fake, &app, "key", state, events().0, None),
+            async {
+                tokio::task::yield_now().await;
+                control.0.send_modify(|state| state.revision += 1);
+                while fake.calls.borrow().len() < 3 {
+                    tokio::task::yield_now().await;
+                }
+                control.stop(Stop::Close);
+                gate.notify_one();
+            }
+        );
+        assert_eq!(fake.calls.borrow()[2..], [RELEASED, "close"]);
     }
     #[tokio::test]
     async fn delivery_failure_does_not_claim_success() {
@@ -574,7 +803,7 @@ mod tests {
         };
         let (_control, state) = state();
         let (events, seen) = events();
-        deliver(&fake, &App::new("test", "Test"), "key", state, events).await;
+        deliver(&fake, &App::new("test", "Test"), "key", state, events, None).await;
         assert_eq!(
             *seen.lock().expect("events"),
             [Event::Failed(Error::Delivery)]
