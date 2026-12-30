@@ -212,6 +212,10 @@ async fn deliver<B: Backend>(
                     log::debug!("notification not released: {error}");
                     false
                 });
+            // Withdrawn while that was on its way: close it after all.
+            if state.borrow().stop == Some(Stop::Close) {
+                continue;
+            }
             if let Some(event) = arrived(&mut response).await {
                 // It ended while that change was on its way, which may have
                 // brought it back.
@@ -262,6 +266,8 @@ mod tests {
         fail: bool,
         /// What the user does while the server handles the next close or update.
         meanwhile: Option<Event>,
+        /// Holds a release back until notified.
+        releasing: Option<Rc<tokio::sync::Notify>>,
     }
     fn call(name: &str, notification: &Notification) -> String {
         let reply = if notification.reply.is_some() {
@@ -274,6 +280,7 @@ mod tests {
     struct FakeDelivery {
         calls: Rc<RefCell<Vec<String>>>,
         meanwhile: Option<Event>,
+        releasing: Option<Rc<tokio::sync::Notify>>,
         response: Option<oneshot::Sender<Event>>,
     }
     impl FakeDelivery {
@@ -302,6 +309,7 @@ mod tests {
             Ok(FakeDelivery {
                 calls: Rc::clone(&self.calls),
                 meanwhile: self.meanwhile.clone(),
+                releasing: self.releasing.clone(),
                 response: None,
             })
         }
@@ -330,6 +338,9 @@ mod tests {
         async fn release(&mut self, shown: &Notification) -> Result<bool, Error> {
             if shown.reply.is_some() {
                 self.call(call("release", shown));
+            }
+            if let Some(gate) = &self.releasing {
+                gate.notified().await;
             }
             Ok(shown.reply.is_some())
         }
@@ -477,6 +488,38 @@ mod tests {
             expected.extend(kept.then(replied));
             assert_eq!(*seen.lock().expect("events"), expected);
         }
+    }
+    /// `Client::withdraw` still reaches a notification whose release is on its
+    /// way to the server.
+    #[tokio::test]
+    async fn a_withdrawal_during_a_release_closes_the_notification() {
+        let gate = Rc::new(tokio::sync::Notify::new());
+        let fake = Fake {
+            releasing: Some(Rc::clone(&gate)),
+            ..Fake::default()
+        };
+        let (control, state) = asking();
+        let service = control.0.clone();
+        let (events, seen) = events();
+        let app = App::new("test", "Test");
+        tokio::join!(deliver(&fake, &app, "key", state, events), async {
+            tokio::task::yield_now().await;
+            drop(control);
+            while fake.calls.borrow().len() < 2 {
+                tokio::task::yield_now().await;
+            }
+            service.send_modify(|state| state.stop = Some(Stop::Close));
+            gate.notify_one();
+        });
+        assert_eq!(
+            *fake.calls.borrow(),
+            [
+                "show start, asking for a reply",
+                "release start, asking for a reply",
+                "close"
+            ]
+        );
+        assert_eq!(*seen.lock().expect("events"), [Event::Shown, Event::Closed]);
     }
     #[tokio::test]
     async fn a_released_notification_stays_without_its_reply_field() {
