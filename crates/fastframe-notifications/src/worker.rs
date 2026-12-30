@@ -31,6 +31,8 @@ pub(crate) trait Backend: 'static {
 pub(crate) enum Stop {
     Close,
     Release,
+    /// Another notification with the same key is about to take its place.
+    Replace,
 }
 #[derive(Clone)]
 pub(crate) struct State {
@@ -120,7 +122,7 @@ async fn service<B: Backend>(backend: Rc<B>, app: App, mut receiver: mpsc::Recei
                         // Otherwise a slow old request could overwrite a newer one.
                         let (done, finished) = oneshot::channel();
                         let previous = active.insert(key.clone(), Active { control, done: finished });
-                        if let Some(old) = previous.as_ref() { old.control.send_modify(|state| { if state.stop.is_none() { state.stop = Some(Stop::Release); } }); }
+                        if let Some(old) = previous.as_ref() { old.control.send_modify(|state| { if state.stop != Some(Stop::Close) { state.stop = Some(Stop::Replace); } }); }
                         let backend = Rc::clone(&backend);
                         let app = Arc::clone(&app);
                         tasks.spawn_local(async move {
@@ -189,8 +191,7 @@ async fn deliver<B: Backend>(
                 }
                 return;
             }
-            Some(Stop::Release) => {}
-            None => {}
+            Some(Stop::Release | Stop::Replace) | None => {}
         }
         let updated = latest.revision != revision;
         if updated {
@@ -206,12 +207,15 @@ async fn deliver<B: Backend>(
         }
         // A completion update followed immediately by dropping the handle
         // must reach the OS before observation is released.
-        if latest.stop == Some(Stop::Release) {
+        if let Some(stop) = latest.stop {
+            // What replaces it comes without the old reply field. Taking that
+            // away first could get the new one refused as a repetition.
             let changed = updated
-                || delivery.release(&shown).await.unwrap_or_else(|error| {
-                    log::debug!("notification not released: {error}");
-                    false
-                });
+                || stop == Stop::Release
+                    && delivery.release(&shown).await.unwrap_or_else(|error| {
+                        log::debug!("notification not released: {error}");
+                        false
+                    });
             // Withdrawn while that was on its way: close it after all.
             if state.borrow().stop == Some(Stop::Close) {
                 continue;
@@ -237,11 +241,11 @@ async fn deliver<B: Backend>(
         }
     }
 }
-/// What the app asks for now. A released notification asks for no reply, since
-/// nobody would hear it.
+/// What the app asks for now. A released or replaced notification asks for no
+/// reply, since nobody would hear it.
 fn latest(state: &mut watch::Receiver<State>) -> State {
     let mut latest = state.borrow_and_update().clone();
-    if latest.stop == Some(Stop::Release) {
+    if matches!(latest.stop, Some(Stop::Release | Stop::Replace)) {
         latest.notification.reply = None;
     }
     latest
@@ -597,13 +601,13 @@ mod service_tests {
         started: Rc<RefCell<Vec<String>>>,
         gate: Rc<tokio::sync::Notify>,
     }
-    struct Sent;
+    struct Sent(Rc<RefCell<Vec<String>>>);
     impl Backend for SerialBackend {
         type Delivery = Sent;
         async fn show(&self, _: &App, _: &str, notification: &Notification) -> Result<Sent, Error> {
             self.started.borrow_mut().push(notification.title.clone());
             self.gate.notified().await;
-            Ok(Sent)
+            Ok(Sent(Rc::clone(&self.started)))
         }
         async fn permission(&self, _: &App, _: bool) -> Result<Permission, Error> {
             Ok(Permission::Unknown)
@@ -618,6 +622,10 @@ mod service_tests {
         }
         async fn update(&mut self, _: &Notification) -> Result<(), Error> {
             Ok(())
+        }
+        async fn release(&mut self, shown: &Notification) -> Result<bool, Error> {
+            self.0.borrow_mut().push(format!("release {}", shown.title));
+            Ok(true)
         }
         async fn close(&mut self) -> Result<(), Error> {
             Ok(())
@@ -671,9 +679,14 @@ mod service_tests {
                 })
                 .await
                 .expect("new send starts after old finishes");
-                assert_eq!(*started.borrow(), ["old", "new"]);
+                assert_eq!(
+                    *started.borrow(),
+                    ["old", "new"],
+                    "the old one is not released first: the new one takes its place"
+                );
                 gate.notify_one();
                 task.await.expect("worker");
+                assert_eq!(*started.borrow(), ["old", "new", "release new"]);
             })
             .await;
     }
