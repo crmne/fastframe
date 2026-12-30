@@ -8,6 +8,7 @@ struct Session {
     proxy: Proxy<'static>,
     ids: RefCell<crate::mapping::History>,
     markup: bool,
+    replies: bool,
 }
 thread_local! { static SESSION: RefCell<Option<Rc<Session>>> = const { RefCell::new(None) }; }
 impl Session {
@@ -54,14 +55,7 @@ impl Session {
                 hints.insert("sound-name", Value::from(name.as_str()));
             }
         }
-        let mut actions: Vec<&str> = value
-            .actions
-            .iter()
-            .flat_map(|(id, label)| [id.as_str(), label.as_str()])
-            .collect();
-        if !value.actions.iter().any(|(id, _)| id == "default") {
-            actions.extend(["default", "Open"]);
-        }
+        let actions = crate::mapping::linux_actions(value, self.replies);
         let timeout: i32 = if value.persistent { 0 } else { -1 };
         self.proxy
             .call(
@@ -160,13 +154,12 @@ async fn session() -> Result<Rc<Session>, Error> {
         .call("GetCapabilities", &())
         .await
         .map_err(|_| Error::Delivery)?;
-    let markup = capabilities
-        .iter()
-        .any(|capability| capability == "body-markup");
+    let offers = |name: &str| capabilities.iter().any(|capability| capability == name);
     let session = Rc::new(Session {
         proxy,
         ids: RefCell::default(),
-        markup,
+        markup: offers("body-markup"),
+        replies: offers(crate::mapping::INLINE_REPLY),
     });
     SESSION.with_borrow_mut(|current| *current = Some(Rc::clone(&session)));
     Ok(session)
@@ -239,6 +232,10 @@ fn signal(message: &zbus::Message) -> Option<Signal> {
             .deserialize::<(u32, String)>()
             .ok()
             .map(|(id, action)| Signal::ActionInvoked(id, action)),
+        "NotificationReplied" => body
+            .deserialize::<(u32, String)>()
+            .ok()
+            .map(|(id, text)| Signal::NotificationReplied(id, text)),
         "NotificationClosed" => body
             .deserialize::<(u32, u32)>()
             .ok()
@@ -305,7 +302,12 @@ mod tests {
             signal(&message!("NotificationClosed", (7u32, 2u32))),
             Some(Signal::NotificationClosed(7))
         );
-        assert_eq!(signal(&message!("NotificationReplied", (7u32, "hi"))), None);
+        assert_eq!(
+            signal(&message!("NotificationReplied", (7u32, "hi"))),
+            Some(Signal::NotificationReplied(7, "hi".into()))
+        );
+        assert_eq!(signal(&message!("NotificationReplied", ("hi", 7u32))), None);
+        assert_eq!(signal(&message!("SomethingElse", (7u32, "hi"))), None);
         assert_eq!(
             signal(&message!("ActivationToken", (7u32,))),
             None,

@@ -4,9 +4,9 @@
     target_os = "windows",
     test
 ))]
-use crate::App;
+use crate::{App, Notification};
 #[cfg(any(target_os = "windows", test))]
-use crate::{Error, Notification, Permission, Sound};
+use crate::{Error, Permission, Sound};
 #[cfg(any(target_os = "windows", test))]
 use sha2::{Digest as _, Sha256};
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
@@ -366,6 +366,29 @@ mod history_tests {
     }
 }
 
+/// The action, and the server capability, of KDE's inline reply extension.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) const INLINE_REPLY: &str = "inline-reply";
+
+/// The Freedesktop `actions`: each ID followed by its label. The reply field
+/// is asked for only where the server offers one; elsewhere it would be a
+/// button that does nothing.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) fn linux_actions(value: &Notification, replies: bool) -> Vec<&str> {
+    let mut actions: Vec<&str> = value
+        .actions
+        .iter()
+        .flat_map(|(id, label)| [id.as_str(), label.as_str()])
+        .collect();
+    if let Some(label) = value.reply.as_ref().filter(|_| replies) {
+        actions.extend([INLINE_REPLY, label.as_str()]);
+    }
+    if !value.actions.iter().any(|(id, _)| id == "default") {
+        actions.extend(["default", "Open"]);
+    }
+    actions
+}
+
 /// A signal from the Freedesktop notification server about one notification.
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
 #[derive(Debug, PartialEq, Eq)]
@@ -376,6 +399,9 @@ pub(crate) enum Signal {
     /// `ActionInvoked(id, action)`: a click, `default` for the notification
     /// itself.
     ActionInvoked(u32, String),
+    /// `NotificationReplied(id, text)`, KDE's inline reply. Plasma sends
+    /// `NotificationClosed` right after it.
+    NotificationReplied(u32, String),
     /// `NotificationClosed(id, reason)`.
     NotificationClosed(u32),
 }
@@ -400,8 +426,13 @@ impl Clicks {
                 self.token = Some(token).filter(|token| !token.is_empty());
                 None
             }
+            // The field was opened; its text comes in a signal of its own.
+            Signal::ActionInvoked(id, action) if id == self.id && action == INLINE_REPLY => None,
             Signal::ActionInvoked(id, action) if id == self.id => {
                 Some(crate::Event::clicked(action, self.token.take()))
+            }
+            Signal::NotificationReplied(id, text) if id == self.id => {
+                Some(crate::Event::Replied { text })
             }
             Signal::NotificationClosed(id) if id == self.id => Some(crate::Event::Dismissed),
             _ => None,
@@ -489,6 +520,45 @@ mod click_tests {
             [Event::Activated {
                 activation_token: None
             }]
+        );
+    }
+
+    #[test]
+    fn a_reply_carries_its_text_and_comes_before_the_close() {
+        assert_eq!(
+            events(
+                7,
+                vec![
+                    Signal::NotificationReplied(8, "for eight".into()),
+                    Signal::ActionInvoked(7, INLINE_REPLY.into()),
+                    Signal::NotificationReplied(7, "On my way 🙂".into()),
+                    Signal::NotificationClosed(7),
+                ]
+            ),
+            [
+                Event::Replied {
+                    text: "On my way 🙂".into()
+                },
+                Event::Dismissed
+            ],
+            "opening the field is not a click, and another's reply is not ours"
+        );
+    }
+
+    #[test]
+    fn a_reply_field_is_asked_for_only_where_the_server_offers_one() {
+        let plain = Notification::new("Ada");
+        let asking = Notification::new("Ada").reply("Reply");
+        assert_eq!(linux_actions(&plain, true), ["default", "Open"]);
+        assert_eq!(
+            linux_actions(&asking, true),
+            ["inline-reply", "Reply", "default", "Open"]
+        );
+        assert_eq!(linux_actions(&asking, false), ["default", "Open"]);
+        assert_eq!(
+            linux_actions(&asking.action("default", "Show"), true),
+            ["default", "Show", "inline-reply", "Reply"],
+            "the ordinary click stays"
         );
     }
 

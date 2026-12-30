@@ -49,6 +49,10 @@ asynchronous failures without including private notification text. Callbacks
 run on the worker, must stay short, and must not call a blocking permission
 method. Send events to the app's queue. A panicking callback is contained.
 
+`Notification::reply("Reply")` asks for a text field to answer in, and
+`Event::Replied { text }` carries what was typed, once. It is the user's private
+text: the crate never logs it, and an app should not either.
+
 Dropping the last handle releases its listener and leaves the delivered
 notification in OS history. `close` removes it, including when delivery was
 still in flight. Closing before delivery starts suppresses it. A completion
@@ -106,6 +110,7 @@ AppleScript, Terminal impersonation, or busy-run-loop heuristic is used.
 | Feature | Linux | macOS | Windows |
 | --- | --- | --- | --- |
 | Click and named actions while observed | Yes | Yes | Yes |
+| Inline reply while observed | From servers that offer `inline-reply` (KDE Plasma) | No, shown without it | No, shown without it |
 | Activation token with a click | From servers that send one (GNOME, KDE) | No | No |
 | Replace and withdraw by key | Yes, within this client | Yes, including after restart | Yes, including after restart |
 | Live progress | Percentage and plain text | Ordinary notifications | Ordinary notifications |

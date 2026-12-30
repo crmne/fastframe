@@ -200,6 +200,7 @@ pub struct Notification {
     pub(crate) progress: Option<u8>,
     pub(crate) persistent: bool,
     pub(crate) actions: Vec<(String, String)>,
+    pub(crate) reply: Option<String>,
 }
 impl Notification {
     /// A notification with the system sound and the desktop's default lifetime.
@@ -215,6 +216,7 @@ impl Notification {
             progress: None,
             persistent: false,
             actions: Vec::new(),
+            reply: None,
         }
     }
     /// Plain text message.
@@ -268,6 +270,17 @@ impl Notification {
         self.actions.push((id.into(), label.into()));
         self
     }
+    /// Ask for a text field to answer in, reported as [`Event::Replied`].
+    /// `label` names the button that opens it.
+    ///
+    /// Shown on Linux and FreeBSD by servers that offer inline replies, such
+    /// as KDE Plasma. Other servers and platforms show the notification
+    /// without it.
+    #[must_use]
+    pub fn reply(mut self, label: impl Into<String>) -> Self {
+        self.reply = Some(label.into());
+        self
+    }
     fn validate(&self) -> Result<(), Error> {
         let invalid = self.title.len() > 4096
             || self.body.len() > 65536
@@ -278,11 +291,10 @@ impl Notification {
             || self.actions.len() > 4
             || self.actions.iter().enumerate().any(|(i, (id, label))| {
                 !valid_key(id)
-                    || label.len() > 512
-                    || label.is_empty()
-                    || label.contains('\0')
+                    || !valid_label(label)
                     || self.actions[..i].iter().any(|(old, _)| old == id)
             })
+            || self.reply.as_ref().is_some_and(|label| !valid_label(label))
             || matches!(&self.sound, Sound::Named(name) if name.len() > 256 || name.is_empty() || name.contains(['/', '\\', '\0']) || name == "." || name == "..");
         if invalid {
             Err(Error::InvalidInput)
@@ -293,6 +305,9 @@ impl Notification {
 }
 fn valid_key(key: &str) -> bool {
     !key.is_empty() && key.len() <= 256 && !key.chars().any(char::is_control)
+}
+fn valid_label(label: &str) -> bool {
+    !label.is_empty() && label.len() <= 512 && !label.contains('\0')
 }
 
 /// Events for one notification, delivered on the background worker.
@@ -315,6 +330,12 @@ pub enum Event {
         id: String,
         /// As for [`Event::Activated`].
         activation_token: Option<String>,
+    },
+    /// The user sent a reply from the field [`Notification::reply`] asked for.
+    /// It ends the notification, so a reply arrives at most once.
+    Replied {
+        /// The text as typed, possibly empty. It is private: do not log it.
+        text: String,
     },
     /// The user dismissed it, or its native lifetime ended.
     Dismissed,
@@ -581,6 +602,14 @@ mod tests {
                 .validate(),
             Err(Error::InvalidInput)
         );
+        let long = "x".repeat(513);
+        for label in ["", "a\0b", long.as_str()] {
+            assert_eq!(
+                Notification::new("Title").reply(label).validate(),
+                Err(Error::InvalidInput)
+            );
+        }
+        assert_eq!(Notification::new("Title").reply("Reply").validate(), Ok(()));
     }
     #[test]
     fn admission_is_bounded_without_starting_a_worker() {
