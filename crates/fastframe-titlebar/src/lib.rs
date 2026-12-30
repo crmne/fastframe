@@ -361,7 +361,7 @@ enum Desktop {
 /// desktop. Each KWin key comes from the first file that sets it, else from
 /// KWin's defaults, and the layout is taken as it is, even with no buttons.
 /// GNOME's falls back to close alone (GNOME's default) when it has no
-/// buttons or none is set.
+/// buttons, and to [`Layout::standard`] when the setting cannot be read.
 #[cfg_attr(
     not(any(target_os = "linux", target_os = "freebsd", test)),
     expect(dead_code, reason = "only Linux reads a desktop's layout")
