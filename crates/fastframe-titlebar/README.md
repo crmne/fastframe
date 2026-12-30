@@ -86,11 +86,9 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   event the drag starts from. `align_traffic_lights` names the root
   viewport's window, so a press in one window never acts on another; a child
   viewport's header reads the current event, as before.
-  AppKit can zoom the window during the drag started by the first press.
-  For Zoom, the crate compares the window frame at the second press with
-  its frame on release. It requests a zoom only if the frame stayed the
-  same. This keeps a second zoom from undoing the first. AppKit handles
-  Fill during the drag. The crate defers Minimize until drawing finishes.
+  The second press of a double-click is not a drag: the crate performs the
+  system's setting (zoom or minimize, after the frame), and Fill comes from
+  AppKit's own drag.
 - **Windows buttons** are 36 points wide and fill the header's height. On a
   maximized window they reach the top and right edges, so a pointer pushed
   along the top edge or into the corner lands on them, as on Windows' own

@@ -127,8 +127,6 @@ impl MouseDowns {
         );
     }
 
-    /// AppKit can zoom during the drag begun by the first press. A second
-    /// zoom would put the window straight back where it started.
     fn needs_zoom(&mut self, number: isize, timestamp: f64, frame: NSRect) -> bool {
         // A later press replaces a pending zoom even if egui never saw the
         // release (for instance, after a focus change).
@@ -264,8 +262,6 @@ pub(crate) fn title_bar_press(
     false
 }
 
-/// Check after AppKit dispatches the release. A native mouse-up monitor
-/// would run before AppKit has a chance to resize the window.
 pub(crate) fn finish_zoom(number: isize, timestamp: f64) {
     use objc2::{MainThreadMarker, sel};
     use objc2_app_kit::NSApplication;

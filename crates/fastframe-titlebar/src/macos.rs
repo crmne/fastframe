@@ -161,7 +161,8 @@ pub(crate) enum DoubleClick {
 /// The system's title-bar double-click setting. [`DoubleClick::Zoom`] off
 /// macOS, where double-clicking a title bar maximizes.
 ///
-/// AppKit may already handle the setting during a native window drag.
+/// AppKit performs the setting only on its own title bar, so on a header
+/// drawn under a hidden one the app performs it.
 // Only AppKit performs it; the parsing is tested everywhere.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 pub(crate) fn double_click_action() -> DoubleClick {
@@ -192,10 +193,10 @@ pub(crate) fn record_presses() {
 /// it never named reads the current event, as before. The second
 /// click performs the system's setting ([`double_click_action`]); any other
 /// press starts AppKit's window drag from that mouse-down, as AppKit requires.
-/// AppKit handles Fill during the native drag. For Zoom, check on release
-/// whether it has already resized the window. Once a strip or egui pass
-/// has taken the press, return `false`. With no mouse-down seen in the
-/// window yet, and off macOS, return `down`.
+/// Fill needs nothing here: AppKit's own window drag, started by the first
+/// press, fills the screen. Once another strip or egui pass has taken the
+/// press it returns `false`; with no mouse-down seen in the window yet, and
+/// off macOS, it returns `down`.
 pub(crate) fn title_bar_press(ctx: &egui::Context, down: bool) -> bool {
     #[cfg(target_os = "macos")]
     {
@@ -215,7 +216,6 @@ pub(crate) fn title_bar_press(ctx: &egui::Context, down: bool) -> bool {
     }
 }
 
-/// The release may be in the same egui pass as the second press.
 #[cfg(target_os = "macos")]
 pub(crate) fn finish_zoom(ctx: &egui::Context) {
     let id = window_id(ctx).with("zoom");
