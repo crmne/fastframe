@@ -72,7 +72,13 @@ impl Session {
                 ),
             )
             .await
-            .map_err(|_| unavailable(self))
+            .map_err(|error| {
+                if refused(&error) {
+                    Error::Delivery
+                } else {
+                    unavailable(self)
+                }
+            })
     }
     async fn close(&self, id: u32) -> Result<(), Error> {
         self.proxy
@@ -100,6 +106,13 @@ fn app_icon(app: &App) -> String {
             std::path::Path::is_file,
         )
     })
+}
+/// Whether the server answered and turned the notification down, as Plasma does
+/// with one that repeats the last within a second. It still knows every ID
+/// then. A server that is gone is reported by the bus, under its own names.
+fn refused(error: &zbus::Error) -> bool {
+    matches!(error, zbus::Error::MethodError(name, ..)
+        if !name.starts_with("org.freedesktop.DBus.Error."))
 }
 fn unavailable(failed: &Session) -> Error {
     SESSION.with_borrow_mut(|current| {
@@ -321,6 +334,28 @@ mod tests {
             None,
             "a malformed body is ignored"
         );
+    }
+
+    #[test]
+    fn a_refused_notification_is_not_a_lost_server() {
+        let call = zbus::Message::method_call("/org/freedesktop/Notifications", "Notify")
+            .and_then(|builder| builder.build(&()))
+            .expect("a method call");
+        let error = |name: &str| {
+            zbus::Message::error(&call.header(), name)
+                .and_then(|builder| builder.build(&"why"))
+                .map(zbus::Error::from)
+                .expect("an error reply")
+        };
+        assert!(refused(&error(
+            "org.freedesktop.Notifications.Error.ExcessNotificationGeneration"
+        )));
+        for lost in ["ServiceUnknown", "NameHasNoOwner", "NoReply"] {
+            assert!(!refused(&error(&format!(
+                "org.freedesktop.DBus.Error.{lost}"
+            ))));
+        }
+        assert!(!refused(&zbus::Error::InvalidReply));
     }
 
     /// GNOME sends the token just before the click (ZapFast #1072).
