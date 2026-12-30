@@ -95,9 +95,10 @@ panel, say). `controls` draws in egui's foreground layer, over every panel.
   title bar; otherwise they start where the resize border ends, 5 points in.
   They have Windows' square caption feedback: a light wash over Minimize and
   Maximize, red (232, 17, 35) under Close, dimmer while pressed.
-- **Linux buttons** follow GNOME's `button-layout` (`appmenu:close` when
-  empty; minimize, maximize and close when the portal setting cannot be
-  read), or on KDE Plasma KWin's `ButtonsOnLeft` and
+- **Linux buttons** follow GNOME's `button-layout`: Close alone when it
+  parses to no buttons (such as `appmenu:`); minimize, maximize and close
+  when it is missing or cannot be parsed (including an empty string), or on
+  KDE Plasma KWin's `ButtonsOnLeft` and
   `ButtonsOnRight`; minimize, maximize and close elsewhere. KWin's come from
   the user's `~/.config/kwinrc`, then the Plasma global theme's
   `~/.config/kdedefaults/kwinrc`, then KWin's own defaults, and an empty
