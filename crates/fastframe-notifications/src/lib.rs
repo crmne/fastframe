@@ -264,7 +264,8 @@ impl Notification {
         self
     }
     /// Add a button. `default` labels the ordinary click on Linux and FreeBSD;
-    /// it is not a separate button elsewhere.
+    /// it is not a separate button elsewhere. Servers that offer inline replies
+    /// keep `inline-reply` for [`Self::reply`] and show no button with that id.
     #[must_use]
     pub fn action(mut self, id: impl Into<String>, label: impl Into<String>) -> Self {
         self.actions.push((id.into(), label.into()));

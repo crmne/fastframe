@@ -378,6 +378,8 @@ pub(crate) fn linux_actions(value: &Notification, replies: bool) -> Vec<&str> {
     let mut actions: Vec<&str> = value
         .actions
         .iter()
+        // Such a server would make a second reply field of it.
+        .filter(|(id, _)| !replies || id != INLINE_REPLY)
         .flat_map(|(id, label)| [id.as_str(), label.as_str()])
         .collect();
     if let Some(label) = value.reply.as_ref().filter(|_| replies) {
@@ -591,6 +593,22 @@ mod click_tests {
             linux_actions(&asking.action("default", "Show"), true),
             ["default", "Show", "inline-reply", "Reply"],
             "the ordinary click stays"
+        );
+    }
+
+    /// Only `Notification::reply` asks for the field, so that each one shown is
+    /// listened to and taken away.
+    #[test]
+    fn a_button_never_becomes_a_reply_field() {
+        let button = Notification::new("Ada").action(INLINE_REPLY, "Answer");
+        assert_eq!(linux_actions(&button, true), ["default", "Open"]);
+        assert_eq!(
+            linux_actions(&button, false),
+            ["inline-reply", "Answer", "default", "Open"]
+        );
+        assert_eq!(
+            linux_actions(&button.reply("Reply"), true),
+            ["inline-reply", "Reply", "default", "Open"]
         );
     }
 
