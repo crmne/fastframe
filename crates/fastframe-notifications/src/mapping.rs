@@ -423,12 +423,18 @@ pub(crate) enum Signal {
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
 pub(crate) struct Clicks {
     id: u32,
+    replies: bool,
     token: Option<String>,
 }
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
 impl Clicks {
-    pub(crate) fn new(id: u32) -> Self {
-        Self { id, token: None }
+    /// `replies` is whether the server offers inline replies.
+    pub(crate) fn new(id: u32, replies: bool) -> Self {
+        Self {
+            id,
+            replies,
+            token: None,
+        }
     }
     /// The event `signal` ends the notification with, if any. Signals about
     /// other notifications are ignored.
@@ -439,7 +445,11 @@ impl Clicks {
                 None
             }
             // The field was opened; its text comes in a signal of its own.
-            Signal::ActionInvoked(id, action) if id == self.id && action == INLINE_REPLY => None,
+            Signal::ActionInvoked(id, action)
+                if id == self.id && self.replies && action == INLINE_REPLY =>
+            {
+                None
+            }
             Signal::ActionInvoked(id, action) if id == self.id => {
                 Some(crate::Event::clicked(action, self.token.take()))
             }
@@ -457,7 +467,7 @@ mod click_tests {
     use crate::Event;
 
     fn events(id: u32, signals: Vec<Signal>) -> Vec<Event> {
-        let mut clicks = Clicks::new(id);
+        let mut clicks = Clicks::new(id, true);
         signals
             .into_iter()
             .filter_map(|signal| clicks.event(signal))
@@ -554,6 +564,16 @@ mod click_tests {
                 Event::Dismissed
             ],
             "opening the field is not a click, and another's reply is not ours"
+        );
+    }
+
+    /// Without the capability, `inline-reply` is a button's id like any other.
+    #[test]
+    fn a_button_named_like_the_reply_field_still_works_elsewhere() {
+        let mut clicks = Clicks::new(7, false);
+        assert_eq!(
+            clicks.event(Signal::ActionInvoked(7, INLINE_REPLY.into())),
+            Some(Event::clicked(INLINE_REPLY.into(), None))
         );
     }
 

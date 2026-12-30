@@ -181,10 +181,11 @@ impl worker::Backend for Native {
             .await?;
         session.remember(app, key, id);
         let observed = Rc::clone(&session);
+        let replies = session.replies;
         let identity = app.clone();
         let observed_key = key.to_owned();
         let response: worker::Response = Box::pin(async move {
-            let mut clicks = crate::mapping::Clicks::new(id);
+            let mut clicks = crate::mapping::Clicks::new(id, replies);
             while let Some(message) = signals.next().await {
                 if let Some(event) = signal(&message).and_then(|signal| clicks.event(signal)) {
                     observed.forget(&identity, &observed_key, id);
@@ -329,7 +330,7 @@ mod tests {
             message!("ActivationToken", (7u32, "gnome-shell/1")),
             message!("ActionInvoked", (7u32, "default")),
         ];
-        let mut clicks = Clicks::new(7);
+        let mut clicks = Clicks::new(7, true);
         let events: Vec<Event> = messages
             .iter()
             .filter_map(signal)
