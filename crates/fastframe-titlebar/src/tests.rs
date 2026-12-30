@@ -168,7 +168,7 @@ fn each_desktop_reads_its_own_button_layout() {
         }
     );
     assert_eq!(gnome(Some("appmenu:")), close_alone, "no GNOME buttons");
-    assert_eq!(gnome(None), close_alone, "no GNOME setting");
+    assert_eq!(gnome(None), Layout::standard(), "no GNOME setting");
     assert_eq!(
         desktop_layout(Desktop::Other, unasked, unread),
         Layout::standard()

@@ -383,13 +383,14 @@ fn desktop_layout(
                 user.1.or(theme.1).unwrap_or(KWIN_RIGHT),
             )
         }
-        Desktop::Gnome => gnome()
-            .and_then(|layout| Layout::from_gnome(&layout))
-            .filter(|layout| !layout.left.is_empty() || !layout.right.is_empty())
-            .unwrap_or_else(|| Layout {
+        Desktop::Gnome => match gnome().and_then(|layout| Layout::from_gnome(&layout)) {
+            Some(layout) if !layout.left.is_empty() || !layout.right.is_empty() => layout,
+            Some(_) => Layout {
                 left: Vec::new(),
                 right: vec![Button::Close],
-            }),
+            },
+            None => Layout::standard(),
+        },
         Desktop::Other => Layout::standard(),
     }
 }
