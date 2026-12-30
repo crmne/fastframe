@@ -275,7 +275,8 @@ impl Notification {
     ///
     /// Shown on Linux and FreeBSD by servers that offer inline replies, such
     /// as KDE Plasma. Other servers and platforms show the notification
-    /// without it.
+    /// without it. Dropping the last [`Handle`] takes the field away and
+    /// leaves the notification, so none stays that nobody listens to.
     #[must_use]
     pub fn reply(mut self, label: impl Into<String>) -> Self {
         self.reply = Some(label.into());

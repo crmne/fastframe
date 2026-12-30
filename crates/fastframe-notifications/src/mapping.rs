@@ -389,6 +389,18 @@ pub(crate) fn linux_actions(value: &Notification, replies: bool) -> Vec<&str> {
     actions
 }
 
+/// The notification to leave on the desktop once nobody listens, if it has to
+/// change: the same without its reply field, and quiet. A server that showed
+/// no field is left alone, since an update may bring the banner back.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) fn linux_released(shown: &Notification, replies: bool) -> Option<Notification> {
+    (replies && shown.reply.is_some()).then(|| Notification {
+        reply: None,
+        sound: crate::Sound::Silent,
+        ..shown.clone()
+    })
+}
+
 /// A signal from the Freedesktop notification server about one notification.
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
 #[derive(Debug, PartialEq, Eq)]
@@ -560,6 +572,17 @@ mod click_tests {
             ["default", "Show", "inline-reply", "Reply"],
             "the ordinary click stays"
         );
+    }
+
+    #[test]
+    fn a_released_notification_changes_only_where_it_showed_a_reply_field() {
+        let asking = Notification::new("Ada").body("Hi").reply("Reply");
+        let released = linux_released(&asking, true).expect("a reply field to take away");
+        assert_eq!(linux_actions(&released, true), ["default", "Open"]);
+        assert_eq!((released.title, released.body), ("Ada".into(), "Hi".into()));
+        assert_eq!(released.sound, crate::Sound::Silent);
+        assert!(linux_released(&asking, false).is_none());
+        assert!(linux_released(&Notification::new("Ada"), true).is_none());
     }
 
     #[test]

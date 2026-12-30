@@ -3,6 +3,8 @@
 //! FASTFRAME_NOTIFICATION_APP_ID, then launch the executable from that bundle.
 //! FASTFRAME_NOTIFICATION_LOGO names a PNG for `App::logo`, and
 //! FASTFRAME_NOTIFICATION_BACKGROUND its tile colour as `rrggbb` (violet if unset).
+//! FASTFRAME_NOTIFICATION_REPLY=1 shows only a notification to reply to, waits a
+//! minute for the answer, then lets go of it, which takes the reply field away.
 use fastframe_notifications::{App, Client, Notification, Sound};
 
 fn main() {
@@ -38,6 +40,29 @@ fn exercise() -> Result<(), fastframe_notifications::Error> {
     }
     let client = Client::new(app)?;
     println!("Permission: {:?}", client.request_permission_blocking()?);
+    if std::env::var_os("FASTFRAME_NOTIFICATION_REPLY").is_some() {
+        let ask = Notification::new("fastframe reply test")
+            .body("Type a reply")
+            .reply("Reply")
+            .sound(Sound::Silent);
+        let (events, seen) = std::sync::mpsc::channel();
+        let handle = client.show_with(ask, move |event| {
+            println!("Event: {event:?}");
+            let _ = events.send(event);
+        })?;
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        while let Ok(event) =
+            seen.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()))
+        {
+            if event != fastframe_notifications::Event::Shown {
+                return Ok(());
+            }
+        }
+        println!("No answer: letting go, which takes the reply field away");
+        drop(handle);
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        return Ok(());
+    }
     let handle = client.show_with(
         Notification::new("fastframe notification test")
             .body("Plain text: <tag> & café")

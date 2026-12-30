@@ -263,6 +263,13 @@ impl worker::Delivery for Delivered {
         }
         Ok(())
     }
+    async fn release(&mut self, shown: &Notification) -> Result<bool, Error> {
+        let Some(released) = crate::mapping::linux_released(shown, self.session.replies) else {
+            return Ok(false);
+        };
+        self.update(&released).await?;
+        Ok(true)
+    }
     async fn close(&mut self) -> Result<(), Error> {
         self.session.close(self.id).await?;
         self.session.forget(&self.app, &self.key, self.id);
