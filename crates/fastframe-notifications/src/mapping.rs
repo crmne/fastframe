@@ -391,6 +391,22 @@ pub(crate) fn linux_actions(value: &Notification, replies: bool) -> Vec<&str> {
     actions
 }
 
+/// How long a server may refuse a notification that says what the last one said.
+/// Plasma does for a second.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) const REPEAT: std::time::Duration = std::time::Duration::from_millis(1100);
+
+/// How long to wait before showing again what was refused at `now`, if that may
+/// be because a release, which posts the same without its reply field, came
+/// just before it. Anything else that is refused stays refused.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) fn repeat_wait(
+    released: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> Option<std::time::Duration> {
+    (released? + REPEAT).checked_duration_since(now)
+}
+
 /// The notification to leave on the desktop once nobody listens, if it has to
 /// change: the same without its reply field, and quiet. A server that showed
 /// no field is left alone, since an update may bring the banner back.
@@ -621,6 +637,19 @@ mod click_tests {
         assert_eq!(released.sound, crate::Sound::Silent);
         assert!(linux_released(&asking, false).is_none());
         assert!(linux_released(&Notification::new("Ada"), true).is_none());
+    }
+
+    #[test]
+    fn only_what_a_release_got_refused_is_shown_again() {
+        let ms = std::time::Duration::from_millis;
+        let released = std::time::Instant::now();
+        assert_eq!(repeat_wait(None, released), None);
+        assert_eq!(repeat_wait(Some(released), released), Some(REPEAT));
+        assert_eq!(
+            repeat_wait(Some(released), released + ms(50)),
+            Some(REPEAT - ms(50))
+        );
+        assert_eq!(repeat_wait(Some(released), released + REPEAT * 2), None);
     }
 
     #[test]

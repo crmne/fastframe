@@ -1,6 +1,11 @@
 use crate::{App, Error, Event, Notification, Permission, Sound, mapping::Signal, worker};
 use futures_lite::StreamExt as _;
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    time::Instant,
+};
 use zbus::{Proxy, zvariant::Value};
 
 pub(crate) struct Native;
@@ -9,6 +14,8 @@ struct Session {
     ids: RefCell<crate::mapping::History>,
     markup: bool,
     replies: bool,
+    /// When a notification was last released, see [`crate::mapping::repeat_wait`].
+    released: Cell<Option<Instant>>,
 }
 thread_local! { static SESSION: RefCell<Option<Rc<Session>>> = const { RefCell::new(None) }; }
 impl Session {
@@ -21,7 +28,18 @@ impl Session {
     fn forget(&self, app: &App, key: &str, expected: u32) {
         self.ids.borrow_mut().forget(&app.id, key, expected);
     }
-    async fn post(&self, app: &App, value: &Notification, replace: u32) -> Result<u32, Error> {
+    /// Every signal of the server, from now on.
+    async fn signals(&self) -> Result<zbus::proxy::SignalStream<'static>, Error> {
+        let signals = self.proxy.receive_all_signals().await;
+        signals.map_err(|_| unavailable(self))
+    }
+    /// The ID of what the server shows now, or `None` if it refused `value`.
+    async fn post(
+        &self,
+        app: &App,
+        value: &Notification,
+        replace: u32,
+    ) -> Result<Option<u32>, Error> {
         let desktop_entry = fastframe_desktop::desktop_entry(&app.desktop_entry);
         let body = if self.markup {
             crate::mapping::escape(&value.body)
@@ -57,7 +75,8 @@ impl Session {
         }
         let actions = crate::mapping::linux_actions(value, self.replies);
         let timeout: i32 = if value.persistent { 0 } else { -1 };
-        self.proxy
+        let posted = self
+            .proxy
             .call(
                 "Notify",
                 &(
@@ -71,14 +90,12 @@ impl Session {
                     timeout,
                 ),
             )
-            .await
-            .map_err(|error| {
-                if refused(&error) {
-                    Error::Delivery
-                } else {
-                    unavailable(self)
-                }
-            })
+            .await;
+        match posted {
+            Ok(id) => Ok(Some(id)),
+            Err(error) if refused(&error) => Ok(None),
+            Err(_) => Err(unavailable(self)),
+        }
     }
     async fn close(&self, id: u32) -> Result<(), Error> {
         self.proxy
@@ -173,6 +190,7 @@ async fn session() -> Result<Rc<Session>, Error> {
         ids: RefCell::default(),
         markup: offers("body-markup"),
         replies: offers(crate::mapping::INLINE_REPLY),
+        released: Cell::default(),
     });
     SESSION.with_borrow_mut(|current| *current = Some(Rc::clone(&session)));
     Ok(session)
@@ -184,14 +202,18 @@ impl worker::Backend for Native {
         // Subscribe before posting, so even an immediate action is observed.
         // One stream for every signal keeps the server's order, so the
         // activation token is read before the click it belongs to.
-        let mut signals = session
-            .proxy
-            .receive_all_signals()
-            .await
-            .map_err(|_| unavailable(&session))?;
-        let id = session
-            .post(app, value, session.remembered(app, key).unwrap_or(0))
-            .await?;
+        let mut signals = session.signals().await?;
+        let replace = || session.remembered(app, key).unwrap_or(0);
+        let mut id = session.post(app, value, replace()).await?;
+        if id.is_none()
+            && let Some(wait) = crate::mapping::repeat_wait(session.released.get(), Instant::now())
+        {
+            // It may only repeat what was just released, not something shown.
+            tokio::time::sleep(wait).await;
+            signals = session.signals().await?;
+            id = session.post(app, value, replace()).await?;
+        }
+        let id = id.ok_or(Error::Delivery)?;
         session.remember(app, key, id);
         let observed = Rc::clone(&session);
         let replies = session.replies;
@@ -264,25 +286,44 @@ pub(crate) struct Delivered {
     id: u32,
     response: Option<worker::Response>,
 }
+impl Delivered {
+    /// Replaces what is shown. Returns whether the server took it.
+    async fn replace(&self, value: &Notification) -> Result<bool, Error> {
+        let posted = self.session.post(&self.app, value, self.id).await?;
+        if let Some(other) = posted.filter(|id| *id != self.id) {
+            // Dismissal won the race with progress. Do not resurrect its card.
+            self.session.close(other).await?;
+            return Err(Error::Stopped);
+        }
+        Ok(posted.is_some())
+    }
+}
 impl worker::Delivery for Delivered {
     fn response(&mut self) -> worker::Response {
         self.response.take().expect("response requested once")
     }
     async fn update(&mut self, value: &Notification) -> Result<(), Error> {
-        let updated = self.session.post(&self.app, value, self.id).await?;
-        if updated != self.id {
-            // Dismissal won the race with progress. Do not resurrect its card.
-            self.session.close(updated).await?;
-            return Err(Error::Stopped);
+        if self.replace(value).await? {
+            Ok(())
+        } else {
+            Err(Error::Delivery)
         }
-        Ok(())
     }
     async fn release(&mut self, shown: &Notification) -> Result<bool, Error> {
         let Some(released) = crate::mapping::linux_released(shown, self.session.replies) else {
             return Ok(false);
         };
-        self.update(&released).await?;
-        Ok(true)
+        // Refused if it was shown just now, as it says the same.
+        for wait in [None, Some(crate::mapping::REPEAT)] {
+            if let Some(wait) = wait {
+                tokio::time::sleep(wait).await;
+            }
+            self.session.released.set(Some(Instant::now()));
+            if self.replace(&released).await? {
+                return Ok(true);
+            }
+        }
+        Err(Error::Delivery)
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.session.close(self.id).await?;
