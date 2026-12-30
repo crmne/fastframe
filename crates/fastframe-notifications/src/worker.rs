@@ -240,7 +240,10 @@ async fn deliver<B: Backend>(
     // What the user did with the old one until then is not about this one.
     if let Some(mut old) = old
         && let Some(event) = arrived(&mut old.response).await
-        && event != Event::Dismissed
+        && matches!(
+            event,
+            Event::Replied { .. } | Event::Activated { .. } | Event::Action { .. }
+        )
     {
         old.events.send(event);
     }
@@ -707,41 +710,49 @@ mod tests {
         .await;
         assert_eq!(*fake.calls.borrow(), [ASKED, "show start"]);
     }
-    /// The new one goes on listening for its own reply.
+    /// Being replaced is no failure either, which is how macOS ends the old
+    /// one. The new one goes on listening for its own reply.
     #[tokio::test]
-    async fn a_reply_to_the_old_one_during_its_replacement_goes_to_the_old_one() {
-        let fake = Fake::default();
-        let (old_events, old_seen) = events();
-        let mut old = replaced(&fake, old_events).await.expect("listening");
-        let typed = old.delivery.response.take().expect("listening");
-        typed.send(replied()).expect("heard");
-        let fake = Fake {
-            meanwhile: Some(Event::Replied {
-                text: "to the new one".into(),
-            }),
-            ..Fake::default()
+    async fn only_what_the_user_did_with_the_old_one_goes_to_it() {
+        let clicked = Event::Activated {
+            activation_token: None,
         };
-        let (control, state) = asking();
-        let (events, seen) = events();
-        let app = App::new("test", "Test");
-        tokio::join!(
-            deliver(&fake, &app, "key", state, events, Some(old)),
-            async {
-                tokio::task::yield_now().await;
-                control.stop(Stop::Close);
-            }
-        );
-        assert_eq!(*old_seen.lock().expect("events"), [Event::Shown, replied()]);
-        assert_eq!(
-            *seen.lock().expect("events"),
-            [
-                Event::Shown,
-                Event::Replied {
-                    text: "to the new one".into()
-                },
-                Event::Closed
-            ]
-        );
+        for (event, kept) in [
+            (replied(), true),
+            (clicked, true),
+            (Event::Dismissed, false),
+            (Event::Failed(Error::Stopped), false),
+        ] {
+            let fake = Fake::default();
+            let (old_events, old_seen) = events();
+            let mut old = replaced(&fake, old_events).await.expect("listening");
+            let ended = old.delivery.response.take().expect("listening");
+            ended.send(event.clone()).expect("heard");
+            let to_the_new_one = Event::Replied {
+                text: "to the new one".into(),
+            };
+            let fake = Fake {
+                meanwhile: Some(to_the_new_one.clone()),
+                ..Fake::default()
+            };
+            let (control, state) = asking();
+            let (events, seen) = events();
+            let app = App::new("test", "Test");
+            tokio::join!(
+                deliver(&fake, &app, "key", state, events, Some(old)),
+                async {
+                    tokio::task::yield_now().await;
+                    control.stop(Stop::Close);
+                }
+            );
+            let mut heard = vec![Event::Shown];
+            heard.extend(kept.then_some(event));
+            assert_eq!(*old_seen.lock().expect("events"), heard);
+            assert_eq!(
+                *seen.lock().expect("events"),
+                [Event::Shown, to_the_new_one, Event::Closed]
+            );
+        }
     }
     /// A replacement that is withdrawn first, or that fails, leaves the old one
     /// up: its reply field goes, and what was typed until then is heard.
