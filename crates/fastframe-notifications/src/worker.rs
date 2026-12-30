@@ -7,6 +7,8 @@ use tokio::{
 
 pub(crate) type Response = Pin<Box<dyn Future<Output = Event>>>;
 pub(crate) trait Delivery {
+    /// What the user does with it. Asked for once, after what was in its place
+    /// has been heard.
     fn response(&mut self) -> Response;
     async fn update(&mut self, notification: &Notification) -> Result<(), Error>;
     /// Takes away what does nothing once nobody listens, given what is
@@ -235,7 +237,13 @@ async fn deliver<B: Backend>(
             return None;
         }
     };
-    drop(old);
+    // What the user did with the old one until then is not about this one.
+    if let Some(mut old) = old
+        && let Some(event) = arrived(&mut old.response).await
+        && event != Event::Dismissed
+    {
+        old.events.send(event);
+    }
     events.send(Event::Shown);
     let mut showing = Showing {
         notification: initial.notification,
@@ -698,6 +706,42 @@ mod tests {
         )
         .await;
         assert_eq!(*fake.calls.borrow(), [ASKED, "show start"]);
+    }
+    /// The new one goes on listening for its own reply.
+    #[tokio::test]
+    async fn a_reply_to_the_old_one_during_its_replacement_goes_to_the_old_one() {
+        let fake = Fake::default();
+        let (old_events, old_seen) = events();
+        let mut old = replaced(&fake, old_events).await.expect("listening");
+        let typed = old.delivery.response.take().expect("listening");
+        typed.send(replied()).expect("heard");
+        let fake = Fake {
+            meanwhile: Some(Event::Replied {
+                text: "to the new one".into(),
+            }),
+            ..Fake::default()
+        };
+        let (control, state) = asking();
+        let (events, seen) = events();
+        let app = App::new("test", "Test");
+        tokio::join!(
+            deliver(&fake, &app, "key", state, events, Some(old)),
+            async {
+                tokio::task::yield_now().await;
+                control.stop(Stop::Close);
+            }
+        );
+        assert_eq!(*old_seen.lock().expect("events"), [Event::Shown, replied()]);
+        assert_eq!(
+            *seen.lock().expect("events"),
+            [
+                Event::Shown,
+                Event::Replied {
+                    text: "to the new one".into()
+                },
+                Event::Closed
+            ]
+        );
     }
     /// A replacement that is withdrawn first, or that fails, leaves the old one
     /// up: its reply field goes, and what was typed until then is heard.

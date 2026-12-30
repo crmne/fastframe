@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
     time::Instant,
 };
-use zbus::{Proxy, zvariant::Value};
+use zbus::{Proxy, message::Sequence, zvariant::Value};
 
 pub(crate) struct Native;
 struct Session {
@@ -33,13 +33,14 @@ impl Session {
         let signals = self.proxy.receive_all_signals().await;
         signals.map_err(|_| unavailable(self))
     }
-    /// The ID of what the server shows now, or `None` if it refused `value`.
+    /// The ID of what the server shows now and when it said so, or `None` if it
+    /// refused `value`.
     async fn post(
         &self,
         app: &App,
         value: &Notification,
         replace: u32,
-    ) -> Result<Option<u32>, Error> {
+    ) -> Result<Option<(u32, Sequence)>, Error> {
         let desktop_entry = fastframe_desktop::desktop_entry(&app.desktop_entry);
         let body = if self.markup {
             crate::mapping::escape(&value.body)
@@ -77,7 +78,7 @@ impl Session {
         let timeout: i32 = if value.persistent { 0 } else { -1 };
         let posted = self
             .proxy
-            .call(
+            .call_method(
                 "Notify",
                 &(
                     &app.name,
@@ -90,9 +91,10 @@ impl Session {
                     timeout,
                 ),
             )
-            .await;
+            .await
+            .and_then(|reply| Ok((reply.body().deserialize()?, reply.recv_position())));
         match posted {
-            Ok(id) => Ok(Some(id)),
+            Ok(posted) => Ok(Some(posted)),
             Err(error) if refused(&error) => Ok(None),
             Err(_) => Err(unavailable(self)),
         }
@@ -204,17 +206,15 @@ impl worker::Backend for Native {
         // activation token is read before the click it belongs to.
         let mut signals = session.signals().await?;
         let replace = || session.remembered(app, key).unwrap_or(0);
-        let mut id = session.post(app, value, replace()).await?;
-        if id.is_none()
+        let mut posted = session.post(app, value, replace()).await?;
+        if posted.is_none()
             && let Some(wait) = crate::mapping::repeat_wait(session.released.get(), Instant::now())
         {
             // It may only repeat what was just released, not something shown.
             tokio::time::sleep(wait).await;
-            signals = session.signals().await?;
-            id = session.post(app, value, replace()).await?;
+            posted = session.post(app, value, replace()).await?;
         }
-        let id = id.ok_or(Error::Delivery)?;
-        session.remember(app, key, id);
+        let (id, since) = posted.ok_or(Error::Delivery)?;
         let observed = Rc::clone(&session);
         let replies = session.replies;
         let identity = app.clone();
@@ -222,6 +222,10 @@ impl worker::Backend for Native {
         let response: worker::Response = Box::pin(async move {
             let mut clicks = crate::mapping::Clicks::new(id, replies);
             while let Some(message) = signals.next().await {
+                // Until then, the ID was that of the one it replaced.
+                if message.recv_position() < since {
+                    continue;
+                }
                 if let Some(event) = signal(&message).and_then(|signal| clicks.event(signal)) {
                     observed.forget(&identity, &observed_key, id);
                     return event;
@@ -290,7 +294,7 @@ impl Delivered {
     /// Replaces what is shown. Returns whether the server took it.
     async fn replace(&self, value: &Notification) -> Result<bool, Error> {
         let posted = self.session.post(&self.app, value, self.id).await?;
-        if let Some(other) = posted.filter(|id| *id != self.id) {
+        if let Some((other, _)) = posted.filter(|(id, _)| *id != self.id) {
             // Dismissal won the race with progress. Do not resurrect its card.
             self.session.close(other).await?;
             return Err(Error::Stopped);
@@ -300,6 +304,8 @@ impl Delivered {
 }
 impl worker::Delivery for Delivered {
     fn response(&mut self) -> worker::Response {
+        // Only now, as the end of the one it replaced forgets the same ID.
+        self.session.remember(&self.app, &self.key, self.id);
         self.response.take().expect("response requested once")
     }
     async fn update(&mut self, value: &Notification) -> Result<(), Error> {
