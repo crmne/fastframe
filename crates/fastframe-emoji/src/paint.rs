@@ -207,17 +207,18 @@ pub fn prewarm<'a>(
     }
 }
 
-/// The invisible placeholder's format for emoji beside text in `format`.
+/// The invisible format for `stand_in`, the text an emoji is painted over,
+/// beside text in `format`.
 ///
-/// The placeholder is scaled to be exactly as wide as the picture painted
+/// The stand-in is scaled to be exactly as wide as the picture painted
 /// over it (the emoji font's cell, [`EMOJI_SIDE`] rows tall, or as wide as
 /// it is tall when the cell is wider), so the emoji keeps the spaces on
 /// either side, and its line height is pinned so the row is no taller than
 /// plain text.
-fn placeholder(ui: &egui::Ui, format: &TextFormat) -> TextFormat {
+fn placeholder(ui: &egui::Ui, format: &TextFormat, stand_in: &str) -> TextFormat {
     let (row_height, width) = ui.fonts_mut(|fonts| {
         let shaped = fonts.layout_no_wrap(
-            PLACEHOLDER.to_string(),
+            stand_in.to_owned(),
             format.font_id.clone(),
             Color32::TRANSPARENT,
         );
@@ -256,7 +257,8 @@ pub fn append(
         match piece {
             Piece::Text(run) => job.append(run, 0.0, format.clone()),
             Piece::Emoji(cluster) => {
-                let hidden = hidden.get_or_insert_with(|| placeholder(ui, format));
+                let hidden =
+                    hidden.get_or_insert_with(|| placeholder(ui, format, &PLACEHOLDER.to_string()));
                 job.append(&PLACEHOLDER.to_string(), 0.0, hidden.clone());
                 placements.push(cluster.to_owned());
             }
@@ -337,10 +339,15 @@ pub(crate) fn snap(rect: Rect, pixels_per_point: f32) -> Rect {
 }
 
 /// Lays text out for a text editor without changing character offsets: the
-/// emoji keep their characters, drawn transparent, and come back as
-/// `(first character, character count, cluster)` for [`paint_cluster`].
+/// emoji keep their characters, drawn transparent and as wide as their
+/// pictures, and come back as `(first character, character count, cluster)`
+/// for [`paint_cluster`]. Paint each into [`editor_rect`].
 #[must_use]
-pub fn editor_job(text: &str, format: &TextFormat) -> (LayoutJob, Vec<(usize, usize, String)>) {
+pub fn editor_job(
+    ui: &egui::Ui,
+    text: &str,
+    format: &TextFormat,
+) -> (LayoutJob, Vec<(usize, usize, String)>) {
     let mut job = LayoutJob::default();
     let mut clusters = Vec::new();
     if !available() {
@@ -355,9 +362,7 @@ pub fn editor_job(text: &str, format: &TextFormat) -> (LayoutJob, Vec<(usize, us
                 at += run.chars().count();
             }
             Piece::Emoji(cluster) => {
-                let mut hidden = format.clone();
-                hidden.color = Color32::TRANSPARENT;
-                job.append(cluster, 0.0, hidden);
+                job.append(cluster, 0.0, placeholder(ui, format, cluster));
                 let length = cluster.chars().count();
                 clusters.push((at, length, cluster.to_owned()));
                 at += length;
@@ -365,6 +370,24 @@ pub fn editor_job(text: &str, format: &TextFormat) -> (LayoutJob, Vec<(usize, us
         }
     }
     (job, clusters)
+}
+
+/// Where to paint a cluster of an [`editor_job`]: the horizontal extent of
+/// its characters' `bounds`, the vertical extent of the row holding its first
+/// character, `start`. The scaled glyphs alone sit higher than the row.
+#[must_use]
+pub fn editor_rect(galley: &egui::Galley, start: usize, bounds: Rect) -> Rect {
+    let mut end = 0;
+    galley
+        .rows
+        .iter()
+        .find(|row| {
+            end += row.char_count_including_newline().0;
+            start < end
+        })
+        .map_or(bounds, |row| {
+            Rect::from_x_y_ranges(bounds.x_range(), row.rect().y_range())
+        })
 }
 
 /// Paints the pictures over a galley laid out with [`append`], placed at
@@ -441,7 +464,13 @@ mod tests {
     fn an_editor_job_keeps_the_text_and_places_the_emoji() {
         install();
         let text = "hi 😊 and 👍🏽!";
-        let (job, clusters) = editor_job(text, &format());
+        let ctx = egui::Context::default();
+        let mut laid = None;
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            laid = Some(editor_job(ui, text, &format()));
+        });
+        output.textures_delta.clear();
+        let (job, clusters) = laid.expect("the frame ran");
         assert_eq!(job.text, text, "the galley must mirror the buffer");
         assert_eq!(clusters.len(), 2);
         for (start, length, cluster) in &clusters {
@@ -450,6 +479,31 @@ mod tests {
                 *cluster
             );
         }
+    }
+
+    #[test]
+    fn editor_emoji_take_the_room_of_their_pictures() {
+        install();
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let row = ui.fonts_mut(|fonts| fonts.row_height(&format().font_id));
+            let (job, clusters) = editor_job(ui, "\u{1F600}\n\u{1F600}", &format());
+            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+            let wide = row * EMOJI_SIDE * get().aspect().min(1.0);
+            assert!((galley.size().x - wide).abs() < 1.0, "{}", galley.size().x);
+            assert!(
+                (galley.size().y - 2.0 * row).abs() < 2.0,
+                "{}",
+                galley.size().y
+            );
+            for (line, (start, _, _)) in galley.rows.iter().zip(&clusters) {
+                let glyph = line.glyphs[0].logical_rect().translate(line.pos.to_vec2());
+                let painted = editor_rect(&galley, *start, glyph);
+                assert_eq!(painted.y_range(), line.rect().y_range());
+                assert_eq!(painted.x_range(), glyph.x_range());
+            }
+        });
+        output.textures_delta.clear();
     }
 
     #[test]

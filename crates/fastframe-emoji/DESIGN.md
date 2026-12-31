@@ -46,7 +46,7 @@ std::thread::spawn(fastframe_emoji::warm_up); // find and map the fonts
 fastframe_emoji::append(ui, &mut job, &mut placements, text, &format);
 fastframe_emoji::paint(ui, &galley, origin, &placements);
 fastframe_emoji::paint_cluster(ui, cluster, rect);
-let (job, clusters) = fastframe_emoji::editor_job(text, &format);
+let (job, clusters) = fastframe_emoji::editor_job(ui, text, &format);
 
 // Outside egui (Spotifast's pixel text): a premultiplied RGBA picture.
 let picture = fastframe_emoji::get()?.render("👍🏽", 48);
@@ -149,7 +149,8 @@ to the row height, and `placements` lists the clusters in logical order. The
 galley's own selection works on the placeholder, and ZapFast's
 `transcript::refine` maps each placeholder back to its cluster when copying.
 The editor path (`editor_job`) keeps the real text and paints over the
-transparent glyphs. The picture is framed in the emoji font's own cell, so
+transparent glyphs, which are scaled like the placeholder. `editor_rect`
+gives the rectangle to paint into. The picture is framed in the emoji font's own cell, so
 each platform's emoji sit on the text as that platform draws them.
 
 ## System interface font

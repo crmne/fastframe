@@ -41,7 +41,7 @@ mod windows;
 use std::sync::OnceLock;
 
 pub use paint::{
-    PLACEHOLDER, append, editor_job, paint, paint_cluster, placeholder_rects, prewarm,
+    PLACEHOLDER, append, editor_job, editor_rect, paint, paint_cluster, placeholder_rects, prewarm,
 };
 pub use plugin::EmojiPlugin;
 pub use raster::Picture;
