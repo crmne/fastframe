@@ -84,8 +84,8 @@ pub(crate) trait Host: Send + Sync {
     /// Writes `ready` once process `parent` is being watched, then returns
     /// when it has exited.
     fn wait_for_parent(&self, parent: u32, ready: &Path) -> Result<()>;
-    /// Runs an installer to completion; whether it succeeded.
-    fn run_installer(&self, installer: &Path, arguments: &[String]) -> Result<bool>;
+    /// Runs a setup program to completion; its exit code.
+    fn run_installer(&self, installer: &Path, arguments: &[String]) -> Result<Option<i32>>;
     /// Windows: runs `msiexec` from the system folder with `command_line`
     /// as written, to completion; its exit code.
     fn run_msiexec(&self, command_line: &str) -> Result<Option<i32>>;
@@ -419,11 +419,11 @@ mod os {
             wait_for_parent(parent, ready, self.timing())
         }
 
-        fn run_installer(&self, installer: &Path, arguments: &[String]) -> Result<bool> {
+        fn run_installer(&self, installer: &Path, arguments: &[String]) -> Result<Option<i32>> {
             let mut command = Command::new(installer);
             command.args(arguments);
             hidden(&mut command);
-            Ok(command.status()?.success())
+            Ok(command.status()?.code())
         }
 
         fn run_msiexec(&self, command_line: &str) -> Result<Option<i32>> {
