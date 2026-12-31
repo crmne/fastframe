@@ -471,10 +471,30 @@ fn restore(
             .context("Could not restore the previous app");
     }
     if backup.is_file() {
+        // Prefer an atomic restore, but a writable mount point may allow
+        // the copy even when Linux refuses the rename.
+        #[cfg(target_os = "linux")]
+        if staged.installation.kind == Kind::Portable
+            && rename_portable_backup(&backup, target).is_ok()
+        {
+            return Ok(());
+        }
         copy_when_free(&backup, &staged.installation.executable, patience)
             .context("Could not restore the previous app")?;
     }
     Ok(())
+}
+
+/// Renames the backup over the installed executable without changing its group.
+#[cfg(target_os = "linux")]
+fn rename_portable_backup(backup: &Path, target: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, chown};
+
+    let group = target.metadata()?.gid();
+    if backup.metadata()?.gid() != group {
+        chown(backup, None, Some(group))?;
+    }
+    fs::rename(backup, target)
 }
 
 /// Whether the installed executable is the backed-up previous one, byte for
@@ -872,6 +892,25 @@ mod tests {
                 staged.installation.executable.parent()
             );
         }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn portable_rollback_leaves_the_replaced_file_intact() {
+        let root = tempfile::tempdir().unwrap();
+        let staged = staged(root.path());
+        let job = write_job(&staged);
+        // Keep a reader of the updated file open across the swap and rollback.
+        let mut update = fs::File::open(&staged.payload).unwrap();
+        let host = FakeHost::default().on_spawn(Behaviour::Exit(false));
+        assert!(run(&ZAPFAST, &host, &job).is_err());
+        assert_eq!(
+            fs::read(&staged.installation.executable).unwrap(),
+            b"old executable"
+        );
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut update, &mut bytes).unwrap();
+        assert_eq!(bytes, b"new executable");
     }
 
     #[test]
