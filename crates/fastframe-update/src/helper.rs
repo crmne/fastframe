@@ -913,6 +913,63 @@ mod tests {
         assert_eq!(bytes, b"new executable");
     }
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn portable_rollback_keeps_the_replaced_files_group() {
+        use std::os::unix::fs::{MetadataExt, chown};
+
+        let root = tempfile::tempdir().unwrap();
+        let staged = staged(root.path());
+        let target = &staged.installation.executable;
+        let backup = staged.file(PREVIOUS);
+        stage::backup_current(target, &backup).unwrap();
+        let backup_group = backup.metadata().unwrap().gid();
+        let Ok(status) = fs::read_to_string("/proc/self/status") else {
+            return;
+        };
+        let groups = status
+            .lines()
+            .find_map(|line| line.strip_prefix("Groups:"))
+            .unwrap_or_default();
+        let Some(group) = groups
+            .split_whitespace()
+            .filter_map(|gid| gid.parse::<u32>().ok())
+            .find(|gid| *gid != backup_group)
+        else {
+            return;
+        };
+        chown(target, None, Some(group)).unwrap();
+
+        restore(&ZAPFAST, &staged, Some(target), Duration::ZERO).unwrap();
+        assert_eq!(target.metadata().unwrap().gid(), group);
+        assert!(!backup.exists(), "restored by rename, not copy");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn portable_rollback_copies_when_the_directory_denies_rename() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let staged = staged(root.path());
+        let target = &staged.installation.executable;
+        stage::backup_current(target, &staged.file(PREVIOUS)).unwrap();
+        fs::copy(&staged.payload, target).unwrap();
+
+        // The executable stays writable even when its directory denies renames.
+        let permissions = root.path().metadata().unwrap().permissions();
+        fs::set_permissions(root.path(), fs::Permissions::from_mode(0o500)).unwrap();
+        let rename = fs::rename(&staged.payload, root.path().join("probe"));
+        let restored = restore(&ZAPFAST, &staged, Some(target), Duration::ZERO);
+        fs::set_permissions(root.path(), permissions).unwrap();
+        let Err(error) = rename else {
+            return; // A privileged account can still rename here.
+        };
+        assert_eq!(error.kind(), std::io::ErrorKind::PermissionDenied);
+        restored.unwrap();
+        assert_eq!(fs::read(target).unwrap(), b"old executable");
+    }
+
     #[test]
     fn a_failed_replacement_restarts_the_untouched_app() {
         let root = tempfile::tempdir().unwrap();
