@@ -160,7 +160,7 @@ pub(crate) struct FakeHost {
     behaviour: Behaviour,
     spawned: Mutex<Vec<Spawned>>,
     waited: Mutex<Vec<u32>>,
-    installer_fails: bool,
+    installer_exit: i32,
     installers: Mutex<Vec<(PathBuf, Vec<String>)>>,
     msiexec_exit: Option<i32>,
     msiexec_script: Mutex<VecDeque<MsiRun>>,
@@ -177,6 +177,8 @@ pub(crate) struct FakeHost {
     detach_failures: Mutex<usize>,
     after_msiexec: Option<AfterMsiexec>,
     spawn_fails: bool,
+    #[cfg(windows)]
+    before_spawn: Option<Box<dyn Fn() -> Result<()> + Send + Sync>>,
 }
 
 /// What a test does to the files right after a scripted `msiexec` run.
@@ -199,7 +201,7 @@ impl Default for FakeHost {
             behaviour: Behaviour::Hang,
             spawned: Mutex::default(),
             waited: Mutex::default(),
-            installer_fails: false,
+            installer_exit: 0,
             installers: Mutex::default(),
             msiexec_exit: Some(0),
             msiexec_script: Mutex::default(),
@@ -215,6 +217,8 @@ impl Default for FakeHost {
             detach_failures: Mutex::default(),
             after_msiexec: None,
             spawn_fails: false,
+            #[cfg(windows)]
+            before_spawn: None,
         }
     }
 }
@@ -294,8 +298,22 @@ impl FakeHost {
         self
     }
 
-    pub(crate) fn failing_installer(mut self) -> Self {
-        self.installer_fails = true;
+    /// Checks whether a recorded spawn attempt can start a process.
+    #[cfg(windows)]
+    pub(crate) fn before_spawn(
+        mut self,
+        check: impl Fn() -> Result<()> + Send + Sync + 'static,
+    ) -> Self {
+        self.before_spawn = Some(Box::new(check));
+        self
+    }
+
+    pub(crate) fn failing_installer(self) -> Self {
+        self.with_installer_exit(4)
+    }
+
+    pub(crate) fn with_installer_exit(mut self, code: i32) -> Self {
+        self.installer_exit = code;
         self
     }
 
@@ -500,6 +518,10 @@ impl Host for FakeHost {
         if self.spawn_fails {
             bail!("no such executable");
         }
+        #[cfg(windows)]
+        if let Some(check) = &self.before_spawn {
+            check()?;
+        }
         match self.behaviour {
             Behaviour::WriteReady => marker_beside(arguments, None, "ready", b"ready"),
             Behaviour::Acknowledge => {
@@ -516,9 +538,9 @@ impl Host for FakeHost {
         Ok(())
     }
 
-    fn run_installer(&self, installer: &Path, arguments: &[String]) -> Result<bool> {
+    fn run_installer(&self, installer: &Path, arguments: &[String]) -> Result<Option<i32>> {
         lock(&self.installers).push((installer.to_owned(), arguments.to_vec()));
-        Ok(!self.installer_fails)
+        Ok(Some(self.installer_exit))
     }
 
     fn run_msiexec(&self, command_line: &str) -> Result<Option<i32>> {

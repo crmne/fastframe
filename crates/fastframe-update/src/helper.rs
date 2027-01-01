@@ -241,6 +241,28 @@ pub(crate) fn run(config: &UpdateConfig, host: &dyn Host, job: &Path) -> Result<
             )?;
             return Ok(());
         }
+        Ok(Replaced::SetupDidNotInitialize) => {
+            let error = anyhow::anyhow!(INSTALLER_FAILED);
+            let result = original.file(RESULT);
+            if is_previous(&original) {
+                let failure = format!("Update failed: {error:#}");
+                if fs::write(&result, &failure).is_ok()
+                    && restart_with_error(
+                        host,
+                        &original.installation.executable,
+                        &handoff.arguments,
+                        RESTORED,
+                        &failure,
+                    )
+                    .is_ok()
+                {
+                    return Err(error);
+                }
+                // The job is still active while the fallback restores the app.
+                let _ = fs::remove_file(result);
+            }
+            return fail(error, "Update failed", &handoff.arguments, None);
+        }
         Err(error) => return fail(error, "Update failed", &handoff.arguments, None),
     };
     if executable != original.installation.executable {
@@ -319,6 +341,8 @@ enum Replaced {
     /// Installed, but Windows puts the new executable in place only as it
     /// restarts. Why, in the helper's words.
     AtRestart(String),
+    /// Inno Setup failed before its installation phase.
+    SetupDidNotInitialize,
 }
 
 /// Replaces the installation.
@@ -376,13 +400,17 @@ fn replace(config: &UpdateConfig, host: &dyn Host, staged: &Staged) -> Result<Re
                     return Ok(Replaced::AtRestart(reason));
                 }
             } else {
-                ensure!(
-                    host.run_installer(
-                        &staged.payload,
-                        &stage::installer_arguments(directory, &log),
-                    )?,
-                    INSTALLER_FAILED
-                );
+                let code = host.run_installer(
+                    &staged.payload,
+                    &stage::installer_arguments(directory, &log),
+                )?;
+                // Inno Setup code 1 is an initialization failure, not a rollback:
+                // https://jrsoftware.org/ishelp/topic_setupexitcodes.htm
+                // A setup script that changes files before returning it is not covered.
+                if cfg!(windows) && code == Some(1) {
+                    return Ok(Replaced::SetupDidNotInitialize);
+                }
+                ensure!(code == Some(0), INSTALLER_FAILED);
             }
             // An app still running under a legacy name comes back under its
             // own, which the setup program installed beside it.
@@ -932,6 +960,116 @@ mod tests {
             fs::read(&staged.installation.executable).unwrap(),
             b"old executable"
         );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn setup_initialization_failure_restarts_the_held_unchanged_app() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let mut staged = staged(root.path());
+        staged.installation.kind = Kind::WindowsInstaller;
+        let _held = OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ
+            .open(&staged.installation.executable)
+            .unwrap();
+        let host = FakeHost::default().with_installer_exit(1);
+        let error = run(&ZAPFAST, &host, &write_job(&staged)).unwrap_err();
+        assert_eq!(error.to_string(), INSTALLER_FAILED);
+        assert!(staged.file(RESULT).is_file());
+        assert_eq!(host.spawned().len(), 1);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn setup_initialization_failure_restores_a_retired_legacy_app_if_launch_fails() {
+        use std::sync::Mutex;
+
+        let root = tempfile::tempdir().unwrap();
+        let mut staged = staged(root.path());
+        staged.installation.kind = Kind::WindowsInstaller;
+        let legacy = staged
+            .installation
+            .executable
+            .with_file_name("fastsapp.exe");
+        fs::rename(&staged.installation.executable, &legacy).unwrap();
+        staged.installation.executable = legacy.clone();
+        let result = staged.file(RESULT);
+        let first = Mutex::new(true);
+        let host = FakeHost::default()
+            .with_installer_exit(1)
+            .before_spawn(move || {
+                assert!(result.is_file(), "record the outcome before launching");
+                if std::mem::take(&mut *first.lock().unwrap()) {
+                    // A concurrently opened current-name app can retire the old name.
+                    fs::remove_file(&legacy).unwrap();
+                    bail!("legacy executable was retired");
+                }
+                assert_eq!(fs::read(&legacy).unwrap(), b"old executable");
+                Ok(())
+            });
+        let error = run(&ZAPFAST, &host, &write_job(&staged)).unwrap_err();
+        assert_eq!(
+            host.spawned().len(),
+            2,
+            "refused launch, then restart after restore"
+        );
+        assert_eq!(error.to_string(), INSTALLER_FAILED);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn setup_initialization_failure_clears_result_if_restart_and_restore_fail() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let mut staged = staged(root.path());
+        staged.installation.kind = Kind::WindowsInstaller;
+        let _held = OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ
+            .open(&staged.installation.executable)
+            .unwrap();
+        let host = FakeHost::default().with_installer_exit(1).failing_spawn();
+        let error = run(&ZAPFAST, &host, &write_job(&staged)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("Could not restore the previous app"),
+            "{error:#}"
+        );
+        assert_eq!(host.spawned().len(), 2, "shortcut and fallback restart");
+        assert!(
+            !staged.file(RESULT).exists(),
+            "failed restore must not look finished"
+        );
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn setup_preparation_failure_still_attempts_the_restore_before_restart() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let root = tempfile::tempdir().unwrap();
+        let mut staged = staged(root.path());
+        staged.installation.kind = Kind::WindowsInstaller;
+        let _held = OpenOptions::new()
+            .read(true)
+            .share_mode(1) // FILE_SHARE_READ
+            .open(&staged.installation.executable)
+            .unwrap();
+        let host = FakeHost::default().with_installer_exit(7);
+        let error = run(&ZAPFAST, &host, &write_job(&staged)).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("Could not restore the previous app"),
+            "{error:#}"
+        );
+        assert!(!staged.file(RESULT).exists(), "copy did not finish");
+        assert_eq!(host.spawned().len(), 1);
     }
 
     /// A release with a Windows Installer package: `msiexec` installs it
