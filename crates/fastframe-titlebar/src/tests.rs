@@ -123,7 +123,8 @@ fn kwin_button_layouts_read_from_kwinrc() {
 }
 
 /// Each desktop's layout comes from its own reader alone. KWin's is taken
-/// as it is, even with no buttons, while GNOME's falls back to close alone.
+/// as it is, even with no buttons, while GNOME's falls back to close alone
+/// when it has no buttons and to [`Layout::standard`] when unread.
 #[test]
 fn each_desktop_reads_its_own_button_layout() {
     use Button::*;
@@ -168,7 +169,7 @@ fn each_desktop_reads_its_own_button_layout() {
         }
     );
     assert_eq!(gnome(Some("appmenu:")), close_alone, "no GNOME buttons");
-    assert_eq!(gnome(None), close_alone, "no GNOME setting");
+    assert_eq!(gnome(None), Layout::standard(), "no GNOME setting");
     assert_eq!(
         desktop_layout(Desktop::Other, unasked, unread),
         Layout::standard()
