@@ -30,7 +30,7 @@ png = "0.18"
 # drawing epaint's own `color_fonts` feature uses. Chosen over tiny-skia, which
 # would be a second rasteriser in the tree and lacks sweep gradients before
 # 0.12 (resvg holds the apps at 0.11).
-vello_cpu = { version = "0.4", default-features = false, features = ["std", "text", "u8_pipeline"] }
+vello_cpu = { version = "0.5", default-features = false, features = ["std", "text", "u8_pipeline"] }
 # Grapheme clusters, so a joined sequence is one emoji. Already in egui's tree.
 unicode-segmentation = "1"
 # Maps the system emoji font (Apple's is 190 MB) instead of reading it.
@@ -44,7 +44,7 @@ fastframe-fonts = { path = "../fastframe-fonts", default-features = false }
 [target.'cfg(windows)'.dependencies]
 # DirectWrite and Direct2D draw Segoe UI Emoji's COLR glyphs. The version cpal
 # and ZapFast already use; windows-sys has no COM interfaces.
-windows = { version = "0.62", features = ["Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_System_Com"] }
+windows = { version = "0.101", features = ["Win32_Graphics_Direct2D", "Win32_Graphics_Direct2D_Common", "Win32_Graphics_DirectWrite", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Imaging", "Win32_System_Com"] }
 # COM implementation support and the vector type Direct2D takes. Already in
 # the tree through `windows`. Held at the versions windows 0.62 is built on:
 # windows-core and windows-numerics 0.100 have no windows release to go with

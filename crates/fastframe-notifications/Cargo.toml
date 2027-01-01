@@ -53,7 +53,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 [target.'cfg(target_os = "windows")'.dependencies]
 # Bindings already used by fastframe-now-playing. Direct access also lets
 # the shared service withdraw toasts and release activation handlers.
-windows = { version = "0.62", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
+windows = { version = "0.101", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
 windows-sys = { workspace = true, features = ["Win32_System_Registry"] }
 # Already used by fastframe-update: stable, bounded native tags and file URIs.
 sha2 = "0.11"
