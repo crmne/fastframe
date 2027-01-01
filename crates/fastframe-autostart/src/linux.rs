@@ -49,12 +49,11 @@ fn entry_path(app: &Autostart, config: Option<&Path>) -> Option<PathBuf> {
     )
 }
 
-/// The file to run. An AppImage runs from a mount that changes each time,
-/// so its own path is the one to start; inside a Flatpak the portal runs
-/// the sandbox's executable.
+/// The file to run: the launcher the environment names, or the running
+/// executable. Inside a Flatpak the portal runs the sandbox's executable.
 fn executable() -> io::Result<String> {
-    let path = match std::env::var_os("APPIMAGE") {
-        Some(image) => PathBuf::from(image),
+    let path = match desktop::launcher(|name| std::env::var_os(name)) {
+        Some(launcher) => launcher,
         None => std::env::current_exe()?,
     };
     Ok(path.to_string_lossy().into_owned())

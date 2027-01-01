@@ -4,9 +4,22 @@
 // Only Linux writes the entry; the tests read it everywhere.
 #![cfg_attr(not(test), allow(dead_code))]
 
+use std::ffi::OsString;
 use std::io;
+use std::path::PathBuf;
 
 use crate::{Autostart, Start, State, command};
+
+/// The launcher to start instead of the running executable. A package whose
+/// wrapper script sets up the app names that script in
+/// `FASTFRAME_AUTOSTART_EXEC`. An AppImage runs from a mount that changes each
+/// time, so its own path is the one to start.
+pub(crate) fn launcher(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    var("FASTFRAME_AUTOSTART_EXEC")
+        .filter(|path| !path.is_empty())
+        .or_else(|| var("APPIMAGE"))
+        .map(PathBuf::from)
+}
 
 /// The autostart entry that runs `command` at login.
 pub(crate) fn entry(app: &Autostart, command: &[String]) -> String {
@@ -94,6 +107,26 @@ mod tests {
 
     fn spotifast() -> Autostart {
         Autostart::new("spotifast", "Spotifast")
+    }
+
+    #[test]
+    fn a_named_launcher_starts_instead_of_the_executable() {
+        let wrapper = ("FASTFRAME_AUTOSTART_EXEC", "/opt/app/bin/spotifast");
+        let appimage = ("APPIMAGE", "/home/a/Spotifast.AppImage");
+        let pick = |vars: &[(&str, &str)]| {
+            launcher(|name| {
+                vars.iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| value.into())
+            })
+        };
+        assert_eq!(pick(&[]), None);
+        assert_eq!(pick(&[appimage]), Some(PathBuf::from(appimage.1)));
+        assert_eq!(pick(&[wrapper]), Some(PathBuf::from(wrapper.1)));
+        assert_eq!(pick(&[appimage, wrapper]), Some(PathBuf::from(wrapper.1)));
+        let empty = (wrapper.0, "");
+        assert_eq!(pick(&[empty]), None);
+        assert_eq!(pick(&[appimage, empty]), Some(PathBuf::from(appimage.1)));
     }
 
     #[test]
