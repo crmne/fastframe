@@ -143,6 +143,9 @@ that release's download for this copy, for a person to open by hand, and
    `<slug>-data` folder a portable copy keeps beside it on Windows
    (`fastframe-dirs`) stays as it was, whether the update sticks, rolls
    back or moves the copy off a legacy name.
+   On Linux, a portable update that keeps the executable's name tries to
+   rename the complete backup over it, keeping the installed file's group.
+   If it cannot set the group or rename the file, it copies the backup instead.
    On Windows, a restore waits up to a minute for an executable another
    process still holds open, with the app closed meanwhile. When it fails
    anyway, the app restarts only if the executable in place is the previous
