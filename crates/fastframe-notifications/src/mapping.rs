@@ -4,9 +4,9 @@
     target_os = "windows",
     test
 ))]
-use crate::App;
+use crate::{App, Notification};
 #[cfg(any(target_os = "windows", test))]
-use crate::{Error, Notification, Permission, Sound};
+use crate::{Error, Permission, Sound};
 #[cfg(any(target_os = "windows", test))]
 use sha2::{Digest as _, Sha256};
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
@@ -366,6 +366,59 @@ mod history_tests {
     }
 }
 
+/// The action, and the server capability, of KDE's inline reply extension.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) const INLINE_REPLY: &str = "inline-reply";
+
+/// The Freedesktop `actions`: each ID followed by its label. The reply field
+/// is asked for only where the server offers one; elsewhere it would be a
+/// button that does nothing.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) fn linux_actions(value: &Notification, replies: bool) -> Vec<&str> {
+    let mut actions: Vec<&str> = value
+        .actions
+        .iter()
+        // Such a server would make a second reply field of it.
+        .filter(|(id, _)| !replies || id != INLINE_REPLY)
+        .flat_map(|(id, label)| [id.as_str(), label.as_str()])
+        .collect();
+    if let Some(label) = value.reply.as_ref().filter(|_| replies) {
+        actions.extend([INLINE_REPLY, label.as_str()]);
+    }
+    if !value.actions.iter().any(|(id, _)| id == "default") {
+        actions.extend(["default", "Open"]);
+    }
+    actions
+}
+
+/// How long a server may refuse a notification that says what the last one said.
+/// Plasma does for a second.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) const REPEAT: std::time::Duration = std::time::Duration::from_millis(1100);
+
+/// How long to wait before showing again what was refused at `now`, if that may
+/// be because a release, which posts the same without its reply field, came
+/// just before it. Anything else that is refused stays refused.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) fn repeat_wait(
+    released: Option<std::time::Instant>,
+    now: std::time::Instant,
+) -> Option<std::time::Duration> {
+    (released? + REPEAT).checked_duration_since(now)
+}
+
+/// The notification to leave on the desktop once nobody listens, if it has to
+/// change: the same without its reply field, and quiet. A server that showed
+/// no field is left alone, since an update may bring the banner back.
+#[cfg(any(target_os = "linux", target_os = "freebsd", test))]
+pub(crate) fn linux_released(shown: &Notification, replies: bool) -> Option<Notification> {
+    (replies && shown.reply.is_some()).then(|| Notification {
+        reply: None,
+        sound: crate::Sound::Silent,
+        ..shown.clone()
+    })
+}
+
 /// A signal from the Freedesktop notification server about one notification.
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
 #[derive(Debug, PartialEq, Eq)]
@@ -376,6 +429,9 @@ pub(crate) enum Signal {
     /// `ActionInvoked(id, action)`: a click, `default` for the notification
     /// itself.
     ActionInvoked(u32, String),
+    /// `NotificationReplied(id, text)`, KDE's inline reply. Plasma sends
+    /// `NotificationClosed` right after it.
+    NotificationReplied(u32, String),
     /// `NotificationClosed(id, reason)`.
     NotificationClosed(u32),
 }
@@ -385,12 +441,18 @@ pub(crate) enum Signal {
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
 pub(crate) struct Clicks {
     id: u32,
+    replies: bool,
     token: Option<String>,
 }
 #[cfg(any(target_os = "linux", target_os = "freebsd", test))]
 impl Clicks {
-    pub(crate) fn new(id: u32) -> Self {
-        Self { id, token: None }
+    /// `replies` is whether the server offers inline replies.
+    pub(crate) fn new(id: u32, replies: bool) -> Self {
+        Self {
+            id,
+            replies,
+            token: None,
+        }
     }
     /// The event `signal` ends the notification with, if any. Signals about
     /// other notifications are ignored.
@@ -400,8 +462,17 @@ impl Clicks {
                 self.token = Some(token).filter(|token| !token.is_empty());
                 None
             }
+            // The field was opened; its text comes in a signal of its own.
+            Signal::ActionInvoked(id, action)
+                if id == self.id && self.replies && action == INLINE_REPLY =>
+            {
+                None
+            }
             Signal::ActionInvoked(id, action) if id == self.id => {
                 Some(crate::Event::clicked(action, self.token.take()))
+            }
+            Signal::NotificationReplied(id, text) if id == self.id => {
+                Some(crate::Event::Replied { text })
             }
             Signal::NotificationClosed(id) if id == self.id => Some(crate::Event::Dismissed),
             _ => None,
@@ -414,7 +485,7 @@ mod click_tests {
     use crate::Event;
 
     fn events(id: u32, signals: Vec<Signal>) -> Vec<Event> {
-        let mut clicks = Clicks::new(id);
+        let mut clicks = Clicks::new(id, true);
         signals
             .into_iter()
             .filter_map(|signal| clicks.event(signal))
@@ -490,6 +561,95 @@ mod click_tests {
                 activation_token: None
             }]
         );
+    }
+
+    #[test]
+    fn a_reply_carries_its_text_and_comes_before_the_close() {
+        assert_eq!(
+            events(
+                7,
+                vec![
+                    Signal::NotificationReplied(8, "for eight".into()),
+                    Signal::ActionInvoked(7, INLINE_REPLY.into()),
+                    Signal::NotificationReplied(7, "On my way 🙂".into()),
+                    Signal::NotificationClosed(7),
+                ]
+            ),
+            [
+                Event::Replied {
+                    text: "On my way 🙂".into()
+                },
+                Event::Dismissed
+            ],
+            "opening the field is not a click, and another's reply is not ours"
+        );
+    }
+
+    /// Without the capability, `inline-reply` is a button's id like any other.
+    #[test]
+    fn a_button_named_like_the_reply_field_still_works_elsewhere() {
+        let mut clicks = Clicks::new(7, false);
+        assert_eq!(
+            clicks.event(Signal::ActionInvoked(7, INLINE_REPLY.into())),
+            Some(Event::clicked(INLINE_REPLY.into(), None))
+        );
+    }
+
+    #[test]
+    fn a_reply_field_is_asked_for_only_where_the_server_offers_one() {
+        let plain = Notification::new("Ada");
+        let asking = Notification::new("Ada").reply("Reply");
+        assert_eq!(linux_actions(&plain, true), ["default", "Open"]);
+        assert_eq!(
+            linux_actions(&asking, true),
+            ["inline-reply", "Reply", "default", "Open"]
+        );
+        assert_eq!(linux_actions(&asking, false), ["default", "Open"]);
+        assert_eq!(
+            linux_actions(&asking.action("default", "Show"), true),
+            ["default", "Show", "inline-reply", "Reply"],
+            "the ordinary click stays"
+        );
+    }
+
+    /// Only `Notification::reply` asks for the field, so that each one shown is
+    /// listened to and taken away.
+    #[test]
+    fn a_button_never_becomes_a_reply_field() {
+        let button = Notification::new("Ada").action(INLINE_REPLY, "Answer");
+        assert_eq!(linux_actions(&button, true), ["default", "Open"]);
+        assert_eq!(
+            linux_actions(&button, false),
+            ["inline-reply", "Answer", "default", "Open"]
+        );
+        assert_eq!(
+            linux_actions(&button.reply("Reply"), true),
+            ["inline-reply", "Reply", "default", "Open"]
+        );
+    }
+
+    #[test]
+    fn a_released_notification_changes_only_where_it_showed_a_reply_field() {
+        let asking = Notification::new("Ada").body("Hi").reply("Reply");
+        let released = linux_released(&asking, true).expect("a reply field to take away");
+        assert_eq!(linux_actions(&released, true), ["default", "Open"]);
+        assert_eq!((released.title, released.body), ("Ada".into(), "Hi".into()));
+        assert_eq!(released.sound, crate::Sound::Silent);
+        assert!(linux_released(&asking, false).is_none());
+        assert!(linux_released(&Notification::new("Ada"), true).is_none());
+    }
+
+    #[test]
+    fn only_what_a_release_got_refused_is_shown_again() {
+        let ms = std::time::Duration::from_millis;
+        let released = std::time::Instant::now();
+        assert_eq!(repeat_wait(None, released), None);
+        assert_eq!(repeat_wait(Some(released), released), Some(REPEAT));
+        assert_eq!(
+            repeat_wait(Some(released), released + ms(50)),
+            Some(REPEAT - ms(50))
+        );
+        assert_eq!(repeat_wait(Some(released), released + REPEAT * 2), None);
     }
 
     #[test]

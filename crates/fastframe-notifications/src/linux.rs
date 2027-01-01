@@ -1,13 +1,21 @@
 use crate::{App, Error, Event, Notification, Permission, Sound, mapping::Signal, worker};
 use futures_lite::StreamExt as _;
-use std::{cell::RefCell, collections::HashMap, rc::Rc};
-use zbus::{Proxy, zvariant::Value};
+use std::{
+    cell::{Cell, RefCell},
+    collections::HashMap,
+    rc::Rc,
+    time::Instant,
+};
+use zbus::{Proxy, message::Sequence, zvariant::Value};
 
 pub(crate) struct Native;
 struct Session {
     proxy: Proxy<'static>,
     ids: RefCell<crate::mapping::History>,
     markup: bool,
+    replies: bool,
+    /// When a notification was last released, see [`crate::mapping::repeat_wait`].
+    released: Cell<Option<Instant>>,
 }
 thread_local! { static SESSION: RefCell<Option<Rc<Session>>> = const { RefCell::new(None) }; }
 impl Session {
@@ -20,7 +28,19 @@ impl Session {
     fn forget(&self, app: &App, key: &str, expected: u32) {
         self.ids.borrow_mut().forget(&app.id, key, expected);
     }
-    async fn post(&self, app: &App, value: &Notification, replace: u32) -> Result<u32, Error> {
+    /// Every signal of the server, from now on.
+    async fn signals(&self) -> Result<zbus::proxy::SignalStream<'static>, Error> {
+        let signals = self.proxy.receive_all_signals().await;
+        signals.map_err(|_| unavailable(self))
+    }
+    /// The ID of what the server shows now and when it said so, or `None` if it
+    /// refused `value`.
+    async fn post(
+        &self,
+        app: &App,
+        value: &Notification,
+        replace: u32,
+    ) -> Result<Option<(u32, Sequence)>, Error> {
         let desktop_entry = fastframe_desktop::desktop_entry(&app.desktop_entry);
         let body = if self.markup {
             crate::mapping::escape(&value.body)
@@ -54,17 +74,11 @@ impl Session {
                 hints.insert("sound-name", Value::from(name.as_str()));
             }
         }
-        let mut actions: Vec<&str> = value
-            .actions
-            .iter()
-            .flat_map(|(id, label)| [id.as_str(), label.as_str()])
-            .collect();
-        if !value.actions.iter().any(|(id, _)| id == "default") {
-            actions.extend(["default", "Open"]);
-        }
+        let actions = crate::mapping::linux_actions(value, self.replies);
         let timeout: i32 = if value.persistent { 0 } else { -1 };
-        self.proxy
-            .call(
+        let posted = self
+            .proxy
+            .call_method(
                 "Notify",
                 &(
                     &app.name,
@@ -78,7 +92,12 @@ impl Session {
                 ),
             )
             .await
-            .map_err(|_| unavailable(self))
+            .and_then(|reply| Ok((reply.body().deserialize()?, reply.recv_position())));
+        match posted {
+            Ok(posted) => Ok(Some(posted)),
+            Err(error) if refused(&error) => Ok(None),
+            Err(_) => Err(unavailable(self)),
+        }
     }
     async fn close(&self, id: u32) -> Result<(), Error> {
         self.proxy
@@ -106,6 +125,13 @@ fn app_icon(app: &App) -> String {
             std::path::Path::is_file,
         )
     })
+}
+/// Whether the server answered and turned the notification down, as Plasma does
+/// with one that repeats the last within a second. It still knows every ID
+/// then. A server that is gone is reported by the bus, under its own names.
+fn refused(error: &zbus::Error) -> bool {
+    matches!(error, zbus::Error::MethodError(name, ..)
+        if !name.starts_with("org.freedesktop.DBus.Error."))
 }
 fn unavailable(failed: &Session) -> Error {
     SESSION.with_borrow_mut(|current| {
@@ -160,13 +186,13 @@ async fn session() -> Result<Rc<Session>, Error> {
         .call("GetCapabilities", &())
         .await
         .map_err(|_| Error::Delivery)?;
-    let markup = capabilities
-        .iter()
-        .any(|capability| capability == "body-markup");
+    let offers = |name: &str| capabilities.iter().any(|capability| capability == name);
     let session = Rc::new(Session {
         proxy,
         ids: RefCell::default(),
-        markup,
+        markup: offers("body-markup"),
+        replies: offers(crate::mapping::INLINE_REPLY),
+        released: Cell::default(),
     });
     SESSION.with_borrow_mut(|current| *current = Some(Rc::clone(&session)));
     Ok(session)
@@ -178,21 +204,28 @@ impl worker::Backend for Native {
         // Subscribe before posting, so even an immediate action is observed.
         // One stream for every signal keeps the server's order, so the
         // activation token is read before the click it belongs to.
-        let mut signals = session
-            .proxy
-            .receive_all_signals()
-            .await
-            .map_err(|_| unavailable(&session))?;
-        let id = session
-            .post(app, value, session.remembered(app, key).unwrap_or(0))
-            .await?;
-        session.remember(app, key, id);
+        let mut signals = session.signals().await?;
+        let replace = || session.remembered(app, key).unwrap_or(0);
+        let mut posted = session.post(app, value, replace()).await?;
+        if posted.is_none()
+            && let Some(wait) = crate::mapping::repeat_wait(session.released.get(), Instant::now())
+        {
+            // It may only repeat what was just released, not something shown.
+            tokio::time::sleep(wait).await;
+            posted = session.post(app, value, replace()).await?;
+        }
+        let (id, since) = posted.ok_or(Error::Delivery)?;
         let observed = Rc::clone(&session);
+        let replies = session.replies;
         let identity = app.clone();
         let observed_key = key.to_owned();
         let response: worker::Response = Box::pin(async move {
-            let mut clicks = crate::mapping::Clicks::new(id);
+            let mut clicks = crate::mapping::Clicks::new(id, replies);
             while let Some(message) = signals.next().await {
+                // Until then, the ID was that of the one it replaced.
+                if message.recv_position() < since {
+                    continue;
+                }
                 if let Some(event) = signal(&message).and_then(|signal| clicks.event(signal)) {
                     observed.forget(&identity, &observed_key, id);
                     return event;
@@ -239,6 +272,10 @@ fn signal(message: &zbus::Message) -> Option<Signal> {
             .deserialize::<(u32, String)>()
             .ok()
             .map(|(id, action)| Signal::ActionInvoked(id, action)),
+        "NotificationReplied" => body
+            .deserialize::<(u32, String)>()
+            .ok()
+            .map(|(id, text)| Signal::NotificationReplied(id, text)),
         "NotificationClosed" => body
             .deserialize::<(u32, u32)>()
             .ok()
@@ -253,18 +290,46 @@ pub(crate) struct Delivered {
     id: u32,
     response: Option<worker::Response>,
 }
+impl Delivered {
+    /// Replaces what is shown. Returns whether the server took it.
+    async fn replace(&self, value: &Notification) -> Result<bool, Error> {
+        let posted = self.session.post(&self.app, value, self.id).await?;
+        if let Some((other, _)) = posted.filter(|(id, _)| *id != self.id) {
+            // Dismissal won the race with progress. Do not resurrect its card.
+            self.session.close(other).await?;
+            return Err(Error::Stopped);
+        }
+        Ok(posted.is_some())
+    }
+}
 impl worker::Delivery for Delivered {
     fn response(&mut self) -> worker::Response {
+        // Only now, as the end of the one it replaced forgets the same ID.
+        self.session.remember(&self.app, &self.key, self.id);
         self.response.take().expect("response requested once")
     }
     async fn update(&mut self, value: &Notification) -> Result<(), Error> {
-        let updated = self.session.post(&self.app, value, self.id).await?;
-        if updated != self.id {
-            // Dismissal won the race with progress. Do not resurrect its card.
-            self.session.close(updated).await?;
-            return Err(Error::Stopped);
+        if self.replace(value).await? {
+            Ok(())
+        } else {
+            Err(Error::Delivery)
         }
-        Ok(())
+    }
+    async fn release(&mut self, shown: &Notification) -> Result<bool, Error> {
+        let Some(released) = crate::mapping::linux_released(shown, self.session.replies) else {
+            return Ok(false);
+        };
+        // Refused if it was shown just now, as it says the same.
+        for wait in [None, Some(crate::mapping::REPEAT)] {
+            if let Some(wait) = wait {
+                tokio::time::sleep(wait).await;
+            }
+            self.session.released.set(Some(Instant::now()));
+            if self.replace(&released).await? {
+                return Ok(true);
+            }
+        }
+        Err(Error::Delivery)
     }
     async fn close(&mut self) -> Result<(), Error> {
         self.session.close(self.id).await?;
@@ -305,12 +370,39 @@ mod tests {
             signal(&message!("NotificationClosed", (7u32, 2u32))),
             Some(Signal::NotificationClosed(7))
         );
-        assert_eq!(signal(&message!("NotificationReplied", (7u32, "hi"))), None);
+        assert_eq!(
+            signal(&message!("NotificationReplied", (7u32, "hi"))),
+            Some(Signal::NotificationReplied(7, "hi".into()))
+        );
+        assert_eq!(signal(&message!("NotificationReplied", ("hi", 7u32))), None);
+        assert_eq!(signal(&message!("SomethingElse", (7u32, "hi"))), None);
         assert_eq!(
             signal(&message!("ActivationToken", (7u32,))),
             None,
             "a malformed body is ignored"
         );
+    }
+
+    #[test]
+    fn a_refused_notification_is_not_a_lost_server() {
+        let call = zbus::Message::method_call("/org/freedesktop/Notifications", "Notify")
+            .and_then(|builder| builder.build(&()))
+            .expect("a method call");
+        let error = |name: &str| {
+            zbus::Message::error(&call.header(), name)
+                .and_then(|builder| builder.build(&"why"))
+                .map(zbus::Error::from)
+                .expect("an error reply")
+        };
+        assert!(refused(&error(
+            "org.freedesktop.Notifications.Error.ExcessNotificationGeneration"
+        )));
+        for lost in ["ServiceUnknown", "NameHasNoOwner", "NoReply"] {
+            assert!(!refused(&error(&format!(
+                "org.freedesktop.DBus.Error.{lost}"
+            ))));
+        }
+        assert!(!refused(&zbus::Error::InvalidReply));
     }
 
     /// GNOME sends the token just before the click (ZapFast #1072).
@@ -320,7 +412,7 @@ mod tests {
             message!("ActivationToken", (7u32, "gnome-shell/1")),
             message!("ActionInvoked", (7u32, "default")),
         ];
-        let mut clicks = Clicks::new(7);
+        let mut clicks = Clicks::new(7, true);
         let events: Vec<Event> = messages
             .iter()
             .filter_map(signal)

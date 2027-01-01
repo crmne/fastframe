@@ -99,7 +99,7 @@ apps replaced.
 | [`fastframe-dirs`](crates/fastframe-dirs) | Platform config, state, and cache directories, including portable Windows installs. |
 | [`fastframe-file`](crates/fastframe-file) | Atomic file replacement and background writing, with private permissions when needed. |
 | [`fastframe-desktop`](crates/fastframe-desktop) | Desktop identity, portal settings, and Flatpak entries. |
-| [`fastframe-notifications`](crates/fastframe-notifications) | Native notifications with click actions (and their Linux activation tokens), replacement, withdrawal, and permissions. |
+| [`fastframe-notifications`](crates/fastframe-notifications) | Native notifications with click actions (and their Linux activation tokens), inline replies on Linux, replacement, withdrawal, and permissions. |
 | [`fastframe-update`](crates/fastframe-update) | Signed updates from GitHub or HTTPS feeds, package detection, rollback, prerelease channels, and configurable release asset names. |
 
 ## egui and winit forks
