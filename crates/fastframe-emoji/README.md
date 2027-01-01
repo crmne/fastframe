@@ -69,7 +69,9 @@ fastframe_emoji::paint(ui, &galley, origin, &placements);
 ```
 
 A text editor keeps its characters: `editor_job` draws the emoji
-transparent and returns where they are for `paint_cluster`. A copied
+transparent, as wide as their pictures, and returns where they are for
+`paint_cluster`; `editor_rect` turns a cluster's bounds in the galley into
+the rectangle to paint. A copied
 selection holds `PLACEHOLDER` for each emoji; `placements` lists the
 clusters in the same order, to put them back.
 
