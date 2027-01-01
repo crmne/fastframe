@@ -1570,15 +1570,61 @@ impl MenuUi<'_> {
     /// only moving it takes the menu back.
     fn track_pointer(&mut self, response: &Response, enabled: bool, submenu: bool) {
         // `run` hands the menu back to the pointer when it moves.
-        if self.build.state.keyboard || self.ui.is_sizing_pass() {
+        if self.build.state.keyboard {
+            self.build.state.pointer_origins.clear();
+            return;
+        }
+        if self.ui.is_sizing_pass() {
             return;
         }
         let state = &mut self.build.state;
         if response.hovered() {
+            let (at, now, clicked) = response.ctx.input(|input| {
+                (
+                    input.pointer.hover_pos(),
+                    input.time,
+                    input.pointer.any_pressed() || input.pointer.any_click(),
+                )
+            });
+            if state.pointer_origins.len() <= self.depth {
+                state.pointer_origins.resize(self.depth + 1, None);
+            }
+            if state.path.get(self.depth) == Some(&response.id) {
+                state.pointer_origins[self.depth] = at.map(|at| PointerOrigin { at, since: None });
+            } else if !clicked
+                && let Some(PointerOrigin { at: origin, since }) = state.pointer_origins[self.depth]
+                && let since = since.unwrap_or(now)
+                && let Some(child) = state.levels.get(self.depth + 1)
+                && let Some(at) = at
+                && protect_submenu(
+                    origin,
+                    at,
+                    child.rect,
+                    now - since,
+                    response.ctx.input(|input| input.pointer.delta().x),
+                )
+            {
+                state.pointer_origins[self.depth] = Some(PointerOrigin {
+                    at: origin,
+                    since: Some(since),
+                });
+                response
+                    .ctx
+                    .request_repaint_after(std::time::Duration::from_secs_f64(
+                        (0.3 - (now - since)).max(0.0),
+                    ));
+                return;
+            } else {
+                state.pointer_origins[self.depth] = None;
+            }
+            if state.path.get(self.depth) != Some(&response.id) {
+                state.pointer_origins.truncate(self.depth + 1);
+            }
             let before = state.path.len();
             state.path.truncate(self.depth);
             if submenu && enabled {
                 state.path.push(response.id);
+                state.pointer_origins[self.depth] = at.map(|at| PointerOrigin { at, since: None });
             }
             if state.path.len() != before {
                 response.ctx.request_repaint();
@@ -1948,6 +1994,40 @@ impl Default for Level {
     }
 }
 
+fn protect_submenu(origin: Pos2, at: Pos2, child: Rect, elapsed: f64, dx: f32) -> bool {
+    elapsed < 0.3
+        && (dx == 0.0 || dx.signum() == (child.center().x - origin.x).signum())
+        && submenu_corridor(origin, at, child)
+}
+
+fn submenu_corridor(origin: Pos2, at: Pos2, child: Rect) -> bool {
+    if !child.is_positive() {
+        return false;
+    }
+    let edge = if child.center().x > origin.x {
+        child.left()
+    } else {
+        child.right()
+    };
+    let distance = edge - origin.x;
+    if distance.abs() < 1.0 {
+        return false;
+    }
+    let progress = (at.x - origin.x) / distance;
+    if !(0.0 < progress && progress <= 1.0) {
+        return false;
+    }
+    let top = origin.y + (child.top() - 4.0 - origin.y) * progress;
+    let bottom = origin.y + (child.bottom() + 4.0 - origin.y) * progress;
+    (top..=bottom).contains(&at.y)
+}
+
+#[derive(Clone, Copy, Debug)]
+struct PointerOrigin {
+    at: Pos2,
+    since: Option<f64>,
+}
+
 /// A menu's state between frames.
 #[derive(Clone, Debug, Default)]
 struct State {
@@ -1968,6 +2048,8 @@ struct State {
     /// The row the keyboard moved to, which scrolls into view when next
     /// drawn.
     reveal: Option<Id>,
+    /// Last position on each open parent and the first protected crossing time.
+    pointer_origins: Vec<Option<PointerOrigin>>,
     levels: Vec<Level>,
     pass: u64,
     /// The pass it opened in, whose press opened it rather than closed it.
@@ -2018,6 +2100,7 @@ fn open(
     state.opener = opener;
     state.opened_pass = ctx.cumulative_pass_nr();
     state.path.clear();
+    state.pointer_origins.clear();
     state.levels.clear();
     state.focus_edge = match by {
         OpenedBy::Pointer => None,
@@ -2039,6 +2122,7 @@ fn close(ctx: &egui::Context, id: Id, state: &mut State) {
     forget_overlay(ctx, id.with("level"));
     state.open = false;
     state.path.clear();
+    state.pointer_origins.clear();
     state.levels.clear();
     state.focus_edge = None;
     egui::Popup::close_id(ctx, id);
@@ -2072,6 +2156,14 @@ fn run<R>(
     let pointer_moved = ctx.input(|input| input.pointer.delta() != Vec2::ZERO);
     if pointer_moved {
         state.keyboard = false;
+    }
+    if !ctx.input(|input| {
+        input
+            .pointer
+            .hover_pos()
+            .is_some_and(|at| state.levels.iter().any(|level| level.rect.contains(at)))
+    }) {
+        state.pointer_origins.clear();
     }
     let screen = ctx.content_rect();
     let anchor = state.anchor.unwrap_or(Anchor::Point(screen.center()));
@@ -5054,6 +5146,150 @@ mod tests {
         harness.key_press(Key::Enter);
         harness.run();
         assert_eq!(*harness.state(), vec!["Paste".to_owned()]);
+    }
+
+    #[test]
+    fn diagonal_crossing_keeps_the_submenu_until_timeout_or_click() {
+        for (click, left, leave) in [
+            (false, false, false),
+            (true, false, false),
+            (false, true, false),
+            (true, true, false),
+            (false, false, true),
+            (false, true, true),
+        ] {
+            let ctx = egui::Context::default();
+            let id = Id::NULL.with("diagonal crossing");
+            let frame = |time, events, open| {
+                let mut rows = [Rect::NOTHING; 2];
+                let mut output = ctx.run_ui(
+                    egui::RawInput {
+                        time: Some(time),
+                        events,
+                        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(800.0, 600.0))),
+                        ..Default::default()
+                    },
+                    |ui| {
+                        let button = ui.add(crate::Button::new("Menu"));
+                        if open {
+                            Menu::open_at(
+                                ui.ctx(),
+                                id,
+                                pos2(if left { 790.0 } else { 100.0 }, 100.0),
+                            );
+                        }
+                        Menu::new().id(id).show_context(&button, |menu| {
+                            rows[0] = menu
+                                .submenu("Share", |menu| {
+                                    for index in 0..10 {
+                                        menu.item(format!("Playlist {index}"));
+                                    }
+                                })
+                                .response
+                                .rect;
+                            rows[1] = menu.item("Copy").rect;
+                        });
+                    },
+                );
+                output.textures_delta.clear();
+                rows
+            };
+            frame(0.0, Vec::new(), true);
+            let rows = frame(0.1, Vec::new(), false);
+            let origin = rows[0].center();
+            frame(0.2, vec![Event::PointerMoved(origin)], false);
+            assert!(
+                load(&ctx, id).pointer_origins[0].is_some(),
+                "opening hover must seed the origin"
+            );
+            frame(0.3, Vec::new(), false);
+            // Resting for seconds must not consume the crossing's grace period.
+            frame(5.0, Vec::new(), false);
+            let at = pos2(
+                if left {
+                    rows[0].left() + 2.0
+                } else {
+                    rows[0].right() - 2.0
+                },
+                rows[1].center().y,
+            );
+            let mut events = vec![Event::PointerMoved(at)];
+            if click {
+                events.push(pointer(at, true));
+            }
+            if leave {
+                let outside_x = if left {
+                    rows[0].right() + 40.0
+                } else {
+                    rows[0].left() - 40.0
+                };
+                frame(
+                    5.05,
+                    vec![Event::PointerMoved(pos2(outside_x, rows[0].top() - 40.0))],
+                    false,
+                );
+                frame(
+                    5.06,
+                    vec![Event::PointerMoved(pos2(
+                        outside_x,
+                        rows[1].bottom() + 40.0,
+                    ))],
+                    false,
+                );
+                frame(
+                    5.07,
+                    vec![Event::PointerMoved(pos2(origin.x, rows[1].bottom() + 40.0))],
+                    false,
+                );
+            }
+            frame(5.1, events, false);
+            assert_eq!(load(&ctx, id).path.len(), usize::from(!click && !leave));
+            if !click {
+                frame(5.5, Vec::new(), false);
+                assert!(load(&ctx, id).path.is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn submenu_protection_expires_and_cancels_on_reversal() {
+        let child = Rect::from_min_max(pos2(100.0, 0.0), pos2(200.0, 200.0));
+        let at = pos2(50.0, 60.0);
+        assert!(protect_submenu(Pos2::ZERO, at, child, 0.1, 5.0));
+        assert!(protect_submenu(Pos2::ZERO, at, child, 0.2, 0.0));
+        assert!(!protect_submenu(Pos2::ZERO, at, child, 0.3, 0.0));
+        assert!(!protect_submenu(Pos2::ZERO, at, child, 0.1, -5.0));
+    }
+
+    #[test]
+    fn diagonal_submenu_corridors_follow_both_opening_directions() {
+        for direction in [-1.0, 1.0] {
+            let child = Rect::from_x_y_ranges(
+                if direction > 0.0 {
+                    100.0..=200.0
+                } else {
+                    -200.0..=-100.0
+                },
+                -20.0..=200.0,
+            );
+            let origin = Pos2::ZERO;
+            assert!(submenu_corridor(
+                origin,
+                pos2(direction * 50.0, 60.0),
+                child
+            ));
+            assert!(!submenu_corridor(origin, pos2(0.0, 30.0), child));
+            assert!(!submenu_corridor(
+                origin,
+                pos2(-direction * 10.0, 0.0),
+                child
+            ));
+            assert!(!submenu_corridor(
+                origin,
+                pos2(direction * 10.0, 100.0),
+                child
+            ));
+        }
     }
 
     /// What a menu holds in one frame: its rows' labels, and the height of
