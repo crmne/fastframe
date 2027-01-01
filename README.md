@@ -78,7 +78,7 @@ apps replaced.
 | [`fastframe-fonts`](crates/fastframe-fonts) | Inter, system or validated local interface fonts, with script and regional Han fallbacks; variable fallbacks use regular weight. |
 | [`fastframe-emoji`](crates/fastframe-emoji) | Platform colour emoji, drawn off the UI thread, with a bundled fallback and spelled-out flags. |
 | [`fastframe-icons`](crates/fastframe-icons) | Embedded SVG icon sets, persistent image loading, and shared Lucide icons. |
-| [`fastframe-theme`](crates/fastframe-theme) | Editable JSON palettes, system appearance, live Omarchy themes, and colour transitions. |
+| [`fastframe-theme`](crates/fastframe-theme) | Editable JSON palettes that can start from a base the app names, system appearance, live Omarchy themes, and colour transitions. |
 | [`fastframe-ui`](crates/fastframe-ui) | Themed components with variants, sizes, four looks and 21 bundled theme files, running in the browser in the docs. |
 | [`fastframe-ui-dock`](crates/fastframe-ui-dock) | Dockable tabbed panels for fastframe-ui: drag tabs to move, split or float them, on egui_dock. |
 | [`fastframe-ui-diff`](crates/fastframe-ui-diff) | A diff view for fastframe-ui: unified or side by side, word highlights, folded unchanged lines, fast for long files. |
