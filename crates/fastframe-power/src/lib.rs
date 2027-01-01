@@ -42,6 +42,7 @@ use std::sync::{Arc, Condvar, Mutex, PoisonError};
     target_os = "windows",
     target_os = "linux",
     target_os = "freebsd",
+    target_os = "macos",
     test
 ))]
 use std::time::Duration;
@@ -117,8 +118,7 @@ pub enum Event {
     /// still look established while nothing arrives through it, so this is
     /// the moment to reconnect it, rather than waiting for a timeout or
     /// guessing the sleep from the wall clock running ahead of
-    /// [`Instant`](std::time::Instant). Reported on Linux and Windows, not
-    /// yet on macOS.
+    /// [`Instant`](std::time::Instant).
     Resumed,
     /// The user is signing out or shutting down. Save and flush, then
     /// [`Ack::done`].
@@ -164,6 +164,7 @@ impl Ack {
         target_os = "windows",
         target_os = "linux",
         target_os = "freebsd",
+        target_os = "macos",
         test
     ))]
     fn wait(&self, timeout: Duration) -> bool {
@@ -177,8 +178,14 @@ impl Ack {
 }
 
 /// How long a reader waits for the app to save before the system sleeps.
-/// Windows gives a suspend callback about two seconds.
-#[cfg(any(target_os = "windows", target_os = "linux", target_os = "freebsd"))]
+/// Windows gives a suspend callback about two seconds; macOS allows more,
+/// but apps get the same time everywhere.
+#[cfg(any(
+    target_os = "windows",
+    target_os = "linux",
+    target_os = "freebsd",
+    target_os = "macos"
+))]
 const SUSPEND_ACK: Duration = Duration::from_millis(1500);
 /// How long a reader holds back the end of the session for the app to save.
 /// Windows waits about five seconds before it lists the app as blocking.
@@ -195,8 +202,7 @@ struct Shared {
     wake: Box<dyn Fn() + Send + Sync>,
     on_suspending: Mutex<Option<Hook>>,
     /// When the system last said it was going to sleep, by the wall clock,
-    /// which keeps counting through it. A macOS reader never sets it, since
-    /// it reports no sleep yet.
+    /// which keeps counting through it.
     suspended_at: Mutex<Option<SystemTime>>,
 }
 
@@ -267,6 +273,7 @@ impl Shared {
         target_os = "windows",
         target_os = "linux",
         target_os = "freebsd",
+        target_os = "macos",
         test
     ))]
     fn push_and_wait(&self, make: impl FnOnce(Ack) -> Event, timeout: Duration) {
@@ -287,8 +294,8 @@ impl Shared {
 /// Watches the system's power, session and network state for the app.
 ///
 /// Readers run on threads of their own (Linux, the Windows session window)
-/// or on the system's own threads (Windows callbacks, macOS's main dispatch
-/// queue), so a slow or absent service never holds up the app.
+/// or on the system's own threads (Windows callbacks, macOS's dispatch
+/// queues), so a slow or absent service never holds up the app.
 pub struct Power {
     shared: Arc<Shared>,
     /// Made by [`Power::fixed`]: nothing here reaches the system.
@@ -428,15 +435,12 @@ impl Power {
     /// not wait, such as pausing playback. A later call replaces the hook.
     ///
     /// The hook runs on a reader's thread, or on the system's own for a
-    /// Windows callback, while the system waits, so keep it short: one that
-    /// blocks holds back the sleep and the events the reader reports after
-    /// it. A panic in it is logged and the sleep is still queued, where
+    /// Windows callback or a macOS dispatch queue, while the system waits, so
+    /// keep it short: one that blocks holds back the sleep and the events the
+    /// reader reports after it. A panic in it is logged and the sleep is still queued, where
     /// panics unwind; under `panic = "abort"` it aborts the process as any
     /// panic would. Do not capture the `Power` itself, which would keep it
     /// from ever being dropped.
-    ///
-    /// Run on Linux and Windows, where a reader reports the sleep; macOS
-    /// reports none yet, so there only [`send`](Self::send) runs it.
     pub fn on_suspending(&self, hook: impl Fn() + Send + Sync + 'static) {
         *self
             .shared
@@ -453,8 +457,7 @@ impl Power {
     /// [`Instant`](std::time::Instant) cannot: it keeps counting through
     /// sleep on Windows. The wall clock can also be set back meanwhile, so
     /// handle [`SystemTime::duration_since`] failing. `None` before any
-    /// sleep. A macOS reader reports none yet, so there only a sleep
-    /// delivered with [`send`](Self::send) sets it.
+    /// sleep.
     pub fn take_suspended_at(&self) -> Option<SystemTime> {
         self.shared
             .suspended_at
