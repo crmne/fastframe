@@ -24,6 +24,7 @@ use skrifa::MetadataProvider as _;
 
 #[cfg(any(target_os = "macos", test))]
 mod han;
+mod heavier;
 mod interface;
 #[cfg(target_os = "macos")]
 mod macos;
@@ -53,6 +54,21 @@ pub struct Fallback {
     /// Size relative to Inter, so the script reads as large as Latin text
     /// (above 1 only for small Arabic faces).
     pub scale: f32,
+    /// What draws the weights above regular, lightest first. A weight left
+    /// out is drawn by the face itself.
+    pub heavier: Vec<Heavier>,
+}
+
+/// The face that draws one weight of a [`Fallback`]: its family's own face
+/// for that weight, or the same face where it varies in weight.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Heavier {
+    /// The weight it draws.
+    pub weight: crate::Weight,
+    /// The font file, memory-mapped for the life of the process.
+    pub bytes: &'static [u8],
+    /// The face within a collection.
+    pub index: u32,
 }
 
 /// A script Inter does not cover: its name, a character to probe for, and a
@@ -151,6 +167,7 @@ pub(crate) struct Found {
     pub(crate) index: u32,
     /// The file it was read from, for the log.
     pub(crate) path: std::path::PathBuf,
+    pub(crate) heavier: Vec<Heavier>,
 }
 
 fn adjusted(found: Found) -> Fallback {
@@ -173,6 +190,7 @@ fn adjusted(found: Found) -> Fallback {
         bytes: found.bytes,
         index: found.index,
         scale,
+        heavier: found.heavier,
     }
 }
 
@@ -343,6 +361,7 @@ pub(crate) use scan::scan;
 /// call it.
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod scan {
+    use super::heavier::{Cut, heavier};
     use super::{FONT_SCAN_DEPTH, Found, SCRIPTS, draws, faces, is_font_file, map, map_for_life};
     use skrifa::MetadataProvider as _;
     use skrifa::raw::TableProvider as _;
@@ -416,8 +435,9 @@ mod scan {
         let han = han_region(&locale());
         let started = std::time::Instant::now();
         let mut best: BTreeMap<&'static str, Candidate> = BTreeMap::new();
+        let mut cuts: Vec<Cut> = Vec::new();
         for dir in super::font_directories() {
-            probe_dir(&dir, 0, han, &mut best);
+            probe_dir(&dir, 0, han, &mut best, &mut cuts);
         }
         log::debug!(
             "probed the system fonts in {:.1} ms, {} of {} scripts covered",
@@ -456,7 +476,12 @@ mod scan {
                 bytes,
                 index: candidate.index,
                 path: candidate.path.clone(),
+                heavier: Vec::new(),
             });
+        }
+        for (face, serves) in found.iter_mut().zip(&serves) {
+            let probes: Vec<char> = serves.iter().map(|script| SCRIPTS[*script].1).collect();
+            face.heavier = heavier(&face.path, face.index, face.bytes, &probes, &cuts);
         }
         in_coverage_order(found, &serves)
     }
@@ -525,6 +550,7 @@ mod scan {
         depth: usize,
         han: &str,
         best: &mut BTreeMap<&'static str, Candidate>,
+        cuts: &mut Vec<Cut>,
     ) {
         if depth >= FONT_SCAN_DEPTH {
             return;
@@ -541,15 +567,21 @@ mod scan {
             };
             let path = entry.path();
             if kind.is_dir() || (kind.is_symlink() && path.is_dir()) {
-                probe_dir(&path, depth + 1, han, best);
+                probe_dir(&path, depth + 1, han, best, cuts);
             } else if is_font_file(&path) {
-                probe_file(&path, han, best);
+                probe_file(&path, han, best, cuts);
             }
         }
     }
 
-    /// Offers every face in one font file to every script.
-    pub(super) fn probe_file(path: &Path, han: &str, best: &mut BTreeMap<&'static str, Candidate>) {
+    /// Offers every face in one font file to every script, and keeps each
+    /// that draws one in `cuts`, for the weights of the faces chosen.
+    pub(super) fn probe_file(
+        path: &Path,
+        han: &str,
+        best: &mut BTreeMap<&'static str, Candidate>,
+        cuts: &mut Vec<Cut>,
+    ) {
         let Some(data) = map(path) else {
             return;
         };
@@ -567,6 +599,7 @@ mod scan {
             // What `draws` asks, with the tables read once per face rather
             // than once per script.
             let (charmap, outlines) = (font.charmap(), font.outline_glyphs());
+            let mut covers = false;
             for (script, probe, hint) in SCRIPTS {
                 if !charmap
                     .map(*probe)
@@ -574,6 +607,7 @@ mod scan {
                 {
                     continue;
                 }
+                covers = true;
                 let score = face_score(&family, attributes.weight.value(), han, hint);
                 let foreign = *script == "han" && {
                     let code_pages = font.os2().ok().and_then(|os2| os2.ul_code_page_range_1());
@@ -594,6 +628,9 @@ mod scan {
                         },
                     );
                 }
+            }
+            if covers {
+                cuts.extend(Cut::read(path, index, &font));
             }
         }
     }
@@ -730,7 +767,7 @@ mod scan {
         fn a_font_that_draws_a_yi_name_is_chosen() {
             let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/yi/YiTest.ttf");
             let mut best = BTreeMap::new();
-            probe_file(&path, "sc", &mut best);
+            probe_file(&path, "sc", &mut best, &mut Vec::new());
             let chosen = best.get("yi").expect("the Yi face covers Yi");
             let bytes = std::fs::read(&chosen.path).unwrap();
             let font = skrifa::FontRef::from_index(&bytes, chosen.index).unwrap();
@@ -744,7 +781,7 @@ mod scan {
         fn inter_covers_none_of_the_fallback_scripts() {
             let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts/InterVariable.ttf");
             let mut best = BTreeMap::new();
-            probe_file(&path, "sc", &mut best);
+            probe_file(&path, "sc", &mut best, &mut Vec::new());
             let covered: Vec<_> = best.keys().collect();
             assert!(
                 covered
@@ -904,8 +941,18 @@ mod scan {
         fn a_tai_le_name_finds_a_face_for_every_letter() {
             let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/tai-le");
             let mut best = BTreeMap::new();
-            probe_file(&fixtures.join("TaiLeTest.ttf"), "sc", &mut best);
-            probe_file(&fixtures.join("LimbuTest.ttf"), "sc", &mut best);
+            probe_file(
+                &fixtures.join("TaiLeTest.ttf"),
+                "sc",
+                &mut best,
+                &mut Vec::new(),
+            );
+            probe_file(
+                &fixtures.join("LimbuTest.ttf"),
+                "sc",
+                &mut best,
+                &mut Vec::new(),
+            );
             let chosen: Vec<Vec<u8>> = ["tai-le", "limbu"]
                 .iter()
                 .map(|script| {
@@ -1384,6 +1431,7 @@ pub(crate) mod tests_support {
             bytes: include_bytes!("../tests/fixtures/yi/YiTallLineGap.ttf"),
             index: 0,
             path: std::path::PathBuf::from("test.ttf"),
+            heavier: Vec::new(),
         })]))
     }
 
@@ -1404,12 +1452,14 @@ pub(crate) mod tests_support {
                 bytes: include_bytes!("../tests/fixtures/bengali/BengaliUnshapedTest.ttf"),
                 index: 0,
                 path: std::path::PathBuf::from("unshaped.ttf"),
+                heavier: Vec::new(),
             },
             Found {
                 script: "bengali",
                 bytes: include_bytes!("../tests/fixtures/bengali/BengaliTest.ttf"),
                 index: 0,
                 path: std::path::PathBuf::from("bengali.ttf"),
+                heavier: Vec::new(),
             },
         ];
         let found = if ordered {
@@ -1437,6 +1487,7 @@ pub(crate) mod tests_support {
             bytes: include_bytes!("../tests/fixtures/bengali/BengaliTest.ttf"),
             index: 0,
             path: std::path::PathBuf::from("bengali.ttf"),
+            heavier: Vec::new(),
         })]))
     }
 }
@@ -1452,6 +1503,7 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/yi/YiTest.ttf"),
             index: 0,
             path: "fixture.ttf".into(),
+            heavier: Vec::new(),
         };
         assert!(already_draws(&[found], '\u{a248}'));
         assert!(!already_draws(&[], '们'));
@@ -1460,6 +1512,7 @@ mod tests {
             bytes: b"invalid",
             index: 0,
             path: "bad.ttf".into(),
+            heavier: Vec::new(),
         };
         assert!(!already_draws(&[invalid], '们'));
     }
@@ -1536,6 +1589,7 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/yi/YiTest.ttf"),
             index: 0,
             path: std::path::PathBuf::from("test.ttf"),
+            heavier: Vec::new(),
         });
         assert_eq!(fallback.name, "fallback-yi");
         assert!((fallback.scale - 1.0).abs() < f32::EPSILON);
@@ -1605,6 +1659,14 @@ mod tests {
                 fallback.bytes.len() / 1024,
                 fallback.scale
             );
+            for heavier in &fallback.heavier {
+                let font = skrifa::FontRef::from_index(heavier.bytes, heavier.index).unwrap();
+                println!(
+                    "  {:?}: a face of weight {}",
+                    heavier.weight,
+                    font.attributes().weight.value()
+                );
+            }
         }
     }
 }

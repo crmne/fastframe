@@ -26,7 +26,8 @@ use std::path::PathBuf;
 
 use skrifa::MetadataProvider as _;
 
-use super::{Found, SCRIPTS, draws, faces, map, map_for_life};
+use super::heavier::{Cut, heavier};
+use super::{Found, Heavier, SCRIPTS, draws, faces, map, map_for_life};
 
 /// The face CoreText resolves for each script, mapped into memory.
 ///
@@ -37,10 +38,13 @@ pub(super) fn load() -> Vec<Found> {
     let started = std::time::Instant::now();
     let mut found: Vec<Found> = Vec::new();
     let mut taken: Vec<(PathBuf, u32)> = Vec::new();
+    // What each registered face was chosen to draw, for its heavier weights.
+    let mut serves: Vec<Vec<char>> = Vec::new();
     for (script, probe, _) in SCRIPTS {
         if *script == "han" {
             for face in load_han() {
                 taken.push((face.path.clone(), face.index));
+                serves.push(vec![*probe]);
                 found.push(face);
             }
             continue;
@@ -64,7 +68,11 @@ pub(super) fn load() -> Vec<Found> {
             log::debug!("no face CoreText offers for {script} draws {probe} readably");
             continue;
         };
-        if taken.contains(&(path.clone(), index)) {
+        if let Some(face) = taken
+            .iter()
+            .position(|(known, face)| known == path && *face == index)
+        {
+            serves[face].push(*probe);
             continue;
         }
         let Some(bytes) = map_for_life(path) else {
@@ -72,12 +80,17 @@ pub(super) fn load() -> Vec<Found> {
             continue;
         };
         taken.push((path.clone(), index));
+        serves.push(vec![*probe]);
         found.push(Found {
             script,
             bytes,
             index,
             path: path.clone(),
+            heavier: Vec::new(),
         });
+    }
+    for (face, probes) in found.iter_mut().zip(&serves) {
+        face.heavier = heavier_in_file(&face.path, face.index, face.bytes, probes);
     }
     log::debug!(
         "asked CoreText for {} scripts in {:.1} ms, {} faces registered",
@@ -86,6 +99,22 @@ pub(super) fn load() -> Vec<Found> {
         found.len()
     );
     found
+}
+
+/// The heavier weights beside a face, from its own file: macOS keeps a
+/// family's weights in one collection (`PingFang.ttc`, `GeezaPro.ttc`) or in
+/// one variable face (`SFArabic.ttf`).
+fn heavier_in_file(
+    path: &std::path::Path,
+    index: u32,
+    bytes: &'static [u8],
+    probes: &[char],
+) -> Vec<Heavier> {
+    let cuts: Vec<Cut> = faces(bytes)
+        .iter()
+        .filter_map(|(index, font)| Cut::read(path, *index, font))
+        .collect();
+    heavier(path, index, bytes, probes, &cuts)
 }
 
 /// Probe the cascade before mapping the selected files for process lifetime.
@@ -127,6 +156,7 @@ fn load_han() -> Vec<Found> {
                 bytes: map_for_life(path)?,
                 index: *index,
                 path: path.clone(),
+                heavier: Vec::new(),
             })
         })
         .collect()

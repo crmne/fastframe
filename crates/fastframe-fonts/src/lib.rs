@@ -252,10 +252,11 @@ impl FontSetup {
     /// The font definitions, starting from egui's defaults.
     ///
     /// Each family lists, in order: its weight of the interface face, the
-    /// companions, egui's own fonts, and the system fallbacks. The first
-    /// call with system fallbacks on scans the installed fonts (see
-    /// [`system::fallbacks`]), and the first with [`Primary::System`] looks
-    /// for the platform's face; later calls reuse both.
+    /// companions, egui's own fonts, and the system fallbacks, each at that
+    /// weight where its family has it. The first call with system fallbacks
+    /// on scans the installed fonts (see [`system::fallbacks`]), and the
+    /// first with [`Primary::System`] looks for the platform's face; later
+    /// calls reuse both.
     #[must_use]
     pub fn definitions(&self) -> FontDefinitions {
         let fallbacks: &[system::Fallback] = if self.system_fallbacks {
@@ -353,24 +354,34 @@ impl FontSetup {
         // Installed fonts come last, so they never replace the interface
         // face's Latin or the companions' glyphs.
         for fallback in fallbacks {
-            let mut data = FontData::from_static(fallback.bytes);
-            data.index = fallback.index;
-            data.tweak.scale = fallback.scale;
-            // A variable CJK face can default to Thin (100). Installed
-            // fallbacks are selected as regular faces, so draw them at 400.
-            if let Ok(font) = skrifa::FontRef::from_index(fallback.bytes, fallback.index)
-                && let Some(axis) = font
-                    .axes()
-                    .iter()
-                    .find(|axis| axis.tag().to_be_bytes() == *b"wght")
-            {
-                data.tweak.coords = VariationCoords::new([(
-                    b"wght",
-                    Weight::Regular
-                        .value()
-                        .clamp(axis.min_value(), axis.max_value()),
-                )]);
+            // A heavier weight's own face goes right ahead of the regular
+            // one, which still draws whatever that face lacks.
+            for heavier in &fallback.heavier {
+                if !self.weights.contains(&heavier.weight) {
+                    continue;
+                }
+                // Scripts of one face can have different faces at a weight,
+                // and an app can have named a face of its own like this.
+                let base = format!("{}-{}", fallback.name, heavier.weight.value());
+                let mut name = base.clone();
+                let mut copy = 2;
+                while fonts.font_data.contains_key(&name) {
+                    name = format!("{base}-{copy}");
+                    copy += 1;
+                }
+                let data =
+                    fallback_face(heavier.bytes, heavier.index, fallback.scale, heavier.weight);
+                fonts.font_data.insert(name.clone(), Arc::new(data));
+                if let Some(family) = fonts.families.get_mut(&heavier.weight.family()) {
+                    family.push(name);
+                }
             }
+            let data = fallback_face(
+                fallback.bytes,
+                fallback.index,
+                fallback.scale,
+                Weight::Regular,
+            );
             fonts
                 .font_data
                 .insert(fallback.name.clone(), Arc::new(data));
@@ -400,6 +411,24 @@ fn primary_face(interface: Option<&system::Interface>, weight: Weight) -> Option
         Some(interface) => Some(system_face(interface, weight)),
         None => inter_face(weight),
     }
+}
+
+/// A fallback face at `scale`. A variable one is drawn at `weight`, within
+/// its range: a CJK face can default to Thin (100).
+fn fallback_face(bytes: &'static [u8], index: u32, scale: f32, weight: Weight) -> FontData {
+    let mut data = FontData::from_static(bytes);
+    data.index = index;
+    data.tweak.scale = scale;
+    if let Ok(font) = skrifa::FontRef::from_index(bytes, index)
+        && let Some(axis) = font
+            .axes()
+            .iter()
+            .find(|axis| axis.tag().to_be_bytes() == *b"wght")
+    {
+        let value = weight.value().clamp(axis.min_value(), axis.max_value());
+        data.tweak.coords = VariationCoords::new([(b"wght", value)]);
+    }
+    data
 }
 
 /// A system face at `weight`, with its variation coordinates.
@@ -733,6 +762,7 @@ mod tests {
             bytes,
             index: 0,
             scale: 1.0,
+            heavier: Vec::new(),
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -744,6 +774,86 @@ mod tests {
         }
     }
 
+    /// Bold Arabic in a bold label was drawn at regular weight, since every
+    /// weight fell back to the one regular face.
+    #[test]
+    fn heavier_weights_fall_back_to_their_own_faces_first() {
+        let bytes = include_bytes!("../tests/fixtures/cjk/CjkVariableTest.otf");
+        let heavier = |weight| system::Heavier {
+            weight,
+            bytes,
+            index: 0,
+        };
+        let fallbacks = Box::leak(Box::new([system::Fallback {
+            name: "fallback-han".into(),
+            bytes,
+            index: 0,
+            scale: 1.1,
+            heavier: vec![heavier(Weight::SemiBold), heavier(Weight::Bold)],
+        }]));
+        let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
+        for (weight, own) in [
+            (Weight::SemiBold, "fallback-han-600"),
+            (Weight::Bold, "fallback-han-700"),
+        ] {
+            let names = family(&fonts, &weight.family());
+            assert_eq!(names[names.len() - 2..], [own, "fallback-han"]);
+            let tweak = &fonts.font_data[own].tweak;
+            assert_eq!(
+                tweak.coords,
+                VariationCoords::new([(b"wght", weight.value())])
+            );
+            assert!((tweak.scale - 1.1).abs() < f32::EPSILON);
+        }
+        // Weights without a face of their own, and monospace, stay regular.
+        for other in [
+            Weight::Regular.family(),
+            Weight::Medium.family(),
+            FontFamily::Monospace,
+        ] {
+            let names = family(&fonts, &other);
+            assert_eq!(names.last().map(String::as_str), Some("fallback-han"));
+            assert!(!names.iter().any(|name| name.starts_with("fallback-han-")));
+        }
+        // Only the weights an app registers are loaded.
+        let fonts = FontSetup::default()
+            .weights(&[Weight::SemiBold])
+            .definitions_with(fallbacks, None, None);
+        assert!(!fonts.font_data.contains_key("fallback-han-700"));
+    }
+
+    #[test]
+    fn heavier_faces_never_replace_a_face_of_the_same_name() {
+        let bytes = include_bytes!("../tests/fixtures/yi/YiTest.ttf");
+        let bold = |bytes| system::Heavier {
+            weight: Weight::Bold,
+            bytes,
+            index: 0,
+        };
+        let other = include_bytes!("../tests/fixtures/tai-le/TaiLeTest.ttf");
+        let fallbacks = Box::leak(Box::new([system::Fallback {
+            name: "fallback-yi".into(),
+            bytes,
+            index: 0,
+            scale: 1.0,
+            heavier: vec![bold(bytes), bold(other)],
+        }]));
+        let own = Arc::new(FontData::from_static(include_bytes!(
+            "../tests/fixtures/tai-le/LimbuTest.ttf"
+        )));
+        let fonts = FontSetup::default()
+            .companion("fallback-yi-700", own.clone())
+            .definitions_with(fallbacks, None, None);
+        assert!(Arc::ptr_eq(&fonts.font_data["fallback-yi-700"], &own));
+        let names = family(&fonts, &Weight::Bold.family());
+        assert_eq!(
+            names[names.len() - 3..],
+            ["fallback-yi-700-2", "fallback-yi-700-3", "fallback-yi"]
+        );
+        let last: &[u8] = (*fonts.font_data["fallback-yi-700-3"].font).as_ref();
+        assert_eq!(last, other);
+    }
+
     #[test]
     fn variable_fallbacks_clamp_regular_to_the_supported_weight_range() {
         let fallbacks = Box::leak(Box::new([system::Fallback {
@@ -751,6 +861,7 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/cjk/CjkMediumToBlackTest.otf"),
             index: 0,
             scale: 1.0,
+            heavier: Vec::new(),
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -771,6 +882,7 @@ mod tests {
                 bytes,
                 index,
                 scale: 1.0,
+                heavier: Vec::new(),
             }]));
             let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
             let data = &fonts.font_data["fallback-han"];
@@ -786,6 +898,7 @@ mod tests {
             bytes: include_bytes!("../tests/fixtures/yi/YiTest.ttf"),
             index: 0,
             scale: 1.0,
+            heavier: Vec::new(),
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         assert_eq!(
@@ -801,6 +914,7 @@ mod tests {
             bytes: INTER,
             index: 0,
             scale: 1.1,
+            heavier: Vec::new(),
         }]));
         let fonts = FontSetup::default().definitions_with(fallbacks, None, None);
         for names in fonts.families.values() {
