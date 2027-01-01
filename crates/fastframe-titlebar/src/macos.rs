@@ -201,12 +201,26 @@ pub(crate) fn title_bar_press(ctx: &egui::Context, down: bool) -> bool {
     #[cfg(target_os = "macos")]
     {
         let id = window_id(ctx);
-        appkit::title_bar_press(ctx.data(|data| data.get_temp(id)), down)
+        appkit::title_bar_press(
+            ctx.data(|data| data.get_temp(id)),
+            down,
+            |number, timestamp| {
+                ctx.data_mut(|data| data.insert_temp(id.with("zoom"), (number, timestamp)));
+            },
+        )
     }
     #[cfg(not(target_os = "macos"))]
     {
         let _ = ctx;
         down
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn finish_zoom(ctx: &egui::Context) {
+    let id = window_id(ctx).with("zoom");
+    if let Some((number, timestamp)) = ctx.data_mut(|data| data.remove_temp::<(isize, f64)>(id)) {
+        appkit::finish_zoom(number, timestamp);
     }
 }
 
