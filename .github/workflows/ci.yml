@@ -23,14 +23,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
       # After the toolchain, so the cache key follows the pinned rustc. The
       # key carries no job name, so each job sets its own generation. Saves
       # only on pushes to main; pull requests restore.
-      - uses: jdx/mr-boxington-action@v1
+      - uses: jdx/mr-boxington-action@0ff597cb7a26a917e133084777f9eac911932457 # v1
         with:
           cache-generation: quality-v1
       # fastframe-audio: cpal needs ALSA's headers on Linux, and its
@@ -65,11 +65,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
-      - uses: jdx/mr-boxington-action@v1
+      - uses: jdx/mr-boxington-action@0ff597cb7a26a917e133084777f9eac911932457 # v1
         with:
           cache-generation: test-v1
       # fastframe-audio: cpal needs ALSA's headers on Linux, and its
@@ -107,11 +107,11 @@ jobs:
       FASTFRAME_EGUI_BIDI: "1"
       EGUI_FORK_REV: f10a3930533697a5eabac28981bf559acd6e1f4a
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: clippy
-      - uses: jdx/mr-boxington-action@v1
+      - uses: jdx/mr-boxington-action@0ff597cb7a26a917e133084777f9eac911932457 # v1
         with:
           cache-generation: egui-fork-v1
       - name: Patch in the apps' egui fork
